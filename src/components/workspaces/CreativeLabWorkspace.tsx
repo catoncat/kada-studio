@@ -199,6 +199,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     activeDeliverable,
     jobs,
     enqueueGenerationBatch,
+    setSettingsOpen,
   } = useKadaStore();
 
   const [creativeMode, setCreativeMode] =
@@ -679,13 +680,28 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           }
           toast.success(`已反推 @参考图${idx + 1} 风格词`);
         }
-      } catch {
-        toast.error(`@参考图${idx + 1} 识词失败`);
+      } catch (err) {
+        if (
+          err instanceof Error &&
+          (err as Error & { code?: string }).code === "ACCESS_CODE_REQUIRED"
+        ) {
+          toast.error(err.message);
+          setSettingsOpen(true);
+        } else {
+          toast.error(`@参考图${idx + 1} 识词失败`);
+        }
       } finally {
         setAnalyzingRefId(null);
       }
     },
-    [analyzingRefId, analyzingAllRefs, prompt, refTopology, settings]
+    [
+      analyzingRefId,
+      analyzingAllRefs,
+      prompt,
+      refTopology,
+      settings,
+      setSettingsOpen,
+    ]
   );
 
   // Batch Reverse-Prompt Analyze across all reference slots
@@ -741,12 +757,20 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       }
 
       toast.success(`已完成 ${refSlots.length} 张参考图批量反推识词`);
-    } catch {
-      toast.error("批量识词未完成，请检查网关设置");
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        (err as Error & { code?: string }).code === "ACCESS_CODE_REQUIRED"
+      ) {
+        toast.error(err.message);
+        setSettingsOpen(true);
+      } else {
+        toast.error("批量识词未完成，请检查网关设置");
+      }
     } finally {
       setAnalyzingAllRefs(false);
     }
-  }, [refSlots, analyzingAllRefs, analyzingRefId, settings, refTopology]);
+  }, [refSlots, analyzingAllRefs, analyzingRefId, settings, refTopology, setSettingsOpen]);
 
   // Apply preset from 672 StylePresetPopover
   const handleApplyStylePreset = useCallback(

@@ -4,10 +4,20 @@ import React from "react";
 import { useKadaStore } from "@/store/kada-store";
 
 export function KadaStatusBar() {
-  const { settings, gatewayStatus, watchFolderActive, outputDirHandle } =
-    useKadaStore();
+  const {
+    settings,
+    gatewayStatus,
+    watchFolderActive,
+    outputDirHandle,
+    setSettingsOpen,
+  } = useKadaStore();
 
   const modeLabel = settings.apiMode === "direct" ? "直连" : "代理";
+  const needsAccessUnlock = Boolean(
+    gatewayStatus?.accessCodeRequired &&
+      !gatewayStatus?.accessCodeVerified &&
+      !settings.apiKey.trim()
+  );
   const latencyText =
     gatewayStatus.latencyMs !== null ? `${gatewayStatus.latencyMs}ms` : null;
 
@@ -15,9 +25,20 @@ export function KadaStatusBar() {
     <footer className="flex h-[22px] shrink-0 items-center justify-between border-t border-[#0B0B0C] bg-[#151517] px-2.5 text-[11px] text-[#7E7E86] select-none">
       {/* Left telemetry segments */}
       <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-        <span className="dcc-mono whitespace-nowrap">
-          模式: {modeLabel}
-        </span>
+        {needsAccessUnlock ? (
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            title="点击输入团队访问口令或自填 API Key"
+            className="dcc-mono whitespace-nowrap text-[#E5B567] hover:text-[#F0C87D] transition-colors"
+          >
+            模式: 代理 (待口令解锁 ⌘,)
+          </button>
+        ) : (
+          <span className="dcc-mono whitespace-nowrap">
+            模式: {modeLabel}
+          </span>
+        )}
 
         <span className="h-2.5 w-[1px] shrink-0 bg-[#262629]" />
 

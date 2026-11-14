@@ -8,11 +8,7 @@ import { WORKSPACE_ITEMS } from "@/types/kada";
 import { DccButton } from "@/components/ui/dcc-primitives";
 import { JobsQueuePopover } from "@/components/shell/JobsQueuePopover";
 
-export interface KadaTopBarProps {
-  onOpenSettings: () => void;
-}
-
-export function KadaTopBar({ onOpenSettings }: KadaTopBarProps) {
+export function KadaTopBar() {
   const {
     orderName,
     setOrderName,
@@ -23,6 +19,7 @@ export function KadaTopBar({ onOpenSettings }: KadaTopBarProps) {
     deliverables,
     loadSampleStudioOrder,
     isLoadingSampleOrder,
+    setSettingsOpen,
   } = useKadaStore();
 
   const [isEditingName, setIsEditingName] = useState(false);
@@ -263,7 +260,7 @@ export function KadaTopBar({ onOpenSettings }: KadaTopBarProps) {
 
         <button
           type="button"
-          onClick={onOpenSettings}
+          onClick={() => setSettingsOpen(true)}
           title="偏好设置 (⌘,)"
           aria-label="偏好设置"
           className="inline-flex h-[24px] w-[24px] items-center justify-center rounded-[2px] text-[#9A9AA2] hover:bg-[#242428] hover:text-[#F0F0F4] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"

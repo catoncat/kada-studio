@@ -21,6 +21,7 @@ import {
   DEFAULT_KADA_SETTINGS,
   type CanvasBgMode,
   type GatewayPingStatus,
+  type KadaSettings,
   type OutputFormatOption,
 } from "@/types/kada";
 import { getStorageUsageEstimate } from "@/lib/idb";
@@ -69,6 +70,7 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
   } = useKadaStore();
 
   const [showKey, setShowKey] = useState(false);
+  const [showAccessCode, setShowAccessCode] = useState(false);
   const [isPinging, setIsPinging] = useState(false);
   const [customModelDraft, setCustomModelDraft] = useState("");
   const [storageEstimate, setStorageEstimate] = useState<{
@@ -133,10 +135,10 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
     return [...builtin, ...custom];
   }, [settings.customModels, availableModelSet]);
 
-  const handlePing = async () => {
+  const handlePing = async (overrideSettings?: KadaSettings) => {
     setIsPinging(true);
     try {
-      await pingGateway(settings);
+      await pingGateway(overrideSettings || settings);
     } finally {
       setIsPinging(false);
     }
@@ -306,13 +308,90 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                 </div>
               </div>
 
+              <div
+                className={
+                  settings.apiMode === "proxy"
+                    ? "rounded-[2px] border border-[#C89352]/40 bg-[#17171A] p-2 space-y-1.5"
+                    : "space-y-1"
+                }
+              >
+                <div className="grid grid-cols-[84px_1fr] items-center gap-2">
+                  <label
+                    htmlFor="kada-access-code-input"
+                    className={
+                      settings.apiMode === "proxy"
+                        ? "text-[11px] font-medium text-[#E5B567]"
+                        : "text-[11px] text-[#A4A4AC]"
+                    }
+                  >
+                    团队访问口令
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      id="kada-access-code-input"
+                      type={showAccessCode ? "text" : "password"}
+                      value={settings.accessCode}
+                      onChange={(e) =>
+                        updateSettings({ accessCode: e.target.value })
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handlePing({
+                            ...settings,
+                            accessCode: e.currentTarget.value,
+                          });
+                        }
+                      }}
+                      placeholder="输入口令解锁内置 AI 额度（按回车测速验证）"
+                      className="dcc-mono h-[24px] w-full rounded-[2px] border border-[#262629] bg-[#111113] pl-2 pr-7 text-[11px] text-[#E4E4E8] placeholder:text-[#55555D] hover:border-[#38383E] focus:border-[#C89352] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAccessCode((v) => !v)}
+                      aria-label={
+                        showAccessCode ? "隐藏团队访问口令" : "显示团队访问口令"
+                      }
+                      className="absolute right-1 inline-flex h-[18px] w-[18px] items-center justify-center rounded-[2px] text-[#7E7E86] hover:text-[#E4E4E8]"
+                    >
+                      {showAccessCode ? (
+                        <EyeOff className="h-3 w-3" />
+                      ) : (
+                        <Eye className="h-3 w-3" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <div className="pl-[92px] text-[10px]">
+                  {gatewayStatus.accessCodeRequired ? (
+                    gatewayStatus.accessCodeVerified ? (
+                      <span className="text-[#98C379]">
+                        ✓ 内置生图额度已解锁
+                      </span>
+                    ) : (
+                      <span className="text-[#E5B567]">
+                        需输入口令解锁内置额度，或自填上方 API Key
+                      </span>
+                    )
+                  ) : gatewayStatus.checkedAt !== null && gatewayStatus.ok ? (
+                    <span className="text-[#98C379]">
+                      ✓ 内置生图额度已解锁
+                    </span>
+                  ) : (
+                    <span className="text-[#7E7E86]">
+                      需输入口令解锁内置额度，或自填上方 API Key
+                    </span>
+                  )}
+                </div>
+              </div>
+
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 <DccButton
                   variant="secondary"
                   size="xs"
                   loading={isPinging}
                   icon={<Activity className="h-3 w-3" />}
-                  onClick={handlePing}
+                  onClick={() => void handlePing()}
                 >
                   连通测速
                 </DccButton>

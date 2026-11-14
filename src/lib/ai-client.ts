@@ -296,6 +296,7 @@ async function callProxyGenerate(
       ...resolvedReq,
       apiKey: callerKey || undefined,
       endpoint: shouldForwardEndpoint ? customEndpoint : undefined,
+      accessCode: settings.accessCode?.trim() || undefined,
     }),
   });
 
@@ -892,6 +893,7 @@ export async function executeKadaAgent(
         fallbackModels: modelCandidates.slice(1, 4),
         apiKey: callerKey || undefined,
         endpoint: shouldForwardEndpoint ? customEndpoint : undefined,
+        accessCode: settings.accessCode?.trim() || undefined,
       }),
     });
 
@@ -902,6 +904,7 @@ export async function executeKadaAgent(
     const data = (await res.json().catch(() => ({}))) as {
       success?: boolean;
       code?: string;
+      error?: string;
       response?: string;
       optimizedPrompt?: string;
       model?: string;
@@ -911,6 +914,14 @@ export async function executeKadaAgent(
 
     if (data.code === "ABORTED" || params.signal?.aborted) {
       throw createAbortError();
+    }
+
+    if (data.code === "ACCESS_CODE_REQUIRED") {
+      const accessErr = new Error(
+        data.error || "需输入访问口令解锁内置额度，或填入自有 API Key"
+      ) as Error & { code?: string };
+      accessErr.code = "ACCESS_CODE_REQUIRED";
+      throw accessErr;
     }
 
     if (res.ok && data.success && (data.optimizedPrompt || data.response)) {
@@ -926,6 +937,12 @@ export async function executeKadaAgent(
     }
   } catch (err) {
     if (isAbortError(err, params.signal)) {
+      throw err;
+    }
+    if (
+      err instanceof Error &&
+      (err as Error & { code?: string }).code === "ACCESS_CODE_REQUIRED"
+    ) {
       throw err;
     }
     // 非取消类网络异常自动降级本地高质量编译
@@ -1090,6 +1107,7 @@ export async function testGatewayConnection(
         probeModel: resolveModelId(settings.textModelId || settings.imageModelId),
         apiKey: callerKey || undefined,
         endpoint: shouldForwardEndpoint ? customEndpoint : undefined,
+        accessCode: settings.accessCode?.trim() || undefined,
       }),
     });
 
@@ -1099,6 +1117,8 @@ export async function testGatewayConnection(
       endpoint?: string;
       modelCount?: number;
       availableModelIds?: unknown;
+      accessCodeRequired?: boolean;
+      accessCodeVerified?: boolean;
       message?: string;
     };
 
@@ -1121,6 +1141,14 @@ export async function testGatewayConnection(
       endpoint: data.endpoint || cleanEndpoint,
       modelCount: data.modelCount,
       availableModelIds,
+      accessCodeRequired:
+        typeof data.accessCodeRequired === "boolean"
+          ? data.accessCodeRequired
+          : undefined,
+      accessCodeVerified:
+        typeof data.accessCodeVerified === "boolean"
+          ? data.accessCodeVerified
+          : undefined,
       message:
         data.message ||
         (res.ok && data.ok

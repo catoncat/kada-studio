@@ -336,6 +336,10 @@ export function loadKadaSettings(
     const nextSettings: KadaSettings = {
       ...fallback,
       ...parsed,
+      accessCode:
+        typeof parsed.accessCode === "string"
+          ? parsed.accessCode
+          : fallback.accessCode,
       imageModelId: migratedImageModelId,
       concurrency,
       customModels: Array.isArray(parsed.customModels)

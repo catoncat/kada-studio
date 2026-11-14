@@ -3,6 +3,10 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { BUILTIN_IMAGE_MODELS, DEFAULT_KADA_SETTINGS } from "@/types/kada";
 import {
+  extractProvidedAccessCode,
+  verifyServerAccessCode,
+} from "@/lib/access-gate";
+import {
   buildOpenAiImagesEditPrompt,
   compileGenerationMessages,
   extractAvailableModelIds,
@@ -20,6 +24,7 @@ import {
 interface ProxyGenerateRequestBody extends CompileGenerationRequest {
   apiKey?: string;
   endpoint?: string;
+  accessCode?: string;
 }
 
 class InvalidStaticAssetError extends Error {
@@ -588,7 +593,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = (await req.json()) as ProxyGenerateRequestBody;
-    const { apiKey, endpoint, ...compileInput } = body;
+    const { apiKey, endpoint, accessCode, ...compileInput } = body;
 
     const serverDefaultBaseUrl = (
       process.env.OPENAI_BASE_URL || DEFAULT_KADA_SETTINGS.endpoint
@@ -610,6 +615,20 @@ export async function POST(req: NextRequest) {
           error: "使用自定义网关地址时必须同时填写对应的 API Key",
         },
         { status: 400 }
+      );
+    }
+
+    const providedCode = extractProvidedAccessCode(req, accessCode);
+    const accessGate = verifyServerAccessCode(providedCode);
+    if (!callerKey && accessGate.required && !accessGate.verified) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "ACCESS_CODE_REQUIRED",
+          error:
+            "线上内置额度受保护：请输入团队访问口令解锁，或填入自有 API Key（BYOK）",
+        },
+        { status: 401 }
       );
     }
 

@@ -145,6 +145,8 @@ export interface KadaStoreContextValue {
   settings: KadaSettings;
   updateSettings: (patch: Partial<KadaSettings>) => void;
   resetSettings: () => void;
+  settingsOpen: boolean;
+  setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
 
   gatewayStatus: GatewayPingStatus;
   pingGateway: (overrideSettings?: KadaSettings) => Promise<GatewayPingStatus>;
@@ -290,6 +292,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
   const [canvasToolMode, setCanvasToolMode] = useState<CanvasToolMode>("view");
 
   const [settings, setSettings] = useState<KadaSettings>(DEFAULT_KADA_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [gatewayStatus, setGatewayStatus] = useState<GatewayPingStatus>({
     ok: false,
     latencyMs: null,
@@ -343,6 +346,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     side: 0,
   });
   const lastSessionSaveWarnAtRef = useRef(0);
+  const skipNextHydratedPingRef = useRef(false);
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -485,8 +489,40 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     ])
       .then(([loadedSettings, session, themes, outHandle, inHandle]) => {
         if (cancelled) return;
-        settingsRef.current = loadedSettings;
-        setSettings(loadedSettings);
+
+        let effectiveSettings = loadedSettings;
+        let unlockedFromHash = false;
+        if (typeof window !== "undefined" && window.location.hash) {
+          const match = window.location.hash.match(/[#&]unlock=([^&]+)/);
+          if (match && match[1]) {
+            try {
+              const decodedCode = decodeURIComponent(match[1]).trim();
+              if (decodedCode) {
+                effectiveSettings = {
+                  ...loadedSettings,
+                  accessCode: decodedCode,
+                };
+                saveKadaSettings(effectiveSettings);
+                unlockedFromHash = true;
+              }
+            } catch {
+              // ignore malformed URI sequence in hash
+            }
+            window.history.replaceState(
+              null,
+              "",
+              window.location.pathname + window.location.search
+            );
+          }
+        }
+
+        settingsRef.current = effectiveSettings;
+        setSettings(effectiveSettings);
+        if (unlockedFromHash) {
+          skipNextHydratedPingRef.current = true;
+          toast.success("已自动解锁内置 AI 网关额度");
+          void refreshGatewayPing(effectiveSettings, () => cancelled);
+        }
         if (session) {
           setOrderName(session.orderName || defaultOrderName());
           rawPoolRef.current = session.rawPool;
@@ -512,11 +548,15 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [commitDeliverables]);
+  }, [commitDeliverables, refreshGatewayPing]);
 
   // Initial background gateway ping once hydrated (auto-aligns imageModelId to online model if needed)
   useEffect(() => {
     if (!hydrated) return;
+    if (skipNextHydratedPingRef.current) {
+      skipNextHydratedPingRef.current = false;
+      return;
+    }
     let cancelled = false;
     void refreshGatewayPing(undefined, () => cancelled);
     return () => {
@@ -1277,6 +1317,9 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
               return;
             }
             if (!genRes.success || !genRes.resultUrl) {
+              if (genRes.code === "ACCESS_CODE_REQUIRED") {
+                setSettingsOpen(true);
+              }
               throw new Error(genRes.error || "生成未返回图像");
             }
             output = {
@@ -1519,6 +1562,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       settings,
       updateSettings,
       resetSettings,
+      settingsOpen,
+      setSettingsOpen,
 
       gatewayStatus,
       pingGateway,
@@ -1596,6 +1641,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       settings,
       updateSettings,
       resetSettings,
+      settingsOpen,
+      setSettingsOpen,
       gatewayStatus,
       pingGateway,
       rawPool,

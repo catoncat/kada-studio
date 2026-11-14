@@ -3,6 +3,11 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { DEFAULT_KADA_SETTINGS } from "@/types/kada";
 import {
+  extractProvidedAccessCode,
+  verifyServerAccessCode,
+  type AccessGateResult,
+} from "@/lib/access-gate";
+import {
   buildAgentLocalFallback,
   compileAgentMessages,
   extractAvailableModelIds,
@@ -15,6 +20,7 @@ import {
 interface ProxyAgentRequestBody extends CompileAgentRequest {
   apiKey?: string;
   endpoint?: string;
+  accessCode?: string;
   modelId?: string;
   fallbackModels?: string[];
   probeModel?: string;
@@ -98,6 +104,8 @@ async function resolveStaticAssetToDataUrl(urlOrData?: string): Promise<string> 
 async function handleGatewayPing(options: {
   baseUrl: string;
   effectiveKey: string;
+  hasCallerKey: boolean;
+  accessGate: AccessGateResult;
   probeModel: string;
   isUntrustedCustomWithoutKey: boolean;
   reqSignal: AbortSignal;
@@ -105,6 +113,8 @@ async function handleGatewayPing(options: {
   const {
     baseUrl,
     effectiveKey,
+    hasCallerKey,
+    accessGate,
     probeModel,
     isUntrustedCustomWithoutKey,
     reqSignal,
@@ -114,6 +124,8 @@ async function handleGatewayPing(options: {
     return NextResponse.json(
       {
         ok: false,
+        accessCodeRequired: accessGate.required,
+        accessCodeVerified: accessGate.verified,
         upstreamLatencyMs: 0,
         endpoint: baseUrl,
         message: "使用自定义网关地址需填写对应 API Key",
@@ -122,9 +134,22 @@ async function handleGatewayPing(options: {
     );
   }
 
+  if (!hasCallerKey && accessGate.required && !accessGate.verified) {
+    return NextResponse.json({
+      ok: false,
+      accessCodeRequired: true,
+      accessCodeVerified: false,
+      upstreamLatencyMs: 0,
+      endpoint: baseUrl,
+      message: "需输入访问口令解锁内置额度（或自填 BYOK Key）",
+    });
+  }
+
   if (!effectiveKey) {
     return NextResponse.json({
       ok: false,
+      accessCodeRequired: accessGate.required,
+      accessCodeVerified: accessGate.verified,
       upstreamLatencyMs: 0,
       endpoint: baseUrl,
       message: "未配置 API Key（本地 E3 无损调色/擦脸/切图仍可离线满血运行）",
@@ -152,6 +177,8 @@ async function handleGatewayPing(options: {
         : availableModelIds.length || undefined;
       return NextResponse.json({
         ok: true,
+        accessCodeRequired: accessGate.required,
+        accessCodeVerified: accessGate.verified,
         upstreamLatencyMs: ms,
         endpoint: baseUrl,
         modelCount,
@@ -179,6 +206,8 @@ async function handleGatewayPing(options: {
       const ms = Math.max(1, Date.now() - startedAt);
       return NextResponse.json({
         ok: chatRes.ok,
+        accessCodeRequired: accessGate.required,
+        accessCodeVerified: accessGate.verified,
         upstreamLatencyMs: ms,
         endpoint: baseUrl,
         message: chatRes.ok
@@ -190,6 +219,8 @@ async function handleGatewayPing(options: {
     const ms = Math.max(1, Date.now() - startedAt);
     return NextResponse.json({
       ok: false,
+      accessCodeRequired: accessGate.required,
+      accessCodeVerified: accessGate.verified,
       upstreamLatencyMs: ms,
       endpoint: baseUrl,
       message:
@@ -200,6 +231,8 @@ async function handleGatewayPing(options: {
   } catch (err) {
     return NextResponse.json({
       ok: false,
+      accessCodeRequired: accessGate.required,
+      accessCodeVerified: accessGate.verified,
       upstreamLatencyMs: Math.max(1, Date.now() - startedAt),
       endpoint: baseUrl,
       message: err instanceof Error ? err.message : "上游网关连接超时",
@@ -222,6 +255,7 @@ export async function POST(req: NextRequest) {
     const {
       apiKey,
       endpoint,
+      accessCode,
       modelId,
       fallbackModels = [],
       probeModel,
@@ -234,6 +268,8 @@ export async function POST(req: NextRequest) {
 
     const customEndpoint = (endpoint || "").trim().replace(/\/+$/, "");
     const callerKey = (apiKey || "").trim();
+    const providedCode = extractProvidedAccessCode(req, accessCode);
+    const accessGate = verifyServerAccessCode(providedCode);
 
     const isUntrustedCustomWithoutKey =
       Boolean(customEndpoint) &&
@@ -252,12 +288,25 @@ export async function POST(req: NextRequest) {
       return await handleGatewayPing({
         baseUrl: customEndpoint || serverDefaultBaseUrl,
         effectiveKey,
+        hasCallerKey: Boolean(callerKey),
+        accessGate,
         probeModel: resolveModelId(
           probeModel || process.env.OPENAI_AGENT_MODEL || "gpt-4o-mini"
         ),
         isUntrustedCustomWithoutKey,
         reqSignal: req.signal,
       });
+    }
+
+    if (!callerKey && accessGate.required && !accessGate.verified) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "ACCESS_CODE_REQUIRED",
+          error: "需输入访问口令解锁内置额度，或填入自有 API Key",
+        },
+        { status: 401 }
+      );
     }
 
     const resolvedOriginals: string[] = [];

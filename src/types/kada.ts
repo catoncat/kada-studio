@@ -250,6 +250,7 @@ export interface KadaSettings {
   apiMode: "direct" | "proxy";
   endpoint: string;
   apiKey: string;
+  accessCode: string;
   imageModelId: string;
   textModelId: string;
   customModels: string[];
@@ -266,6 +267,7 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   apiMode: "proxy",
   endpoint: "https://ai.centos.hk/v1",
   apiKey: "",
+  accessCode: "",
   imageModelId: "gpt-image-2.6-flare",
   textModelId: "gpt-4o-mini",
   customModels: [],
@@ -405,6 +407,8 @@ export interface GatewayPingStatus {
   endpoint: string;
   modelCount?: number;
   availableModelIds?: string[];
+  accessCodeRequired?: boolean;
+  accessCodeVerified?: boolean;
   corsBlocked?: boolean;
   message: string;
   checkedAt: number | null;

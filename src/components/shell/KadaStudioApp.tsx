@@ -41,9 +41,10 @@ function KadaStudioViewport() {
     canvasToolMode,
     setCanvasViewMode,
     setCanvasToolMode,
+    settingsOpen,
+    setSettingsOpen,
   } = useKadaStore();
 
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [visitedWorkspaces, setVisitedWorkspaces] = useState<
     Record<WorkspaceId, boolean>
   >({
@@ -153,6 +154,7 @@ function KadaStudioViewport() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     settingsOpen,
+    setSettingsOpen,
     canvasToolMode,
     setActiveWorkspace,
     setCanvasViewMode,
@@ -161,7 +163,7 @@ function KadaStudioViewport() {
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col select-none bg-[#131315] text-[#E4E4E8]">
-      <KadaTopBar onOpenSettings={() => setSettingsOpen(true)} />
+      <KadaTopBar />
 
       <main className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
         {(visitedWorkspaces.theme || activeWorkspace === "theme") && (

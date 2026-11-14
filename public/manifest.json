@@ -1,0 +1,17 @@
+{
+  "name": "KADA Studio",
+  "short_name": "KADA",
+  "description": "KADA 原生桌面暗房与商业摄影后期工作台",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#131315",
+  "theme_color": "#18181A",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

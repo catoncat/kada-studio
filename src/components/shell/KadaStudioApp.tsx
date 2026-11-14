@@ -1,0 +1,245 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { KadaProvider, useKadaStore } from "@/store/kada-store";
+import type { WorkspaceId } from "@/types/kada";
+import { KadaTopBar } from "@/components/shell/KadaTopBar";
+import { KadaStatusBar } from "@/components/shell/KadaStatusBar";
+import { SettingsModal } from "@/components/shell/SettingsModal";
+import { ThemeProductionWorkspace } from "@/components/workspaces/ThemeProductionWorkspace";
+import { IdentityReplicateWorkspace } from "@/components/workspaces/IdentityReplicateWorkspace";
+import { CreativeLabWorkspace } from "@/components/workspaces/CreativeLabWorkspace";
+import { LosslessColorWorkspace } from "@/components/workspaces/LosslessColorWorkspace";
+import { UpscaleAndCropWorkspace } from "@/components/workspaces/UpscaleAndCropWorkspace";
+
+const WORKSPACE_SHORTCUT_MAP: Record<string, WorkspaceId> = {
+  Digit1: "theme",
+  Digit2: "replicate",
+  Digit3: "creative",
+  Digit4: "color",
+  Digit5: "upscale-crop",
+  "1": "theme",
+  "2": "replicate",
+  "3": "creative",
+  "4": "color",
+  "5": "upscale-crop",
+};
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+    return true;
+  }
+  return Boolean(target.isContentEditable || target.closest("[contenteditable='true']"));
+}
+
+function KadaStudioViewport() {
+  const {
+    activeWorkspace,
+    setActiveWorkspace,
+    canvasToolMode,
+    setCanvasViewMode,
+    setCanvasToolMode,
+  } = useKadaStore();
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [visitedWorkspaces, setVisitedWorkspaces] = useState<
+    Record<WorkspaceId, boolean>
+  >({
+    theme: true,
+    replicate: false,
+    creative: false,
+    color: false,
+    "upscale-crop": false,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setVisitedWorkspaces((prev) =>
+        prev[activeWorkspace] ? prev : { ...prev, [activeWorkspace]: true }
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspace]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // ⌘, / Ctrl+, toggles Settings Modal globally
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ",") {
+        e.preventDefault();
+        setSettingsOpen((v) => !v);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (settingsOpen) {
+          e.preventDefault();
+          setSettingsOpen(false);
+          return;
+        }
+        if (document.querySelector('[role="dialog"], [data-kada-overlay="true"]')) {
+          return;
+        }
+        if (!isEditableTarget(e.target) && canvasToolMode !== "view") {
+          e.preventDefault();
+          setCanvasToolMode("view");
+        }
+        return;
+      }
+
+      if (
+        settingsOpen ||
+        isEditableTarget(e.target) ||
+        document.querySelector('[role="dialog"], [data-kada-overlay="true"]')
+      ) {
+        return;
+      }
+
+      // Alt+1..5 switches between the 5 production workspaces
+      if (e.altKey && !e.metaKey && !e.ctrlKey) {
+        const ws =
+          WORKSPACE_SHORTCUT_MAP[e.code] || WORKSPACE_SHORTCUT_MAP[e.key];
+        if (ws) {
+          e.preventDefault();
+          setActiveWorkspace(ws);
+        }
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+
+      const lower = e.key.toLowerCase();
+      if (lower === "g") {
+        e.preventDefault();
+        setCanvasViewMode("grid");
+      } else if (lower === "e") {
+        e.preventDefault();
+        setCanvasViewMode("loupe");
+      } else if (lower === "v") {
+        e.preventDefault();
+        setCanvasViewMode("loupe");
+        setCanvasToolMode("view");
+      } else if (e.key === "\\" || e.code === "Backslash") {
+        e.preventDefault();
+        if (canvasToolMode === "compare") {
+          setCanvasToolMode("view");
+        } else {
+          setCanvasViewMode("loupe");
+          setCanvasToolMode("compare");
+        }
+      } else if (lower === "f") {
+        e.preventDefault();
+        setCanvasViewMode("loupe");
+        setCanvasToolMode("face-restore");
+      } else if (lower === "i") {
+        e.preventDefault();
+        setCanvasViewMode("loupe");
+        setCanvasToolMode("inpaint");
+      } else if (lower === "c") {
+        e.preventDefault();
+        setCanvasViewMode("loupe");
+        setCanvasToolMode("crop");
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    settingsOpen,
+    canvasToolMode,
+    setActiveWorkspace,
+    setCanvasViewMode,
+    setCanvasToolMode,
+  ]);
+
+  return (
+    <div className="h-screen w-screen overflow-hidden flex flex-col select-none bg-[#131315] text-[#E4E4E8]">
+      <KadaTopBar onOpenSettings={() => setSettingsOpen(true)} />
+
+      <main className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
+        {(visitedWorkspaces.theme || activeWorkspace === "theme") && (
+          <div
+            className={
+              activeWorkspace === "theme"
+                ? "flex flex-1 min-h-0 min-w-0"
+                : "hidden"
+            }
+          >
+            <ThemeProductionWorkspace />
+          </div>
+        )}
+
+        {(visitedWorkspaces.replicate || activeWorkspace === "replicate") && (
+          <div
+            className={
+              activeWorkspace === "replicate"
+                ? "flex flex-1 min-h-0 min-w-0"
+                : "hidden"
+            }
+          >
+            <IdentityReplicateWorkspace />
+          </div>
+        )}
+
+        {(visitedWorkspaces.creative || activeWorkspace === "creative") && (
+          <div
+            className={
+              activeWorkspace === "creative"
+                ? "flex flex-1 min-h-0 min-w-0"
+                : "hidden"
+            }
+          >
+            <CreativeLabWorkspace />
+          </div>
+        )}
+
+        {(visitedWorkspaces.color || activeWorkspace === "color") && (
+          <div
+            className={
+              activeWorkspace === "color"
+                ? "flex flex-1 min-h-0 min-w-0"
+                : "hidden"
+            }
+          >
+            <LosslessColorWorkspace />
+          </div>
+        )}
+
+        {(visitedWorkspaces["upscale-crop"] ||
+          activeWorkspace === "upscale-crop") && (
+          <div
+            className={
+              activeWorkspace === "upscale-crop"
+                ? "flex flex-1 min-h-0 min-w-0"
+                : "hidden"
+            }
+          >
+            <UpscaleAndCropWorkspace />
+          </div>
+        )}
+      </main>
+
+      <KadaStatusBar />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      />
+    </div>
+  );
+}
+
+export function KadaStudioApp() {
+  return (
+    <KadaProvider>
+      <KadaStudioViewport />
+    </KadaProvider>
+  );
+}

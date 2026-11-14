@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+:root {
+  /* KADA Neutral Darkroom Chassis Palette */
+  --kada-well: #131315;
+  --kada-panel: #1b1b1d;
+  --kada-topbar: #18181a;
+  --kada-bottombar: #151517;
+  --kada-recessed: #111113;
+  --kada-raised: #242428;
+  --kada-hover: #2c2c31;
+
+  /* Structural Hairlines & Grooves */
+  --kada-groove: #0b0b0c;
+  --kada-border: #262629;
+  --kada-border-strong: #36363b;
+
+  /* Typography & Tungsten Accent */
+  --kada-text: #e4e4e8;
+  --kada-text-secondary: #9e9ea6;
+  --kada-text-muted: #686870;
+  --kada-titanium: #dcdce0;
+  --kada-amber: #c89352;
+  --kada-amber-hover: #d4a162;
+
+  /* Geometry */
+  --kada-radius-sm: 2px;
+  --kada-radius-md: 3px;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--kada-well);
+    color: var(--kada-text);
+    font-size: 12px;
+    line-height: 1.4;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+      "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    color-scheme: dark;
+  }
+
+  /* Crisp keyboard focus only when keyboard-navigating */
+  :focus-visible {
+    outline: 1px solid var(--kada-amber);
+    outline-offset: 1px;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+  }
+}
+
+/* Tabular monospace readout helper */
+.dcc-mono {
+  font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco,
+    Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Darkroom subtle canvas well checkerboard for transparent / aspect framing */
+.dcc-checker {
+  background-color: #131315;
+  background-image: linear-gradient(45deg, #17171a 25%, transparent 25%),
+    linear-gradient(-45deg, #17171a 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #17171a 75%),
+    linear-gradient(-45deg, transparent 75%, #17171a 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* Native DCC ultra-thin neutral scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2c2c30;
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #424248;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Sonner Toast compact darkroom strip & eliminate scrollbar white block */
+[data-sonner-toaster],
+[data-sonner-toast] {
+  overflow: visible !important;
+  scrollbar-width: none !important;
+  pointer-events: none !important;
+}
+
+[data-sonner-toaster]::-webkit-scrollbar,
+[data-sonner-toast]::-webkit-scrollbar {
+  display: none !important;
+}

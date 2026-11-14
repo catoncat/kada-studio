@@ -1,0 +1,439 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { NextRequest, NextResponse } from "next/server";
+import { DEFAULT_KADA_SETTINGS } from "@/types/kada";
+import {
+  buildAgentLocalFallback,
+  compileAgentMessages,
+  extractAvailableModelIds,
+  extractTextFromChoiceContent,
+  parseAgentJsonResponse,
+  resolveModelId,
+  type CompileAgentRequest,
+} from "@/lib/prompt-compiler";
+
+interface ProxyAgentRequestBody extends CompileAgentRequest {
+  apiKey?: string;
+  endpoint?: string;
+  modelId?: string;
+  fallbackModels?: string[];
+  probeModel?: string;
+}
+
+class InvalidStaticAssetError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidStaticAssetError";
+  }
+}
+
+function createCombinedSignal(
+  reqSignal: AbortSignal,
+  timeoutMs: number
+): { signal: AbortSignal; cleanup: () => void } {
+  const timeoutController = new AbortController();
+  const timer = setTimeout(() => timeoutController.abort(), timeoutMs);
+  const signal =
+    typeof AbortSignal.any === "function"
+      ? AbortSignal.any([reqSignal, timeoutController.signal])
+      : timeoutController.signal;
+
+  if (typeof AbortSignal.any !== "function") {
+    if (reqSignal.aborted) {
+      timeoutController.abort();
+    } else {
+      reqSignal.addEventListener("abort", () => timeoutController.abort(), {
+        once: true,
+      });
+    }
+  }
+
+  return {
+    signal,
+    cleanup: () => clearTimeout(timer),
+  };
+}
+
+async function resolveStaticAssetToDataUrl(urlOrData?: string): Promise<string> {
+  const trimmed = (urlOrData || "").trim();
+  if (!trimmed) return "";
+  if (
+    trimmed.startsWith("data:image/") ||
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://")
+  ) {
+    return trimmed;
+  }
+
+  if (
+    trimmed.startsWith("/preset-assets/") ||
+    trimmed.startsWith("/test-samples/")
+  ) {
+    const cleanPath = trimmed.split("?")[0];
+    const publicDir = path.resolve(process.cwd(), "public");
+    const allowedRoots = [
+      path.join(publicDir, "preset-assets") + path.sep,
+      path.join(publicDir, "test-samples") + path.sep,
+    ];
+    const absPath = path.resolve(publicDir, "." + cleanPath);
+    if (!allowedRoots.some((root) => absPath.startsWith(root))) {
+      throw new InvalidStaticAssetError("非法的本地静态资源路径");
+    }
+    const buf = await fs.readFile(absPath);
+    const ext = path.extname(absPath).toLowerCase();
+    const mime =
+      ext === ".webp"
+        ? "image/webp"
+        : ext === ".png"
+          ? "image/png"
+          : ext === ".gif"
+            ? "image/gif"
+            : "image/jpeg";
+    return `data:${mime};base64,${buf.toString("base64")}`;
+  }
+
+  return "";
+}
+
+async function handleGatewayPing(options: {
+  baseUrl: string;
+  effectiveKey: string;
+  probeModel: string;
+  isUntrustedCustomWithoutKey: boolean;
+  reqSignal: AbortSignal;
+}) {
+  const {
+    baseUrl,
+    effectiveKey,
+    probeModel,
+    isUntrustedCustomWithoutKey,
+    reqSignal,
+  } = options;
+
+  if (isUntrustedCustomWithoutKey) {
+    return NextResponse.json(
+      {
+        ok: false,
+        upstreamLatencyMs: 0,
+        endpoint: baseUrl,
+        message: "使用自定义网关地址需填写对应 API Key",
+      },
+      { status: 400 }
+    );
+  }
+
+  if (!effectiveKey) {
+    return NextResponse.json({
+      ok: false,
+      upstreamLatencyMs: 0,
+      endpoint: baseUrl,
+      message: "未配置 API Key（本地 E3 无损调色/擦脸/切图仍可离线满血运行）",
+    });
+  }
+
+  const startedAt = Date.now();
+  const { signal, cleanup } = createCombinedSignal(reqSignal, 10_000);
+
+  try {
+    const modelsRes = await fetch(`${baseUrl}/models`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${effectiveKey}` },
+      signal,
+    });
+
+    if (modelsRes.ok) {
+      const data = (await modelsRes.json().catch(() => ({}))) as {
+        data?: unknown[];
+      };
+      const ms = Math.max(1, Date.now() - startedAt);
+      const availableModelIds = extractAvailableModelIds(data);
+      const modelCount = Array.isArray(data.data)
+        ? data.data.length
+        : availableModelIds.length || undefined;
+      return NextResponse.json({
+        ok: true,
+        upstreamLatencyMs: ms,
+        endpoint: baseUrl,
+        modelCount,
+        availableModelIds,
+        message: `同源代理连通正常 (${ms}ms${
+          typeof modelCount === "number" ? ` · ${modelCount} 模型` : ""
+        })`,
+      });
+    }
+
+    if (modelsRes.status === 404 || modelsRes.status === 405) {
+      const chatRes = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${effectiveKey}`,
+        },
+        signal,
+        body: JSON.stringify({
+          model: probeModel,
+          max_tokens: 1,
+          messages: [{ role: "user", content: "ping" }],
+        }),
+      });
+      const ms = Math.max(1, Date.now() - startedAt);
+      return NextResponse.json({
+        ok: chatRes.ok,
+        upstreamLatencyMs: ms,
+        endpoint: baseUrl,
+        message: chatRes.ok
+          ? `同源代理连通正常 (${ms}ms)`
+          : `上游网关返回 HTTP ${chatRes.status}`,
+      });
+    }
+
+    const ms = Math.max(1, Date.now() - startedAt);
+    return NextResponse.json({
+      ok: false,
+      upstreamLatencyMs: ms,
+      endpoint: baseUrl,
+      message:
+        modelsRes.status === 401 || modelsRes.status === 403
+          ? `API Key 鉴权失败 (HTTP ${modelsRes.status})`
+          : `上游网关异常 (HTTP ${modelsRes.status})`,
+    });
+  } catch (err) {
+    return NextResponse.json({
+      ok: false,
+      upstreamLatencyMs: Math.max(1, Date.now() - startedAt),
+      endpoint: baseUrl,
+      message: err instanceof Error ? err.message : "上游网关连接超时",
+    });
+  } finally {
+    cleanup();
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    if (req.signal.aborted) {
+      return NextResponse.json(
+        { success: false, code: "ABORTED", error: "请求已取消" },
+        { status: 499 }
+      );
+    }
+
+    const body = (await req.json()) as ProxyAgentRequestBody;
+    const {
+      apiKey,
+      endpoint,
+      modelId,
+      fallbackModels = [],
+      probeModel,
+      ...agentInput
+    } = body;
+
+    const serverDefaultBaseUrl = (
+      process.env.OPENAI_BASE_URL || DEFAULT_KADA_SETTINGS.endpoint
+    ).replace(/\/+$/, "");
+
+    const customEndpoint = (endpoint || "").trim().replace(/\/+$/, "");
+    const callerKey = (apiKey || "").trim();
+
+    const isUntrustedCustomWithoutKey =
+      Boolean(customEndpoint) &&
+      customEndpoint !== serverDefaultBaseUrl &&
+      !callerKey;
+
+    const baseUrl = callerKey
+      ? customEndpoint || serverDefaultBaseUrl
+      : serverDefaultBaseUrl;
+
+    const effectiveKey = isUntrustedCustomWithoutKey
+      ? ""
+      : callerKey || process.env.OPENAI_API_KEY || "";
+
+    if (agentInput.mode === "ping") {
+      return await handleGatewayPing({
+        baseUrl: customEndpoint || serverDefaultBaseUrl,
+        effectiveKey,
+        probeModel: resolveModelId(
+          probeModel || process.env.OPENAI_AGENT_MODEL || "gpt-4o-mini"
+        ),
+        isUntrustedCustomWithoutKey,
+        reqSignal: req.signal,
+      });
+    }
+
+    const resolvedOriginals: string[] = [];
+    for (const u of (agentInput.originalImageDataUrls || []).slice(0, 6)) {
+      if (req.signal.aborted) {
+        return NextResponse.json(
+          { success: false, code: "ABORTED", error: "请求已取消" },
+          { status: 499 }
+        );
+      }
+      const resolved = await resolveStaticAssetToDataUrl(u);
+      if (resolved) resolvedOriginals.push(resolved);
+    }
+
+    const resolvedRefs: string[] = [];
+    for (const u of (agentInput.referenceImageDataUrls || []).slice(0, 6)) {
+      if (req.signal.aborted) {
+        return NextResponse.json(
+          { success: false, code: "ABORTED", error: "请求已取消" },
+          { status: 499 }
+        );
+      }
+      const resolved = await resolveStaticAssetToDataUrl(u);
+      if (resolved) resolvedRefs.push(resolved);
+    }
+
+    const resolvedAgentReq: CompileAgentRequest = {
+      ...agentInput,
+      originalImageDataUrls: resolvedOriginals,
+      referenceImageDataUrls: resolvedRefs,
+    };
+
+    const compiled = compileAgentMessages(resolvedAgentReq);
+
+    const candidateModels = Array.from(
+      new Set(
+        [
+          modelId?.trim(),
+          process.env.OPENAI_AGENT_MODEL?.trim(),
+          ...fallbackModels.map((m) => m?.trim()),
+          "gemini-2.5-flash",
+          "gemini-3.1-flash-image-preview",
+          "gpt-4o-mini",
+        ]
+          .filter((m): m is string => Boolean(m))
+          .map((m) => resolveModelId(m))
+      )
+    );
+
+    if (effectiveKey) {
+      const reqId = Math.random().toString(36).slice(2, 8);
+      for (let i = 0; i < Math.min(candidateModels.length, 3); i++) {
+        if (req.signal.aborted) {
+          return NextResponse.json(
+            { success: false, code: "ABORTED", error: "请求已取消" },
+            { status: 499 }
+          );
+        }
+
+        const currentModel = candidateModels[i];
+        const startedAt = Date.now();
+        const { signal, cleanup } = createCombinedSignal(req.signal, 45_000);
+        try {
+          const res = await fetch(`${baseUrl}/chat/completions`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${effectiveKey}`,
+            },
+            signal,
+            body: JSON.stringify({
+              model: currentModel,
+              messages: compiled.messages,
+            }),
+          });
+
+          if (req.signal.aborted) {
+            return NextResponse.json(
+              { success: false, code: "ABORTED", error: "请求已取消" },
+              { status: 499 }
+            );
+          }
+
+          if (res.ok) {
+            const data = (await res.json().catch(() => ({}))) as {
+              choices?: Array<{ message?: { content?: unknown } }>;
+            };
+            const rawText = extractTextFromChoiceContent(
+              data?.choices?.[0]?.message?.content
+            );
+            const parsed = parseAgentJsonResponse(rawText);
+            if (parsed) {
+              console.info(
+                `[kada-proxy:agent:${reqId}] ok model=${currentModel} ms=${Date.now() - startedAt}`
+              );
+              return NextResponse.json({
+                success: true,
+                response: parsed.response,
+                optimizedPrompt: parsed.optimizedPrompt,
+                model: currentModel,
+                routeUsed: "proxy",
+                usedFallback: i > 0,
+              });
+            }
+            if (rawText.trim()) {
+              return NextResponse.json({
+                success: true,
+                response: rawText.trim().slice(0, 500),
+                optimizedPrompt: rawText.trim().slice(0, 420),
+                model: currentModel,
+                routeUsed: "proxy",
+                usedFallback: i > 0,
+              });
+            }
+          } else {
+            const errPreview = (await res.text().catch(() => "")).slice(0, 160);
+            console.warn(
+              `[kada-proxy:agent:${reqId}] model=${currentModel} status=${res.status} ms=${Date.now() - startedAt} body=${errPreview}`
+            );
+          }
+        } catch (upstreamErr) {
+          if (req.signal.aborted) {
+            return NextResponse.json(
+              { success: false, code: "ABORTED", error: "请求已取消" },
+              { status: 499 }
+            );
+          }
+          console.warn(
+            `[kada-proxy:agent:${reqId}] model=${currentModel} exception:`,
+            upstreamErr
+          );
+        } finally {
+          cleanup();
+        }
+      }
+    }
+
+    if (req.signal.aborted) {
+      return NextResponse.json(
+        { success: false, code: "ABORTED", error: "请求已取消" },
+        { status: 499 }
+      );
+    }
+
+    const fallback = buildAgentLocalFallback(resolvedAgentReq);
+    return NextResponse.json({
+      success: true,
+      response: fallback.response,
+      optimizedPrompt: fallback.optimizedPrompt,
+      model: candidateModels[0] || "local-compiler",
+      routeUsed: "local-fallback",
+      usedFallback: true,
+    });
+  } catch (err) {
+    if (
+      req.signal.aborted ||
+      (err instanceof Error && err.name === "AbortError")
+    ) {
+      return NextResponse.json(
+        { success: false, code: "ABORTED", error: "请求已取消" },
+        { status: 499 }
+      );
+    }
+    console.error("[kada-proxy:agent] exception:", err);
+    if (err instanceof InvalidStaticAssetError) {
+      return NextResponse.json(
+        { success: false, error: err.message },
+        { status: 400 }
+      );
+    }
+    return NextResponse.json(
+      {
+        success: false,
+        error: err instanceof Error ? err.message : "Agent 代理服务异常",
+      },
+      { status: 500 }
+    );
+  }
+}

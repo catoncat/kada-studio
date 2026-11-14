@@ -6,6 +6,7 @@ import type { WorkspaceId } from "@/types/kada";
 import { KadaTopBar } from "@/components/shell/KadaTopBar";
 import { KadaStatusBar } from "@/components/shell/KadaStatusBar";
 import { SettingsModal } from "@/components/shell/SettingsModal";
+import { UserGuideModal } from "@/components/shell/UserGuideModal";
 import { ThemeProductionWorkspace } from "@/components/workspaces/ThemeProductionWorkspace";
 import { IdentityReplicateWorkspace } from "@/components/workspaces/IdentityReplicateWorkspace";
 import { CreativeLabWorkspace } from "@/components/workspaces/CreativeLabWorkspace";
@@ -43,6 +44,8 @@ function KadaStudioViewport() {
     setCanvasToolMode,
     settingsOpen,
     setSettingsOpen,
+    guideOpen,
+    setGuideOpen,
   } = useKadaStore();
 
   const [visitedWorkspaces, setVisitedWorkspaces] = useState<
@@ -78,6 +81,11 @@ function KadaStudioViewport() {
       }
 
       if (e.key === "Escape") {
+        if (guideOpen) {
+          e.preventDefault();
+          setGuideOpen(false);
+          return;
+        }
         if (settingsOpen) {
           e.preventDefault();
           setSettingsOpen(false);
@@ -94,6 +102,20 @@ function KadaStudioViewport() {
       }
 
       if (
+        (e.key === "?" || e.key === "F1") &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !settingsOpen &&
+        !isEditableTarget(e.target)
+      ) {
+        e.preventDefault();
+        setGuideOpen((v) => !v);
+        return;
+      }
+
+      if (
+        guideOpen ||
         settingsOpen ||
         isEditableTarget(e.target) ||
         document.querySelector('[role="dialog"], [data-kada-overlay="true"]')
@@ -153,6 +175,8 @@ function KadaStudioViewport() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
+    guideOpen,
+    setGuideOpen,
     settingsOpen,
     setSettingsOpen,
     canvasToolMode,
@@ -233,6 +257,11 @@ function KadaStudioViewport() {
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      <UserGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
       />
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { FilePlus2, Loader2, Pencil, Settings } from "lucide-react";
+import { FilePlus2, HelpCircle, Loader2, Pencil, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
 import { WORKSPACE_ITEMS } from "@/types/kada";
@@ -20,6 +20,7 @@ export function KadaTopBar() {
     loadSampleStudioOrder,
     isLoadingSampleOrder,
     setSettingsOpen,
+    setGuideOpen,
   } = useKadaStore();
 
   const [isEditingName, setIsEditingName] = useState(false);
@@ -257,6 +258,17 @@ export function KadaTopBar() {
         <span className="h-3 w-[1px] bg-[#262629]" />
 
         <JobsQueuePopover />
+
+        <button
+          type="button"
+          onClick={() => setGuideOpen(true)}
+          title="使用说明书 (?)"
+          aria-label="打开使用说明书"
+          className="inline-flex h-[22px] items-center gap-1 rounded-[2px] border border-[#2C2C30] bg-[#202024] px-2 text-[11px] text-[#E4E4E8] hover:border-[#C89352]/70 hover:bg-[#26262B] hover:text-[#F4CE98] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+        >
+          <HelpCircle className="h-3.5 w-3.5 text-[#C89352]" />
+          <span>使用指南</span>
+        </button>
 
         <button
           type="button"

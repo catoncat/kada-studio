@@ -147,6 +147,8 @@ export interface KadaStoreContextValue {
   resetSettings: () => void;
   settingsOpen: boolean;
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  guideOpen: boolean;
+  setGuideOpen: React.Dispatch<React.SetStateAction<boolean>>;
 
   gatewayStatus: GatewayPingStatus;
   pingGateway: (overrideSettings?: KadaSettings) => Promise<GatewayPingStatus>;
@@ -293,6 +295,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
 
   const [settings, setSettings] = useState<KadaSettings>(DEFAULT_KADA_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [gatewayStatus, setGatewayStatus] = useState<GatewayPingStatus>({
     ok: false,
     latencyMs: null,
@@ -1564,6 +1567,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       resetSettings,
       settingsOpen,
       setSettingsOpen,
+      guideOpen,
+      setGuideOpen,
 
       gatewayStatus,
       pingGateway,
@@ -1643,6 +1648,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       resetSettings,
       settingsOpen,
       setSettingsOpen,
+      guideOpen,
+      setGuideOpen,
       gatewayStatus,
       pingGateway,
       rawPool,

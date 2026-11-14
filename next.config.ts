@@ -10,6 +10,14 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async rewrites() {
+    return [
+      {
+        source: "/preset-assets/:slug.png",
+        destination: "/preset-assets/:slug.jpg",
+      },
+    ];
+  },
   async headers() {
     return [
       {

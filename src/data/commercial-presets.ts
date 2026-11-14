@@ -497,7 +497,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "红裙子",
         "category": "未分类",
         "description": "",
-        "coverUrl": "/preset-assets/27e791129bee4e92.png",
+        "coverUrl": "/preset-assets/27e791129bee4e92.jpg",
         "ratio": "auto",
         "resolution": "4K",
         "prompt": "以原图为唯一主体基准：保持人物身份、脸型五官、面部比例、发型发际线、表情神态、身体比例、姿势动作、衣裙全部细节、头部花朵配饰、原构图、机位、视角、透视、人物大小与位置完全不变。仅将原图背景替换为参考图中的花卉自然环境，继承其大型浅色花朵、天空、草地与野花的空间层次，但只用于人物背后的背景区域，不改变人物轮廓和前景关系，适当添加遮挡人物的草叶。根据参考图环境重建自然光照方向、色温、阴影和景深，使人物与环境真实融合；保留真实毛孔、细微肤色变化和服装面料纹理。避免人物身份或服装变化、构图裁切、透视错位。衣服裙摆边缘与场景融合，不显假，去掉参考图中的人物",
@@ -506,14 +506,14 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791269904419-l0fmif",
             "name": "默认方案",
             "description": "主预设原方案",
-            "imageUrl": "/preset-assets/4d02633e2301dc63.png",
+            "imageUrl": "/preset-assets/4d02633e2301dc63.jpg",
             "prompt": "以原图为唯一主体基准：保持人物身份、脸型五官、面部比例、发型发际线、表情神态、身体比例、姿势动作、衣裙全部细节、头部花朵配饰、原构图、机位、视角、透视、人物大小与位置完全不变。仅将原图背景替换为参考图中的花卉自然环境，继承其大型浅色花朵、天空、草地与野花的空间层次，但只用于人物背后的背景区域，不改变人物轮廓和前景关系，适当添加遮挡人物的草叶。根据参考图环境重建自然光照方向、色温、阴影和景深，使人物与环境真实融合；保留真实毛孔、细微肤色变化和服装面料纹理。避免人物身份或服装变化、构图裁切、透视错位。衣服裙摆边缘与场景融合，不显假，去掉参考图中的人物"
           },
           {
             "id": "variant-1791269904419-g11d5l",
             "name": "方案 2",
             "description": "",
-            "imageUrl": "/preset-assets/929b8c31cf1196de.png",
+            "imageUrl": "/preset-assets/929b8c31cf1196de.jpg",
             "prompt": "以原图为唯一主体基准：保持人物身份、脸型五官、面部比例、发型发际线、表情神态、身体比例、姿势动作、衣裙全部细节、头部花朵配饰、原构图、机位、视角、透视、人物大小与位置完全不变。仅将原图背景替换为参考图中的花卉自然环境，继承其大型浅色花朵、天空、草地与野花的空间层次，但只用于人物背后的背景区域，不改变人物轮廓和前景关系，适当添加遮挡人物的草叶。根据参考图环境重建自然光照方向、色温、阴影和景深，使人物与环境真实融合；保留真实毛孔、细微肤色变化和服装面料纹理。避免人物身份或服装变化、构图裁切、透视错位。衣服裙摆边缘与场景融合，不显假，去掉参考图中的人物"
           },
           {
@@ -527,49 +527,49 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791681206594-087j4q",
             "name": "方案 4",
             "description": "",
-            "imageUrl": "/preset-assets/e388df8ce2eb444c.png",
+            "imageUrl": "/preset-assets/e388df8ce2eb444c.jpg",
             "prompt": "以原图为唯一主体基准：保持人物身份、脸型五官、面部比例、发型发际线、表情神态、身体比例、姿势动作、衣裙全部细节、头部花朵配饰、原构图、机位、视角、透视、人物大小与位置完全不变。仅将原图背景替换为参考图中的花卉自然环境，继承其大型浅色花朵、天空、草地与野花的空间层次，但只用于人物背后的背景区域，不改变人物轮廓和前景关系，适当添加遮挡人物的草叶。根据参考图环境重建自然光照方向、色温、阴影和景深，使人物与环境真实融合；保留真实毛孔、细微肤色变化和服装面料纹理。避免人物身份或服装变化、构图裁切、透视错位。衣服裙摆边缘与场景融合，不显假，去掉参考图中的人物"
           },
           {
             "id": "variant-1791681216608-rlgi5m",
             "name": "方案 5",
             "description": "",
-            "imageUrl": "/preset-assets/a0d3854678f8e10a.png",
+            "imageUrl": "/preset-assets/a0d3854678f8e10a.jpg",
             "prompt": "以原图为唯一主体基准：保持人物身份、脸型五官、面部比例、发型发际线、表情神态、身体比例、姿势动作、衣裙全部细节、头部花朵配饰、原构图、机位、视角、透视、人物大小与位置完全不变。仅将原图背景替换为参考图中的花卉自然环境，继承其大型浅色花朵、天空、草地与野花的空间层次，但只用于人物背后的背景区域，不改变人物轮廓和前景关系，适当添加遮挡人物的草叶。根据参考图环境重建自然光照方向、色温、阴影和景深，使人物与环境真实融合；保留真实毛孔、细微肤色变化和服装面料纹理。避免人物身份或服装变化、构图裁切、透视错位。衣服裙摆边缘与场景融合，不显假，去掉参考图中的人物"
           },
           {
             "id": "variant-1791681229198-jkprna",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/3e14e1d576b4ee10.png",
+            "imageUrl": "/preset-assets/3e14e1d576b4ee10.jpg",
             "prompt": "以原图为唯一主体基准：保持人物身份、脸型五官、面部比例、发型发际线、表情神态、身体比例、姿势动作、衣裙全部细节、头部花朵配饰、原构图、机位、视角、透视、人物大小与位置完全不变。仅将原图背景替换为参考图中的花卉自然环境，继承其大型浅色花朵、天空、草地与野花的空间层次，但只用于人物背后的背景区域，不改变人物轮廓和前景关系，适当添加遮挡人物的草叶。根据参考图环境重建自然光照方向、色温、阴影和景深，使人物与环境真实融合；保留真实毛孔、细微肤色变化和服装面料纹理。避免人物身份或服装变化、构图裁切、透视错位。衣服裙摆边缘与场景融合，不显假，去掉参考图中的人物"
           },
           {
             "id": "variant-1791681234953-lm7udu",
             "name": "方案 7",
             "description": "",
-            "imageUrl": "/preset-assets/bd8c972bf1d502a4.png",
+            "imageUrl": "/preset-assets/bd8c972bf1d502a4.jpg",
             "prompt": "以原图为唯一主体基准：保持人物身份、脸型五官、面部比例、发型发际线、表情神态、身体比例、姿势动作、衣裙全部细节、头部花朵配饰、原构图、机位、视角、透视、人物大小与位置完全不变。仅将原图背景替换为参考图中的花卉自然环境，继承其大型浅色花朵、天空、草地与野花的空间层次，但只用于人物背后的背景区域，不改变人物轮廓和前景关系，适当添加遮挡人物的草叶。根据参考图环境重建自然光照方向、色温、阴影和景深，使人物与环境真实融合；保留真实毛孔、细微肤色变化和服装面料纹理。避免人物身份或服装变化、构图裁切、透视错位。衣服裙摆边缘与场景融合，不显假，去掉参考图中的人物"
           },
           {
             "id": "variant-1791681241264-tojfdc",
             "name": "方案 8",
             "description": "",
-            "imageUrl": "/preset-assets/6173a55246d08ea0.png",
+            "imageUrl": "/preset-assets/6173a55246d08ea0.jpg",
             "prompt": "以原图为唯一主体基准：保持人物身份、脸型五官、面部比例、发型发际线、表情神态、身体比例、姿势动作、衣裙全部细节、头部花朵配饰、原构图、机位、视角、透视、人物大小与位置完全不变。仅将原图背景替换为参考图中的花卉自然环境，继承其大型浅色花朵、天空、草地与野花的空间层次，但只用于人物背后的背景区域，不改变人物轮廓和前景关系，适当添加遮挡人物的草叶。根据参考图环境重建自然光照方向、色温、阴影和景深，使人物与环境真实融合；保留真实毛孔、细微肤色变化和服装面料纹理。避免人物身份或服装变化、构图裁切、透视错位。衣服裙摆边缘与场景融合，不显假，去掉参考图中的人物"
           },
           {
             "id": "variant-1791681252842-2xjou9",
             "name": "方案 9",
             "description": "",
-            "imageUrl": "/preset-assets/a7acd66ecc51d4d5.png",
+            "imageUrl": "/preset-assets/a7acd66ecc51d4d5.jpg",
             "prompt": "以原图为唯一主体基准：保持人物身份、脸型五官、面部比例、发型发际线、表情神态、身体比例、姿势动作、衣裙全部细节、头部花朵配饰、原构图、机位、视角、透视、人物大小与位置完全不变。仅将原图背景替换为参考图中的花卉自然环境，继承其大型浅色花朵、天空、草地与野花的空间层次，但只用于人物背后的背景区域，不改变人物轮廓和前景关系，适当添加遮挡人物的草叶。根据参考图环境重建自然光照方向、色温、阴影和景深，使人物与环境真实融合；保留真实毛孔、细微肤色变化和服装面料纹理。避免人物身份或服装变化、构图裁切、透视错位。衣服裙摆边缘与场景融合，不显假，去掉参考图中的人物"
           },
           {
             "id": "variant-1791681258424-1pjytl",
             "name": "方案 10",
             "description": "",
-            "imageUrl": "/preset-assets/21c5ad3211948b08.png",
+            "imageUrl": "/preset-assets/21c5ad3211948b08.jpg",
             "prompt": "以原图为唯一主体基准：保持人物身份、脸型五官、面部比例、发型发际线、表情神态、身体比例、姿势动作、衣裙全部细节、头部花朵配饰、原构图、机位、视角、透视、人物大小与位置完全不变。仅将原图背景替换为参考图中的花卉自然环境，继承其大型浅色花朵、天空、草地与野花的空间层次，但只用于人物背后的背景区域，不改变人物轮廓和前景关系，适当添加遮挡人物的草叶。根据参考图环境重建自然光照方向、色温、阴影和景深，使人物与环境真实融合；保留真实毛孔、细微肤色变化和服装面料纹理。避免人物身份或服装变化、构图裁切、透视错位。衣服裙摆边缘与场景融合，不显假，去掉参考图中的人物"
           }
         ]
@@ -579,7 +579,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "灰姑娘",
         "category": "未分类",
         "description": "",
-        "coverUrl": "/preset-assets/41408f2b01455a7e.png",
+        "coverUrl": "/preset-assets/41408f2b01455a7e.jpg",
         "ratio": "auto",
         "resolution": "4K",
         "prompt": "保持原图中的人物，姿势，动作，表情，构图，视角不变，将原图人物融合到参考图的相似场景中，并使用参考图相似的环境中的光线,光比，光线氛围，光线种类，光影，光效，辉光氛围，方向、明暗层次受光关系、阴影结构、氛围辉光和整体光影视觉风格保留原图人物的脸部五官，面貌，配饰，衣服、发型、神态，姿和身体比例不变，要求环境与人物融合自然、真实统一。去掉参考图中的人物。相似的环境，背景有城堡，城堡，苹果，南瓜，人物坐在石头上",
@@ -588,14 +588,14 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791078771209-vv8g1h",
             "name": "1",
             "description": "坐在石头上看书",
-            "imageUrl": "/preset-assets/41408f2b01455a7e.png",
+            "imageUrl": "/preset-assets/41408f2b01455a7e.jpg",
             "prompt": "保持原图中的人物，姿势，动作，表情，构图，视角不变，将原图人物融合到参考图的相似场景中，并使用参考图相似的环境中的光线,光比，光线氛围，光线种类，光影，光效，辉光氛围，方向、明暗层次受光关系、阴影结构、氛围辉光和整体光影视觉风格保留原图人物的脸部五官，面貌，配饰，衣服、发型、神态，姿和身体比例不变，要求环境与人物融合自然、真实统一。去掉参考图中的人物。相似的环境，背景有城堡，城堡，苹果，南瓜，人物坐在石头上"
           },
           {
             "id": "variant-1791078771209-meihr8",
             "name": "2",
             "description": "半身站在看书",
-            "imageUrl": "/preset-assets/5b80c0f303187159.png",
+            "imageUrl": "/preset-assets/5b80c0f303187159.jpg",
             "prompt": "保持原图中的人物，姿势，动作，表情，构图，视角不变，将原图人物融合到参考图的相似场景中，并使用参考图相似的环境中的光线,光比，光线氛围，光线种类，光影，光效，辉光氛围，方向、明暗层次受光关系、阴影结构、氛围辉光和整体光影视觉风格保留原图人物的脸部五官，面貌，配饰，衣服、发型、神态，姿和身体比例不变，要求环境与人物融合自然、真实统一。去掉参考图中的人物。相似的环境，背景有城堡，"
           },
           {
@@ -723,7 +723,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "花船俯拍",
         "category": "未分类",
         "description": "",
-        "coverUrl": "/preset-assets/3105d4cc56b3f962.png",
+        "coverUrl": "/preset-assets/3105d4cc56b3f962.jpg",
         "ratio": "auto",
         "resolution": "4K",
         "prompt": "请以我上传的图作为原图主体，以参考图作为背景参考图。保持原图中的主体人物身份、五官、服装、姿势和构图关系不变，仅替换或迁移参考图的背景场景、空间氛围、环境元素和景深表现。要求主体与新背景在透视、光线、色温、景深和空间关系上统一自然，不出现抠图感、边缘发灰、穿帮或背景与人物不协调的问题。整体效果真实、干净、有商业感。背景需要匹配原图中得机位，原图中有透明花船船则不要额外添加船，不要文字水印",
@@ -806,7 +806,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "水域苗疆",
         "category": "未分类",
         "description": "",
-        "coverUrl": "/preset-assets/ad9c1bcd287b61dc.png",
+        "coverUrl": "/preset-assets/ad9c1bcd287b61dc.jpg",
         "ratio": "auto",
         "resolution": "4K",
         "prompt": "",
@@ -815,7 +815,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "preset-1785127065267-69zr09-default",
             "name": "默认方案",
             "description": "",
-            "imageUrl": "/preset-assets/ad9c1bcd287b61dc.png",
+            "imageUrl": "/preset-assets/ad9c1bcd287b61dc.jpg",
             "prompt": ""
           }
         ]
@@ -825,7 +825,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "云镜天使蓝天",
         "category": "未分类",
         "description": "",
-        "coverUrl": "/preset-assets/ebcb2d5244fdd4f5.png",
+        "coverUrl": "/preset-assets/ebcb2d5244fdd4f5.jpg",
         "ratio": "auto",
         "resolution": "4K",
         "prompt": "",
@@ -834,7 +834,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "preset-1785122520175-zrv54a-default",
             "name": "默认方案",
             "description": "",
-            "imageUrl": "/preset-assets/ebcb2d5244fdd4f5.png",
+            "imageUrl": "/preset-assets/ebcb2d5244fdd4f5.jpg",
             "prompt": ""
           }
         ]
@@ -1336,7 +1336,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791797393442-pwt2uh",
             "name": "方案 28",
             "description": "",
-            "imageUrl": "/preset-assets/072b33cf9f36f51a.png",
+            "imageUrl": "/preset-assets/072b33cf9f36f51a.jpg",
             "prompt": ""
           },
           {
@@ -1381,7 +1381,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "油画外景站姿",
         "category": "油画外景站姿",
         "description": "",
-        "coverUrl": "/preset-assets/4e634bc6a61c693e.png",
+        "coverUrl": "/preset-assets/4e634bc6a61c693e.jpg",
         "ratio": "auto",
         "resolution": "2K",
         "prompt": "",
@@ -1390,7 +1390,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791797014209-qa204n",
             "name": "默认方案",
             "description": "油画外景站姿原方案",
-            "imageUrl": "/preset-assets/4e634bc6a61c693e.png",
+            "imageUrl": "/preset-assets/4e634bc6a61c693e.jpg",
             "prompt": ""
           },
           {
@@ -1551,7 +1551,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791797187258-sufotj",
             "name": "方案 24",
             "description": "",
-            "imageUrl": "/preset-assets/5dd909cba6c1a1ad.png",
+            "imageUrl": "/preset-assets/5dd909cba6c1a1ad.jpg",
             "prompt": ""
           }
         ]
@@ -1783,21 +1783,21 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791514101820-txgzkm",
             "name": "默认方案",
             "description": "主预设原方案",
-            "imageUrl": "/preset-assets/9eb06463bdff44bf.png",
+            "imageUrl": "/preset-assets/9eb06463bdff44bf.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791514101820-twg7xx",
             "name": "方案 2",
             "description": "",
-            "imageUrl": "/preset-assets/f09d3ee98243dd3f.png",
+            "imageUrl": "/preset-assets/f09d3ee98243dd3f.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791514106812-zxfden",
             "name": "方案 3",
             "description": "",
-            "imageUrl": "/preset-assets/22bdff70edf3e4d5.png",
+            "imageUrl": "/preset-assets/22bdff70edf3e4d5.jpg",
             "prompt": ""
           },
           {
@@ -1811,49 +1811,49 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791514115853-0y2zdv",
             "name": "方案 5",
             "description": "",
-            "imageUrl": "/preset-assets/e221d063def2ef01.png",
+            "imageUrl": "/preset-assets/e221d063def2ef01.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791514120298-yxbflb",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/7b9efdfe5a7d4d99.png",
+            "imageUrl": "/preset-assets/7b9efdfe5a7d4d99.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791514124517-46auv7",
             "name": "方案 7",
             "description": "",
-            "imageUrl": "/preset-assets/b84e0faa2fdef40b.png",
+            "imageUrl": "/preset-assets/b84e0faa2fdef40b.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791514128828-8h33bl",
             "name": "方案 8",
             "description": "",
-            "imageUrl": "/preset-assets/2e7f848aa713eef8.png",
+            "imageUrl": "/preset-assets/2e7f848aa713eef8.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791514132454-b9k88j",
             "name": "方案 9",
             "description": "",
-            "imageUrl": "/preset-assets/a9b3cc29f79a71a1.png",
+            "imageUrl": "/preset-assets/a9b3cc29f79a71a1.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791514136403-86x60f",
             "name": "方案 10",
             "description": "",
-            "imageUrl": "/preset-assets/9bcbf9ca3cde6ab2.png",
+            "imageUrl": "/preset-assets/9bcbf9ca3cde6ab2.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791514140866-i4ftwt",
             "name": "方案 11",
             "description": "",
-            "imageUrl": "/preset-assets/930b76e5ee4f65ef.png",
+            "imageUrl": "/preset-assets/930b76e5ee4f65ef.jpg",
             "prompt": ""
           },
           {
@@ -1919,7 +1919,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "新生儿1",
         "category": "新生儿",
         "description": "",
-        "coverUrl": "/preset-assets/0fd2bce66ea256a3.png",
+        "coverUrl": "/preset-assets/0fd2bce66ea256a3.jpg",
         "ratio": "auto",
         "resolution": "4K",
         "prompt": "",
@@ -1928,56 +1928,56 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1790932301717-mq3hle",
             "name": "默认方案",
             "description": "新生儿1原方案",
-            "imageUrl": "/preset-assets/81fe84f2d6bcaffe.png",
+            "imageUrl": "/preset-assets/81fe84f2d6bcaffe.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1790932301717-en9392",
             "name": "方案 2",
             "description": "",
-            "imageUrl": "/preset-assets/bd2e69f1281d38e6.png",
+            "imageUrl": "/preset-assets/bd2e69f1281d38e6.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512376179-xeft3o",
             "name": "方案 3",
             "description": "",
-            "imageUrl": "/preset-assets/554e6aac494a8246.png",
+            "imageUrl": "/preset-assets/554e6aac494a8246.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512383596-ibkzlx",
             "name": "方案 4",
             "description": "",
-            "imageUrl": "/preset-assets/2c1dfaef64537a36.png",
+            "imageUrl": "/preset-assets/2c1dfaef64537a36.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512389488-a2v9f6",
             "name": "方案 5",
             "description": "",
-            "imageUrl": "/preset-assets/0112401943e94b02.png",
+            "imageUrl": "/preset-assets/0112401943e94b02.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512397692-cjocgm",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/fe24c66e3bbbeec5.png",
+            "imageUrl": "/preset-assets/fe24c66e3bbbeec5.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512408303-cskb70",
             "name": "方案 7",
             "description": "",
-            "imageUrl": "/preset-assets/7742c927d9fb0e96.png",
+            "imageUrl": "/preset-assets/7742c927d9fb0e96.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512413713-d9m6pw",
             "name": "方案 8",
             "description": "",
-            "imageUrl": "/preset-assets/413bb0c9a43eb571.png",
+            "imageUrl": "/preset-assets/413bb0c9a43eb571.jpg",
             "prompt": ""
           },
           {
@@ -1998,105 +1998,105 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791512430810-m2slgo",
             "name": "方案 11",
             "description": "",
-            "imageUrl": "/preset-assets/2c65b02cd0527ead.png",
+            "imageUrl": "/preset-assets/2c65b02cd0527ead.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512435345-g9t7po",
             "name": "方案 12",
             "description": "",
-            "imageUrl": "/preset-assets/0a868044b7869170.png",
+            "imageUrl": "/preset-assets/0a868044b7869170.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512439730-sr0x6h",
             "name": "方案 13",
             "description": "",
-            "imageUrl": "/preset-assets/8f425340981035f9.png",
+            "imageUrl": "/preset-assets/8f425340981035f9.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512449256-f8rxy6",
             "name": "方案 14",
             "description": "",
-            "imageUrl": "/preset-assets/8359ebb5655c6d36.png",
+            "imageUrl": "/preset-assets/8359ebb5655c6d36.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512453615-w0awhm",
             "name": "方案 15",
             "description": "",
-            "imageUrl": "/preset-assets/07874324c3bb7f0a.png",
+            "imageUrl": "/preset-assets/07874324c3bb7f0a.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512462885-j0jpcb",
             "name": "方案 16",
             "description": "",
-            "imageUrl": "/preset-assets/064001ffee10a2be.png",
+            "imageUrl": "/preset-assets/064001ffee10a2be.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512468517-ylfyq6",
             "name": "方案 17",
             "description": "",
-            "imageUrl": "/preset-assets/452670172d55f4dd.png",
+            "imageUrl": "/preset-assets/452670172d55f4dd.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512473774-18n5n1",
             "name": "方案 18",
             "description": "",
-            "imageUrl": "/preset-assets/33fdb53dcebe9e32.png",
+            "imageUrl": "/preset-assets/33fdb53dcebe9e32.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512484410-xrc075",
             "name": "方案 19",
             "description": "",
-            "imageUrl": "/preset-assets/e9092ced209872fc.png",
+            "imageUrl": "/preset-assets/e9092ced209872fc.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791512489613-48jur3",
             "name": "方案 20",
             "description": "",
-            "imageUrl": "/preset-assets/fe2c01b7471d6b7f.png",
+            "imageUrl": "/preset-assets/fe2c01b7471d6b7f.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791785439747-1n4w2d",
             "name": "方案 21",
             "description": "",
-            "imageUrl": "/preset-assets/ddc2f1dc67dd9d25.png",
+            "imageUrl": "/preset-assets/ddc2f1dc67dd9d25.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791785446099-lrc5tw",
             "name": "方案 22",
             "description": "",
-            "imageUrl": "/preset-assets/c3719f25a0c11995.png",
+            "imageUrl": "/preset-assets/c3719f25a0c11995.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791785449538-1a02bw",
             "name": "方案 23",
             "description": "",
-            "imageUrl": "/preset-assets/d14b4cdd0acaeb46.png",
+            "imageUrl": "/preset-assets/d14b4cdd0acaeb46.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791785452470-nqocna",
             "name": "方案 24",
             "description": "",
-            "imageUrl": "/preset-assets/bf8278f856c9eac0.png",
+            "imageUrl": "/preset-assets/bf8278f856c9eac0.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791785456906-oarxat",
             "name": "方案 25",
             "description": "",
-            "imageUrl": "/preset-assets/997aa4beae8ed91d.png",
+            "imageUrl": "/preset-assets/997aa4beae8ed91d.jpg",
             "prompt": ""
           },
           {
@@ -2174,7 +2174,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792299560065-vf4rjs",
             "name": "方案2",
             "description": "",
-            "imageUrl": "/preset-assets/a22d6c44a7339ec4.png",
+            "imageUrl": "/preset-assets/a22d6c44a7339ec4.jpg",
             "prompt": ""
           },
           {
@@ -2205,7 +2205,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "三角光",
         "category": "三角光",
         "description": "",
-        "coverUrl": "/preset-assets/8130063673431d1b.png",
+        "coverUrl": "/preset-assets/8130063673431d1b.jpg",
         "ratio": "auto",
         "resolution": "2K",
         "prompt": "",
@@ -2214,7 +2214,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792299451701-6cl9ii",
             "name": "方案1",
             "description": "",
-            "imageUrl": "/preset-assets/8130063673431d1b.png",
+            "imageUrl": "/preset-assets/8130063673431d1b.jpg",
             "prompt": ""
           },
           {
@@ -2228,21 +2228,21 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792299453331-2fwref",
             "name": "方案3",
             "description": "",
-            "imageUrl": "/preset-assets/727500a6f891cb2f.png",
+            "imageUrl": "/preset-assets/727500a6f891cb2f.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792299453569-hd585t",
             "name": "方案4",
             "description": "",
-            "imageUrl": "/preset-assets/5657f73b76e74da3.png",
+            "imageUrl": "/preset-assets/5657f73b76e74da3.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792299454286-bf3v7h",
             "name": "方案5",
             "description": "",
-            "imageUrl": "/preset-assets/4d9b5a918ac282e2.png",
+            "imageUrl": "/preset-assets/4d9b5a918ac282e2.jpg",
             "prompt": ""
           }
         ]
@@ -2252,7 +2252,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "逆光",
         "category": "逆光",
         "description": "",
-        "coverUrl": "/preset-assets/a1bc9ea4137dae95.png",
+        "coverUrl": "/preset-assets/a1bc9ea4137dae95.jpg",
         "ratio": "auto",
         "resolution": "2K",
         "prompt": "",
@@ -2261,7 +2261,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792299299351-jcyiro",
             "name": "默认方案",
             "description": "逆光原方案",
-            "imageUrl": "/preset-assets/a1bc9ea4137dae95.png",
+            "imageUrl": "/preset-assets/a1bc9ea4137dae95.jpg",
             "prompt": ""
           },
           {
@@ -2275,21 +2275,21 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792299300252-tua5cf",
             "name": "方案3",
             "description": "",
-            "imageUrl": "/preset-assets/7ecf8da446d016a1.png",
+            "imageUrl": "/preset-assets/7ecf8da446d016a1.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792299301441-ocjh2z",
             "name": "方案4",
             "description": "",
-            "imageUrl": "/preset-assets/cd398f156140227a.png",
+            "imageUrl": "/preset-assets/cd398f156140227a.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792299301869-7ode5i",
             "name": "方案5",
             "description": "",
-            "imageUrl": "/preset-assets/2028c8c4f5387a35.png",
+            "imageUrl": "/preset-assets/2028c8c4f5387a35.jpg",
             "prompt": ""
           },
           {
@@ -2310,7 +2310,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792299305977-mm6snv",
             "name": "方案8",
             "description": "",
-            "imageUrl": "/preset-assets/0e50b7b84d5b0269.png",
+            "imageUrl": "/preset-assets/0e50b7b84d5b0269.jpg",
             "prompt": ""
           },
           {
@@ -2327,7 +2327,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "局部光",
         "category": "局部光",
         "description": "",
-        "coverUrl": "/preset-assets/575f40e7a3cf748d.png",
+        "coverUrl": "/preset-assets/575f40e7a3cf748d.jpg",
         "ratio": "auto",
         "resolution": "2K",
         "prompt": "",
@@ -2336,7 +2336,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792297815590-mjhpo4",
             "name": "默认方案",
             "description": "局部光原方案",
-            "imageUrl": "/preset-assets/575f40e7a3cf748d.png",
+            "imageUrl": "/preset-assets/575f40e7a3cf748d.jpg",
             "prompt": ""
           },
           {
@@ -2364,14 +2364,14 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792297818542-hx6uc6",
             "name": "方案5",
             "description": "",
-            "imageUrl": "/preset-assets/b366b4a06330e8c0.png",
+            "imageUrl": "/preset-assets/b366b4a06330e8c0.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297819195-cp3qnn",
             "name": "方案6",
             "description": "",
-            "imageUrl": "/preset-assets/42700c2b9b5a1eaa.png",
+            "imageUrl": "/preset-assets/42700c2b9b5a1eaa.jpg",
             "prompt": ""
           },
           {
@@ -2385,21 +2385,21 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792297825942-3pwrqu",
             "name": "方案8",
             "description": "",
-            "imageUrl": "/preset-assets/9c07440e3561c925.png",
+            "imageUrl": "/preset-assets/9c07440e3561c925.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297826551-izfhkj",
             "name": "方案9",
             "description": "",
-            "imageUrl": "/preset-assets/2e3ff9f64eed205d.png",
+            "imageUrl": "/preset-assets/2e3ff9f64eed205d.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297827344-2swtdh",
             "name": "方案10",
             "description": "",
-            "imageUrl": "/preset-assets/75a791fda212f6f4.png",
+            "imageUrl": "/preset-assets/75a791fda212f6f4.jpg",
             "prompt": ""
           },
           {
@@ -2427,49 +2427,49 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792297829979-52kpuk",
             "name": "方案14",
             "description": "",
-            "imageUrl": "/preset-assets/3243d7a806086f00.png",
+            "imageUrl": "/preset-assets/3243d7a806086f00.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297830294-s4sjq9",
             "name": "方案15",
             "description": "",
-            "imageUrl": "/preset-assets/5bc35b17a81cbc27.png",
+            "imageUrl": "/preset-assets/5bc35b17a81cbc27.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297830862-p8h74v",
             "name": "方案16",
             "description": "",
-            "imageUrl": "/preset-assets/87df1a05b69786c8.png",
+            "imageUrl": "/preset-assets/87df1a05b69786c8.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297831257-oczgvb",
             "name": "方案17",
             "description": "",
-            "imageUrl": "/preset-assets/ebc258dcbe499931.png",
+            "imageUrl": "/preset-assets/ebc258dcbe499931.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297831998-60at7k",
             "name": "方案18",
             "description": "",
-            "imageUrl": "/preset-assets/aa5e11b5cfb42ccf.png",
+            "imageUrl": "/preset-assets/aa5e11b5cfb42ccf.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297832675-61b9sd",
             "name": "方案19",
             "description": "",
-            "imageUrl": "/preset-assets/6a314b0c10c90f88.png",
+            "imageUrl": "/preset-assets/6a314b0c10c90f88.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297833172-g9vr38",
             "name": "方案20",
             "description": "",
-            "imageUrl": "/preset-assets/d381ee2a8d26426b.png",
+            "imageUrl": "/preset-assets/d381ee2a8d26426b.jpg",
             "prompt": ""
           },
           {
@@ -2525,14 +2525,14 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792297873849-4944dc",
             "name": "方案28",
             "description": "",
-            "imageUrl": "/preset-assets/b3809472eec6ce7f.png",
+            "imageUrl": "/preset-assets/b3809472eec6ce7f.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297874181-2t4im9",
             "name": "方案29",
             "description": "",
-            "imageUrl": "/preset-assets/d6264dbf5a1cc28e.png",
+            "imageUrl": "/preset-assets/d6264dbf5a1cc28e.jpg",
             "prompt": ""
           },
           {
@@ -2595,35 +2595,35 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792297878605-lb0ufj",
             "name": "方案38",
             "description": "",
-            "imageUrl": "/preset-assets/7ad383aded3f0e2e.png",
+            "imageUrl": "/preset-assets/7ad383aded3f0e2e.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297878919-3qlhxg",
             "name": "方案39",
             "description": "",
-            "imageUrl": "/preset-assets/4cc5127cec984c9f.png",
+            "imageUrl": "/preset-assets/4cc5127cec984c9f.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297879816-f682wq",
             "name": "方案40",
             "description": "",
-            "imageUrl": "/preset-assets/bfcd27d1085b36ae.png",
+            "imageUrl": "/preset-assets/bfcd27d1085b36ae.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297880850-dwffiz",
             "name": "方案41",
             "description": "",
-            "imageUrl": "/preset-assets/2132bd03a64cc1dc.png",
+            "imageUrl": "/preset-assets/2132bd03a64cc1dc.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297881543-xompxy",
             "name": "方案42",
             "description": "",
-            "imageUrl": "/preset-assets/4ed293b826bd2f71.png",
+            "imageUrl": "/preset-assets/4ed293b826bd2f71.jpg",
             "prompt": ""
           },
           {
@@ -2637,7 +2637,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792297882902-jguc8o",
             "name": "方案44",
             "description": "",
-            "imageUrl": "/preset-assets/c9d6562f3e9682a8.png",
+            "imageUrl": "/preset-assets/c9d6562f3e9682a8.jpg",
             "prompt": ""
           },
           {
@@ -2658,28 +2658,28 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792297884084-095c2c",
             "name": "方案47",
             "description": "",
-            "imageUrl": "/preset-assets/01def1e7a4fb10d5.png",
+            "imageUrl": "/preset-assets/01def1e7a4fb10d5.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297884764-z9f73s",
             "name": "方案48",
             "description": "",
-            "imageUrl": "/preset-assets/901fff23d3f091e0.png",
+            "imageUrl": "/preset-assets/901fff23d3f091e0.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297885844-yul5v2",
             "name": "方案49",
             "description": "",
-            "imageUrl": "/preset-assets/8ca106d252e19ee2.png",
+            "imageUrl": "/preset-assets/8ca106d252e19ee2.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297886503-002ki2",
             "name": "方案50",
             "description": "",
-            "imageUrl": "/preset-assets/240ece389368a2ca.png",
+            "imageUrl": "/preset-assets/240ece389368a2ca.jpg",
             "prompt": ""
           }
         ]
@@ -2689,7 +2689,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "混合光",
         "category": "未分类",
         "description": "",
-        "coverUrl": "/preset-assets/19cecd9114398cd9.png",
+        "coverUrl": "/preset-assets/19cecd9114398cd9.jpg",
         "ratio": "auto",
         "resolution": "2K",
         "prompt": "",
@@ -2698,7 +2698,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792297004472-2tjme3",
             "name": "默认方案",
             "description": "混合光原方案",
-            "imageUrl": "/preset-assets/19cecd9114398cd9.png",
+            "imageUrl": "/preset-assets/19cecd9114398cd9.jpg",
             "prompt": ""
           },
           {
@@ -2719,91 +2719,91 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792297044493-08dm69",
             "name": "方案 4",
             "description": "",
-            "imageUrl": "/preset-assets/96149cd6083d172e.png",
+            "imageUrl": "/preset-assets/96149cd6083d172e.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297049443-i8asnr",
             "name": "方案 5",
             "description": "",
-            "imageUrl": "/preset-assets/207b5c2a4a24e579.png",
+            "imageUrl": "/preset-assets/207b5c2a4a24e579.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297053974-fec6b3",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/1b4852c91b1424ab.png",
+            "imageUrl": "/preset-assets/1b4852c91b1424ab.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297057107-ctzlgp",
             "name": "方案 7",
             "description": "",
-            "imageUrl": "/preset-assets/d679cc61d39da211.png",
+            "imageUrl": "/preset-assets/d679cc61d39da211.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297059689-wh2qnv",
             "name": "方案 8",
             "description": "",
-            "imageUrl": "/preset-assets/6638f16e4bb5e686.png",
+            "imageUrl": "/preset-assets/6638f16e4bb5e686.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297063002-jw71vr",
             "name": "方案 9",
             "description": "",
-            "imageUrl": "/preset-assets/941e10c3aec08790.png",
+            "imageUrl": "/preset-assets/941e10c3aec08790.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297065976-dozpye",
             "name": "方案 10",
             "description": "",
-            "imageUrl": "/preset-assets/92a9327e47823589.png",
+            "imageUrl": "/preset-assets/92a9327e47823589.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297068841-04mrn0",
             "name": "方案 11",
             "description": "",
-            "imageUrl": "/preset-assets/41788c67be5b5539.png",
+            "imageUrl": "/preset-assets/41788c67be5b5539.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297071755-7lhr25",
             "name": "方案 12",
             "description": "",
-            "imageUrl": "/preset-assets/19fdf71aacd3cf41.png",
+            "imageUrl": "/preset-assets/19fdf71aacd3cf41.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297074426-fhpadp",
             "name": "方案 13",
             "description": "",
-            "imageUrl": "/preset-assets/739918a32ad8198c.png",
+            "imageUrl": "/preset-assets/739918a32ad8198c.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297077233-qipx98",
             "name": "方案 14",
             "description": "",
-            "imageUrl": "/preset-assets/2ce2473d71db845b.png",
+            "imageUrl": "/preset-assets/2ce2473d71db845b.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297079411-zokjcl",
             "name": "方案 15",
             "description": "",
-            "imageUrl": "/preset-assets/43519f91f911b1e7.png",
+            "imageUrl": "/preset-assets/43519f91f911b1e7.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297086519-pv8bb8",
             "name": "方案 16",
             "description": "",
-            "imageUrl": "/preset-assets/ca316208b19b41e9.png",
+            "imageUrl": "/preset-assets/ca316208b19b41e9.jpg",
             "prompt": ""
           },
           {
@@ -2824,28 +2824,28 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792297096420-tqxfci",
             "name": "方案 19",
             "description": "",
-            "imageUrl": "/preset-assets/cec6b41beeabd90c.png",
+            "imageUrl": "/preset-assets/cec6b41beeabd90c.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297101289-rld89z",
             "name": "方案 20",
             "description": "",
-            "imageUrl": "/preset-assets/ec0db611c3933f98.png",
+            "imageUrl": "/preset-assets/ec0db611c3933f98.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297104927-molm7k",
             "name": "方案 21",
             "description": "",
-            "imageUrl": "/preset-assets/6e013ff84289339b.png",
+            "imageUrl": "/preset-assets/6e013ff84289339b.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792297108468-ohwh1f",
             "name": "方案 22",
             "description": "",
-            "imageUrl": "/preset-assets/012758a5f8abda7d.png",
+            "imageUrl": "/preset-assets/012758a5f8abda7d.jpg",
             "prompt": ""
           }
         ]
@@ -2871,14 +2871,14 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791785854048-wx6q7f",
             "name": "方案 2",
             "description": "",
-            "imageUrl": "/preset-assets/71991e15001bfbb5.png",
+            "imageUrl": "/preset-assets/71991e15001bfbb5.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791785856925-63ytsy",
             "name": "方案 3",
             "description": "",
-            "imageUrl": "/preset-assets/283281b5e3a9aedc.png",
+            "imageUrl": "/preset-assets/283281b5e3a9aedc.jpg",
             "prompt": ""
           },
           {
@@ -2899,7 +2899,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791785872164-l59of2",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/671ba9bc514627e6.png",
+            "imageUrl": "/preset-assets/671ba9bc514627e6.jpg",
             "prompt": ""
           },
           {
@@ -3075,7 +3075,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "色彩肖像",
         "category": "色彩肖像",
         "description": "",
-        "coverUrl": "/preset-assets/bd5cfa0723050685.png",
+        "coverUrl": "/preset-assets/bd5cfa0723050685.jpg",
         "ratio": "auto",
         "resolution": "2K",
         "prompt": "",
@@ -3084,7 +3084,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791784767037-s42gfk",
             "name": "默认方案",
             "description": "色彩肖像原方案",
-            "imageUrl": "/preset-assets/bd5cfa0723050685.png",
+            "imageUrl": "/preset-assets/bd5cfa0723050685.jpg",
             "prompt": ""
           },
           {
@@ -3119,7 +3119,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791784789691-8ed9x1",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/4774537a4b1d150f.png",
+            "imageUrl": "/preset-assets/4774537a4b1d150f.jpg",
             "prompt": ""
           },
           {
@@ -3297,7 +3297,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "侧光",
         "category": "侧光",
         "description": "",
-        "coverUrl": "/preset-assets/61144f35a1fbd40b.png",
+        "coverUrl": "/preset-assets/61144f35a1fbd40b.jpg",
         "ratio": "auto",
         "resolution": "2K",
         "prompt": "",
@@ -3306,42 +3306,42 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791777344435-kn3e11",
             "name": "默认方案",
             "description": "侧光原方案",
-            "imageUrl": "/preset-assets/61144f35a1fbd40b.png",
+            "imageUrl": "/preset-assets/61144f35a1fbd40b.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791777344435-hmce97",
             "name": "方案 2",
             "description": "",
-            "imageUrl": "/preset-assets/44b21003800ff110.png",
+            "imageUrl": "/preset-assets/44b21003800ff110.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791777348637-mu9szt",
             "name": "方案 3",
             "description": "",
-            "imageUrl": "/preset-assets/f82dbd7df1258a48.png",
+            "imageUrl": "/preset-assets/f82dbd7df1258a48.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791777354457-vti3rj",
             "name": "方案 4",
             "description": "",
-            "imageUrl": "/preset-assets/107a13e2b1b251c8.png",
+            "imageUrl": "/preset-assets/107a13e2b1b251c8.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791777373283-8bvi3e",
             "name": "方案 5",
             "description": "",
-            "imageUrl": "/preset-assets/278c08364e150083.png",
+            "imageUrl": "/preset-assets/278c08364e150083.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791777377429-vrpjhv",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/7d9fe3df4ab53abe.png",
+            "imageUrl": "/preset-assets/7d9fe3df4ab53abe.jpg",
             "prompt": ""
           },
           {
@@ -3355,7 +3355,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791777390374-y33wep",
             "name": "方案 8",
             "description": "",
-            "imageUrl": "/preset-assets/7adc3bc2a5b3ff35.png",
+            "imageUrl": "/preset-assets/7adc3bc2a5b3ff35.jpg",
             "prompt": ""
           },
           {
@@ -3390,7 +3390,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791777421354-tg2ybb",
             "name": "方案 13",
             "description": "",
-            "imageUrl": "/preset-assets/4b67b8995620e21c.png",
+            "imageUrl": "/preset-assets/4b67b8995620e21c.jpg",
             "prompt": ""
           },
           {
@@ -3407,7 +3407,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "标准多种光",
         "category": "标准多种光",
         "description": "",
-        "coverUrl": "/preset-assets/8c8f7f1939a54260.png",
+        "coverUrl": "/preset-assets/8c8f7f1939a54260.jpg",
         "ratio": "auto",
         "resolution": "2K",
         "prompt": "",
@@ -3416,7 +3416,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791777066197-q0l7cs",
             "name": "默认方案",
             "description": "标准多种光原方案",
-            "imageUrl": "/preset-assets/8c8f7f1939a54260.png",
+            "imageUrl": "/preset-assets/8c8f7f1939a54260.jpg",
             "prompt": ""
           },
           {
@@ -3437,7 +3437,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791777082903-nndgwy",
             "name": "方案 4",
             "description": "",
-            "imageUrl": "/preset-assets/916c2d643967cfa4.png",
+            "imageUrl": "/preset-assets/916c2d643967cfa4.jpg",
             "prompt": ""
           },
           {
@@ -3479,7 +3479,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791777119639-jlfeu4",
             "name": "方案 10",
             "description": "",
-            "imageUrl": "/preset-assets/e9c38af9b02d52f3.png",
+            "imageUrl": "/preset-assets/e9c38af9b02d52f3.jpg",
             "prompt": ""
           }
         ]
@@ -3533,7 +3533,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791776561653-edeebr",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/465b5c3603f95e4c.png",
+            "imageUrl": "/preset-assets/465b5c3603f95e4c.jpg",
             "prompt": ""
           },
           {
@@ -3582,7 +3582,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791776588403-ry8sci",
             "name": "方案 13",
             "description": "",
-            "imageUrl": "/preset-assets/d306c8736e0f123e.png",
+            "imageUrl": "/preset-assets/d306c8736e0f123e.jpg",
             "prompt": ""
           },
           {
@@ -3603,7 +3603,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791776610105-xkpq9l",
             "name": "方案 16",
             "description": "",
-            "imageUrl": "/preset-assets/74602354c060a007.png",
+            "imageUrl": "/preset-assets/74602354c060a007.jpg",
             "prompt": ""
           },
           {
@@ -3624,7 +3624,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791776637700-pz101t",
             "name": "方案 19",
             "description": "",
-            "imageUrl": "/preset-assets/73011e4f789d3ba9.png",
+            "imageUrl": "/preset-assets/73011e4f789d3ba9.jpg",
             "prompt": ""
           },
           {
@@ -3783,7 +3783,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791770457053-345wwd",
             "name": "方案 17",
             "description": "",
-            "imageUrl": "/preset-assets/edadd0b04fe321d6.png",
+            "imageUrl": "/preset-assets/edadd0b04fe321d6.jpg",
             "prompt": ""
           },
           {
@@ -3875,7 +3875,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "女杂志光影",
         "category": "未分类",
         "description": "",
-        "coverUrl": "/preset-assets/af966813f371e3ff.png",
+        "coverUrl": "/preset-assets/af966813f371e3ff.jpg",
         "ratio": "auto",
         "resolution": "2K",
         "prompt": "",
@@ -3884,7 +3884,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791769694764-xg58r4",
             "name": "默认方案",
             "description": "女杂志光影原方案",
-            "imageUrl": "/preset-assets/af966813f371e3ff.png",
+            "imageUrl": "/preset-assets/af966813f371e3ff.jpg",
             "prompt": ""
           },
           {
@@ -3905,7 +3905,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791769703935-h87esg",
             "name": "方案 4",
             "description": "",
-            "imageUrl": "/preset-assets/5bf57df7850e733b.png",
+            "imageUrl": "/preset-assets/5bf57df7850e733b.jpg",
             "prompt": ""
           },
           {
@@ -3919,7 +3919,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791769712703-pfse75",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/27b9e8b888c841d6.png",
+            "imageUrl": "/preset-assets/27b9e8b888c841d6.jpg",
             "prompt": ""
           },
           {
@@ -3961,7 +3961,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791769737120-ui4725",
             "name": "方案 12",
             "description": "",
-            "imageUrl": "/preset-assets/3a143b557bc37fb9.png",
+            "imageUrl": "/preset-assets/3a143b557bc37fb9.jpg",
             "prompt": ""
           }
         ]
@@ -3994,7 +3994,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791769322008-h02a40",
             "name": "方案 3",
             "description": "",
-            "imageUrl": "/preset-assets/651679ba66c51d1f.png",
+            "imageUrl": "/preset-assets/651679ba66c51d1f.jpg",
             "prompt": ""
           },
           {
@@ -4123,7 +4123,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791768974704-thcgri",
             "name": "方案 2",
             "description": "",
-            "imageUrl": "/preset-assets/2154f61e2df051e1.png",
+            "imageUrl": "/preset-assets/2154f61e2df051e1.jpg",
             "prompt": ""
           },
           {
@@ -4151,7 +4151,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791768992580-v82ru1",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/e4ade3517baa5876.png",
+            "imageUrl": "/preset-assets/e4ade3517baa5876.jpg",
             "prompt": ""
           }
         ]
@@ -4256,14 +4256,14 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792305084062-t63ap0",
             "name": "方案8",
             "description": "",
-            "imageUrl": "/preset-assets/a505dae0f859abac.png",
+            "imageUrl": "/preset-assets/a505dae0f859abac.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1792305084156-kimnmo",
             "name": "方案10",
             "description": "",
-            "imageUrl": "/preset-assets/987525a412442bc9.png",
+            "imageUrl": "/preset-assets/987525a412442bc9.jpg",
             "prompt": ""
           },
           {
@@ -4277,7 +4277,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792305431253-5ie9ic",
             "name": "方案12",
             "description": "",
-            "imageUrl": "/preset-assets/219aa32971c5f9ea.png",
+            "imageUrl": "/preset-assets/219aa32971c5f9ea.jpg",
             "prompt": ""
           },
           {
@@ -4382,7 +4382,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792305431825-mxcbb4",
             "name": "方案27",
             "description": "",
-            "imageUrl": "/preset-assets/ebef448d82533973.png",
+            "imageUrl": "/preset-assets/ebef448d82533973.jpg",
             "prompt": ""
           },
           {
@@ -4452,7 +4452,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792305432259-fkzyri",
             "name": "方案38",
             "description": "",
-            "imageUrl": "/preset-assets/74493139295c4568.png",
+            "imageUrl": "/preset-assets/74493139295c4568.jpg",
             "prompt": ""
           },
           {
@@ -4487,7 +4487,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1792305432491-jlnyp4",
             "name": "方案43",
             "description": "",
-            "imageUrl": "/preset-assets/b755988ed372748e.png",
+            "imageUrl": "/preset-assets/b755988ed372748e.jpg",
             "prompt": ""
           },
           {
@@ -5153,14 +5153,14 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791785854048-wx6q7f",
             "name": "方案 2",
             "description": "",
-            "imageUrl": "/preset-assets/71991e15001bfbb5.png",
+            "imageUrl": "/preset-assets/71991e15001bfbb5.jpg",
             "prompt": ""
           },
           {
             "id": "variant-1791785856925-63ytsy",
             "name": "方案 3",
             "description": "",
-            "imageUrl": "/preset-assets/283281b5e3a9aedc.png",
+            "imageUrl": "/preset-assets/283281b5e3a9aedc.jpg",
             "prompt": ""
           },
           {
@@ -5181,7 +5181,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791785872164-l59of2",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/671ba9bc514627e6.png",
+            "imageUrl": "/preset-assets/671ba9bc514627e6.jpg",
             "prompt": ""
           },
           {
@@ -5357,7 +5357,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
         "name": "色彩室内肖像",
         "category": "色彩肖像",
         "description": "",
-        "coverUrl": "/preset-assets/bd5cfa0723050685.png",
+        "coverUrl": "/preset-assets/bd5cfa0723050685.jpg",
         "ratio": "auto",
         "resolution": "2K",
         "prompt": "",
@@ -5366,7 +5366,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791784767037-s42gfk",
             "name": "默认方案",
             "description": "色彩肖像原方案",
-            "imageUrl": "/preset-assets/bd5cfa0723050685.png",
+            "imageUrl": "/preset-assets/bd5cfa0723050685.jpg",
             "prompt": ""
           },
           {
@@ -5401,7 +5401,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791784789691-8ed9x1",
             "name": "方案 6",
             "description": "",
-            "imageUrl": "/preset-assets/4774537a4b1d150f.png",
+            "imageUrl": "/preset-assets/4774537a4b1d150f.jpg",
             "prompt": ""
           },
           {
@@ -5840,7 +5840,7 @@ export const COMMERCIAL_LIBRARIES: Record<CommercialLibraryKey, CommercialLibrar
             "id": "variant-1791770457053-345wwd",
             "name": "方案 17",
             "description": "",
-            "imageUrl": "/preset-assets/edadd0b04fe321d6.png",
+            "imageUrl": "/preset-assets/edadd0b04fe321d6.jpg",
             "prompt": ""
           },
           {

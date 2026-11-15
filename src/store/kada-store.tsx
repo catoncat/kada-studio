@@ -10,11 +10,9 @@ import React, {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { sizesForRatio } from "@/lib/image-output";
 import {
-  ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS,
-  BUILTIN_IMAGE_MODELS,
   DEFAULT_KADA_SETTINGS,
-  HOSTED_QUOTA_IMAGE_MODELS,
   LEGACY_ADULT_DEMO_NAMES,
   SAMPLE_STUDIO_ASSETS,
   SAMPLE_STUDIO_RAW_LIST,
@@ -31,7 +29,7 @@ import {
   type DeliverablePairSourceMode,
   type DeliverableRecipe,
   type DeliverableRevision,
-  type GatewayPingStatus,
+  type ManagedModelOption,
   type GenerationJob,
   type GridCropRelayPayload,
   type IdentityCard,
@@ -71,11 +69,9 @@ import {
 } from "@/lib/idb";
 import {
   executeKadaGenerate,
-  testGatewayConnection,
+  loadManagedModels,
   type KadaGenerateParams,
 } from "@/lib/ai-client";
-import { consumeUnlockCodeFromWindowLocation } from "@/lib/access-code-input";
-import { isOpenAiImagesModel } from "@/lib/prompt-compiler";
 
 export interface CreateDeliverableInput {
   id?: string;
@@ -172,6 +168,7 @@ export interface KadaStoreContextValue {
   orderName: string;
   setOrderName: (name: string) => void;
   resetOrderSession: (newOrderName?: string) => Promise<void>;
+  persistOrderSession: () => Promise<void>;
 
   activeWorkspace: WorkspaceId;
   setActiveWorkspace: (workspace: WorkspaceId) => void;
@@ -189,12 +186,8 @@ export interface KadaStoreContextValue {
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
   guideOpen: boolean;
   setGuideOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  unlockOpen: boolean;
-  setUnlockOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  needsAccessUnlock: boolean;
-
-  gatewayStatus: GatewayPingStatus;
-  pingGateway: (overrideSettings?: KadaSettings) => Promise<GatewayPingStatus>;
+  managedModels: ManagedModelOption[];
+  refreshModels: () => Promise<void>;
 
   // 客片原图池与三视图身份卡
   rawPool: RawPhotoItem[];
@@ -392,33 +385,20 @@ function defaultOrderName(): string {
   return `${datePart}_客单精修`;
 }
 
-function pickFirstOnlineImageModel(
-  availableModelIds: string[],
-  isRestrictedHostedQuota = false,
-  preferredAllowedIds?: string[]
-): string | null {
-  const onlineSet = new Set(availableModelIds);
-  const candidateIds =
-    preferredAllowedIds && preferredAllowedIds.length > 0
-      ? preferredAllowedIds
-      : (isRestrictedHostedQuota
-          ? HOSTED_QUOTA_IMAGE_MODELS
-          : BUILTIN_IMAGE_MODELS
-        ).map((m) => m.id);
-  const builtinMatch = candidateIds.find((id) => onlineSet.has(id));
-  if (builtinMatch) return builtinMatch;
-
-  if (isRestrictedHostedQuota) {
-    return null;
-  }
-
-  const heuristicMatch = availableModelIds.find(
-    (id) => isOpenAiImagesModel(id) || /image/i.test(id)
-  );
-  return heuristicMatch || null;
+function chooseImageOutput(
+  settings: KadaSettings,
+  models: ManagedModelOption[]
+): Pick<KadaSettings, "ratio" | "imageOutputSize"> {
+  const model = models.find(({ kind, modelId }) => kind === "image" && modelId === settings.imageModelId);
+  if (!model) return { ratio: settings.ratio, imageOutputSize: settings.imageOutputSize };
+  const sizes = sizesForRatio(model.outputSizes ?? [], settings.ratio);
+  return {
+    ratio: sizes.length ? settings.ratio : "auto",
+    imageOutputSize: sizes.includes(settings.imageOutputSize ?? "") ? settings.imageOutputSize : undefined,
+  };
 }
 
-export function KadaProvider({ children }: { children: React.ReactNode }) {
+export function KadaProvider({ accountId, children }: { accountId: string; children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [orderName, setOrderName] = useState<string>(defaultOrderName);
 
@@ -434,15 +414,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<KadaSettings>(DEFAULT_KADA_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
-  const [unlockOpen, setUnlockOpen] = useState(false);
-  const [gatewayStatus, setGatewayStatus] = useState<GatewayPingStatus>({
-    ok: false,
-    latencyMs: null,
-    mode: DEFAULT_KADA_SETTINGS.apiMode,
-    endpoint: DEFAULT_KADA_SETTINGS.endpoint,
-    message: "待检测",
-    checkedAt: null,
-  });
+  const [managedModels, setManagedModels] = useState<ManagedModelOption[]>([]);
+  const modelsRef = useRef<ManagedModelOption[]>([]);
 
   const [rawPool, setRawPool] = useState<RawPhotoItem[]>([]);
   const [selectedRawIds, setSelectedRawIds] = useState<string[]>([]);
@@ -485,9 +458,6 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
 
   // Refs for fresh state inside async schedulers & timers
   const settingsRef = useRef(settings);
-  const gatewayStatusRef = useRef(gatewayStatus);
-  const settingsOpenRef = useRef(settingsOpen);
-  const guideOpenRef = useRef(guideOpen);
   const rawPoolRef = useRef(rawPool);
   const identityCardRef = useRef(identityCard);
   const deliverablesRef = useRef(deliverables);
@@ -501,24 +471,10 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     side: 0,
   });
   const lastSessionSaveWarnAtRef = useRef(0);
-  const skipNextHydratedPingRef = useRef(false);
-  const hasAutoPromptedUnlockRef = useRef(false);
 
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
-
-  useEffect(() => {
-    gatewayStatusRef.current = gatewayStatus;
-  }, [gatewayStatus]);
-
-  useEffect(() => {
-    settingsOpenRef.current = settingsOpen;
-  }, [settingsOpen]);
-
-  useEffect(() => {
-    guideOpenRef.current = guideOpen;
-  }, [guideOpen]);
 
   useEffect(() => {
     rawPoolRef.current = rawPool;
@@ -616,182 +572,62 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
         ...patch,
         concurrency: nextConcurrency,
       };
+      Object.assign(next, chooseImageOutput(next, modelsRef.current));
       settingsRef.current = next;
-      saveKadaSettings(next);
+      saveKadaSettings(accountId, next);
       return next;
     });
-  }, []);
+  }, [accountId]);
 
   const resetSettings = useCallback(() => {
-    settingsRef.current = DEFAULT_KADA_SETTINGS;
-    setSettings(DEFAULT_KADA_SETTINGS);
-    saveKadaSettings(DEFAULT_KADA_SETTINGS);
-  }, []);
+    const defaults = {
+      ...DEFAULT_KADA_SETTINGS,
+      imageModelId: managedModels.find(({ kind }) => kind === "image")?.modelId ?? "",
+    };
+    Object.assign(defaults, chooseImageOutput(defaults, managedModels));
+    settingsRef.current = defaults;
+    setSettings(defaults);
+    saveKadaSettings(accountId, defaults);
+  }, [accountId, managedModels]);
 
-  const refreshGatewayPing = useCallback(
-    async (
-      overrideSettings?: KadaSettings,
-      checkCancelled?: () => boolean
-    ): Promise<GatewayPingStatus> => {
-      const target = overrideSettings || settingsRef.current;
-      const res = await testGatewayConnection(target);
-      if (checkCancelled?.()) return res;
-
-      gatewayStatusRef.current = res;
-      setGatewayStatus(res);
-
-      const hasCallerKey = Boolean(target.apiKey.trim());
-      const hasServerAllowlist = Boolean(
-        res.allowedBuiltinModelIds && res.allowedBuiltinModelIds.length > 0
-      );
-      const isRestrictedHostedQuota =
-        !hasCallerKey && Boolean(res.accessCodeRequired || hasServerAllowlist);
-      const effectiveAllowedIds =
-        res.allowedBuiltinModelIds && res.allowedBuiltinModelIds.length > 0
-          ? res.allowedBuiltinModelIds
-          : Array.from(ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS);
-      const effectiveAllowedSet = new Set(effectiveAllowedIds);
-      const hostedFallbackModelId =
-        res.serverDefaultImageModel ||
-        effectiveAllowedIds[0] ||
-        HOSTED_QUOTA_IMAGE_MODELS[0]?.id ||
-        DEFAULT_KADA_SETTINGS.imageModelId;
-
-      const nextPatch: Partial<KadaSettings> = {};
-      const currentImageModel = settingsRef.current.imageModelId;
-      const currentTextModel = settingsRef.current.textModelId;
-
-      if (
-        !hasCallerKey &&
-        res.serverDefaultTextModel &&
-        currentTextModel === DEFAULT_KADA_SETTINGS.textModelId &&
-        currentTextModel !== res.serverDefaultTextModel &&
-        (!Array.isArray(res.availableModelIds) ||
-          res.availableModelIds.length === 0 ||
-          res.availableModelIds.includes(res.serverDefaultTextModel))
-      ) {
-        nextPatch.textModelId = res.serverDefaultTextModel;
+  const refreshModels = useCallback(async (isCancelled?: () => boolean) => {
+    try {
+      const models = await loadManagedModels();
+      if (isCancelled?.()) return;
+      modelsRef.current = models;
+      setManagedModels(models);
+      const current = settingsRef.current;
+      const images = models.filter(({ kind }) => kind === "image");
+      const imageModelId = images.some(({ modelId }) => modelId === current.imageModelId)
+        ? current.imageModelId
+        : images[0]?.modelId ?? "";
+      const output = chooseImageOutput({ ...current, imageModelId }, models);
+      if (current.imageModelId !== imageModelId || current.ratio !== output.ratio ||
+        current.imageOutputSize !== output.imageOutputSize) {
+        updateSettings({ imageModelId, ...output });
       }
-
-      if (
-        res.ok &&
-        Array.isArray(res.availableModelIds) &&
-        res.availableModelIds.length > 0
-      ) {
-        const onlineSet = new Set(res.availableModelIds);
-        const preferredServerDefault =
-          !hasCallerKey &&
-          res.serverDefaultImageModel &&
-          currentImageModel === DEFAULT_KADA_SETTINGS.imageModelId &&
-          onlineSet.has(res.serverDefaultImageModel)
-            ? res.serverDefaultImageModel
-            : null;
-        const isAllowedForTarget =
-          !isRestrictedHostedQuota || effectiveAllowedSet.has(currentImageModel);
-
-        if (preferredServerDefault && preferredServerDefault !== currentImageModel) {
-          nextPatch.imageModelId = preferredServerDefault;
-        } else if (!onlineSet.has(currentImageModel) || !isAllowedForTarget) {
-          const firstOnlineImageModel =
-            pickFirstOnlineImageModel(
-              res.availableModelIds,
-              isRestrictedHostedQuota,
-              isRestrictedHostedQuota ? effectiveAllowedIds : undefined
-            ) || (isRestrictedHostedQuota ? hostedFallbackModelId : null);
-          if (firstOnlineImageModel && firstOnlineImageModel !== currentImageModel) {
-            nextPatch.imageModelId = firstOnlineImageModel;
-          }
-        }
-      } else if (
-        !hasCallerKey &&
-        res.serverDefaultImageModel &&
-        currentImageModel === DEFAULT_KADA_SETTINGS.imageModelId &&
-        currentImageModel !== res.serverDefaultImageModel
-      ) {
-        nextPatch.imageModelId = res.serverDefaultImageModel;
-      } else if (
-        isRestrictedHostedQuota &&
-        !effectiveAllowedSet.has(currentImageModel)
-      ) {
-        nextPatch.imageModelId = hostedFallbackModelId;
-      }
-
-      if (Object.keys(nextPatch).length > 0) {
-        updateSettings(nextPatch);
-      }
-
-      return res;
-    },
-    [updateSettings]
-  );
+    } catch {
+      if (!isCancelled?.()) toast.error("无法读取已启用模型，请稍后重试");
+    }
+  }, [updateSettings]);
 
   // Hydrate settings, session, custom themes, and directory handles on mount
   useEffect(() => {
     let cancelled = false;
 
     Promise.all([
-      Promise.resolve().then(() => loadKadaSettings(DEFAULT_KADA_SETTINGS)),
-      loadKadaSession(),
-      loadCustomThemes(),
-      loadDirHandle("output"),
-      loadDirHandle("watch"),
+      Promise.resolve().then(() => loadKadaSettings(accountId)),
+      loadKadaSession(accountId),
+      loadCustomThemes(accountId),
+      loadDirHandle(accountId, "output"),
+      loadDirHandle(accountId, "watch"),
     ])
       .then(([loadedSettings, session, themes, outHandle, inHandle]) => {
         if (cancelled) return;
 
-        const consumedUrlCode = consumeUnlockCodeFromWindowLocation();
-
         settingsRef.current = loadedSettings;
         setSettings(loadedSettings);
 
-        if (consumedUrlCode) {
-          skipNextHydratedPingRef.current = true;
-          hasAutoPromptedUnlockRef.current = true;
-          const urlCandidateSettings: KadaSettings = {
-            ...loadedSettings,
-            apiMode: "proxy",
-            accessCode: consumedUrlCode,
-          };
-          void refreshGatewayPing(urlCandidateSettings, () => cancelled).then(
-            (res) => {
-              if (cancelled) return;
-              if (!res.accessCodeRequired || res.accessCodeVerified) {
-                updateSettings({
-                  apiMode: "proxy",
-                  accessCode: consumedUrlCode,
-                });
-                toast.success("已通过专属链接自动解锁内置 AI 网关额度");
-              } else {
-                toast.error("链接中的访问口令无效或已过期，请重新核对");
-                if (
-                  loadedSettings.accessCode.trim() &&
-                  loadedSettings.accessCode.trim() !== consumedUrlCode
-                ) {
-                  void refreshGatewayPing(loadedSettings, () => cancelled).then(
-                    (fallbackRes) => {
-                      if (cancelled) return;
-                      if (
-                        fallbackRes.accessCodeRequired &&
-                        !fallbackRes.accessCodeVerified &&
-                        !settingsRef.current.apiKey.trim() &&
-                        !settingsOpenRef.current &&
-                        !guideOpenRef.current
-                      ) {
-                        setUnlockOpen(true);
-                      }
-                    }
-                  );
-                } else if (
-                  !settingsRef.current.apiKey.trim() &&
-                  !settingsOpenRef.current &&
-                  !guideOpenRef.current
-                ) {
-                  setUnlockOpen(true);
-                }
-              }
-            }
-          );
-        }
         if (session) {
           const hasLegacyAdultDemo =
             session.orderName === "演示客单_影楼实测5P" ||
@@ -930,64 +766,45 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [commitDeliverables, refreshGatewayPing, updateSettings]);
+  }, [accountId, commitDeliverables]);
 
-  // Initial background gateway ping once hydrated (auto-aligns imageModelId to online model if needed)
   useEffect(() => {
     if (!hydrated) return;
-    if (skipNextHydratedPingRef.current) {
-      skipNextHydratedPingRef.current = false;
-      return;
-    }
     let cancelled = false;
-    void refreshGatewayPing(undefined, () => cancelled).then((res) => {
-      if (cancelled || hasAutoPromptedUnlockRef.current) return;
-      if (
-        res.accessCodeRequired &&
-        !res.accessCodeVerified &&
-        !settingsRef.current.apiKey.trim() &&
-        !settingsOpenRef.current &&
-        !guideOpenRef.current
-      ) {
-        hasAutoPromptedUnlockRef.current = true;
-        setUnlockOpen(true);
-      }
-    });
+    const refresh = () => { void refreshModels(() => cancelled); };
+    refresh();
+    window.addEventListener("focus", refresh);
     return () => {
       cancelled = true;
+      window.removeEventListener("focus", refresh);
     };
-  }, [hydrated, refreshGatewayPing]);
+  }, [hydrated, refreshModels]);
 
-  // Debounced IndexedDB persistence for order session (capped to recent 80 deliverables inside saveKadaSession)
+  const persistOrderSession = useCallback(async () => {
+    if (!hydrated) return;
+    await saveKadaSession(accountId, {
+      orderName,
+      rawPool,
+      identityCard,
+      deliverables,
+      updatedAt: Date.now(),
+    });
+  }, [accountId, hydrated, orderName, rawPool, identityCard, deliverables]);
+
   useEffect(() => {
     if (!hydrated) return;
     const timer = window.setTimeout(() => {
-      saveKadaSession({
-        orderName,
-        rawPool,
-        identityCard,
-        deliverables,
-        updatedAt: Date.now(),
-      }).catch((err) => {
+      persistOrderSession().catch((error) => {
         const now = Date.now();
         if (now - lastSessionSaveWarnAtRef.current > 45_000) {
           lastSessionSaveWarnAtRef.current = now;
-          console.warn("[kada-store] saveKadaSession failed:", err);
-          toast.warning(
-            "本地会话自动快照受限（浏览器存储空间可能已满，建议及时导出成片）"
-          );
+          console.warn("[kada-store] saveKadaSession failed:", error);
+          toast.warning("本地会话自动快照受限，建议及时导出成片");
         }
       });
     }, 320);
     return () => window.clearTimeout(timer);
-  }, [hydrated, orderName, rawPool, identityCard, deliverables]);
-
-  const pingGateway = useCallback(
-    async (overrideSettings?: KadaSettings): Promise<GatewayPingStatus> => {
-      return refreshGatewayPing(overrideSettings);
-    },
-    [refreshGatewayPing]
-  );
+  }, [hydrated, persistOrderSession]);
 
   const cancelBatchJobs = useCallback(() => {
     for (const ctrl of batchAbortControllersRef.current) {
@@ -1023,11 +840,11 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       setPendingGridCropSource(null);
       setJobs([]);
       watchedFileKeysRef.current.clear();
-      await clearKadaSession().catch((err) => {
+      await clearKadaSession(accountId).catch((err) => {
         console.warn("[kada-store] clearKadaSession failed:", err);
       });
     },
-    [cancelBatchJobs, commitDeliverables]
+    [accountId, cancelBatchJobs, commitDeliverables]
   );
 
   // Raw Photo Pool Actions
@@ -1884,7 +1701,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
         theme,
         ...prev.filter((t) => t.id !== theme.id),
       ]);
-      putCustomTheme(theme).catch((err) => {
+      putCustomTheme(accountId, theme).catch((err) => {
         console.error("[kada-store] putCustomTheme failed:", err);
         toast.error(
           err instanceof Error
@@ -1894,18 +1711,18 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       });
       return theme;
     },
-    []
+    [accountId]
   );
 
   const removeCustomTheme = useCallback((id: string) => {
     setCustomThemes((prev) => prev.filter((t) => t.id !== id));
-    removeCustomThemeFromIdb(id).catch((err) => {
+    removeCustomThemeFromIdb(accountId, id).catch((err) => {
       console.error("[kada-store] removeCustomThemeFromIdb failed:", err);
       toast.error(
         err instanceof Error ? err.message : "删除门店主题持久化记录失败"
       );
     });
-  }, []);
+  }, [accountId]);
 
   const exportCustomThemes = useCallback(
     (themeIds?: string[]) => {
@@ -1927,7 +1744,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       const imported = parseCustomThemesJson(jsonText);
       if (imported.length === 0) return [];
 
-      await putManyCustomThemes(imported);
+      await putManyCustomThemes(accountId, imported);
 
       setCustomThemes((prev) => {
         const byId = new Map<string, CustomCommercialTheme>();
@@ -1941,7 +1758,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       });
       return imported;
     },
-    []
+    [accountId]
   );
 
   // Directory Handles & Hot-Folder Watcher
@@ -1950,39 +1767,39 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     if (!handle) return null;
     outputDirHandleRef.current = handle;
     setOutputDirHandle(handle);
-    await saveDirHandle("output", handle).catch((err) => {
+    await saveDirHandle(accountId, "output", handle).catch((err) => {
       console.warn("[kada-store] saveDirHandle(output) failed:", err);
       toast.warning("输出目录已在当前会话挂载（浏览器限制了句柄持久化）");
     });
     updateSettings({ autoSaveToDisk: true });
     return handle;
-  }, [updateSettings]);
+  }, [accountId, updateSettings]);
 
   const clearOutputDirectory = useCallback(async () => {
     outputDirHandleRef.current = null;
     setOutputDirHandle(null);
-    await clearDirHandle("output").catch(() => {});
-  }, []);
+    await clearDirHandle(accountId, "output").catch(() => {});
+  }, [accountId]);
 
   const selectWatchDirectory = useCallback(async () => {
     const handle = await pickDirectoryHandle("read", "kada-watch-dir");
     if (!handle) return null;
     setWatchDirHandle(handle);
     watchedFileKeysRef.current.clear();
-    await saveDirHandle("watch", handle).catch((err) => {
+    await saveDirHandle(accountId, "watch", handle).catch((err) => {
       console.warn("[kada-store] saveDirHandle(watch) failed:", err);
       toast.warning("热文件夹已在当前会话挂载（浏览器限制了句柄持久化）");
     });
     setWatchFolderActive(true);
     return handle;
-  }, []);
+  }, [accountId]);
 
   const clearWatchDirectory = useCallback(async () => {
     setWatchFolderActive(false);
     setWatchDirHandle(null);
     watchedFileKeysRef.current.clear();
-    await clearDirHandle("watch").catch(() => {});
-  }, []);
+    await clearDirHandle(accountId, "watch").catch(() => {});
+  }, [accountId]);
 
   useEffect(() => {
     if (!watchFolderActive || !watchDirHandle) return;
@@ -2035,6 +1852,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     ): Promise<DeliverableCard[]> => {
       if (tasks.length === 0) return [];
 
+      const generationSettings = settingsRef.current;
       const jobEpoch = sessionEpochRef.current;
       const batchController = new AbortController();
       batchAbortControllersRef.current.add(batchController);
@@ -2116,37 +1934,21 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
             const genParams = task.payload as unknown as KadaGenerateParams;
             const genRes = await executeKadaGenerate(
               { ...genParams, signal: batchController.signal },
-              currentSettings
+              generationSettings
             );
             if (isCancelledOrStale()) {
               markCancelledIfSameEpoch(jobId);
               return;
             }
             if (!genRes.success || !genRes.resultUrl) {
-              if (genRes.code === "ACCESS_CODE_REQUIRED") {
-                setUnlockOpen(true);
-              } else if (genRes.code === "NO_API_KEY") {
-                setSettingsOpen(true);
-              }
               throw new Error(genRes.error || "生成未返回图像");
-            }
-            if (
-              genRes.model &&
-              genRes.model !== currentSettings.imageModelId &&
-              (!genParams.modelId ||
-                genParams.modelId === currentSettings.imageModelId) &&
-              !currentSettings.customModels.includes(
-                currentSettings.imageModelId
-              )
-            ) {
-              updateSettings({ imageModelId: genRes.model });
             }
             output = {
               dataUrl: genRes.resultUrl,
               modelId: genRes.model,
               prompt: genRes.finalPrompt,
-              ratio: genParams.ratio || currentSettings.ratio,
-              resolution: genParams.resolution || currentSettings.resolution,
+              ratio: genParams.ratio || generationSettings.ratio,
+              resolution: genParams.resolution || generationSettings.resolution,
               referenceUrl:
                 genParams.referenceDataUrls?.[0] || genParams.referenceDataUrl,
             };
@@ -2313,7 +2115,6 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       addDeliverable,
       appendRevisionAndGetCard,
       releaseWorkerSlot,
-      updateSettings,
     ]
   );
 
@@ -2418,22 +2219,13 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     [deliverables, activeDeliverableId]
   );
 
-  const needsAccessUnlock = useMemo(
-    () =>
-      Boolean(
-        gatewayStatus?.accessCodeRequired &&
-          !gatewayStatus?.accessCodeVerified &&
-          !settings.apiKey.trim()
-      ),
-    [gatewayStatus, settings.apiKey]
-  );
-
   const value = useMemo<KadaStoreContextValue>(
     () => ({
       hydrated,
       orderName,
       setOrderName,
       resetOrderSession,
+      persistOrderSession,
 
       activeWorkspace,
       setActiveWorkspace,
@@ -2451,12 +2243,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       setSettingsOpen,
       guideOpen,
       setGuideOpen,
-      unlockOpen,
-      setUnlockOpen,
-      needsAccessUnlock,
-
-      gatewayStatus,
-      pingGateway,
+      managedModels,
+      refreshModels,
 
       rawPool,
       selectedRawIds,
@@ -2546,6 +2334,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       hydrated,
       orderName,
       resetOrderSession,
+      persistOrderSession,
       activeWorkspace,
       setActiveWorkspace,
       canvasViewMode,
@@ -2559,10 +2348,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       setSettingsOpen,
       guideOpen,
       setGuideOpen,
-      unlockOpen,
-      needsAccessUnlock,
-      gatewayStatus,
-      pingGateway,
+      managedModels,
+      refreshModels,
       rawPool,
       selectedRawIds,
       selectSingleRawPhoto,

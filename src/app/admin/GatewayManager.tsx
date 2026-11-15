@@ -1,0 +1,348 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Plus, RefreshCw } from "lucide-react";
+import { DccButton } from "@/components/ui/dcc-primitives";
+import { postJson, sessionFetch } from "@/lib/authenticated-fetch";
+import type { ManagedModel, ModelKind } from "@/lib/server/models";
+import type { GatewayModel } from "@/types/gateway";
+import { ModelEditor } from "./AdminForms";
+
+interface Connection {
+  id: string;
+  baseUrl: string;
+  models: ManagedModel[];
+}
+
+type ConnectionInput = { connectionId: string } | { baseUrl: string; apiKey: string };
+type Directory = { models: GatewayModel[]; error?: string };
+
+const panel = "rounded-[3px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] p-4 sm:p-5";
+const subtle = "text-[var(--kada-text-secondary)]";
+const field = "kada-account-input mt-1.5 block w-full";
+const kindLabel = { image: "生图", agent: "视觉助手" } as const;
+const imageChoice = <option value="image">生图</option>;
+const agentChoice = <option value="agent">视觉助手</option>;
+
+function ModelSpecs({ model }: { model: GatewayModel }) {
+  const details = [
+    model.contextWindow && `上下文 ${model.contextWindow.toLocaleString("zh-CN")} Token`,
+    model.maxInputTokens && `最大输入 ${model.maxInputTokens.toLocaleString("zh-CN")} Token`,
+    model.maxOutputTokens && `最大输出 ${model.maxOutputTokens.toLocaleString("zh-CN")} Token`,
+    model.inputModalities && `输入 ${model.inputModalities.join(" / ")}`,
+    model.outputModalities && `输出 ${model.outputModalities.join(" / ")}`,
+    model.sizes && `图片尺寸 ${model.sizes.join(" / ")}`,
+    model.endpoints && `接口 ${model.endpoints.join(" / ")}`,
+    model.parameters && `参数 ${model.parameters.join(" / ")}`,
+  ].filter(Boolean);
+  const unspecified = [
+    !model.contextWindow && "上下文",
+    !model.inputModalities && !model.outputModalities && "模态",
+    model.suggestedUse !== "agent" && !model.sizes && "尺寸",
+  ].filter(Boolean);
+  return (
+    <div className={`mt-1 space-y-0.5 break-words text-[11px] ${subtle}`}>
+      {details.length > 0 && <p>{details.join(" · ")}</p>}
+      {unspecified.length > 0 && <p>目录未提供{unspecified.join("、")}规格</p>}
+    </div>
+  );
+}
+
+function ModelStatus({ model }: { model: ManagedModel }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function toggle() {
+    setBusy(true);
+    setError("");
+    try {
+      await postJson("/api/admin/models", "PATCH", { id: model.id, enabled: !model.enabled });
+      router.refresh();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "操作失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className="border-t border-[var(--kada-border)] px-3 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="break-words font-medium">{model.name}</p>
+          <p className={`mt-0.5 break-all text-[11px] ${subtle}`}>
+            {kindLabel[model.kind]} · {model.modelId}
+            <span className={model.enabled ? "text-emerald-300" : ""}> · {model.enabled ? "已启用" : "已停用"}</span>
+          </p>
+        </div>
+        <DccButton size="xs" loading={busy} onClick={toggle} aria-label={`${model.enabled ? "停用" : "启用"} ${model.name}`}>
+          {model.enabled ? "停用" : "启用"}
+        </DccButton>
+      </div>
+      {error && <p role="alert" className="mt-2 text-rose-300">{error}</p>}
+      <details className="mt-1.5">
+        <summary className={`w-fit cursor-pointer text-[11px] ${subtle}`}>编辑 {model.name}</summary>
+        <div className="mt-2 border-t border-[var(--kada-border)] pt-3"><ModelEditor model={model} /></div>
+      </details>
+    </li>
+  );
+}
+
+export function GatewayManager({ connections }: { connections: Connection[] }) {
+  const router = useRouter();
+  const [editor, setEditor] = useState<"new" | Connection | null>(connections.length ? null : "new");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [directory, setDirectory] = useState<Directory>();
+  const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [choices, setChoices] = useState<Record<string, ModelKind | "">>({});
+  const [manual, setManual] = useState(false);
+  const [modelId, setModelId] = useState("");
+  const [manualKind, setManualKind] = useState<ModelKind>("image");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const request = useRef<AbortController>(null);
+  const lastLookup = useRef<ConnectionInput | null>(null);
+  const registered = new Set(connections.flatMap(({ models }) => models.map(({ kind, modelId }) => `${kind}:${modelId}`)));
+  const currentAgent = connections.flatMap(({ models }) => models).find((model) => model.kind === "agent" && model.enabled);
+
+  useEffect(() => () => request.current?.abort(), []);
+
+  function resetLookup() {
+    request.current?.abort();
+    request.current = null;
+    lastLookup.current = null;
+    setDirectory(undefined);
+    setSearch("");
+    setChoices({});
+    setLoading(false);
+    setError("");
+  }
+
+  function openEditor(target: "new" | Connection | null) {
+    resetLookup();
+    setBaseUrl("");
+    setApiKey("");
+    setManual(false);
+    setModelId("");
+    setManualKind("image");
+    setNotice("");
+    setEditor(target);
+  }
+
+  function credentials(): ConnectionInput | undefined {
+    if (!editor) return;
+    if (editor !== "new") return { connectionId: editor.id };
+    if (baseUrl.trim() && apiKey.trim()) return { baseUrl: baseUrl.trim(), apiKey: apiKey.trim() };
+  }
+
+  async function discover(input: ConnectionInput, force = false) {
+    if (request.current && !request.current.signal.aborted) return;
+    const last = lastLookup.current;
+    if (!force && last && "baseUrl" in last && "baseUrl" in input &&
+      last.baseUrl === input.baseUrl && last.apiKey === input.apiKey) return;
+    resetLookup();
+    lastLookup.current = input;
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    try {
+      const response = await sessionFetch("/api/admin/models/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+        signal: controller.signal,
+      });
+      const data = await response.json().catch(() => null);
+      if (controller.signal.aborted) return;
+      setDirectory(response.ok && Array.isArray(data?.models)
+        ? { models: data.models }
+        : { models: [], error: data?.error || "无法获取模型目录" });
+    } catch {
+      if (!controller.signal.aborted) setDirectory({ models: [], error: "连接失败，请重试" });
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setLoading(false);
+      }
+    }
+  }
+
+  function autoDiscover() {
+    const input = credentials();
+    if (input && "baseUrl" in input && /^https?:\/\/[^\s]+$/i.test(input.baseUrl)) void discover(input);
+  }
+
+  const visibleModels = directory?.models.filter((model) =>
+    `${model.id} ${model.name ?? ""}`.toLowerCase().includes(search.trim().toLowerCase())
+  ) ?? [];
+
+  const selected = directory?.models.flatMap((model) => {
+    const kind = Object.hasOwn(choices, model.id) ? choices[model.id] : "";
+    return kind ? [{ modelId: model.id, name: model.name || model.id.slice(0, 100), kind, imageSizes: model.sizes }] : [];
+  }) ?? [];
+  const modelSelection = manual
+    ? (modelId.trim() ? [{ modelId: modelId.trim(), name: modelId.trim().slice(0, 100), kind: manualKind }] : [])
+    : selected;
+
+  async function addModels(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const input = credentials();
+    if (!input || modelSelection.length === 0) return;
+    setSaving(true);
+    setError("");
+    try {
+      await postJson("/api/admin/models", "POST", { ...input, models: modelSelection });
+      openEditor(null);
+      setNotice(`已接入并启用 ${modelSelection.length} 个模型`);
+      router.refresh();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "接入失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold">团队模型</h2>
+          <p className={`mt-1 ${subtle}`}>
+            {connections.flatMap(({ models }) => models).filter((model) => model.kind === "image" && model.enabled).length} 个生图模型已启用
+            {" · "}{currentAgent ? `视觉助手：${currentAgent.name}` : "视觉助手：本地提示词编译"}
+          </p>
+        </div>
+        <DccButton variant="accent" size="md" onClick={() => openEditor("new")} icon={<Plus size={13} />}>接入网关</DccButton>
+      </div>
+      {notice && <p role="status" className="text-emerald-300">{notice}</p>}
+      {editor && (
+        <section aria-label="选择网关模型" className={panel}>
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h3 className="min-w-0 break-all text-sm font-semibold">{editor === "new" ? "连接网关" : editor.baseUrl}</h3>
+            <DccButton variant="ghost" onClick={() => openEditor(null)} disabled={saving}>关闭</DccButton>
+          </div>
+          <form method="post" onSubmit={addModels} className="space-y-4">
+            <fieldset disabled={saving} className="space-y-4">
+              {editor === "new" && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className={subtle}>网关地址
+                    <input type="url" autoComplete="url" value={baseUrl} required maxLength={512}
+                      onChange={(event) => { resetLookup(); setBaseUrl(event.target.value); }} onBlur={autoDiscover}
+                      placeholder="https://gateway.example.com/v1" className={field} />
+                  </label>
+                  <label className={subtle}>API Key
+                    <input type="password" autoComplete="new-password" value={apiKey} required maxLength={2048}
+                      onChange={(event) => { resetLookup(); setApiKey(event.target.value); }} onBlur={autoDiscover}
+                      className={field} />
+                  </label>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <DccButton variant="secondary" loading={loading} disabled={!credentials()} icon={<RefreshCw size={12} />}
+                  onClick={() => { const input = credentials(); if (input) void discover(input, true); }}>
+                  {directory ? "重新获取目录" : "获取模型目录"}
+                </DccButton>
+                {loading && <span role="status" className={subtle}>正在查询此 Key 可用的模型…</span>}
+                {!directory && !loading && editor === "new" && <span className={subtle}>填好地址和 Key 后自动查询。</span>}
+              </div>
+              {directory?.error && <p role="alert" className="text-rose-300">{directory.error}</p>}
+              {directory && !directory.error && (
+                <div>
+                  <h4 className="mb-2 font-medium">可用模型（{directory.models.length}）</h4>
+                  {directory.models.length > 0 && (
+                    <p className={`mb-2 ${subtle}`}>给要启用的模型选用途。视觉助手需要能读图片、输出文字。</p>
+                  )}
+                  {directory.models.length > 10 && (
+                    <input type="search" aria-label="搜索可用模型" className={`${field} mb-2`}
+                      placeholder="搜索模型名称或 ID" value={search} onChange={(event) => setSearch(event.target.value)} />
+                  )}
+                  {directory.models.length === 0 && <p className={subtle}>这个 Key 的目录为空。</p>}
+                  {directory.models.length > 0 && visibleModels.length === 0 && <p className={subtle}>未找到匹配的模型。</p>}
+                  <ul className="max-h-[360px] overflow-auto divide-y divide-[var(--kada-border)] rounded-[2px] border border-[var(--kada-border)] bg-[var(--kada-recessed)]">
+                    {visibleModels.map((model) => {
+                      const imageRegistered = registered.has(`image:${model.id}`);
+                      const agentRegistered = registered.has(`agent:${model.id}`);
+                      const inputs = model.inputModalities?.map((kind) => kind.toLowerCase());
+                      const outputs = model.outputModalities?.map((kind) => kind.toLowerCase());
+                      const imagePossible = outputs?.includes("image") ?? model.suggestedUse !== "agent";
+                      const agentPossible = (inputs?.includes("image") ?? true) &&
+                        (outputs?.includes("text") ?? model.suggestedUse !== "image");
+                      const canImage = imagePossible && !imageRegistered;
+                      const canAgent = agentPossible && !agentRegistered;
+                      const choice = Object.hasOwn(choices, model.id) ? choices[model.id] : "";
+                      return (
+                        <li key={model.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="break-all font-medium">{model.name || model.id}</p>
+                            {model.name && model.name !== model.id && <p className={`break-all text-[11px] ${subtle}`}>{model.id}</p>}
+                            <ModelSpecs model={model} />
+                            {!imagePossible && !agentPossible && <p className={`mt-1 text-[11px] ${subtle}`}>目录标注的模态与工作台用途不匹配</p>}
+                            {imageRegistered && <p className="mt-1 text-[11px] text-emerald-300">已接入生图</p>}
+                            {agentRegistered && <p className="mt-1 text-[11px] text-emerald-300">已接入视觉助手</p>}
+                          </div>
+                          {(canImage || canAgent) && !manual && (
+                            <select aria-label={`${model.id} 的用途`} className="kada-account-input w-32" value={choice}
+                              onChange={(event) => setChoices((previous) => ({ ...previous, [model.id]: event.target.value as ModelKind | "" }))}>
+                              <option value="">不接入</option>
+                              {canImage && imageChoice}
+                              {canAgent && agentChoice}
+                            </select>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+              {credentials() && (
+                <div>
+                  <label className={`inline-flex items-center gap-2 ${subtle}`}>
+                    <input type="checkbox" checked={manual} onChange={(event) => setManual(event.target.checked)}
+                      className="accent-[var(--kada-amber)]" /> 手动填写模型 ID
+                  </label>
+                  {manual && (
+                    <div className="mt-2 grid gap-3 sm:grid-cols-[1fr_140px]">
+                      <label className={subtle}>模型 ID
+                        <input value={modelId} maxLength={200} required onChange={(event) => setModelId(event.target.value)} className={field} />
+                      </label>
+                      <label className={subtle}>用途
+                        <select value={manualKind} onChange={(event) => setManualKind(event.target.value as ModelKind)} className={field}>
+                          {imageChoice}{agentChoice}
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
+            </fieldset>
+            {modelSelection.some(({ kind }) => kind === "agent") && currentAgent && <p className={subtle}>接入后会替换当前视觉助手「{currentAgent.name}」。</p>}
+            {error && <p role="alert" className="text-rose-300">{error}</p>}
+            {modelSelection.length > 0 && (
+              <DccButton type="submit" variant="accent" size="md" loading={saving} disabled={loading}>
+                接入 {modelSelection.length} 个模型
+              </DccButton>
+            )}
+          </form>
+        </section>
+      )}
+      {connections.map((connection) => (
+        <section key={connection.id} className={panel}>
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+            <h3 className="min-w-0 break-all text-sm font-medium">{connection.baseUrl}</h3>
+            <DccButton size="xs" onClick={() => { openEditor(connection); void discover({ connectionId: connection.id }, true); }}>
+              查看可用模型
+            </DccButton>
+          </div>
+          <ul className="rounded-[2px] border-x border-b border-[var(--kada-border)] bg-[var(--kada-recessed)]">
+            {connection.models.map((model) => <ModelStatus key={model.id} model={model} />)}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

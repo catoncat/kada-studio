@@ -109,3 +109,23 @@
 [data-sonner-toast]::-webkit-scrollbar {
   display: none !important;
 }
+
+.kada-account-input {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--kada-border-strong);
+  border-radius: var(--kada-radius-sm);
+  background: var(--kada-recessed);
+  color: var(--kada-text);
+  user-select: text;
+}
+
+.kada-account-input:focus {
+  outline: 1px solid var(--kada-amber);
+  outline-offset: 0;
+}
+
+.kada-account-input:-webkit-autofill {
+  -webkit-text-fill-color: var(--kada-text);
+  box-shadow: 0 0 0 1000px var(--kada-recessed) inset;
+}

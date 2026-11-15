@@ -33,6 +33,7 @@ export interface CompileGenerationRequest {
   isLocalEdit?: boolean;
   localEditMarks?: LocalEditMarkItem[];
   ratio?: string;
+  size?: string;
   resolution?: string;
   modelId?: string;
 }
@@ -123,20 +124,6 @@ export function shouldRerouteChatErrorToImagesApi(
     lower.includes("不支持对话") ||
     lower.includes("仅支持文生图")
   );
-}
-
-export function mapRatioToOpenAiSize(
-  ratio?: string
-): "1024x1536" | "1536x1024" | "1024x1024" {
-  const cleaned = (ratio || "").trim();
-  if (cleaned === "1:1") return "1024x1024";
-  if (cleaned === "3:2" || cleaned === "4:3" || cleaned === "16:9") {
-    return "1536x1024";
-  }
-  if (cleaned === "2:3" || cleaned === "3:4" || cleaned === "9:16") {
-    return "1024x1536";
-  }
-  return "1024x1536";
 }
 
 export function buildOpenAiImagesEditPrompt(options: {
@@ -388,7 +375,7 @@ export function buildHighDefRedrawDirectives(options: {
 
 /**
  * 100% 前后端同源生图提示词与多模态消息编译器。
- * 浏览器 BYOK 直连模式与 `/api/proxy/generate` 共享同一套输出，确保系统级商业锁脸/光影/局部编辑指令零丢失。
+ * 生图代理复用这里的商业锁脸、光影和局部编辑指令。
  */
 export function compileGenerationMessages(
   req: CompileGenerationRequest
@@ -409,7 +396,8 @@ export function compileGenerationMessages(
     isLocalEdit = false,
     localEditMarks,
     ratio = "auto",
-    resolution = "2K",
+    size,
+    resolution,
     modelId = "gpt-image-2.6-flare",
   } = req;
 
@@ -503,7 +491,9 @@ export function compileGenerationMessages(
   if (ratio && ratio !== "auto") {
     instructionParts.push(`输出画幅比例：${ratio}。`);
   }
-  if (resolution) {
+  if (size) {
+    instructionParts.push(`输出像素尺寸：${size}。`);
+  } else if (resolution) {
     instructionParts.push(`目标清晰度：${resolution}。`);
   }
 

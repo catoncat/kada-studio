@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageOutputControls } from "@/components/ui/ImageOutputControls";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -27,22 +28,18 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  ASPECT_RATIO_OPTIONS,
-  RESOLUTION_OPTIONS,
   SAMPLE_STUDIO_RAW_LIST,
   THEME_INTENT_ITEMS,
   getActiveRevIndex,
   getActiveRevision,
   getDeliveryRevIndex,
   getDeliveryRevision,
-  type AspectRatioOption,
   type DeliverableCard,
   type DeliverablePairSourceMode,
   type IdentitySlotKey,
   type PinnedThemeAssignment,
   type PoseTag,
   type RawPhotoItem,
-  type ResolutionOption,
   type ThemeIntentMode,
 } from "@/types/kada";
 import {
@@ -226,7 +223,6 @@ function buildFinalPrompt(basePrompt: string, extraInstruction: string): string 
 export function ThemeProductionWorkspace(): React.JSX.Element {
   const {
     settings,
-    updateSettings,
     stageSourceMode,
     setStageSourceMode,
     canvasViewMode,
@@ -2781,40 +2777,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
 
           {/* 3. 输出画幅 */}
           <PanelSection title="输出画幅">
-            <div className="space-y-2.5">
-              <div className="space-y-1">
-                <label className="block text-[11px] text-[#9E9EA6]">
-                  画幅比例
-                </label>
-                <DccSelect<AspectRatioOption>
-                  value={settings.ratio}
-                  onChange={(val) => updateSettings({ ratio: val })}
-                  options={ASPECT_RATIO_OPTIONS.map((opt) => ({
-                    value: opt.value,
-                    label: opt.label,
-                  }))}
-                  ariaLabel="输出画幅比例"
-                  className="w-full"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-[11px] text-[#9E9EA6]">
-                  分辨率
-                </label>
-                <SegmentedControl<ResolutionOption>
-                  size="sm"
-                  fullWidth
-                  value={settings.resolution}
-                  onChange={(val) => updateSettings({ resolution: val })}
-                  options={RESOLUTION_OPTIONS.map((opt) => ({
-                    value: opt.value,
-                    label: opt.value,
-                    title: opt.label,
-                  }))}
-                />
-              </div>
-            </div>
+            <ImageOutputControls />
           </PanelSection>
         </div>
 

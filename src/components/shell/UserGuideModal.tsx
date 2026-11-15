@@ -365,7 +365,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
 
                 <StepBlock step="选" title="第一次打开先做哪两件事？">
                   <p>
-                    1. <strong>解锁 AI 额度</strong>：如果你用团队口令访问或要用自己的 API Key，点右上角齿轮{" "}
+                    1. <strong>确认团队模型</strong>：点右上角齿轮{" "}
                     <button
                       type="button"
                       onClick={() => {
@@ -376,7 +376,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                     >
                       偏好设置 (⌘,)
                     </button>{" "}
-                    填入即可（通过专用解锁链接进入时已自动保存，不用重复填）。
+                    查看管理员启用的模型。
                   </p>
                   <p>
                     2. <strong>载入试手素材</strong>：点顶栏右侧 <BtnTag>载入演示客单</BtnTag>，系统会自动填入演示客片与客户三视图身份卡，零门槛试跑全流程。
@@ -629,7 +629,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                     ["F", "人脸精修（原图五官本地贴回）"],
                     ["I / C / V", "局部涂抹重绘 / 裁切 / 回到查看"],
                     ["G / E", "在画布多图网格与单张放大间切换"],
-                    ["⌘, (Ctrl+,)", "打开偏好设置（填口令 / API Key）"],
+                    ["⌘, (Ctrl+,)", "打开偏好设置（团队模型、存储和导出）"],
                     ["?", "随时打开 / 关闭本使用说明书"],
                     ["Esc", "关闭当前弹窗或退出画笔工具"],
                   ].map(([keys, desc]) => (
@@ -647,10 +647,10 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                   <div className="rounded-[3px] border border-[#26262A] bg-[#141416] p-3">
                     <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#F0F0F4]">
                       <CheckCircle2 className="h-3.5 w-3.5 text-[#58C48B]" />
-                      <span>Q1：点击生成时提示“需输入团队访问口令或 API Key”？</span>
+                      <span>Q1：工作台没有可用的生图模型？</span>
                     </div>
                     <p className="mt-1 text-[11px] leading-[1.6] text-[#A8A8B2]">
-                      点右上角齿轮（或按 <Kbd>⌘,</Kbd>）填入团队访问口令并点测试连接即可；如果使用管理员发给你的专用 <code className="text-[#E8BA7E]">#unlock=...</code> 链接打开，浏览器会自动记住，之后无需再填。
+                      请管理员在「管理后台 → 模型接入」启用生图模型，再打开「偏好设置 → 团队模型」刷新模型列表。
                     </p>
                   </div>
 

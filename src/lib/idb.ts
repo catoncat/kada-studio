@@ -1,7 +1,5 @@
 import {
-  BUILTIN_IMAGE_MODELS,
   DEFAULT_KADA_SETTINGS,
-  MODEL_ALIAS_MAP,
   type AspectRatioOption,
   type CustomCommercialTheme,
   type CustomCommercialThemeVariant,
@@ -23,7 +21,6 @@ export const SESSION_STORE_NAME = "kada_session_v1";
 export const CUSTOM_THEMES_STORE_NAME = "kada_custom_themes_v1";
 export const DIR_HANDLES_STORE_NAME = "kada_dir_handles_v1";
 export const SETTINGS_STORAGE_KEY = "kada_settings_v1";
-export const CURRENT_SETTINGS_SCHEMA_VERSION = 6;
 
 export const MAX_PERSISTED_DELIVERABLES = 80;
 
@@ -46,16 +43,17 @@ interface WindowWithDirectoryPicker extends Window {
   }) => Promise<FileSystemDirectoryHandle>;
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
+const accountDatabases = new Map<string, Promise<IDBDatabase>>();
 
-function openKadaDb(): Promise<IDBDatabase> {
+function openKadaDb(accountId: string): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") {
     return Promise.reject(new Error("IndexedDB unavailable"));
   }
-  if (dbPromise) return dbPromise;
+  const existing = accountDatabases.get(accountId);
+  if (existing) return existing;
 
-  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+  const dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(`${DB_NAME}:${accountId}`, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(SESSION_STORE_NAME)) {
@@ -72,31 +70,33 @@ function openKadaDb(): Promise<IDBDatabase> {
       const db = req.result;
       db.onversionchange = () => {
         db.close();
-        dbPromise = null;
+        accountDatabases.delete(accountId);
       };
       db.onclose = () => {
-        dbPromise = null;
+        accountDatabases.delete(accountId);
       };
       resolve(db);
     };
     req.onerror = () => {
-      dbPromise = null;
+      accountDatabases.delete(accountId);
       reject(req.error || new Error("打开 KADA IndexedDB 失败"));
     };
     req.onblocked = () => {
-      dbPromise = null;
+      accountDatabases.delete(accountId);
       reject(new Error("打开 KADA IndexedDB 被阻塞"));
     };
   });
 
+  accountDatabases.set(accountId, dbPromise);
   return dbPromise;
 }
 
 export async function saveKadaSession(
+  accountId: string,
   snapshot: KadaSessionSnapshot
 ): Promise<void> {
   if (typeof indexedDB === "undefined") return;
-  const db = await openKadaDb();
+  const db = await openKadaDb(accountId);
   const trimmedDeliverables: DeliverableCard[] = snapshot.deliverables.slice(
     0,
     MAX_PERSISTED_DELIVERABLES
@@ -120,9 +120,9 @@ export async function saveKadaSession(
   });
 }
 
-export async function loadKadaSession(): Promise<KadaSessionSnapshot | null> {
+export async function loadKadaSession(accountId: string): Promise<KadaSessionSnapshot | null> {
   try {
-    const db = await openKadaDb();
+    const db = await openKadaDb(accountId);
     const row = await new Promise<
       (KadaSessionSnapshot & { key: string }) | undefined
     >((resolve, reject) => {
@@ -146,9 +146,9 @@ export async function loadKadaSession(): Promise<KadaSessionSnapshot | null> {
   }
 }
 
-export async function clearKadaSession(): Promise<void> {
+export async function clearKadaSession(accountId: string): Promise<void> {
   if (typeof indexedDB === "undefined") return;
-  const db = await openKadaDb();
+  const db = await openKadaDb(accountId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(SESSION_STORE_NAME, "readwrite");
     tx.objectStore(SESSION_STORE_NAME).delete("active_order");
@@ -160,9 +160,9 @@ export async function clearKadaSession(): Promise<void> {
   });
 }
 
-export async function loadCustomThemes(): Promise<CustomCommercialTheme[]> {
+export async function loadCustomThemes(accountId: string): Promise<CustomCommercialTheme[]> {
   try {
-    const db = await openKadaDb();
+    const db = await openKadaDb(accountId);
     return await new Promise<CustomCommercialTheme[]>((resolve, reject) => {
       const tx = db.transaction(CUSTOM_THEMES_STORE_NAME, "readonly");
       const req = tx.objectStore(CUSTOM_THEMES_STORE_NAME).getAll();
@@ -181,10 +181,11 @@ export async function loadCustomThemes(): Promise<CustomCommercialTheme[]> {
 }
 
 export async function putCustomTheme(
+  accountId: string,
   theme: CustomCommercialTheme
 ): Promise<void> {
   if (typeof indexedDB === "undefined") return;
-  const db = await openKadaDb();
+  const db = await openKadaDb(accountId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(CUSTOM_THEMES_STORE_NAME, "readwrite");
     tx.objectStore(CUSTOM_THEMES_STORE_NAME).put(theme);
@@ -199,10 +200,11 @@ export async function putCustomTheme(
 }
 
 export async function putManyCustomThemes(
+  accountId: string,
   themes: CustomCommercialTheme[]
 ): Promise<void> {
   if (themes.length === 0 || typeof indexedDB === "undefined") return;
-  const db = await openKadaDb();
+  const db = await openKadaDb(accountId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(CUSTOM_THEMES_STORE_NAME, "readwrite");
     const store = tx.objectStore(CUSTOM_THEMES_STORE_NAME);
@@ -219,9 +221,9 @@ export async function putManyCustomThemes(
   });
 }
 
-export async function removeCustomThemeFromIdb(id: string): Promise<void> {
+export async function removeCustomThemeFromIdb(accountId: string, id: string): Promise<void> {
   if (typeof indexedDB === "undefined") return;
-  const db = await openKadaDb();
+  const db = await openKadaDb(accountId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(CUSTOM_THEMES_STORE_NAME, "readwrite");
     tx.objectStore(CUSTOM_THEMES_STORE_NAME).delete(id);
@@ -234,11 +236,12 @@ export async function removeCustomThemeFromIdb(id: string): Promise<void> {
 }
 
 export async function saveDirHandle(
+  accountId: string,
   slot: DirHandleSlot,
   handle: FileSystemDirectoryHandle
 ): Promise<void> {
   if (typeof indexedDB === "undefined") return;
-  const db = await openKadaDb();
+  const db = await openKadaDb(accountId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(DIR_HANDLES_STORE_NAME, "readwrite");
     tx.objectStore(DIR_HANDLES_STORE_NAME).put({
@@ -255,10 +258,11 @@ export async function saveDirHandle(
 }
 
 export async function loadDirHandle(
+  accountId: string,
   slot: DirHandleSlot
 ): Promise<FileSystemDirectoryHandle | null> {
   try {
-    const db = await openKadaDb();
+    const db = await openKadaDb(accountId);
     const row = await new Promise<
       { slot: DirHandleSlot; handle: FileSystemDirectoryHandle } | undefined
     >((resolve, reject) => {
@@ -275,9 +279,9 @@ export async function loadDirHandle(
   }
 }
 
-export async function clearDirHandle(slot: DirHandleSlot): Promise<void> {
+export async function clearDirHandle(accountId: string, slot: DirHandleSlot): Promise<void> {
   if (typeof indexedDB === "undefined") return;
-  const db = await openKadaDb();
+  const db = await openKadaDb(accountId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(DIR_HANDLES_STORE_NAME, "readwrite");
     tx.objectStore(DIR_HANDLES_STORE_NAME).delete(slot);
@@ -289,113 +293,30 @@ export async function clearDirHandle(slot: DirHandleSlot): Promise<void> {
   });
 }
 
-export function saveKadaSettings(settings: KadaSettings): void {
-  if (typeof window === "undefined") return;
+export function saveKadaSettings(accountId: string, settings: KadaSettings): void {
   try {
-    const payload: KadaSettings = {
-      ...settings,
-      settingsSchemaVersion: CURRENT_SETTINGS_SCHEMA_VERSION,
-    };
-    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
+    localStorage.setItem(`${SETTINGS_STORAGE_KEY}:${accountId}`, JSON.stringify(settings));
   } catch {
-    // ignore storage quota errors on localStorage settings
+    // The working copy remains available if browser storage is full.
   }
 }
 
-export function loadKadaSettings(
-  fallback: KadaSettings = DEFAULT_KADA_SETTINGS
-): KadaSettings {
-  if (typeof window === "undefined") return fallback;
+export function loadKadaSettings(accountId: string): KadaSettings {
+  const fallback = DEFAULT_KADA_SETTINGS;
   try {
-    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    const raw = localStorage.getItem(`${SETTINGS_STORAGE_KEY}:${accountId}`);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<KadaSettings>;
-    const concurrency = Math.max(
-      1,
-      Math.min(6, Math.round(Number(parsed.concurrency) || fallback.concurrency))
-    );
-
-    const prevVersion =
-      typeof parsed.settingsSchemaVersion === "number"
-        ? parsed.settingsSchemaVersion
-        : 1;
-    const cleanEndpoint = (parsed.endpoint || "").trim().replace(/\/+$/, "");
-    const hasCustomEndpoint =
-      Boolean(cleanEndpoint) && cleanEndpoint !== DEFAULT_KADA_SETTINGS.endpoint;
-
-    let cleanCustomModels = Array.isArray(parsed.customModels)
-      ? parsed.customModels
-          .map((x) => (typeof x === "string" ? x.trim() : ""))
-          .filter(Boolean)
-      : fallback.customModels;
-
-    let cleanCustomTextModels = Array.isArray(parsed.customTextModels)
-      ? parsed.customTextModels
-          .map((x) => (typeof x === "string" ? x.trim() : ""))
-          .filter(Boolean)
-      : fallback.customTextModels ?? [];
-
-    const rawTextModelId = (parsed.textModelId || fallback.textModelId).trim();
-    if (
-      prevVersion < CURRENT_SETTINGS_SCHEMA_VERSION &&
-      rawTextModelId &&
-      cleanCustomModels.includes(rawTextModelId)
-    ) {
-      if (!cleanCustomTextModels.includes(rawTextModelId)) {
-        cleanCustomTextModels = [...cleanCustomTextModels, rawTextModelId];
-      }
-      if ((parsed.imageModelId || "").trim() !== rawTextModelId) {
-        cleanCustomModels = cleanCustomModels.filter(
-          (id) => id !== rawTextModelId
-        );
-      }
-    }
-
-    const rawModelId = (parsed.imageModelId || fallback.imageModelId).trim();
-    let migratedImageModelId = MODEL_ALIAS_MAP[rawModelId] || rawModelId;
-    let shouldPersistMigration = prevVersion < CURRENT_SETTINGS_SCHEMA_VERSION;
-
-    const isKnownBuiltinImage = BUILTIN_IMAGE_MODELS.some(
-      (m) => m.id === migratedImageModelId
-    );
-    const hasCallerKey = Boolean((parsed.apiKey || "").trim());
-    const migratedEndpoint =
-      prevVersion < CURRENT_SETTINGS_SCHEMA_VERSION && !hasCallerKey
-        ? fallback.endpoint
-        : cleanEndpoint;
-
-    if (
-      prevVersion < CURRENT_SETTINGS_SCHEMA_VERSION &&
-      !hasCustomEndpoint &&
-      !hasCallerKey &&
-      !isKnownBuiltinImage
-    ) {
-      migratedImageModelId = DEFAULT_KADA_SETTINGS.imageModelId;
-      shouldPersistMigration = true;
-    } else if (migratedImageModelId !== parsed.imageModelId) {
-      shouldPersistMigration = true;
-    }
-
-    const nextSettings: KadaSettings = {
-      ...fallback,
-      ...parsed,
-      endpoint: migratedEndpoint,
-      accessCode:
-        typeof parsed.accessCode === "string"
-          ? parsed.accessCode
-          : fallback.accessCode,
-      imageModelId: migratedImageModelId,
-      concurrency,
-      customModels: cleanCustomModels,
-      customTextModels: cleanCustomTextModels,
-      settingsSchemaVersion: CURRENT_SETTINGS_SCHEMA_VERSION,
+    return {
+      imageModelId: typeof parsed.imageModelId === "string" ? parsed.imageModelId : fallback.imageModelId,
+      concurrency: Math.max(1, Math.min(6, Math.round(Number(parsed.concurrency) || fallback.concurrency))),
+      ratio: parsed.ratio ?? fallback.ratio,
+      imageOutputSize: typeof parsed.imageOutputSize === "string" ? parsed.imageOutputSize : undefined,
+      resolution: parsed.resolution ?? fallback.resolution,
+      outputFormat: parsed.outputFormat ?? fallback.outputFormat,
+      canvasBg: parsed.canvasBg ?? fallback.canvasBg,
+      autoSaveToDisk: parsed.autoSaveToDisk ?? fallback.autoSaveToDisk,
     };
-
-    if (shouldPersistMigration) {
-      saveKadaSettings(nextSettings);
-    }
-
-    return nextSettings;
   } catch {
     return fallback;
   }

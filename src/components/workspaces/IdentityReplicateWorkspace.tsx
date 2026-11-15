@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageOutputControls } from "@/components/ui/ImageOutputControls";
 import React, {
   useCallback,
   useEffect,
@@ -24,10 +25,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  ASPECT_RATIO_OPTIONS,
-  RESOLUTION_OPTIONS,
   SAMPLE_STUDIO_ASSETS,
-  type AspectRatioOption,
   type IdentitySlotKey,
   type RawPhotoItem,
 } from "@/types/kada";
@@ -40,11 +38,9 @@ import {
 } from "@/lib/idb";
 import {
   DccButton,
-  DccSelect,
   DeliverablePickerModal,
   EmptyDropZone,
   PanelSection,
-  SegmentedControl,
   collectImageFilesFromDataTransfer,
   type PickedDeliverableItem,
 } from "@/components/ui/dcc-primitives";
@@ -163,7 +159,6 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
     loadSampleStudioOrder,
     isLoadingSampleOrder,
     settings,
-    updateSettings,
     enqueueGenerationBatch,
     jobs,
     setStageSourceMode,
@@ -175,7 +170,6 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
   const [targetSamples, setTargetSamples] = useState<TargetSampleItem[]>([]);
   const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
   const [extraPrompt, setExtraPrompt] = useState<string>("");
-  const [selectedRatio, setSelectedRatio] = useState<AspectRatioOption>("auto");
 
   // 槽位交互状态
   const [pickerSlot, setPickerSlot] = useState<IdentitySlotKey | null>(null);
@@ -651,7 +645,7 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
           referenceDataUrls,
           referenceLabels,
           prompt: trimmedPrompt,
-          ratio: selectedRatio,
+          ratio: settings.ratio,
           resolution: settings.resolution,
           modelId: settings.imageModelId,
         },
@@ -682,7 +676,7 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
       identityCard.face?.id,
       identityCard.full?.dataUrl,
       identityCard.side?.dataUrl,
-      selectedRatio,
+      settings.ratio,
       settings.imageModelId,
       settings.resolution,
     ]
@@ -1297,37 +1291,7 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
 
           {/* 3. 输出规格 */}
           <PanelSection title="输出规格">
-            <div className="space-y-2">
-              <div className="space-y-1">
-                <label className="block text-[11px] text-[#B4B4BC]">
-                  画幅比例
-                </label>
-                <DccSelect
-                  ariaLabel="画幅比例"
-                  value={selectedRatio}
-                  onChange={setSelectedRatio}
-                  options={ASPECT_RATIO_OPTIONS}
-                  className="w-full"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-[11px] text-[#B4B4BC]">
-                  分辨率
-                </label>
-                <SegmentedControl
-                  fullWidth
-                  size="sm"
-                  value={settings.resolution}
-                  onChange={(resolution) => updateSettings({ resolution })}
-                  options={RESOLUTION_OPTIONS.map((opt) => ({
-                    value: opt.value,
-                    label: opt.value,
-                    title: opt.label,
-                  }))}
-                />
-              </div>
-            </div>
+            <ImageOutputControls />
           </PanelSection>
         </div>
 

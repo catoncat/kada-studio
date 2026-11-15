@@ -1,18 +1,22 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { FilePlus2, HelpCircle, KeyRound, Loader2, Pencil, Settings } from "lucide-react";
+import { FilePlus2, HelpCircle, Loader2, Pencil, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
 import { WORKSPACE_ITEMS } from "@/types/kada";
 import { DccButton } from "@/components/ui/dcc-primitives";
 import { JobsQueuePopover } from "@/components/shell/JobsQueuePopover";
 
-export function KadaTopBar() {
+import { AccountControls } from "@/components/shell/AccountControls";
+import type { Account } from "@/lib/server/accounts";
+
+export function KadaTopBar({ account }: { account: Account }) {
   const {
     orderName,
     setOrderName,
     resetOrderSession,
+    persistOrderSession,
     activeWorkspace,
     setActiveWorkspace,
     rawPool,
@@ -21,17 +25,7 @@ export function KadaTopBar() {
     isLoadingSampleOrder,
     setSettingsOpen,
     setGuideOpen,
-    settings,
-    gatewayStatus,
-    needsAccessUnlock,
-    setUnlockOpen,
   } = useKadaStore();
-
-  const needsLocalApiKeySetup =
-    !needsAccessUnlock &&
-    !settings.apiKey.trim() &&
-    gatewayStatus.checkedAt !== null &&
-    !gatewayStatus.ok;
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(orderName);
@@ -270,27 +264,12 @@ export function KadaTopBar() {
 
         <JobsQueuePopover />
 
-        {needsAccessUnlock ? (
-          <button
-            type="button"
-            onClick={() => setUnlockOpen(true)}
-            title="当前未解锁内置 AI 额度，点击输入口令或自填 API Key"
-            className="inline-flex h-[22px] items-center gap-1 rounded-[2px] border border-[#C89352]/65 bg-[#C89352]/15 px-2 text-[11px] font-medium text-[#F0C87D] hover:border-[#C89352] hover:bg-[#C89352]/25 hover:text-[#FFE0A6] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
-          >
-            <KeyRound className="h-3 w-3 shrink-0" />
-            <span>未解锁 · 点击解锁</span>
-          </button>
-        ) : needsLocalApiKeySetup ? (
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            title="尚未配置 AI 接口与密钥，点击打开偏好设置 (⌘,)"
-            className="inline-flex h-[22px] items-center gap-1 rounded-[2px] border border-[#C89352]/55 bg-[#C89352]/12 px-2 text-[11px] font-medium text-[#E8BA7E] hover:border-[#C89352] hover:bg-[#C89352]/22 hover:text-[#FFE0A6] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
-          >
-            <KeyRound className="h-3 w-3 shrink-0" />
-            <span>配置 API Key</span>
-          </button>
-        ) : null}
+        {account.role === "admin" && (
+          <a href="/admin" className="inline-flex h-[22px] items-center whitespace-nowrap rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-raised)] px-2 text-[11px] hover:bg-[var(--kada-hover)]">
+            管理后台
+          </a>
+        )}
+        <AccountControls username={account.username} beforeSignOut={persistOrderSession} />
 
         <button
           type="button"

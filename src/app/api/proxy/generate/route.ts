@@ -1,36 +1,26 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { imageSize } from "image-size";
+import { imageRatio, parseImageSize, sizesForRatio } from "@/lib/image-output";
 import { NextRequest, NextResponse } from "next/server";
-import {
-  BUILTIN_IMAGE_MODELS,
-  DEFAULT_KADA_SETTINGS,
-  FALLBACK_UPSTREAM_ENDPOINT,
-} from "@/types/kada";
-import {
-  extractProvidedAccessCode,
-  getServerBuiltinModelPolicy,
-  verifyServerAccessCode,
-} from "@/lib/access-gate";
+import { getAccount, type Account } from "@/lib/server/accounts";
+import { apiError, jsonObject, RequestInputError } from "@/lib/server/http";
+import { withUsage } from "@/lib/server/model-usage";
+import { findModel, type UpstreamModel } from "@/lib/server/models";
 import {
   buildOpenAiImagesEditPrompt,
   compileGenerationMessages,
-  extractAvailableModelIds,
   extractImageFromCompletion,
   extractImageFromOpenAiImagesResponse,
   extractTextFromChoiceContent,
   extractUpstreamErrorMessage,
   isOpenAiImagesModel,
-  mapRatioToOpenAiSize,
   shouldRerouteChatErrorToImagesApi,
   type CompileGenerationRequest,
   type CompiledGenerationPayload,
 } from "@/lib/prompt-compiler";
 
-interface ProxyGenerateRequestBody extends CompileGenerationRequest {
-  apiKey?: string;
-  endpoint?: string;
-  accessCode?: string;
-}
+class ImageOutputError extends Error {}
 
 class InvalidStaticAssetError extends Error {
   constructor(message: string) {
@@ -185,16 +175,12 @@ function extFromMime(mime: string): string {
 }
 
 async function resolveStaticAssetToDataUrl(urlOrData?: string): Promise<string> {
-  const trimmed = (urlOrData || "").trim();
+  if (urlOrData !== undefined && typeof urlOrData !== "string") throw new InvalidStaticAssetError("图片素材格式无效");
+  const trimmed = urlOrData?.trim() ?? "";
   if (!trimmed) return "";
   if (trimmed.startsWith("data:image/")) {
     return trimmed;
   }
-  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-    assertSafePublicHttpUrl(trimmed);
-    return trimmed;
-  }
-
   if (
     trimmed.startsWith("/preset-assets/") ||
     trimmed.startsWith("/test-samples/")
@@ -222,7 +208,7 @@ async function resolveStaticAssetToDataUrl(urlOrData?: string): Promise<string> 
     return `data:${mime};base64,${buf.toString("base64")}`;
   }
 
-  return trimmed;
+  throw new InvalidStaticAssetError("请使用有效的图片素材");
 }
 
 async function fetchSafeExternalImage(
@@ -252,28 +238,12 @@ async function fetchSafeExternalImage(
   }
 }
 
-async function imageInputToBlob(
-  src: string,
-  reqSignal: AbortSignal
-): Promise<{ blob: Blob; ext: string }> {
+function imageInputToBlob(src: string): { blob: Blob; ext: string } {
   const dataMatch = src.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,([\s\S]+)$/i);
   if (dataMatch) {
     const rawMime = dataMatch[1].toLowerCase();
     const mime = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
     const buf = Buffer.from(dataMatch[2].replace(/[\r\n\s]+/g, ""), "base64");
-    return {
-      blob: new Blob([new Uint8Array(buf)], { type: mime }),
-      ext: extFromMime(mime),
-    };
-  }
-
-  if (src.startsWith("http://") || src.startsWith("https://")) {
-    const { buf, mime } = await fetchSafeExternalImage(
-      src,
-      reqSignal,
-      30_000,
-      "加载参考图片失败"
-    );
     return {
       blob: new Blob([new Uint8Array(buf)], { type: mime }),
       ext: extFromMime(mime),
@@ -304,540 +274,227 @@ async function inlineRemoteImageAsDataUrl(
 }
 
 type UpstreamAttemptResult =
-  | { ok: true; resultUrl: string; protocol: "images" | "chat" }
+  | { ok: true; resultUrl: string }
   | { ok: false; status: number; error: string; rawErrorText: string };
 
-async function callOpenAiImagesUpstream(options: {
-  activeModel: string;
-  baseUrl: string;
-  effectiveKey: string;
+interface ImageCall {
+  account: Account;
+  model: UpstreamModel;
   resolvedSource: string;
   resolvedRefs: string[];
   compiled: CompiledGenerationPayload;
   compileInput: CompileGenerationRequest;
   reqSignal: AbortSignal;
-}): Promise<UpstreamAttemptResult> {
-  const {
-    activeModel,
-    baseUrl,
-    effectiveKey,
-    resolvedSource,
-    resolvedRefs,
-    compiled,
-    compileInput,
-    reqSignal,
-  } = options;
+}
 
+function validateOutput(resultUrl: string, requestedSize?: string) {
+  const data = /^data:image\/[a-zA-Z0-9+.-]+;base64,([\s\S]+)$/.exec(resultUrl)?.[1];
+  if (!data) throw new ImageOutputError("上游没有返回可读取的图片");
+  let dimensions: ReturnType<typeof imageSize>;
+  try {
+    dimensions = imageSize(Buffer.from(data, "base64"));
+  } catch {
+    throw new ImageOutputError("无法读取上游图片的像素尺寸");
+  }
+  if (requestedSize && `${dimensions.width}x${dimensions.height}` !== requestedSize) {
+    throw new ImageOutputError(`所选尺寸为 ${requestedSize}，上游实际返回 ${dimensions.width}x${dimensions.height}，未将该图存为成片。`);
+  }
+}
+
+function resolveOutput(input: CompileGenerationRequest, model: UpstreamModel) {
+  const ratio = input.ratio || "auto";
+  const allowed = model.outputSizes ?? [];
+  if (!input.size && ratio === "auto") return { ratio, size: undefined };
+  const specific = parseImageSize(input.size);
+  const size = specific?.size ?? (!input.size ? sizesForRatio(allowed, ratio)[0] : undefined);
+  if (!size || !allowed.includes(size)) {
+    throw new RequestInputError("当前模型没有此输出规格，请重新选择画幅和尺寸");
+  }
+  const pixels = parseImageSize(size)!;
+  const exactRatio = imageRatio(pixels.width, pixels.height);
+  if (ratio !== "auto" && ratio !== exactRatio) {
+    throw new RequestInputError(`画幅 ${ratio} 与尺寸 ${size} 不匹配，请重新选择`);
+  }
+  return { ratio: exactRatio, size };
+}
+
+async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAttemptResult> {
+  const { account, model, resolvedSource, resolvedRefs, compiled, compileInput, reqSignal } = options;
+  const { modelId, baseUrl, apiKey } = model;
   const inputs = [resolvedSource, ...resolvedRefs].filter(Boolean);
   const { signal, cleanup } = createCombinedSignal(reqSignal, 180_000);
 
   try {
-    let upstreamRes: Response;
-
+    let endpoint = "/images/generations";
+    const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
+    let body: FormData | string;
     if (inputs.length > 0) {
-      const imagesPrompt = buildOpenAiImagesEditPrompt({
+      endpoint = "/images/edits";
+      const fd = new FormData();
+      fd.append("model", modelId);
+      fd.append("n", "1");
+      if (compileInput.size) fd.append("size", compileInput.size);
+      fd.append("prompt", buildOpenAiImagesEditPrompt({
         finalPrompt: compiled.finalPrompt,
         hasSource: Boolean(resolvedSource),
         refCount: resolvedRefs.length,
         mode: compileInput.mode,
         isLocalEdit: compileInput.isLocalEdit,
-      });
-
-      const fd = new FormData();
-      fd.append("model", activeModel);
-      fd.append("prompt", imagesPrompt);
-
-      // Critical gateway contract: single image MUST use "image", >=2 images MUST all use "image[]"
+      }));
+      // OpenAI-compatible gateways distinguish single-image and multi-image fields.
       const fieldName = inputs.length === 1 ? "image" : "image[]";
       for (let idx = 0; idx < inputs.length; idx++) {
-        const { blob, ext } = await imageInputToBlob(inputs[idx], reqSignal);
+        const { blob, ext } = imageInputToBlob(inputs[idx]);
         fd.append(fieldName, blob, `input_${idx}.${ext}`);
       }
-
-      upstreamRes = await fetch(`${baseUrl}/images/edits`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${effectiveKey}`,
-        },
-        signal,
-        body: fd,
-      });
+      body = fd;
     } else {
-      upstreamRes = await fetch(`${baseUrl}/images/generations`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${effectiveKey}`,
-        },
-        signal,
-        body: JSON.stringify({
-          model: activeModel,
-          prompt: compiled.finalPrompt,
-          size: mapRatioToOpenAiSize(compileInput.ratio),
-          n: 1,
-        }),
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify({
+        model: modelId,
+        prompt: compiled.finalPrompt,
+        size: compileInput.size,
+        n: 1,
       });
     }
+    return await withUsage<UpstreamAttemptResult>(account, model, async (meter) => {
+      const upstreamRes = await fetch(`${baseUrl}${endpoint}`, {
+        method: "POST", headers, body, signal, redirect: "error",
+      });
+      const { rawText, data } = await readUpstreamResponse(upstreamRes, meter);
+      if (!upstreamRes.ok) return upstreamFailure(upstreamRes, rawText);
 
-    const rawText = await upstreamRes.text();
-    if (!upstreamRes.ok) {
-      return {
-        ok: false,
-        status: upstreamRes.status,
-        error: extractUpstreamErrorMessage(rawText, upstreamRes.status),
-        rawErrorText: rawText,
-      };
-    }
-
-    let parsed: unknown = {};
-    try {
-      parsed = JSON.parse(rawText);
-    } catch {
-      return {
-        ok: false,
-        status: 502,
-        error: "上游 Images API 返回了非 JSON 响应",
-        rawErrorText: rawText,
-      };
-    }
-
-    const extracted = extractImageFromOpenAiImagesResponse(parsed);
-    if (!extracted) {
-      return {
-        ok: false,
-        status: 502,
-        error: "Images API 未返回有效图像数据",
-        rawErrorText: rawText,
-      };
-    }
-
-    const inlinedDataUrl = await inlineRemoteImageAsDataUrl(
-      extracted,
-      reqSignal
-    );
-    return {
-      ok: true,
-      resultUrl: inlinedDataUrl,
-      protocol: "images",
-    };
-  } finally {
-    cleanup();
-  }
-}
-
-async function callChatCompletionsUpstream(options: {
-  activeModel: string;
-  baseUrl: string;
-  effectiveKey: string;
-  compiled: CompiledGenerationPayload;
-  reqSignal: AbortSignal;
-}): Promise<UpstreamAttemptResult> {
-  const { activeModel, baseUrl, effectiveKey, compiled, reqSignal } = options;
-  const { signal, cleanup } = createCombinedSignal(reqSignal, 180_000);
-
-  try {
-    const upstreamRes = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${effectiveKey}`,
-      },
-      signal,
-      body: JSON.stringify({
-        model: activeModel,
-        messages: compiled.messages,
-      }),
-    });
-
-    const rawText = await upstreamRes.text();
-    if (!upstreamRes.ok) {
-      return {
-        ok: false,
-        status: upstreamRes.status,
-        error: extractUpstreamErrorMessage(rawText, upstreamRes.status),
-        rawErrorText: rawText,
-      };
-    }
-
-    let data: {
-      choices?: Array<{ message?: { content?: unknown } }>;
-    } = {};
-    try {
-      data = JSON.parse(rawText) as {
-        choices?: Array<{ message?: { content?: unknown } }>;
-      };
-    } catch {
-      return {
-        ok: false,
-        status: 502,
-        error: "上游网关返回了非 JSON 响应",
-        rawErrorText: rawText,
-      };
-    }
-
-    const extracted = extractImageFromCompletion(data);
-    if (!extracted) {
-      const rawPreview =
-        extractTextFromChoiceContent(data?.choices?.[0]?.message?.content).slice(
-          0,
-          200
-        ) || "空响应";
-      return {
-        ok: false,
-        status: 502,
-        error: `模型未返回图像数据，返回内容：${rawPreview}`,
-        rawErrorText: rawText,
-      };
-    }
-
-    const inlinedDataUrl = await inlineRemoteImageAsDataUrl(
-      extracted,
-      reqSignal
-    );
-    return {
-      ok: true,
-      resultUrl: inlinedDataUrl,
-      protocol: "chat",
-    };
-  } finally {
-    cleanup();
-  }
-}
-
-async function executeWithDualProtocol(options: {
-  activeModel: string;
-  baseUrl: string;
-  effectiveKey: string;
-  resolvedSource: string;
-  resolvedRefs: string[];
-  compiled: CompiledGenerationPayload;
-  compileInput: CompileGenerationRequest;
-  reqSignal: AbortSignal;
-  reqId: string;
-}): Promise<UpstreamAttemptResult> {
-  const { activeModel, reqSignal, reqId } = options;
-
-  if (isOpenAiImagesModel(activeModel)) {
-    return callOpenAiImagesUpstream(options);
-  }
-
-  const chatResult = await callChatCompletionsUpstream(options);
-  if (chatResult.ok || reqSignal.aborted) {
-    return chatResult;
-  }
-
-  const combinedErrText = `${chatResult.error}\n${chatResult.rawErrorText}`;
-  if (shouldRerouteChatErrorToImagesApi(chatResult.status, combinedErrText)) {
-    console.info(
-      `[kada-proxy:generate:${reqId}] reroute chat->images model=${activeModel} status=${chatResult.status}`
-    );
-    return callOpenAiImagesUpstream(options);
-  }
-
-  return chatResult;
-}
-
-function isModelOfflineOrMissingError(status: number, errText: string): boolean {
-  if (status === 404 || status === 503) return true;
-  return /no access to model|not authorized for model|model_not_found|no available channel|does not exist|unsupported model|无可用渠道|模型不存在|无权访问|没有权限访问/i.test(
-    errText
-  );
-}
-
-async function discoverFirstOnlineImageModel(options: {
-  baseUrl: string;
-  effectiveKey: string;
-  excludeModel: string;
-  allowedSet?: Set<string>;
-  reqSignal: AbortSignal;
-}): Promise<string | null> {
-  const {
-    baseUrl,
-    effectiveKey,
-    excludeModel,
-    allowedSet,
-    reqSignal,
-  } = options;
-  const { signal, cleanup } = createCombinedSignal(reqSignal, 10_000);
-  try {
-    const res = await fetch(`${baseUrl}/models`, {
-      method: "GET",
-      headers: { Authorization: `Bearer ${effectiveKey}` },
-      signal,
-    });
-    if (!res.ok) return null;
-    const json = await res.json().catch(() => ({}));
-    const onlineIds = extractAvailableModelIds(json);
-    if (onlineIds.length === 0) return null;
-
-    const onlineSet = new Set(onlineIds);
-    const preferredOrder = allowedSet
-      ? Array.from(allowedSet)
-      : BUILTIN_IMAGE_MODELS.map((m) => m.id);
-    for (const candidate of preferredOrder) {
-      if (candidate !== excludeModel && onlineSet.has(candidate)) {
-        return candidate;
+      const extracted = extractImageFromOpenAiImagesResponse(data);
+      if (!extracted) {
+        return { ok: false, status: 502, error: "Images API 未返回有效图像数据", rawErrorText: "" };
       }
-    }
-
-    if (allowedSet) {
-      return null;
-    }
-
-    const otherImageModel = onlineIds.find(
-      (id) =>
-        id !== excludeModel &&
-        (isOpenAiImagesModel(id) || /image/i.test(id))
-    );
-    return otherImageModel || null;
-  } catch {
-    return null;
+      const resultUrl = await inlineRemoteImageAsDataUrl(extracted, signal);
+      validateOutput(resultUrl, compileInput.size);
+      meter.complete(1);
+      return { ok: true, resultUrl };
+    });
   } finally {
     cleanup();
   }
+}
+
+async function readUpstreamResponse(
+  response: Response,
+  meter: { response: (response: Response, data?: unknown) => void },
+) {
+  meter.response(response);
+  const rawText = await response.text();
+  let data: unknown;
+  try {
+    data = JSON.parse(rawText);
+  } catch {
+    data = null;
+  }
+  meter.response(response, data);
+  return { rawText, data };
+}
+
+function upstreamFailure(response: Response, rawText: string): UpstreamAttemptResult {
+  return {
+    ok: false,
+    status: response.status,
+    error: `上游模型请求失败（HTTP ${response.status}）`,
+    rawErrorText: extractUpstreamErrorMessage(rawText, response.status),
+  };
+}
+
+async function callChatCompletionsUpstream(options: ImageCall): Promise<UpstreamAttemptResult> {
+  const { account, model, compiled, compileInput, reqSignal } = options;
+  const { signal, cleanup } = createCombinedSignal(reqSignal, 180_000);
+  try {
+    return await withUsage<UpstreamAttemptResult>(account, model, async (meter) => {
+      const upstreamRes = await fetch(`${model.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${model.apiKey}` },
+        signal,
+        redirect: "error",
+        body: JSON.stringify({ model: model.modelId, messages: compiled.messages }),
+      });
+      const { rawText, data } = await readUpstreamResponse(upstreamRes, meter);
+      if (!upstreamRes.ok) return upstreamFailure(upstreamRes, rawText);
+
+      const extracted = extractImageFromCompletion(data);
+      if (!extracted) {
+        const response = data as { choices?: { message?: { content?: unknown } }[] } | null;
+        const detail = extractTextFromChoiceContent(response?.choices?.[0]?.message?.content);
+        return { ok: false, status: 502, error: "模型未返回图像数据", rawErrorText: detail };
+      }
+      const resultUrl = await inlineRemoteImageAsDataUrl(extracted, signal);
+      validateOutput(resultUrl, compileInput.size);
+      meter.complete(1);
+      return { ok: true, resultUrl };
+    });
+  } finally {
+    cleanup();
+  }
+}
+
+async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAttemptResult> {
+  if (isOpenAiImagesModel(options.model.modelId)) return callOpenAiImagesUpstream(options);
+  const chat = await callChatCompletionsUpstream(options);
+  if (!chat.ok && !options.reqSignal.aborted && shouldRerouteChatErrorToImagesApi(chat.status, chat.rawErrorText)) {
+    return callOpenAiImagesUpstream(options);
+  }
+  return chat;
 }
 
 export async function POST(req: NextRequest) {
   try {
-    if (req.signal.aborted) {
-      return NextResponse.json(
-        { success: false, code: "ABORTED", error: "生图请求已取消" },
-        { status: 499 }
-      );
+    const account = await getAccount();
+    if (!account) return apiError("请先登录", 401);
+
+    const input = await jsonObject(req) as unknown as CompileGenerationRequest;
+    const requestedModel = typeof input.modelId === "string" ? input.modelId.trim() : "";
+    const model = findModel("image", requestedModel);
+    if (!model) {
+      return apiError(requestedModel ? "该生图模型不可用，请重新选择" : "暂无可用生图模型，请联系管理员", 400);
     }
 
-    const body = (await req.json()) as ProxyGenerateRequestBody;
-    const { apiKey, endpoint, accessCode, ...compileInput } = body;
-
-    const serverDefaultBaseUrl = (
-      process.env.OPENAI_BASE_URL ||
-      DEFAULT_KADA_SETTINGS.endpoint ||
-      FALLBACK_UPSTREAM_ENDPOINT
-    ).replace(/\/+$/, "");
-
-    const customEndpoint = (endpoint || "").trim().replace(/\/+$/, "");
-    const callerKey = (apiKey || "").trim();
-
-    const isUntrustedCustomEndpoint =
-      Boolean(customEndpoint) &&
-      customEndpoint !== serverDefaultBaseUrl &&
-      (!DEFAULT_KADA_SETTINGS.endpoint ||
-        customEndpoint !== DEFAULT_KADA_SETTINGS.endpoint);
-
-    if (isUntrustedCustomEndpoint && !callerKey) {
-      return NextResponse.json(
-        {
-          success: false,
-          code: "CUSTOM_ENDPOINT_REQUIRES_KEY",
-          error: "使用自定义网关地址时必须同时填写对应的 API Key",
-        },
-        { status: 400 }
-      );
-    }
-
-    const providedCode = extractProvidedAccessCode(req, accessCode);
-    const accessGate = verifyServerAccessCode(providedCode);
-    if (!callerKey && accessGate.required && !accessGate.verified) {
-      return NextResponse.json(
-        {
-          success: false,
-          code: "ACCESS_CODE_REQUIRED",
-          error:
-            "线上内置额度受保护：请输入团队访问口令解锁，或填入自有 API Key（BYOK）",
-        },
-        { status: 401 }
-      );
-    }
-
-    const baseUrl = callerKey
-      ? customEndpoint || serverDefaultBaseUrl
-      : serverDefaultBaseUrl;
-    const effectiveKey = callerKey || process.env.OPENAI_API_KEY || "";
-
-    if (!effectiveKey) {
-      return NextResponse.json(
-        {
-          success: false,
-          code: "NO_API_KEY",
-          error:
-            "尚未配置 API Key：请在右上角「偏好设置 (⌘,)」中填写接口地址与密钥，或在 .env.local 中配置 OPENAI_API_KEY",
-        },
-        { status: 400 }
-      );
-    }
-
-    const resolvedSource = compileInput.sourceDataUrl
-      ? await resolveStaticAssetToDataUrl(compileInput.sourceDataUrl)
-      : "";
-
-    const rawRefs =
-      compileInput.referenceDataUrls && compileInput.referenceDataUrls.length > 0
-        ? compileInput.referenceDataUrls
-        : compileInput.referenceDataUrl
-          ? [compileInput.referenceDataUrl]
-          : [];
-
+    const output = resolveOutput(input, model);
+    const resolvedSource = await resolveStaticAssetToDataUrl(input.sourceDataUrl);
+    const rawRefs = Array.isArray(input.referenceDataUrls) && input.referenceDataUrls.length > 0
+      ? input.referenceDataUrls
+      : input.referenceDataUrl ? [input.referenceDataUrl] : [];
     const resolvedRefs: string[] = [];
-    for (const r of rawRefs.slice(0, 6)) {
-      const resolved = await resolveStaticAssetToDataUrl(r);
+    for (const ref of rawRefs.slice(0, 6)) {
+      const resolved = await resolveStaticAssetToDataUrl(ref);
       if (resolved) resolvedRefs.push(resolved);
     }
-
-    const policy = getServerBuiltinModelPolicy({
-      hasCallerKey: Boolean(callerKey),
-      accessGateRequired: accessGate.required,
-    });
-    const enforceBuiltinModelAllowlist = policy.enforceAllowlist;
-    const allowedBuiltinSet = policy.allowedBuiltinSet;
-
-    const effectiveCompileInput: CompileGenerationRequest = { ...compileInput };
-    const requestedModel = (effectiveCompileInput.modelId || "").trim();
-    const isUsingDefaultClientModel =
-      !requestedModel || requestedModel === DEFAULT_KADA_SETTINGS.imageModelId;
-
-    if (!callerKey && isUsingDefaultClientModel) {
-      if (policy.serverDefaultImageModel) {
-        effectiveCompileInput.modelId = policy.serverDefaultImageModel;
-      } else if (
-        enforceBuiltinModelAllowlist &&
-        !allowedBuiltinSet.has(DEFAULT_KADA_SETTINGS.imageModelId)
-      ) {
-        effectiveCompileInput.modelId = policy.allowedBuiltinModelIds[0];
-      }
-    }
-
-    const compiled = compileGenerationMessages({
-      ...effectiveCompileInput,
+    req.signal.throwIfAborted();
+    const compileInput = {
+      ...input,
+      ...output,
+      modelId: model.modelId,
       sourceDataUrl: resolvedSource || undefined,
       referenceDataUrl: undefined,
       referenceDataUrls: resolvedRefs,
+    };
+    const compiled = compileGenerationMessages(compileInput);
+    const attempt = await executeWithDualProtocol({
+      account, model, resolvedSource, resolvedRefs, compiled, compileInput, reqSignal: req.signal,
     });
+    if (!attempt.ok) return apiError(attempt.error, 502);
 
-    if (
-      enforceBuiltinModelAllowlist &&
-      !allowedBuiltinSet.has(compiled.model)
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          code: "MODEL_NOT_ALLOWED",
-          error: `当前共享额度仅开放指定生图模型：${Array.from(
-            allowedBuiltinSet
-          ).join("、")}（如需调用其他模型请填写自有 API Key）`,
-        },
-        { status: 400 }
-      );
-    }
-
-    const reqId = Math.random().toString(36).slice(2, 8);
-    const startedAt = Date.now();
-
-    console.info(
-      `[kada-proxy:generate:${reqId}] start mode=${compileInput.mode || "image"} model=${compiled.model} protocol=${
-        isOpenAiImagesModel(compiled.model) ? "images" : "chat"
-      } hasSource=${compiled.hasSource} refs=${compiled.refCount}`
-    );
-
-    let executedModel = compiled.model;
-    let attempt = await executeWithDualProtocol({
-      activeModel: executedModel,
-      baseUrl,
-      effectiveKey,
-      resolvedSource,
-      resolvedRefs,
-      compiled,
-      compileInput: effectiveCompileInput,
-      reqSignal: req.signal,
-      reqId,
-    });
-
-    if (
-      !attempt.ok &&
-      !req.signal.aborted &&
-      isModelOfflineOrMissingError(
-        attempt.status,
-        `${attempt.error}\n${attempt.rawErrorText}`
-      )
-    ) {
-      const fallbackModel = await discoverFirstOnlineImageModel({
-        baseUrl,
-        effectiveKey,
-        excludeModel: executedModel,
-        allowedSet: enforceBuiltinModelAllowlist ? allowedBuiltinSet : undefined,
-        reqSignal: req.signal,
-      });
-
-      if (
-        fallbackModel &&
-        !req.signal.aborted &&
-        (!enforceBuiltinModelAllowlist || allowedBuiltinSet.has(fallbackModel))
-      ) {
-        console.warn(
-          `[kada-proxy:generate:${reqId}] model_offline_fallback from=${executedModel} to=${fallbackModel}`
-        );
-        executedModel = fallbackModel;
-        attempt = await executeWithDualProtocol({
-          activeModel: executedModel,
-          baseUrl,
-          effectiveKey,
-          resolvedSource,
-          resolvedRefs,
-          compiled,
-          compileInput: effectiveCompileInput,
-          reqSignal: req.signal,
-          reqId,
-        });
-      }
-    }
-
-    if (!attempt.ok) {
-      console.error(
-        `[kada-proxy:generate:${reqId}] upstream_error model=${executedModel} status=${attempt.status} ms=${
-          Date.now() - startedAt
-        } msg=${attempt.error}`
-      );
-      return NextResponse.json(
-        {
-          success: false,
-          model: executedModel,
-          error: attempt.error,
-        },
-        { status: attempt.status >= 400 && attempt.status < 600 ? attempt.status : 502 }
-      );
-    }
-
-    console.info(
-      `[kada-proxy:generate:${reqId}] ok ms=${Date.now() - startedAt} model=${executedModel} protocol=${attempt.protocol}`
-    );
     return NextResponse.json({
       success: true,
       resultUrl: attempt.resultUrl,
-      model: executedModel,
+      model: model.modelId,
       finalPrompt: compiled.finalPrompt,
     });
-  } catch (err) {
-    if (
-      req.signal.aborted ||
-      (err instanceof Error && err.name === "AbortError")
-    ) {
-      return NextResponse.json(
-        { success: false, code: "ABORTED", error: "生图请求已取消" },
-        { status: 499 }
-      );
+  } catch (error) {
+    if (req.signal.aborted) {
+      return NextResponse.json({ success: false, code: "ABORTED", error: "生图请求已取消" }, { status: 499 });
     }
-    console.error("[kada-proxy:generate] exception:", err);
-    if (err instanceof InvalidStaticAssetError) {
-      return NextResponse.json(
-        { success: false, error: err.message },
-        { status: 400 }
-      );
+    if (error instanceof InvalidStaticAssetError || error instanceof RequestInputError) {
+      return apiError(error.message, 400);
     }
-    return NextResponse.json(
-      {
-        success: false,
-        error: err instanceof Error ? err.message : "生图代理服务异常",
-      },
-      { status: 500 }
-    );
+    if (error instanceof ImageOutputError) return apiError(error.message, 502);
+    console.error("[kada-proxy:generate] request failed");
+    return apiError("生图请求失败，请检查模型配置或稍后重试", 502);
   }
 }

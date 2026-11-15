@@ -288,8 +288,7 @@ export function AgentDirectorDrawer({
           promptStyle: effectiveStyle,
           workspaceSummary,
           signal: controller.signal,
-        },
-        settings
+        }
       );
 
       if (controller.signal.aborted) return;

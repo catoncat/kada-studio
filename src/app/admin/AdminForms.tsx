@@ -1,0 +1,122 @@
+"use client";
+
+import { useState, type FormEvent, type ReactNode } from "react";
+import { DccButton } from "@/components/ui/dcc-primitives";
+import { useRouter } from "next/navigation";
+import type { ManagedAccount } from "@/lib/server/accounts";
+import type { ManagedModel } from "@/lib/server/models";
+import { postJson } from "@/lib/authenticated-fetch";
+
+const input = "kada-account-input mt-1 block w-full";
+
+function Editor({
+  resource,
+  id,
+  deleteLabel,
+  children,
+}: {
+  resource: "users" | "models";
+  id?: string;
+  deleteLabel?: string;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ text: string; error: boolean }>();
+  const url = `/api/admin/${resource}`;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const data = { ...Object.fromEntries(fields), enabled: fields.get("enabled") === "on", id };
+    setBusy(true);
+    setFeedback(undefined);
+    try {
+      await postJson(url, id ? "PATCH" : "POST", data);
+      if (!id) form.reset();
+      else form.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach((field) => { field.value = ""; });
+      setFeedback({ text: id ? "已保存" : "已添加", error: false });
+      router.refresh();
+    } catch (error) {
+      setFeedback({ text: error instanceof Error ? error.message : "保存失败", error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!id || !window.confirm(`确认${deleteLabel}？`)) return;
+    setBusy(true);
+    setFeedback(undefined);
+    try {
+      await postJson(url, "DELETE", { id });
+      router.refresh();
+    } catch (error) {
+      setFeedback({ text: error instanceof Error ? error.message : "删除失败", error: true });
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form method="post" onSubmit={submit} className="space-y-4">
+      <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2 disabled:opacity-65">
+        {children}
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-3">
+        <DccButton type="submit" variant="accent" size="md" loading={busy}>{id ? "保存" : "添加"}</DccButton>
+        {id && <DccButton variant="danger" size="md" disabled={busy} onClick={remove}>{deleteLabel}</DccButton>}
+        {feedback && <p role={feedback.error ? "alert" : "status"} className={`text-sm ${feedback.error ? "text-rose-300" : "text-emerald-300"}`}>{feedback.text}</p>}
+      </div>
+    </form>
+  );
+}
+
+export function UserEditor({ user }: { user?: ManagedAccount }) {
+  return (
+    <Editor resource="users" id={user?.id} deleteLabel="删除账号">
+      <label className="text-sm text-[var(--kada-text-secondary)]">账号
+        <input name="username" required minLength={2} maxLength={40} defaultValue={user?.username} className={input} autoComplete="off" />
+      </label>
+      <label className="text-sm text-[var(--kada-text-secondary)]">{user ? "重置密码" : "密码"}
+        <input name="password" type="password" required={!user} minLength={8} maxLength={256} placeholder={user ? "留空保留现有密码" : "至少 8 个字符"} className={input} autoComplete="new-password" />
+      </label>
+      {user && (
+        <label className="inline-flex items-center gap-2 text-sm text-[var(--kada-text-secondary)]">
+          <input name="enabled" type="checkbox" defaultChecked={user.enabled === 1} className="accent-[var(--kada-amber)]" />
+          允许登录
+        </label>
+      )}
+    </Editor>
+  );
+}
+
+export function ModelEditor({ model }: { model?: ManagedModel }) {
+  return (
+    <Editor resource="models" id={model?.id} deleteLabel="删除模型">
+      <label className="text-sm text-[var(--kada-text-secondary)]">显示名称
+        <input name="name" required maxLength={100} defaultValue={model?.name} className={input} />
+      </label>
+      <label className="text-sm text-[var(--kada-text-secondary)]">模型用途
+        <select name="kind" defaultValue={model?.kind || "image"} className={input}>
+          <option value="image">图像生成</option>
+          <option value="agent">创意助手</option>
+        </select>
+      </label>
+      <label className="text-sm text-[var(--kada-text-secondary)]">上游 Base URL
+        <input name="baseUrl" type="url" required maxLength={512} placeholder="https://gateway.example.com/v1" defaultValue={model?.baseUrl} className={input} />
+      </label>
+      <label className="text-sm text-[var(--kada-text-secondary)]">模型 ID
+        <input name="modelId" required maxLength={200} defaultValue={model?.modelId} placeholder="上游提供的模型 ID" className={input} />
+      </label>
+      <label className="text-sm text-[var(--kada-text-secondary)] sm:col-span-2">API Key
+        <input name="apiKey" type="password" autoComplete="new-password" required={!model} maxLength={2048} placeholder={model ? "已配置，留空保留原 Key" : "上游 API Key"} className={input} />
+      </label>
+      <label className="inline-flex items-center gap-2 text-sm text-[var(--kada-text-secondary)] sm:col-span-2">
+        <input name="enabled" type="checkbox" defaultChecked={!model || model.enabled === 1} className="accent-[var(--kada-amber)]" />
+        启用
+      </label>
+      <p className="text-xs text-[var(--kada-text-secondary)] sm:col-span-2">生图模型可同时启用多个。启用新的助手模型会自动停用原助手模型。</p>
+    </Editor>
+  );
+}

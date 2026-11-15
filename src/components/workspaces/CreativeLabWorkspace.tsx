@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
+import { ImageOutputControls } from "@/components/ui/ImageOutputControls";
 import React, {
   useCallback,
   useEffect,
@@ -26,13 +27,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  ASPECT_RATIO_OPTIONS,
-  RESOLUTION_OPTIONS,
   SAMPLE_STUDIO_ASSETS,
   getActiveRevision,
   getDeliveryRevision,
   type AspectRatioOption,
-  type ResolutionOption,
 } from "@/types/kada";
 import { GLOBAL_PRESETS } from "@/data/presets";
 import {
@@ -59,7 +57,6 @@ import {
 } from "@/store/kada-store";
 import {
   DccButton,
-  DccSelect,
   DeliverablePickerModal,
   EmptyDropZone,
   PanelSection,
@@ -207,7 +204,6 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     activeDeliverable,
     jobs,
     enqueueGenerationBatch,
-    setUnlockOpen,
     setStageSourceMode,
     pendingCreativeRelay,
     clearPendingCreativeRelay,
@@ -898,8 +894,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             referenceImageDataUrls: [slot.dataUrl],
             currentPrompt: slot.variantPrompt || prompt,
             message: `请提炼 @参考图${idx + 1} 的布光方向、光质光比、色彩影调与场景氛围，输出独立中文生图提示词。`,
-          },
-          settings
+          }
         );
 
         const extracted = (res.optimizedPrompt || res.response).trim();
@@ -915,15 +910,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           toast.success(`已反推 @参考图${idx + 1} 风格词`);
         }
       } catch (err) {
-        if (
-          err instanceof Error &&
-          (err as Error & { code?: string }).code === "ACCESS_CODE_REQUIRED"
-        ) {
-          toast.error(err.message);
-          setUnlockOpen(true);
-        } else {
-          toast.error(`@参考图${idx + 1} 识词失败`);
-        }
+        toast.error(err instanceof Error ? err.message : `@参考图${idx + 1} 识词失败`);
       } finally {
         setAnalyzingRefId(null);
       }
@@ -933,8 +920,6 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       analyzingAllRefs,
       prompt,
       refTopology,
-      settings,
-      setUnlockOpen,
     ]
   );
 
@@ -956,8 +941,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               referenceImageDataUrls: [slot.dataUrl],
               currentPrompt: slot.variantPrompt,
               message: `请提炼参考图 #${idx + 1} 的光影、色调与环境风格，输出可直接复刻该氛围且保留原人物五官的中文提示词。`,
-            },
-            settings
+            }
           );
           return {
             id: slot.id,
@@ -992,19 +976,11 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
       toast.success(`已完成 ${refSlots.length} 张参考图批量反推识词`);
     } catch (err) {
-      if (
-        err instanceof Error &&
-        (err as Error & { code?: string }).code === "ACCESS_CODE_REQUIRED"
-      ) {
-        toast.error(err.message);
-        setUnlockOpen(true);
-      } else {
-        toast.error("批量识词未完成，请检查网关设置");
-      }
+      toast.error(err instanceof Error ? err.message : "批量识词未完成，请检查网关设置");
     } finally {
       setAnalyzingAllRefs(false);
     }
-  }, [refSlots, analyzingAllRefs, analyzingRefId, settings, refTopology, setUnlockOpen]);
+  }, [refSlots, analyzingAllRefs, analyzingRefId, refTopology]);
 
   // Apply preset from 672 StylePresetPopover
   const handleApplyStylePreset = useCallback(
@@ -2181,35 +2157,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           {/* Output Specifications */}
           <PanelSection title="输出规格">
             <div className="space-y-2">
-              <div className="space-y-1">
-                <label className="block text-[11px] text-[#B4B4BC]">
-                  输出画幅比例
-                </label>
-                <DccSelect<AspectRatioOption>
-                  ariaLabel="输出画幅比例"
-                  value={settings.ratio}
-                  onChange={(ratio) => updateSettings({ ratio })}
-                  options={ASPECT_RATIO_OPTIONS}
-                  className="w-full"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-[11px] text-[#B4B4BC]">
-                  输出分辨率
-                </label>
-                <SegmentedControl<ResolutionOption>
-                  size="xs"
-                  fullWidth
-                  value={settings.resolution}
-                  onChange={(resolution) => updateSettings({ resolution })}
-                  options={RESOLUTION_OPTIONS.map((r) => ({
-                    value: r.value,
-                    label: r.value,
-                    title: r.label,
-                  }))}
-                />
-              </div>
+              <ImageOutputControls />
 
               {creativeMode === "text-to-image" && (
                 <div className="space-y-1 pt-0.5">

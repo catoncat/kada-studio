@@ -2,62 +2,37 @@
 
 import React from "react";
 import { useKadaStore } from "@/store/kada-store";
-import { formatModelDisplayName } from "@/types/kada";
 
 export function KadaStatusBar() {
   const {
     settings,
-    gatewayStatus,
+    managedModels,
     watchFolderActive,
     outputDirHandle,
-    needsAccessUnlock,
     setSettingsOpen,
-    setUnlockOpen,
   } = useKadaStore();
 
-  const modeLabel = settings.apiMode === "direct" ? "直连" : "代理";
-  const latencyText =
-    gatewayStatus.latencyMs !== null ? `${gatewayStatus.latencyMs}ms` : null;
+  const imageModel = managedModels.find(
+    (model) => model.kind === "image" && model.modelId === settings.imageModelId
+  );
 
   return (
     <footer className="flex h-[22px] shrink-0 items-center justify-between border-t border-[#0B0B0C] bg-[#151517] px-2.5 text-[11px] text-[#7E7E86] select-none">
       {/* Left telemetry segments */}
       <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-        {needsAccessUnlock ? (
-          <button
-            type="button"
-            onClick={() => setUnlockOpen(true)}
-            title="点击输入团队访问口令或自填 API Key"
-            className="dcc-mono whitespace-nowrap text-[#E5B567] hover:text-[#F0C87D] transition-colors"
-          >
-            模式: 代理 (未解锁 · 点击解锁)
-          </button>
-        ) : (
-          <span className="dcc-mono whitespace-nowrap">
-            模式: {modeLabel}
-          </span>
-        )}
+        <span className="dcc-mono whitespace-nowrap">模式: 团队工作台</span>
 
         <span className="h-2.5 w-[1px] shrink-0 bg-[#262629]" />
 
         <button
           type="button"
           onClick={() => setSettingsOpen(true)}
-          title={`当前生图模型: ${settings.imageModelId} · 点击打开偏好设置 (⌘,)`}
+          title="生图模型 · 打开偏好设置 (⌘,)"
           className="dcc-mono flex items-center gap-1.5 truncate hover:text-[#DCDCE0] transition-colors"
         >
           <span className="truncate">
-            模型: {formatModelDisplayName(settings.imageModelId)}
+            模型: {imageModel?.name || "未配置"}
           </span>
-          {latencyText && (
-            <span
-              className={
-                gatewayStatus.ok ? "text-[#9E9EA6]" : "text-[#C88488]"
-              }
-            >
-              {latencyText}
-            </span>
-          )}
         </button>
 
         <span className="h-2.5 w-[1px] shrink-0 bg-[#262629]" />

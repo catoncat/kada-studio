@@ -17,15 +17,15 @@
 | 本地 CIE Lab 毫秒级无损追色（原片 vs 调色拉线对比） | 自由创作 · Three.js 3D 光学机位与双灯布光仪 |
 | :---: | :---: |
 | ![本地无损调色](docs/screenshots/02-lossless-color.jpg) | ![3D 光学机位器](docs/screenshots/03-creative-3d-optical.jpg) |
-| **九宫格写真自动检测分割线与批量无损切片** | **国内主流 AI 平台一键预设与同源防跨域代理** |
-| ![九宫格自动切图](docs/screenshots/04-grid-crop.jpg) | ![国内网关快捷预设](docs/screenshots/05-gateway-settings.jpg) |
+| **九宫格写真自动检测分割线与批量无损切片** | **团队统一配置 AI 模型** |
+| ![九宫格自动切图](docs/screenshots/04-grid-crop.jpg) | 模型由管理员在「管理后台 → 模型接入」统一配置。 |
 
 ---
 
 ## 核心特性
 
 - **本地优先，客片隐私零上传数据库**：所有导入的客片原图、人物三视图档案与生成成片均完整保存在本机浏览器 `IndexedDB` 中，支持绑定本地热文件夹自动监听导入与成片自动落盘（Chrome / Edge）。
-- **自带本地同源代理，彻底告别浏览器跨域（CORS）报错**：通过 `npm run dev` 在本机启动后，内置轻量无状态 `/api/proxy/*` 转发层，可直接接入硅基流动、火山方舟、阿里百炼及各类 NewAPI / OneAPI 中转站，无需折腾云函数或反向代理。
+- **团队账号与模型接入**：管理员为员工开通账号，统一接入 OpenAI 兼容的生图和视觉模型，并查看按账号、日期筛选的调用记录。服务端代理转发请求，模型密钥加密保存在服务端。
 - **五大商业修图工作区（`Alt + 1 ~ 5` 一键切换）**：
   1. **主题成片**：内置商业摄影样片主题库，支持智能溶图、一键同款、AI 追光、AI 影调，支持单张或批量原片**锁定配对**专属主题并发出片。
   2. **锁脸复刻**：基于正面 / 全身 / 侧面三视图身份档案锁定客户真实五官骨相，跨样片换景换装。
@@ -42,11 +42,11 @@
 
 ### 1. 环境准备
 
-请确保本机已安装 **Node.js 20.9 及以上版本**（推荐 Node.js 20 LTS 或 22 LTS）与现代桌面浏览器（推荐 Chrome 或 Edge，完整支持本地目录自动落盘 API）。
+请确保本机已安装 **Node.js 22.13 及以上版本**与现代桌面浏览器（推荐 Chrome 或 Edge，完整支持本地目录自动落盘 API）。
 
 ```bash
 node -v
-# 需输出 v20.x 或 v22.x 及以上
+# 需输出 v22.13 或更高版本
 ```
 
 ### 2. 克隆代码与安装依赖
@@ -68,31 +68,29 @@ npm install --registry=https://registry.npmmirror.com
 ### 3. 启动本地工作台
 
 ```bash
-npm run dev
+cp .env.example .env.local
+openssl rand -hex 32
+pnpm dev --hostname 127.0.0.1
 ```
 
-终端提示启动完成后，浏览器打开 **[http://localhost:3000](http://localhost:3000)** 即可进入工作台（如需指定端口可运行 `npx next dev -p 3200`）。
+在启动前编辑 `.env.local`，设置初始管理员账号、强密码，并将生成的 64 位十六进制密钥填入 `KADA_MODEL_ENCRYPTION_KEY`。打开 [http://127.0.0.1:3000](http://127.0.0.1:3000)，首次使用这组账号密码登录时会创建管理员。此后以数据库里的账号为准。
 
-### 4. 配置 AI 接口密钥（两种方式任选）
+### 4. 配置团队账号与模型
 
-- **还没准备 API Key？先免密钥体验**：
-  打开页面后点击顶部栏 **「载入演示客单」**，即可直接体验完整审片工作台，并免费使用纯本地运行的 **「4. 无损调色」**、**「5. 超清切图（宫格切图）」** 与 **`F` 擦回真脸**。
-- **方式 A：在网页设置面板直接填写（单机自用推荐）**
-  1. 点击右上角 **「配置 API Key」** 或齿轮图标打开 **「偏好设置 (`⌘,` / `Ctrl+,`)」**。
-  2. 路由模式保持默认的 **「同源代理 (`/api/proxy`)」**（防跨域推荐）。
-  3. 点击 **「快捷预设」** 选择你使用的平台（或粘贴中转站 Base URL），填入你的 `API Key`，点击 **「连通测速」** 即可自动拉取该平台可用模型列表。
-  4. 你的密钥仅保存在本机浏览器 `localStorage` 中。
-- **方式 B：通过 `.env.local` 环境变量配置（局域网多工位共享推荐）**
-  ```bash
-  cp .env.example .env.local
-  ```
-  编辑 `.env.local` 填入 `OPENAI_BASE_URL` 与 `OPENAI_API_KEY` 后重启 `npm run dev`，前端即可免填密钥直接使用。
+- **管理后台 → 用户管理**：添加普通员工，停用、删除或重置密码。停用、删除和重置密码时，服务端撤销已登录会话。
+- **管理后台 → 模型接入**：填入网关 Base URL 和 API Key 后自动读取 `/models`，选择模型用途后批量启用。已有连接可直接查看目录。上下文、模态、尺寸和参数按网关实际返回显示；无目录时可手填模型 ID。员工可在「偏好设置 → 团队模型」切换启用的生图模型。
+- **管理后台 → 请求用量**：按账号和日期查看每次上游调用的状态、Token 和返回图片数。上游未返回的 Token 显示为未知。没有生图模型时，仍可载入演示客单体验本地调色、擦脸、裁切和宫格切图。
 
 ---
 
 ## 国内主流 AI 平台 / 中转站配置参考
 
-KADA Studio 支持任意兼容 OpenAI 接口规范（`/images/generations`、`/images/edits` 或多模态 `/chat/completions`）的服务商。设置界面已内置一键填充预设：
+- 生图与重绘使用图像模型。纯文生图需要支持从文字出图；主题成片、锁脸复刻和局部重绘还需要接收原图与参考图。KADA 使用兼容的 Images API（`/images/generations` 和 `/images/edits`）或已有的多模态聊天出图协议。
+- AI 助手和参考图识词使用一个能接收图像并输出文字的多模态 `/chat/completions` 模型。未接入时回退到本地提示词编译。无损调色、擦回真脸、裁切与宫格切图在浏览器执行。
+
+工作台按当前模型的可用像素尺寸显示画幅选项。自动模式由模型决定尺寸；选择具体画幅时，生图和图生图使用同一个准确像素尺寸。上游返回尺寸不符的结果时，任务会报错并保留可追踪的用量记录。
+
+以下是上游地址与模型 ID 的配置格式示例。
 
 | 平台类型 | 接口 Base URL 填写示例 | 常见图像模型 ID 示例 | 常见视觉分析 (Agent) 模型示例 |
 | :--- | :--- | :--- | :--- |
@@ -102,41 +100,29 @@ KADA Studio 支持任意兼容 OpenAI 接口规范（`/images/generations`、`/i
 | **NewAPI / OneAPI 中转站** | `https://你的中转域名/v1` | `gpt-image-1`、`gemini-2.5-flash-image`、`flux-kontext-pro` 等 | `gpt-4o-mini`、`gemini-2.5-flash` |
 | **OpenAI 官方** | `https://api.openai.com/v1` | `gpt-image-1` | `gpt-4o-mini`、`gpt-4o` |
 
-> **提示**：若平台不支持 `/models` 模型列表自动探测，可在「偏好设置 → 模型分离路由 → 自定义模型 ID」中手动输入平台提供的模型名称或推理接入点（如 `ep-xxxx`）点击添加即可。
-
 ---
 
-## 影楼内网共享与自托管部署（可选）
+## 影楼内网共享与自托管部署
 
-如果影楼有多台修图工位电脑，可在一台主机或内网 NAS 上统一运行生产模式，供局域网内其他电脑通过浏览器直接访问：
+设置与本地相同的管理员与加密密钥环境变量。将 `KADA_DB_PATH` 指向持久目录，如 `/data/kada.sqlite`，并备份数据库与加密密钥。单实例运行，所有用户使用同一套服务端账号和模型配置。浏览器仍按账号保存本机客单、主题与目录绑定。
 
-### 方式一：Node.js 生产构建运行
+生产环境默认使用 HTTPS 会话 Cookie，靠反向代理或托管平台提供 HTTPS。仅在可信局域网内通过 HTTP 直连时设置 `KADA_INSECURE_HTTP=1`。
 
 ```bash
-cp .env.example .env.local
-# 在 .env.local 中配置共享的 OPENAI_BASE_URL、OPENAI_API_KEY
-# 如需防止无关人员消耗额度，可设置 KADA_ACCESS_CODE=你的团队访问口令
-
-npm run build
-npx next start -H 0.0.0.0 -p 3000
+pnpm build
+pnpm start --hostname 0.0.0.0 --port 3000
 ```
 
-局域网内其他电脑访问 `http://<主机局域网IP>:3000` 即可使用（若设置了 `KADA_ACCESS_CODE`，也可直接把 `http://<主机局域网IP>:3000/#unlock=你的团队访问口令` 发给修图师一键免密解锁）。
-
-### 方式二：Docker 容器部署
+Docker 示例（`.env.local` 包含管理员账号、初始密码和模型加密密钥）：
 
 ```bash
 docker build -t kada-studio .
-docker run -d \
-  --name kada-studio \
-  -p 3000:8080 \
-  -e OPENAI_BASE_URL="https://api.siliconflow.cn/v1" \
-  -e OPENAI_API_KEY="sk-your-key" \
-  -e KADA_ACCESS_CODE="optional-team-passcode" \
-  kada-studio
+docker run -d --name kada-studio -p 3000:8080 \
+  --env-file .env.local -e KADA_DB_PATH=/data/kada.sqlite \
+  -v kada-data:/data kada-studio
 ```
 
-健康检查探针地址：`GET /api/health` → `200 {"ok":true,"service":"kada-studio"}`。
+健康检查探针地址为 `GET /api/health`。
 
 ---
 

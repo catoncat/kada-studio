@@ -5,7 +5,7 @@ import { KadaProvider, useKadaStore } from "@/store/kada-store";
 import type { WorkspaceId } from "@/types/kada";
 import { KadaTopBar } from "@/components/shell/KadaTopBar";
 import { KadaStatusBar } from "@/components/shell/KadaStatusBar";
-import { AccessUnlockModal } from "@/components/shell/AccessUnlockModal";
+import type { Account } from "@/lib/server/accounts";
 import { SettingsModal } from "@/components/shell/SettingsModal";
 import { UserGuideModal } from "@/components/shell/UserGuideModal";
 import { ThemeProductionWorkspace } from "@/components/workspaces/ThemeProductionWorkspace";
@@ -36,7 +36,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return Boolean(target.isContentEditable || target.closest("[contenteditable='true']"));
 }
 
-function KadaStudioViewport() {
+function KadaStudioViewport({ account }: { account: Account }) {
   const {
     activeWorkspace,
     setActiveWorkspace,
@@ -47,8 +47,6 @@ function KadaStudioViewport() {
     setSettingsOpen,
     guideOpen,
     setGuideOpen,
-    unlockOpen,
-    setUnlockOpen,
   } = useKadaStore();
 
   const [visitedWorkspaces, setVisitedWorkspaces] = useState<
@@ -84,11 +82,6 @@ function KadaStudioViewport() {
       }
 
       if (e.key === "Escape") {
-        if (unlockOpen) {
-          e.preventDefault();
-          setUnlockOpen(false);
-          return;
-        }
         if (guideOpen) {
           e.preventDefault();
           setGuideOpen(false);
@@ -115,7 +108,6 @@ function KadaStudioViewport() {
         !e.ctrlKey &&
         !e.altKey &&
         !settingsOpen &&
-        !unlockOpen &&
         !isEditableTarget(e.target)
       ) {
         e.preventDefault();
@@ -124,7 +116,6 @@ function KadaStudioViewport() {
       }
 
       if (
-        unlockOpen ||
         guideOpen ||
         settingsOpen ||
         isEditableTarget(e.target) ||
@@ -185,8 +176,6 @@ function KadaStudioViewport() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
-    unlockOpen,
-    setUnlockOpen,
     guideOpen,
     setGuideOpen,
     settingsOpen,
@@ -199,7 +188,7 @@ function KadaStudioViewport() {
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col select-none bg-[#131315] text-[#E4E4E8]">
-      <KadaTopBar />
+      <KadaTopBar account={account} />
 
       <main className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
         {(visitedWorkspaces.theme || activeWorkspace === "theme") && (
@@ -276,18 +265,14 @@ function KadaStudioViewport() {
         onClose={() => setGuideOpen(false)}
       />
 
-      <AccessUnlockModal
-        open={unlockOpen}
-        onClose={() => setUnlockOpen(false)}
-      />
     </div>
   );
 }
 
-export function KadaStudioApp() {
+export function KadaStudioApp({ account }: { account: Account }) {
   return (
-    <KadaProvider>
-      <KadaStudioViewport />
+    <KadaProvider accountId={account.id}>
+      <KadaStudioViewport account={account} />
     </KadaProvider>
   );
 }

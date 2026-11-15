@@ -10,15 +10,12 @@ export function KadaStatusBar() {
     gatewayStatus,
     watchFolderActive,
     outputDirHandle,
+    needsAccessUnlock,
     setSettingsOpen,
+    setUnlockOpen,
   } = useKadaStore();
 
   const modeLabel = settings.apiMode === "direct" ? "直连" : "代理";
-  const needsAccessUnlock = Boolean(
-    gatewayStatus?.accessCodeRequired &&
-      !gatewayStatus?.accessCodeVerified &&
-      !settings.apiKey.trim()
-  );
   const latencyText =
     gatewayStatus.latencyMs !== null ? `${gatewayStatus.latencyMs}ms` : null;
 
@@ -29,11 +26,11 @@ export function KadaStatusBar() {
         {needsAccessUnlock ? (
           <button
             type="button"
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => setUnlockOpen(true)}
             title="点击输入团队访问口令或自填 API Key"
             className="dcc-mono whitespace-nowrap text-[#E5B567] hover:text-[#F0C87D] transition-colors"
           >
-            模式: 代理 (待口令解锁 ⌘,)
+            模式: 代理 (未解锁 · 点击解锁)
           </button>
         ) : (
           <span className="dcc-mono whitespace-nowrap">

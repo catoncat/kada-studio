@@ -2,6 +2,7 @@
 
 import React, {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -40,10 +41,12 @@ import {
 import {
   DccButton,
   DccSelect,
+  DeliverablePickerModal,
   EmptyDropZone,
   PanelSection,
   SegmentedControl,
   collectImageFilesFromDataTransfer,
+  type PickedDeliverableItem,
 } from "@/components/ui/dcc-primitives";
 import { StudioReviewStage } from "@/components/canvas/StudioReviewStage";
 
@@ -55,7 +58,7 @@ interface TargetSampleItem {
   dataUrl: string;
   width: number;
   height: number;
-  originTag: "upload" | "builtin";
+  originTag: "upload" | "builtin" | "deliverable";
 }
 
 interface IdentitySlotDescriptor {
@@ -164,6 +167,8 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
     enqueueGenerationBatch,
     jobs,
     setStageSourceMode,
+    pendingReplicateSamples,
+    clearPendingReplicateSamples,
   } = useKadaStore();
 
   // 模块私有目标样片队列（严格隔离，绝不混入全局 rawPool）
@@ -177,6 +182,7 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
   const [dragOverSlot, setDragOverSlot] = useState<IdentitySlotKey | null>(null);
   const [isQueueDragOver, setIsQueueDragOver] = useState(false);
   const [showCommercialLibrary, setShowCommercialLibrary] = useState(false);
+  const [samplePickerOpen, setSamplePickerOpen] = useState(false);
   const [isSubmittingBatch, setIsSubmittingBatch] = useState(false);
   const [runningSampleId, setRunningSampleId] = useState<string | null>(null);
 
@@ -184,6 +190,82 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
   const activeUploadSlotRef = useRef<IdentitySlotKey>("face");
   const sampleFileInputRef = useRef<HTMLInputElement>(null);
   const queueDragDepthRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // 消费跨模块接力 pendingReplicateSamples（严禁写入 useState 初始值）
+  useEffect(() => {
+    if (!pendingReplicateSamples) return;
+    const payload = pendingReplicateSamples;
+    const timer = window.setTimeout(() => {
+      clearPendingReplicateSamples();
+      void (async () => {
+        const prepared = await Promise.all(
+          payload.items.map(async (item): Promise<TargetSampleItem | null> => {
+            if (!item.dataUrl) return null;
+            let width = item.width ?? 0;
+            let height = item.height ?? 0;
+            if (width <= 0 || height <= 0) {
+              const dims = await readImageDimensions(item.dataUrl).catch(() => ({
+                width: 0,
+                height: 0,
+              }));
+              width = dims.width;
+              height = dims.height;
+            }
+            return {
+              id: createKadaId("sample"),
+              name: item.name,
+              dataUrl: item.dataUrl,
+              width,
+              height,
+              originTag: "deliverable",
+            };
+          })
+        );
+        if (!isMountedRef.current) return;
+        const valid = prepared.filter(
+          (item): item is TargetSampleItem => item !== null
+        );
+        if (valid.length === 0) return;
+
+        let addedList: TargetSampleItem[] = [];
+        let reachedCap = false;
+        setTargetSamples((prev) => {
+          const remaining = MAX_TARGET_SAMPLES - prev.length;
+          if (remaining <= 0) {
+            reachedCap = true;
+            return prev;
+          }
+          const seen = new Set(prev.map((s) => s.dataUrl));
+          const deduped = valid.filter((item) => !seen.has(item.dataUrl));
+          addedList = deduped.slice(0, remaining);
+          return [...prev, ...addedList].slice(0, MAX_TARGET_SAMPLES);
+        });
+
+        if (reachedCap) {
+          toast.warning(`目标样片队列已达上限 ${MAX_TARGET_SAMPLES} 张`);
+        } else if (addedList.length > 0) {
+          setSelectedSampleId(addedList[0].id);
+          setStageSourceMode("preview");
+          toast.success(`已载入 ${addedList.length} 张成片作为复刻参考样片`);
+        } else {
+          const firstExisting = valid[0];
+          setStageSourceMode("preview");
+          if (firstExisting) {
+            toast.info("所选样片已在队列中");
+          }
+        }
+      })();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [pendingReplicateSamples, clearPendingReplicateSamples, setStageSourceMode]);
 
   const activeReplicateJobs = useMemo(
     () =>
@@ -439,6 +521,59 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
     setTargetSamples([]);
   }, []);
 
+  const handlePickSamplesFromDeliverables = useCallback(
+    async (picked: PickedDeliverableItem[]) => {
+      if (picked.length === 0) return;
+      const prepared = await Promise.all(
+        picked.map(async (p): Promise<TargetSampleItem> => {
+          let width = p.revision.width ?? 0;
+          let height = p.revision.height ?? 0;
+          if (width <= 0 || height <= 0) {
+            const dims = await readImageDimensions(p.revision.dataUrl).catch(
+              () => ({ width: 0, height: 0 })
+            );
+            width = dims.width;
+            height = dims.height;
+          }
+          return {
+            id: createKadaId("sample"),
+            name: p.card.title,
+            dataUrl: p.revision.dataUrl,
+            width,
+            height,
+            originTag: "deliverable",
+          };
+        })
+      );
+      if (!isMountedRef.current) return;
+
+      let addedList: TargetSampleItem[] = [];
+      let reachedCap = false;
+      setTargetSamples((prev) => {
+        const remaining = MAX_TARGET_SAMPLES - prev.length;
+        if (remaining <= 0) {
+          reachedCap = true;
+          return prev;
+        }
+        const seen = new Set(prev.map((s) => s.dataUrl));
+        const deduped = prepared.filter((item) => !seen.has(item.dataUrl));
+        addedList = deduped.slice(0, remaining);
+        return [...prev, ...addedList].slice(0, MAX_TARGET_SAMPLES);
+      });
+
+      if (reachedCap) {
+        toast.warning(`目标样片队列已达上限 ${MAX_TARGET_SAMPLES} 张`);
+      } else if (addedList.length > 0) {
+        setSelectedSampleId(addedList[0].id);
+        setStageSourceMode("preview");
+        toast.success(`已选入 ${addedList.length} 张成片作为复刻参考样片`);
+      } else {
+        toast.info("所选成片已在目标样片队列中");
+      }
+    },
+    [setStageSourceMode]
+  );
+
   // ------------------------------------------------------------------------
   // 细节补充快捷词条
   // ------------------------------------------------------------------------
@@ -492,15 +627,22 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
       const trimmedPrompt = extraPrompt.trim();
       const referenceDataUrls = identityRefs.map((r) => r.url);
       const referenceLabels = identityRefs.map((r) => r.label);
-      const originFaceUrl = identityCard.face?.dataUrl;
+      // 真脸安全红线：originFaceUrl 严格只取当前客户三视图身份卡，绝不继承样片自带旧人脸
+      const originFaceUrl =
+        identityCard.face?.dataUrl ||
+        identityCard.full?.dataUrl ||
+        identityCard.side?.dataUrl;
+      const originRawId = identityCard.face?.id;
 
       const tasks = samplesToRun.map((sample) => ({
         title: `锁脸复刻 · ${stripExt(sample.name)}`,
         sourceName: sample.name,
         workspace: "replicate" as const,
         mode: "sample-replication",
+        originRawId,
         originFaceUrl,
         compareBaseUrl: sample.dataUrl,
+        inputDataUrl: sample.dataUrl,
         stage: "e1-gen" as const,
         revisionLabel: "锁脸复刻",
         payload: {
@@ -537,6 +679,9 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
       enqueueGenerationBatch,
       extraPrompt,
       identityCard.face?.dataUrl,
+      identityCard.face?.id,
+      identityCard.full?.dataUrl,
+      identityCard.side?.dataUrl,
       selectedRatio,
       settings.imageModelId,
       settings.resolution,
@@ -816,43 +961,63 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
             />
 
             {/* 样片队列操作条 */}
-            <div className="flex items-center gap-1">
-              <DccButton
-                variant="secondary"
-                size="xs"
-                icon={<Plus className="h-3 w-3" />}
-                onClick={() => sampleFileInputRef.current?.click()}
-                disabled={targetSamples.length >= MAX_TARGET_SAMPLES}
-                className="flex-1 min-w-0"
-              >
-                {targetSamples.length > 0 ? "继续上传样片" : "上传样片"}
-              </DccButton>
-              {targetSamples.length === 0 && (
+            <div className="space-y-1">
+              <div className="flex items-center gap-1">
                 <DccButton
                   variant="secondary"
                   size="xs"
-                  icon={<FolderDown className="h-3 w-3 text-[#C89352]" />}
-                  onClick={() => void handleLoadDefaultTestSamples()}
+                  icon={<Plus className="h-3 w-3" />}
+                  onClick={() => sampleFileInputRef.current?.click()}
                   disabled={targetSamples.length >= MAX_TARGET_SAMPLES}
-                  title="载入内置暖阳电影感与商业代表样片"
                   className="flex-1 min-w-0"
                 >
-                  载入测试样片
+                  {targetSamples.length > 0 ? "继续上传样片" : "上传样片"}
                 </DccButton>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowCommercialLibrary((v) => !v)}
-                title="从内置商业样片库挑选单张测试"
-                className={`h-[22px] px-1.5 rounded-[2px] border text-[10px] inline-flex items-center justify-center gap-1 transition-colors ${
-                  showCommercialLibrary
-                    ? "border-[#C89352] bg-[#2A2A2F] text-[#C89352]"
-                    : "border-[#343439] bg-[#242428] text-[#B4B4BC] hover:text-[#E4E4E8]"
-                }`}
-              >
-                <Database className="h-3 w-3" />
-                {targetSamples.length > 0 && <span>样片库</span>}
-              </button>
+                <DccButton
+                  variant="secondary"
+                  size="xs"
+                  icon={<Images className="h-3 w-3 text-[#C89352]" />}
+                  onClick={() => setSamplePickerOpen(true)}
+                  disabled={
+                    deliverables.length === 0 ||
+                    targetSamples.length >= MAX_TARGET_SAMPLES
+                  }
+                  title="从成片墙挑选成片作为复刻参考样片"
+                  className="flex-1 min-w-0"
+                >
+                  从成片中选择
+                </DccButton>
+              </div>
+              <div className="flex items-center gap-1">
+                {targetSamples.length === 0 && (
+                  <DccButton
+                    variant="secondary"
+                    size="xs"
+                    icon={<FolderDown className="h-3 w-3 text-[#C89352]" />}
+                    onClick={() => void handleLoadDefaultTestSamples()}
+                    disabled={targetSamples.length >= MAX_TARGET_SAMPLES}
+                    title="载入内置暖阳电影感与商业代表样片"
+                    className="flex-1 min-w-0"
+                  >
+                    载入测试样片
+                  </DccButton>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowCommercialLibrary((v) => !v)}
+                  title="从内置商业样片库挑选单张测试"
+                  className={`h-[22px] px-2 rounded-[2px] border text-[10px] inline-flex items-center justify-center gap-1 transition-colors ${
+                    targetSamples.length > 0 ? "flex-1" : "shrink-0"
+                  } ${
+                    showCommercialLibrary
+                      ? "border-[#C89352] bg-[#2A2A2F] text-[#C89352]"
+                      : "border-[#343439] bg-[#242428] text-[#B4B4BC] hover:text-[#E4E4E8]"
+                  }`}
+                >
+                  <Database className="h-3 w-3" />
+                  <span>样片库</span>
+                </button>
+              </div>
             </div>
 
             {/* 可展开的内置商业样片快捷挑样抽屉 */}
@@ -1213,6 +1378,16 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
           </div>
         </div>
       </aside>
+
+      <DeliverablePickerModal
+        open={samplePickerOpen}
+        onClose={() => setSamplePickerOpen(false)}
+        multiple
+        maxSelect={Math.max(1, MAX_TARGET_SAMPLES - targetSamples.length)}
+        title="选择成片作为复刻参考样片"
+        subtitle="仅提取构图、服饰与光影氛围，严格保持上方客户三视图真脸"
+        onConfirm={(picked) => void handlePickSamplesFromDeliverables(picked)}
+      />
     </div>
   );
 }

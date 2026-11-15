@@ -7,7 +7,10 @@ import { toast } from "sonner";
 import {
   ASPECT_RATIO_OPTIONS,
   THEME_INTENT_ITEMS,
+  getActiveRevIndex,
+  getActiveRevision,
   type AspectRatioOption,
+  type DeliverableCard,
   type PoseTag,
   type ThemeIntentMode,
 } from "@/types/kada";
@@ -27,6 +30,8 @@ export interface SaveAsThemeDialogProps {
   defaultReferenceUrl?: string;
   defaultPrompt?: string;
   defaultIntentMode?: ThemeIntentMode;
+  sourceCard?: DeliverableCard | null;
+  sourceRevIndex?: number;
 }
 
 const VALID_THEME_INTENTS = new Set<ThemeIntentMode>([
@@ -91,6 +96,8 @@ function SaveAsThemeDialogInner(
     defaultReferenceUrl,
     defaultPrompt,
     defaultIntentMode,
+    sourceCard,
+    sourceRevIndex,
   } = props;
 
   const {
@@ -100,65 +107,95 @@ function SaveAsThemeDialogInner(
     settings,
   } = useKadaStore();
 
-  const activeRev = useMemo(() => {
+  const targetCard = useMemo(() => {
+    if (sourceCard !== undefined) return sourceCard;
     if (!activeDeliverable) return null;
-    return (
-      activeDeliverable.revisions[activeDeliverable.activeRevIndex] ??
-      activeDeliverable.revisions[0] ??
-      null
-    );
-  }, [activeDeliverable]);
-
-  // Walk backward from activeRevIndex to recover the original generation intent/reference/prompt
-  const generationRev = useMemo(() => {
-    if (!activeDeliverable || activeDeliverable.revisions.length === 0) {
+    if (
+      defaultCoverUrl &&
+      !activeDeliverable.revisions.some((r) => r.dataUrl === defaultCoverUrl)
+    ) {
       return null;
     }
-    const startIdx = Math.min(
-      activeDeliverable.activeRevIndex,
-      activeDeliverable.revisions.length - 1
-    );
-    for (let i = startIdx; i >= 0; i--) {
-      const rev = activeDeliverable.revisions[i];
+    return activeDeliverable;
+  }, [sourceCard, activeDeliverable, defaultCoverUrl]);
+
+  const targetRevIdx = useMemo(() => {
+    if (!targetCard || targetCard.revisions.length === 0) return 0;
+    const raw = sourceRevIndex ?? getActiveRevIndex(targetCard);
+    return Math.max(0, Math.min(targetCard.revisions.length - 1, raw));
+  }, [targetCard, sourceRevIndex]);
+
+  const activeRev = useMemo(() => {
+    if (!targetCard) return null;
+    return targetCard.revisions[targetRevIdx] ?? getActiveRevision(targetCard);
+  }, [targetCard, targetRevIdx]);
+
+  // Walk backward from targetRevIdx to find the nearest theme-intent revision
+  const defaultSingleStepIdx = useMemo(() => {
+    if (!targetCard || targetCard.revisions.length === 0) return 0;
+    for (let i = targetRevIdx; i >= 0; i--) {
+      const rev = targetCard.revisions[i];
       if (rev && VALID_THEME_INTENTS.has(rev.recipe.mode as ThemeIntentMode)) {
-        return rev;
+        return i;
       }
     }
-    return activeDeliverable.revisions[0] ?? null;
-  }, [activeDeliverable]);
+    return targetRevIdx;
+  }, [targetCard, targetRevIdx]);
+
+  const generationRev = useMemo(() => {
+    if (!targetCard || targetCard.revisions.length === 0) {
+      return null;
+    }
+    return (
+      targetCard.revisions[defaultSingleStepIdx] ??
+      targetCard.revisions[0] ??
+      null
+    );
+  }, [targetCard, defaultSingleStepIdx]);
+
+  const isMultiStepOrNonTheme = Boolean(
+    targetCard &&
+      activeRev &&
+      (targetCard.revisions.length > 1 ||
+        !VALID_THEME_INTENTS.has(activeRev.recipe.mode as ThemeIntentMode))
+  );
 
   const initialDefaults = useMemo(() => {
     const recipeMode = generationRev?.recipe.mode as ThemeIntentMode | undefined;
-    const resolvedIntent: ThemeIntentMode =
-      defaultIntentMode && VALID_THEME_INTENTS.has(defaultIntentMode)
+    const resolvedIntent: ThemeIntentMode = isMultiStepOrNonTheme
+      ? "one-click"
+      : defaultIntentMode && VALID_THEME_INTENTS.has(defaultIntentMode)
         ? defaultIntentMode
         : recipeMode && VALID_THEME_INTENTS.has(recipeMode)
           ? recipeMode
           : "one-click";
 
-    const resolvedCover =
-      defaultCoverUrl ||
-      activeRev?.dataUrl ||
-      defaultReferenceUrl ||
-      generationRev?.recipe.referenceUrl ||
-      activeRev?.recipe.referenceUrl ||
-      "";
+    const resolvedCover = isMultiStepOrNonTheme
+      ? activeRev?.dataUrl || defaultCoverUrl || ""
+      : defaultCoverUrl ||
+        activeRev?.dataUrl ||
+        defaultReferenceUrl ||
+        generationRev?.recipe.referenceUrl ||
+        activeRev?.recipe.referenceUrl ||
+        "";
 
-    const resolvedRef =
-      defaultReferenceUrl ||
-      generationRev?.recipe.referenceUrl ||
-      activeRev?.recipe.referenceUrl ||
-      defaultCoverUrl ||
-      activeRev?.dataUrl ||
-      "";
+    const resolvedRef = isMultiStepOrNonTheme
+      ? activeRev?.dataUrl || defaultCoverUrl || defaultReferenceUrl || ""
+      : defaultReferenceUrl ||
+        generationRev?.recipe.referenceUrl ||
+        activeRev?.recipe.referenceUrl ||
+        defaultCoverUrl ||
+        activeRev?.dataUrl ||
+        "";
 
-    const resolvedPrompt =
-      defaultPrompt ?? generationRev?.recipe.prompt ?? activeRev?.recipe.prompt ?? "";
-    const baseTitle = activeDeliverable?.title
-      ? buildCleanDefaultThemeName(
-          activeDeliverable.title,
-          activeDeliverable.sourceName
-        )
+    const resolvedPrompt = isMultiStepOrNonTheme
+      ? ""
+      : (defaultPrompt ??
+        generationRev?.recipe.prompt ??
+        activeRev?.recipe.prompt ??
+        "");
+    const baseTitle = targetCard?.title
+      ? buildCleanDefaultThemeName(targetCard.title, targetCard.sourceName)
       : "门店研发样片 · 门店自建";
 
     const recipeRatio = (generationRev?.recipe.ratio ||
@@ -177,9 +214,10 @@ function SaveAsThemeDialogInner(
       prompt: resolvedPrompt,
     };
   }, [
-    activeDeliverable,
+    targetCard,
     activeRev,
     generationRev,
+    isMultiStepOrNonTheme,
     customThemes,
     defaultCoverUrl,
     defaultIntentMode,
@@ -188,6 +226,12 @@ function SaveAsThemeDialogInner(
     settings.ratio,
   ]);
 
+  const [multiStepSaveMode, setMultiStepSaveMode] = useState<
+    "sample-replicate" | "single-step"
+  >("sample-replicate");
+  const [selectedStepIdx, setSelectedStepIdx] = useState<number>(
+    defaultSingleStepIdx
+  );
   const [saveTargetMode, setSaveTargetMode] = useState<"new" | "append">("new");
   const [targetThemeId, setTargetThemeId] = useState<string>(
     initialDefaults.targetThemeId
@@ -225,6 +269,42 @@ function SaveAsThemeDialogInner(
   }, [onClose]);
 
   const activeIntentMeta = THEME_INTENT_ITEMS.find((i) => i.id === intentMode);
+
+  const applySingleStepExtraction = (stepIdx: number) => {
+    if (!targetCard) return;
+    const stepRev = targetCard.revisions[stepIdx];
+    if (!stepRev) return;
+    setSelectedStepIdx(stepIdx);
+    const stepMode = stepRev.recipe.mode as ThemeIntentMode;
+    setIntentMode(
+      VALID_THEME_INTENTS.has(stepMode) ? stepMode : "one-click"
+    );
+    setCoverUrl(stepRev.dataUrl || activeRev?.dataUrl || "");
+    setReferenceUrl(stepRev.recipe.referenceUrl || stepRev.dataUrl || "");
+    setPrompt(stepRev.recipe.prompt || "");
+    const stepRatio = stepRev.recipe.ratio as AspectRatioOption | undefined;
+    if (stepRatio && ASPECT_RATIO_OPTIONS.some((r) => r.value === stepRatio)) {
+      setPreferredRatio(stepRatio);
+    }
+  };
+
+  const handleChangeMultiStepMode = (
+    nextMode: "sample-replicate" | "single-step"
+  ) => {
+    setMultiStepSaveMode(nextMode);
+    if (nextMode === "sample-replicate") {
+      setIntentMode("one-click");
+      const finalUrl = activeRev?.dataUrl || defaultCoverUrl || "";
+      setCoverUrl(finalUrl);
+      setReferenceUrl(finalUrl);
+      setPrompt("");
+    } else {
+      applySingleStepExtraction(selectedStepIdx);
+    }
+  };
+
+  const selectedStepRev =
+    targetCard?.revisions[selectedStepIdx] ?? activeRev ?? null;
 
   const handleUploadImage = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -360,6 +440,68 @@ function SaveAsThemeDialogInner(
         {/* Form Body */}
         <form onSubmit={handleSave} className="max-h-[82vh] overflow-y-auto">
           <div className="space-y-3 p-3">
+            {isMultiStepOrNonTheme && targetCard && activeRev && (
+              <div className="space-y-2 rounded-[2px] border border-[#2E2E34] bg-[#141416] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#DCDCE0]">
+                    多步成片保存方式
+                  </span>
+                  <SegmentedControl<"sample-replicate" | "single-step">
+                    size="xs"
+                    value={multiStepSaveMode}
+                    onChange={handleChangeMultiStepMode}
+                    options={[
+                      {
+                        value: "sample-replicate",
+                        label: "存为同款参考样片",
+                      },
+                      {
+                        value: "single-step",
+                        label: "仅存当前步骤方案",
+                      },
+                    ]}
+                  />
+                </div>
+
+                {multiStepSaveMode === "single-step" &&
+                  targetCard.revisions.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                      <span className="text-[10px] text-[#8E8E96]">
+                        提取步骤：
+                      </span>
+                      {targetCard.revisions.map((rev, idx) => (
+                        <button
+                          key={rev.revId}
+                          type="button"
+                          onClick={() => applySingleStepExtraction(idx)}
+                          className={`dcc-mono h-[20px] rounded-[2px] border px-1.5 text-[10px] transition-colors ${
+                            selectedStepIdx === idx
+                              ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
+                              : "border-[#262629] bg-[#111113] text-[#8E8E96] hover:text-[#E4E4E8]"
+                          }`}
+                        >
+                          v{idx + 1} · {rev.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                <div className="rounded-[2px] border border-[#262629] bg-[#111113] px-2 py-1.5 text-[10.5px] leading-[1.45] text-[#9E9EA6]">
+                  {multiStepSaveMode === "sample-replicate" ? (
+                    <span>
+                      将当前最终成片整体作为「一键同款」参考样片保存，后续客片直接参照整张成片的场景、光影与色调（多步手工精修不逐层重放）。
+                    </span>
+                  ) : (
+                    <span>
+                      仅提取所选单步（v{selectedStepIdx + 1} ·{" "}
+                      {selectedStepRev?.label || "当前步"}
+                      ）的原始参考图与提示词保存，不含前后其他步骤叠加效果。
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
             {customThemes.length > 0 && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-[#9E9EA6]">归档方式</span>

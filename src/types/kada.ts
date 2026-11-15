@@ -303,6 +303,10 @@ export interface DeliverableRevision {
   label: string;
   recipe: DeliverableRecipe;
   createdAt: number;
+  /** 产生本版本的直接上游输入底图（用于「基于上一版重做」与 `\` 默认对比本步输入；旧数据为空时回退） */
+  inputDataUrl?: string;
+  /** 产生本版本的直接父版本 revId（v1 为 undefined，v2+ 指向输入源版本 revId） */
+  parentRevId?: string;
 }
 
 export interface DeliverableCard {
@@ -314,9 +318,99 @@ export interface DeliverableCard {
   compareBaseUrl?: string;
   sourceWorkspace: WorkspaceId;
   starred: boolean;
+  /** 当前画布正在查看的版本索引（点击旧版胶囊仅更新此字段，绝不篡改交付版） */
   activeRevIndex: number;
+  /** ★ 交付版本索引（成片墙缩略图、ZIP 导出、跨模块默认取图使用；旧数据未定义时回退至 revisions.length - 1） */
+  deliveryRevIndex?: number;
   revisions: DeliverableRevision[];
   createdAt: number;
+}
+
+export function getActiveRevIndex(card: DeliverableCard): number {
+  const len = card.revisions.length;
+  if (len === 0) return 0;
+  return Math.max(0, Math.min(len - 1, card.activeRevIndex ?? 0));
+}
+
+export function getActiveRevision(
+  card: DeliverableCard | null | undefined
+): DeliverableRevision | null {
+  if (!card || card.revisions.length === 0) return null;
+  return card.revisions[getActiveRevIndex(card)] ?? card.revisions[0] ?? null;
+}
+
+export function getDeliveryRevIndex(card: DeliverableCard): number {
+  const len = card.revisions.length;
+  if (len === 0) return 0;
+  const raw = card.deliveryRevIndex ?? len - 1;
+  return Math.max(0, Math.min(len - 1, raw));
+}
+
+export function getDeliveryRevision(
+  card: DeliverableCard | null | undefined
+): DeliverableRevision | null {
+  if (!card || card.revisions.length === 0) return null;
+  return card.revisions[getDeliveryRevIndex(card)] ?? card.revisions[0] ?? null;
+}
+
+export type DeliverablePairSourceMode = "continue" | "redo-upstream";
+
+export interface ThemeContinueRelayPayload {
+  nonce: string;
+  deliverableIds: string[];
+  intentMode?: ThemeIntentMode;
+  pairMode: DeliverablePairSourceMode;
+  /** 单张从特定版本胶囊发起时传入；未传则默认取查看版/交付版 */
+  sourceRevIndex?: number;
+}
+
+export type CreativeLabRelayPayload =
+  | {
+      nonce: string;
+      role: "main";
+      deliverableIds: string[];
+      preferredRevIndex?: number;
+    }
+  | {
+      nonce: string;
+      role: "raw-main";
+      rawIds: string[];
+    }
+  | {
+      nonce: string;
+      role: "reference";
+      items: Array<{
+        name: string;
+        dataUrl: string;
+      }>;
+    };
+
+export interface ReplicateSampleRelayItem {
+  name: string;
+  dataUrl: string;
+  width?: number;
+  height?: number;
+  originDeliverableId?: string;
+}
+
+export interface ReplicateSampleRelayPayload {
+  nonce: string;
+  items: ReplicateSampleRelayItem[];
+}
+
+export interface ColorReferenceRelayPayload {
+  nonce: string;
+  name: string;
+  dataUrl: string;
+}
+
+export interface GridCropRelayPayload {
+  nonce: string;
+  name: string;
+  dataUrl: string;
+  originDeliverableId?: string;
+  originRawId?: string;
+  originFaceUrl?: string;
 }
 
 export interface CustomCommercialThemeVariant {

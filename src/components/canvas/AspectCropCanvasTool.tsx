@@ -9,7 +9,10 @@ import React, {
 } from "react";
 import { ArrowLeftRight, Check, Crop, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
-import type { DeliverableCard } from "@/types/kada";
+import {
+  getActiveRevision,
+  type DeliverableCard,
+} from "@/types/kada";
 import { useKadaStore } from "@/store/kada-store";
 import {
   DccButton,
@@ -102,8 +105,7 @@ export function AspectCropCanvasTool({
 }: AspectCropCanvasToolProps): React.JSX.Element {
   const { appendDeliverableRevision, settings } = useKadaStore();
 
-  const activeRev =
-    card.revisions[card.activeRevIndex] ?? card.revisions[0] ?? null;
+  const activeRev = getActiveRevision(card);
   const imageUrl = activeRev?.dataUrl ?? "";
 
   const [natSize, setNatSize] = useState<{ w: number; h: number }>({
@@ -410,6 +412,8 @@ export function AspectCropCanvasTool({
         dataUrl: result.dataUrl,
         width: result.width,
         height: result.height,
+        inputDataUrl: activeRev.dataUrl,
+        parentRevId: activeRev.revId,
         recipe: {
           ...activeRev.recipe,
           mode: "e3-crop",

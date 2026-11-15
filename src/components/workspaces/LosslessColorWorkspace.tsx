@@ -11,6 +11,7 @@ import {
   FolderOutput,
   Grid2x2,
   ImagePlus,
+  Images,
   Layers,
   Palette,
   RotateCcw,
@@ -22,11 +23,13 @@ import {
   DccButton,
   DccCheckbox,
   DccSelect,
+  DeliverablePickerModal,
   EmptyDropZone,
   PanelSection,
   ScrubSlider,
   SegmentedControl,
   collectImageFilesFromDataTransfer,
+  type PickedDeliverableItem,
 } from "@/components/ui/dcc-primitives";
 import { useKadaStore } from "@/store/kada-store";
 import {
@@ -39,6 +42,7 @@ import {
   type EngineImageMime,
 } from "@/lib/engines";
 import {
+  createKadaId,
   fileToRawPhotoItem,
   saveDataUrlToDirectory,
   triggerBrowserDownload,
@@ -46,13 +50,17 @@ import {
 } from "@/lib/idb";
 import {
   SAMPLE_STUDIO_ASSETS,
+  getDeliveryRevIndex,
+  getDeliveryRevision,
   type DeliverableCard,
+  type DeliverableRevision,
   type OutputFormatOption,
   type RawPhotoItem,
 } from "@/types/kada";
 
 type QueueSourceTab = "deliverables" | "standalone";
 type ColorViewMode = "compare" | "grid";
+type GradedHandlingMode = "regrade" | "stack";
 
 interface QueueEntry {
   id: string;
@@ -63,14 +71,23 @@ interface QueueEntry {
   width: number;
   height: number;
   deliverable?: DeliverableCard;
+  deliveryRevIndex?: number;
+  deliveryRev?: DeliverableRevision;
+  isColorGraded?: boolean;
 }
 
-function resolveUngradedBaseRevision(card: DeliverableCard) {
-  const activeIdx = Math.max(
+function resolveUngradedBaseRevision(
+  card: DeliverableCard,
+  upToIndex?: number
+) {
+  const maxIdx = Math.max(
     0,
-    Math.min(card.revisions.length - 1, card.activeRevIndex)
+    Math.min(
+      card.revisions.length - 1,
+      upToIndex ?? getDeliveryRevIndex(card)
+    )
   );
-  for (let i = activeIdx; i >= 0; i--) {
+  for (let i = maxIdx; i >= 0; i--) {
     const candidate = card.revisions[i];
     if (candidate?.dataUrl && candidate.stage !== "e3-lossless-color") {
       return candidate;
@@ -150,8 +167,11 @@ export function LosslessColorWorkspace(): React.JSX.Element {
     activeDeliverableId,
     setActiveDeliverableId,
     appendDeliverableRevision,
+    replaceDeliverableRevision,
     pendingColorDeliverableIds,
     clearPendingColorDeliverables,
+    pendingColorReference,
+    clearPendingColorReference,
     outputDirHandle,
   } = useKadaStore();
 
@@ -176,6 +196,10 @@ export function LosslessColorWorkspace(): React.JSX.Element {
   );
 
   const [params, setParams] = useState<ColorTransferParams>(DEFAULT_COLOR_PARAMS);
+  const [gradedHandlingMode, setGradedHandlingMode] =
+    useState<GradedHandlingMode>("regrade");
+  const [refPickerOpen, setRefPickerOpen] = useState(false);
+  const [queuePickerOpen, setQueuePickerOpen] = useState(false);
   const [splitPct, setSplitPct] = useState<number>(50);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
 
@@ -191,6 +215,14 @@ export function LosslessColorWorkspace(): React.JSX.Element {
   const refInputRef = useRef<HTMLInputElement>(null);
   const standaloneMoreInputRef = useRef<HTMLInputElement>(null);
   const splitStageRef = useRef<HTMLDivElement>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const referenceLab = useMemo(
     () =>
@@ -231,24 +263,59 @@ export function LosslessColorWorkspace(): React.JSX.Element {
     clearPendingColorDeliverables,
   ]);
 
-  // Build unified active queue entries
+  // Consume cross-workspace reference swatch relay `pendingColorReference`
+  useEffect(() => {
+    if (!pendingColorReference) return;
+    const payload = pendingColorReference;
+    const timer = window.setTimeout(() => {
+      clearPendingColorReference();
+      void (async () => {
+        let resolvedUrl = payload.dataUrl;
+        if (resolvedUrl && !resolvedUrl.startsWith("data:")) {
+          try {
+            const portable = await urlToRawPhotoItem(resolvedUrl, payload.name);
+            resolvedUrl = portable.dataUrl;
+          } catch {
+            // Fallback to original URL
+          }
+        }
+        if (!isMountedRef.current || !resolvedUrl) return;
+        setReferenceUrl(resolvedUrl);
+        setReferenceName(payload.name);
+        toast.success(`已将「${payload.name}」设为无损调色参考色标`);
+      })();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [pendingColorReference, clearPendingColorReference]);
+
+  // Build unified active queue entries (defaulting to ★ delivery revision)
   const queueEntries = useMemo<QueueEntry[]>(() => {
     if (queueSource === "deliverables") {
       return deliverables
         .map((card): QueueEntry | null => {
-          const rev =
-            card.revisions[card.activeRevIndex] || card.revisions[0];
-          const baseRev = resolveUngradedBaseRevision(card) || rev;
-          if (!rev?.dataUrl || !baseRev?.dataUrl) return null;
+          const deliveryIdx = getDeliveryRevIndex(card);
+          const rev = getDeliveryRevision(card);
+          if (!rev?.dataUrl) return null;
+          const isColorGraded = rev.stage === "e3-lossless-color";
+          const baseSourceUrl = !isColorGraded
+            ? rev.dataUrl
+            : gradedHandlingMode === "regrade"
+              ? rev.inputDataUrl ||
+                resolveUngradedBaseRevision(card, deliveryIdx)?.dataUrl ||
+                rev.dataUrl
+              : rev.dataUrl;
           return {
             id: card.id,
             title: card.title,
             sourceName: card.sourceName,
             url: rev.dataUrl,
-            baseSourceUrl: baseRev.dataUrl,
-            width: baseRev.width || rev.width || 0,
-            height: baseRev.height || rev.height || 0,
+            baseSourceUrl,
+            width: rev.width || 0,
+            height: rev.height || 0,
             deliverable: card,
+            deliveryRevIndex: deliveryIdx,
+            deliveryRev: rev,
+            isColorGraded,
           };
         })
         .filter((item): item is QueueEntry => item !== null);
@@ -262,7 +329,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
       width: item.width,
       height: item.height,
     }));
-  }, [queueSource, deliverables, standaloneItems]);
+  }, [queueSource, deliverables, standaloneItems, gradedHandlingMode]);
 
   const activeItemId =
     queueSource === "deliverables"
@@ -601,8 +668,14 @@ export function LosslessColorWorkspace(): React.JSX.Element {
 
       setIsCommitting(true);
       const algoTitle = ALGORITHM_LABELS[params.algorithm].title;
+      let regradedCount = 0;
       try {
         for (const item of validTargets) {
+          const card = item.deliverable!;
+          const deliveryIdx = item.deliveryRevIndex ?? getDeliveryRevIndex(card);
+          const currentRev = item.deliveryRev ?? getDeliveryRevision(card);
+          const isGraded = currentRev?.stage === "e3-lossless-color";
+
           const fullRes = await applyColorTransfer(
             item.baseSourceUrl,
             referenceUrl,
@@ -612,33 +685,108 @@ export function LosslessColorWorkspace(): React.JSX.Element {
               outputMime: "image/png",
             }
           );
-          appendDeliverableRevision(item.deliverable!.id, {
-            stage: "e3-lossless-color",
+
+          const revPatch = {
+            stage: "e3-lossless-color" as const,
             dataUrl: fullRes.dataUrl,
             width: fullRes.width,
             height: fullRes.height,
             label: `无损调色 (${algoTitle} ${params.intensity}%)`,
             recipe: {
-              workspace: "color",
+              workspace: "color" as const,
               mode: params.algorithm,
               referenceUrl,
             },
-          });
+          };
+
+          if (isGraded && gradedHandlingMode === "regrade") {
+            regradedCount += 1;
+            replaceDeliverableRevision(card.id, deliveryIdx, {
+              ...revPatch,
+              inputDataUrl: item.baseSourceUrl,
+              parentRevId: currentRev?.parentRevId,
+            });
+          } else {
+            appendDeliverableRevision(card.id, {
+              ...revPatch,
+              inputDataUrl: item.baseSourceUrl,
+              parentRevId: currentRev?.revId,
+            });
+          }
         }
         toast.success(
           validTargets.length === 1
-            ? `已按全分辨率写回成片篮新版本`
-            : `已将 ${validTargets.length} 张全分辨率调色结果写回成片篮`
+            ? regradedCount === 1
+              ? "已更新当前调色版本"
+              : "已保存为成片新版本"
+            : `已保存 ${validTargets.length} 张全分辨率调色结果至成片墙`
         );
       } catch (err) {
         toast.error(
-          err instanceof Error ? err.message : "全分辨率写回成片篮失败"
+          err instanceof Error ? err.message : "保存成片新版本失败"
         );
       } finally {
         setIsCommitting(false);
       }
     },
-    [referenceUrl, params, appendDeliverableRevision]
+    [
+      referenceUrl,
+      params,
+      gradedHandlingMode,
+      appendDeliverableRevision,
+      replaceDeliverableRevision,
+    ]
+  );
+
+  const handlePickReferenceDeliverable = useCallback(
+    async (picked: PickedDeliverableItem[]) => {
+      const first = picked[0];
+      if (!first) return;
+      let resolvedUrl = first.revision.dataUrl;
+      if (!resolvedUrl.startsWith("data:")) {
+        try {
+          const portable = await urlToRawPhotoItem(
+            resolvedUrl,
+            first.card.title
+          );
+          resolvedUrl = portable.dataUrl;
+        } catch {
+          // Fallback to original URL
+        }
+      }
+      if (!isMountedRef.current) return;
+      setReferenceUrl(resolvedUrl);
+      setReferenceName(`成片：${first.card.title}`);
+      toast.success(`已将「${first.card.title}」设为无损调色参考色标`);
+    },
+    []
+  );
+
+  const handlePickQueueDeliverables = useCallback(
+    (picked: PickedDeliverableItem[]) => {
+      if (picked.length === 0) return;
+      if (queueSource === "standalone") {
+        const mapped: RawPhotoItem[] = picked.map((p) => ({
+          id: createKadaId("raw"),
+          name: p.card.title,
+          dataUrl: p.revision.dataUrl,
+          width: p.revision.width || 0,
+          height: p.revision.height || 0,
+          createdAt: Date.now(),
+        }));
+        setStandaloneItems((prev) =>
+          [...prev, ...mapped].slice(0, MAX_STANDALONE_ITEMS)
+        );
+        setActiveStandaloneId(mapped[0].id);
+        toast.success(`已从成片选入 ${mapped.length} 张进入独立快修队列`);
+        return;
+      }
+      const ids = picked.map((p) => p.card.id);
+      setRelayedIds(ids);
+      setActiveDeliverableId(ids[0]);
+      toast.success(`已选定 ${ids.length} 张成片进行无损调色`);
+    },
+    [queueSource, setActiveDeliverableId]
   );
 
   // Batch export to local outputDirHandle or ZIP download
@@ -765,7 +913,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
             options={[
               {
                 value: "deliverables",
-                label: `成片篮队列 (${deliverables.length})`,
+                label: `成片队列 (${deliverables.length})`,
               },
               {
                 value: "standalone",
@@ -873,6 +1021,16 @@ export function LosslessColorWorkspace(): React.JSX.Element {
               >
                 载入暖阳样片
               </DccButton>
+              <DccButton
+                size="xs"
+                variant="secondary"
+                className="col-span-2"
+                disabled={deliverables.length === 0}
+                icon={<Images className="h-3 w-3 text-[#C89352]" />}
+                onClick={() => setRefPickerOpen(true)}
+              >
+                从成片中选择 ({deliverables.length})
+              </DccButton>
             </div>
 
             {queueSource === "deliverables" && !referenceUrl && (
@@ -890,16 +1048,14 @@ export function LosslessColorWorkspace(): React.JSX.Element {
             {deliverables.length > 0 && (
               <div className="space-y-1">
                 <span className="block text-[10px] text-[#7E7E86]">
-                  从成片篮点选最佳成片作色标
+                  快捷点选已有成片作参考色标
                 </span>
                 <DccSelect
-                  ariaLabel="从成片篮点选色标"
+                  ariaLabel="选择已有成片作参考色标"
                   value=""
                   onChange={(selectedId) => {
                     const card = deliverables.find((d) => d.id === selectedId);
-                    const rev =
-                      card?.revisions[card.activeRevIndex] ||
-                      card?.revisions[0];
+                    const rev = getDeliveryRevision(card);
                     if (card && rev?.dataUrl) {
                       setReferenceUrl(rev.dataUrl);
                       setReferenceName(`成片：${card.title}`);
@@ -908,7 +1064,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
                   }}
                 >
                   <option value="" className="bg-[#1B1B1D] text-[#8E8E96]">
-                    选择成片篮作品作色标 ({deliverables.length})...
+                    选择已有成片作参考色标 ({deliverables.length})...
                   </option>
                   {deliverables.map((d) => (
                     <option
@@ -959,7 +1115,17 @@ export function LosslessColorWorkspace(): React.JSX.Element {
             title="待统色队列"
             badge={queueEntries.length}
             rightAction={
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
+                {deliverables.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setQueuePickerOpen(true)}
+                    className="text-[10px] text-[#C89352] hover:text-[#D4A162]"
+                    title="从成片墙多选成片加入或定位至待统色队列"
+                  >
+                    从成片中选择
+                  </button>
+                )}
                 {queueSource === "standalone" && (
                   <>
                     <button
@@ -1025,7 +1191,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
             {queueSource === "deliverables" && queueEntries.length === 0 && (
               <div className="space-y-2 rounded-[2px] border border-[#262629] bg-[#111113] p-2.5 text-center">
                 <p className="text-[11px] text-[#8E8E96]">
-                  成片审片篮暂无成片。可先去生成成片，或直接载入测试样张体验实时统色。
+                  当前暂无已生成成片。可先去生成成片，或直接载入测试样张体验实时统色。
                 </p>
                 <DccButton
                   size="xs"
@@ -1187,7 +1353,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
                 <EmptyDropZone
                   title="拖入待统色照片或文件夹（支持 1~50 张）"
                   subtitle="CIE Lab / YCbCr 本地 12ms 像素级统色，人物肤色与白纱不偏色"
-                  hint="也可切换左侧「成片篮队列」直接对生成成片进行无损统色"
+                  hint="也可切换左侧「成片队列」直接对生成成片进行无损统色"
                   onFiles={handleAddStandaloneFiles}
                 />
                 <div className="flex justify-center">
@@ -1507,6 +1673,37 @@ export function LosslessColorWorkspace(): React.JSX.Element {
             </span>
           </div>
 
+          {queueSource === "deliverables" &&
+            activeEntry?.deliverable &&
+            (activeEntry.isColorGraded ||
+              queueEntries.some((e) => e.isColorGraded)) && (
+              <div className="space-y-1 rounded-[2px] border border-[#262629] bg-[#111113] p-1.5">
+                <SegmentedControl<GradedHandlingMode>
+                  fullWidth
+                  size="xs"
+                  value={gradedHandlingMode}
+                  onChange={setGradedHandlingMode}
+                  options={[
+                    {
+                      value: "regrade",
+                      label: "重调当前调色",
+                      title: "基于调色前底图原地更新当前版本，不叠脏色彩",
+                    },
+                    {
+                      value: "stack",
+                      label: "叠加新一层调色",
+                      title: "在当前已调色画面上叠加新一层版本",
+                    },
+                  ]}
+                />
+                <div className="text-[10px] leading-[1.35] text-[#7E7E86]">
+                  {gradedHandlingMode === "regrade"
+                    ? "当前成片已调色：将基于干净底图原地无损更新当前调色版"
+                    : "当前成片已调色：将在已调色画面上叠加追加为新版本"}
+                </div>
+              </div>
+            )}
+
           {queueSource === "deliverables" && activeEntry?.deliverable && (
             <div className="flex gap-1.5">
               <DccButton
@@ -1518,7 +1715,9 @@ export function LosslessColorWorkspace(): React.JSX.Element {
                 icon={<Layers className="h-3.5 w-3.5" />}
                 onClick={() => void commitDeliverables([activeEntry])}
               >
-                写回成片篮新版本
+                {activeEntry.isColorGraded && gradedHandlingMode === "regrade"
+                  ? "更新当前调色版本"
+                  : "保存为成片新版本"}
               </DccButton>
               {queueEntries.length > 1 && (
                 <DccButton
@@ -1526,7 +1725,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
                   variant="secondary"
                   loading={isCommitting}
                   disabled={!referenceUrl || isExporting}
-                  title="将当前配方全分辨率写回队列中所有成片"
+                  title="将当前配方全分辨率保存至队列中所有成片"
                   onClick={() => void commitDeliverables(queueEntries)}
                 >
                   全部({queueEntries.length})
@@ -1581,6 +1780,21 @@ export function LosslessColorWorkspace(): React.JSX.Element {
           </div>
         </div>
       </aside>
+
+      <DeliverablePickerModal
+        open={refPickerOpen}
+        onClose={() => setRefPickerOpen(false)}
+        title="选择成片作为参考色标"
+        onConfirm={(picked) => void handlePickReferenceDeliverable(picked)}
+      />
+
+      <DeliverablePickerModal
+        open={queuePickerOpen}
+        onClose={() => setQueuePickerOpen(false)}
+        multiple
+        title="从成片中选择待统色作品"
+        onConfirm={handlePickQueueDeliverables}
+      />
     </div>
   );
 }

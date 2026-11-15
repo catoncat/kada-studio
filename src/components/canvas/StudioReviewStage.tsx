@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
+  CopyPlus,
   Crop,
   Download,
   Eye,
@@ -24,7 +25,10 @@ import {
   Maximize2,
   Palette,
   Plus,
+  Send,
+  Sparkles,
   SplitSquareHorizontal,
+  Star,
   Trash2,
   Upload,
   UserCheck,
@@ -33,6 +37,10 @@ import {
 import { toast } from "sonner";
 import {
   CANVAS_BG_HEX,
+  getActiveRevIndex,
+  getActiveRevision,
+  getDeliveryRevIndex,
+  getDeliveryRevision,
   type CanvasToolMode,
   type CanvasViewMode,
   type DeliverableCard,
@@ -43,10 +51,12 @@ import {
 import { useKadaStore } from "@/store/kada-store";
 import {
   DccButton,
+  DccContextMenu,
   DccSelect,
   EmptyDropZone,
   SegmentedControl,
   collectImageFilesFromDataTransfer,
+  type DccContextMenuEntry,
 } from "@/components/ui/dcc-primitives";
 import { computeSafeCanvasSize } from "@/lib/engines/_shared";
 import { triggerBrowserDownload, fileToDataUrl } from "@/lib/idb";
@@ -79,6 +89,37 @@ type StageUnifiedMode = "preview" | "loupe" | "grid";
 type ZoomLevel = "fit" | 1 | 1.5 | 2;
 type GridColsOption = "auto" | "2" | "3" | "4";
 type CompareLayoutMode = "split" | "side-by-side";
+
+type CompareBaseSelection =
+  | { mode: "direct-input" }
+  | { mode: "origin-raw" }
+  | { mode: "rev"; revIndex: number }
+  | { mode: "custom"; url: string; label?: string };
+
+type StageContextMenuState =
+  | {
+      kind: "deliverable";
+      x: number;
+      y: number;
+      source: "loupe" | "grid";
+      cards: DeliverableCard[];
+      revIndex: number;
+    }
+  | {
+      kind: "raw-preview";
+      x: number;
+      y: number;
+      raw: RawPhotoItem;
+      relatedDeliverableId?: string | null;
+      relatedDeliverableCount: number;
+    }
+  | {
+      kind: "revision-pill";
+      x: number;
+      y: number;
+      card: DeliverableCard;
+      revIndex: number;
+    };
 
 const VALID_THEME_INTENTS = new Set<ThemeIntentMode>([
   "smart-blend",
@@ -178,12 +219,21 @@ export function StudioReviewStage(
     canvasToolMode,
     setCanvasToolMode,
     setActiveRevision,
+    setDeliveryRevision,
+    deleteDeliverableRevision,
+    branchDeliverableFromRevision,
     addDeliverable,
     removeDeliverable,
     importExternalToDeliverables,
     resolveOriginFaceUrl,
+    continueInThemeFromDeliverables,
+    sendToCreativeLab,
+    sendToReplicateSample,
     sendToLosslessColor,
+    setLosslessColorReference,
     sendToUpscale,
+    sendToGridCrop,
+    assignRawToIdentity,
     rawPool,
     isLoadingSampleOrder,
     loadSampleStudioOrder,
@@ -196,10 +246,15 @@ export function StudioReviewStage(
     useState<CompareLayoutMode>("split");
   const [splitPct, setSplitPct] = useState<number>(50);
   const [holdingCompareBase, setHoldingCompareBase] = useState<boolean>(false);
-  const [customCompareUrls, setCustomCompareUrls] = useState<
-    Record<string, string>
+  const [compareSelectionByCard, setCompareSelectionByCard] = useState<
+    Record<string, CompareBaseSelection>
   >({});
-  const [saveThemeOpen, setSaveThemeOpen] = useState<boolean>(false);
+  const [saveThemeContext, setSaveThemeContext] = useState<{
+    card: DeliverableCard | null;
+    revIndex?: number;
+  } | null>(null);
+  const [contextMenu, setContextMenu] =
+    useState<StageContextMenuState | null>(null);
   const [exportingZip, setExportingZip] = useState<boolean>(false);
   const [stageDragOver, setStageDragOver] = useState<boolean>(false);
 
@@ -263,14 +318,13 @@ export function StudioReviewStage(
     );
   }, [effectiveActiveCard, visibleDeliverables]);
 
-  const activeRev = useMemo(() => {
-    if (!effectiveActiveCard) return null;
-    return (
-      effectiveActiveCard.revisions[effectiveActiveCard.activeRevIndex] ??
-      effectiveActiveCard.revisions[0] ??
-      null
-    );
-  }, [effectiveActiveCard]);
+  const activeRevIdx = effectiveActiveCard
+    ? getActiveRevIndex(effectiveActiveCard)
+    : 0;
+  const activeRev = getActiveRevision(effectiveActiveCard);
+  const deliveryRevIdx = effectiveActiveCard
+    ? getDeliveryRevIndex(effectiveActiveCard)
+    : 0;
 
   // Pipeline target cards: checked items -> starred items (when in grid or starredOnly) -> active loupe item
   const pipelineTargetCards = useMemo(() => {
@@ -336,7 +390,8 @@ export function StudioReviewStage(
         tag === "INPUT" ||
         tag === "TEXTAREA" ||
         tag === "SELECT" ||
-        saveThemeOpen ||
+        Boolean(saveThemeContext) ||
+        Boolean(contextMenu) ||
         document.querySelector('[role="dialog"], [data-kada-overlay="true"]')
       ) {
         return;
@@ -355,7 +410,8 @@ export function StudioReviewStage(
     showingStagePreviewOverride,
     canvasViewMode,
     canvasToolMode,
-    saveThemeOpen,
+    saveThemeContext,
+    contextMenu,
     stepDeliverable,
   ]);
 
@@ -374,114 +430,169 @@ export function StudioReviewStage(
     }
   };
 
-  const handleSendRawToStage = (raw: RawPhotoItem) => {
-    addDeliverable({
-      title: raw.name.replace(/\.[a-zA-Z0-9]+$/, ""),
-      sourceName: raw.name,
-      sourceWorkspace: activeWorkspace,
-      dataUrl: raw.dataUrl,
-      width: raw.width,
-      height: raw.height,
-      stage: "e1-gen",
-      label: "原片直修",
-      originRawId: raw.id,
-      originFaceUrl: raw.dataUrl,
-      compareBaseUrl: raw.dataUrl,
-      recipe: {
-        workspace: activeWorkspace,
-        mode: "external-import",
-      },
-    });
-    setCanvasViewMode("loupe");
-    toast.success(`已将「${raw.name}」送入精修画布`);
-  };
+  const handleSendRawToStage = useCallback(
+    (raw: RawPhotoItem) => {
+      addDeliverable({
+        title: raw.name.replace(/\.[a-zA-Z0-9]+$/, ""),
+        sourceName: raw.name,
+        sourceWorkspace: activeWorkspace,
+        dataUrl: raw.dataUrl,
+        width: raw.width,
+        height: raw.height,
+        stage: "e1-gen",
+        label: "原片直修",
+        originRawId: raw.id,
+        originFaceUrl: raw.dataUrl,
+        compareBaseUrl: raw.dataUrl,
+        recipe: {
+          workspace: activeWorkspace,
+          mode: "external-import",
+        },
+      });
+      setCanvasViewMode("loupe");
+      toast.success(`已将「${raw.name}」送入精修画布`);
+    },
+    [addDeliverable, activeWorkspace, setCanvasViewMode]
+  );
 
-  const handleSingleDownload = async (card: DeliverableCard) => {
-    const rev = card.revisions[card.activeRevIndex] ?? card.revisions[0];
-    if (!rev?.dataUrl) return;
-    try {
-      const blob = await convertUrlToFormatBlob(
-        rev.dataUrl,
-        settings.outputFormat
-      );
-      const blobUrl = URL.createObjectURL(blob);
-      const filename = `${sanitizeExportBaseName(card.title)}_v${
-        card.activeRevIndex + 1
-      }.${settings.outputFormat}`;
-      triggerBrowserDownload(blobUrl, filename);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
-    } catch {
-      triggerBrowserDownload(
-        rev.dataUrl,
-        `${sanitizeExportBaseName(card.title)}.png`
-      );
-    }
-  };
-
-  const handleExportZip = async () => {
-    if (zipTargetCards.length === 0 || exportingZip) return;
-    setExportingZip(true);
-    try {
-      const zip = new JSZip();
-      const usedNames = new Set<string>();
-
-      for (let i = 0; i < zipTargetCards.length; i++) {
-        const card = zipTargetCards[i];
-        const rev = card.revisions[card.activeRevIndex] ?? card.revisions[0];
-        if (!rev?.dataUrl) continue;
-
-        let base = `${String(i + 1).padStart(2, "0")}_${sanitizeExportBaseName(
-          card.title
-        )}_v${card.activeRevIndex + 1}`;
-        if (usedNames.has(base)) {
-          base = `${base}_${i + 1}`;
-        }
-        usedNames.add(base);
-
+  const handleSingleDownload = useCallback(
+    async (card: DeliverableCard, explicitRevIndex?: number) => {
+      const revIdx =
+        explicitRevIndex !== undefined
+          ? Math.max(0, Math.min(card.revisions.length - 1, explicitRevIndex))
+          : getDeliveryRevIndex(card);
+      const rev = card.revisions[revIdx] ?? getDeliveryRevision(card);
+      if (!rev?.dataUrl) return;
+      try {
         const blob = await convertUrlToFormatBlob(
           rev.dataUrl,
           settings.outputFormat
         );
-        zip.file(`${base}.${settings.outputFormat}`, blob);
+        const blobUrl = URL.createObjectURL(blob);
+        const filename = `${sanitizeExportBaseName(card.title)}_v${
+          revIdx + 1
+        }.${settings.outputFormat}`;
+        triggerBrowserDownload(blobUrl, filename);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+      } catch {
+        triggerBrowserDownload(
+          rev.dataUrl,
+          `${sanitizeExportBaseName(card.title)}.png`
+        );
       }
+    },
+    [settings.outputFormat]
+  );
 
-      const content = await zip.generateAsync({ type: "blob" });
-      const url = URL.createObjectURL(content);
-      triggerBrowserDownload(
-        url,
-        `${sanitizeExportBaseName(orderName)}_${zipTargetCards.length}P.zip`
-      );
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      toast.success(`已打包导出 ${zipTargetCards.length} 张成片`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "ZIP 打包失败");
-    } finally {
-      setExportingZip(false);
-    }
-  };
+  const exportCardsAsZip = useCallback(
+    async (cards: DeliverableCard[]) => {
+      if (cards.length === 0 || exportingZip) return;
+      setExportingZip(true);
+      try {
+        const zip = new JSZip();
+        const usedNames = new Set<string>();
 
-  // Resolve comparison base image for `compare` tool
-  const resolvedCompareInfo = useMemo(() => {
+        for (let i = 0; i < cards.length; i++) {
+          const card = cards[i];
+          const deliveryIdx = getDeliveryRevIndex(card);
+          const rev = getDeliveryRevision(card);
+          if (!rev?.dataUrl) continue;
+
+          let base = `${String(i + 1).padStart(2, "0")}_${sanitizeExportBaseName(
+            card.title
+          )}_v${deliveryIdx + 1}`;
+          if (usedNames.has(base)) {
+            base = `${base}_${i + 1}`;
+          }
+          usedNames.add(base);
+
+          const blob = await convertUrlToFormatBlob(
+            rev.dataUrl,
+            settings.outputFormat
+          );
+          zip.file(`${base}.${settings.outputFormat}`, blob);
+        }
+
+        const content = await zip.generateAsync({ type: "blob" });
+        const url = URL.createObjectURL(content);
+        triggerBrowserDownload(
+          url,
+          `${sanitizeExportBaseName(orderName)}_${cards.length}P.zip`
+        );
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        toast.success(`已打包导出 ${cards.length} 张成片`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "ZIP 打包失败");
+      } finally {
+        setExportingZip(false);
+      }
+    },
+    [exportingZip, orderName, settings.outputFormat]
+  );
+
+  const handleExportZip = () => exportCardsAsZip(zipTargetCards);
+
+  const originRawUrlForActiveCard = useMemo(() => {
+    if (!effectiveActiveCard) return "";
+    const linkedRaw = effectiveActiveCard.originRawId
+      ? rawPool.find((r) => r.id === effectiveActiveCard.originRawId)
+      : undefined;
+    return linkedRaw?.dataUrl || resolveOriginFaceUrl(effectiveActiveCard) || "";
+  }, [effectiveActiveCard, rawPool, resolveOriginFaceUrl]);
+
+  // Direct-input baseline for the active revision (strict 4-step fallback)
+  const directInputCompareInfo = useMemo(() => {
     if (!effectiveActiveCard || !activeRev) {
       return { url: "", label: "无对比底图", identicalSingleImport: false };
     }
-    const customUrl = customCompareUrls[effectiveActiveCard.id];
-    if (customUrl) {
+    const originFace = resolveOriginFaceUrl(effectiveActiveCard);
+    const parentIdx = activeRev.parentRevId
+      ? effectiveActiveCard.revisions.findIndex(
+          (r) => r.revId === activeRev.parentRevId
+        )
+      : -1;
+    const parentRev =
+      parentIdx >= 0 ? effectiveActiveCard.revisions[parentIdx] : undefined;
+
+    if (activeRev.inputDataUrl) {
+      let label = "本步输入底图";
+      if (parentRev) {
+        label = `本步输入 (v${parentIdx + 1} · ${parentRev.label})`;
+      } else if (
+        activeRevIdx === 0 &&
+        (effectiveActiveCard.sourceWorkspace !== "replicate" ||
+          activeRev.inputDataUrl === originRawUrlForActiveCard)
+      ) {
+        label = "本步输入 (实拍原片)";
+      }
       return {
-        url: customUrl,
-        label: "自定义对比底图",
+        url: activeRev.inputDataUrl,
+        label,
         identicalSingleImport: false,
       };
     }
 
-    const originFace = resolveOriginFaceUrl(effectiveActiveCard);
-    const baseCandidate =
-      effectiveActiveCard.compareBaseUrl ||
-      originFace ||
-      (effectiveActiveCard.revisions.length > 1
-        ? effectiveActiveCard.revisions[0].dataUrl
-        : "");
+    if (parentRev) {
+      return {
+        url: parentRev.dataUrl,
+        label: `本步输入 (v${parentIdx + 1} · ${parentRev.label})`,
+        identicalSingleImport: false,
+      };
+    }
 
+    if (activeRevIdx > 0) {
+      const prevRev = effectiveActiveCard.revisions[activeRevIdx - 1];
+      if (prevRev) {
+        return {
+          url: prevRev.dataUrl,
+          label: `上一版 v${activeRevIdx} · ${prevRev.label}`,
+          identicalSingleImport: false,
+        };
+      }
+    }
+
+    const baseCandidate =
+      effectiveActiveCard.compareBaseUrl || originFace || "";
     const isExternalSingleUnedited =
       effectiveActiveCard.revisions.length === 1 &&
       activeRev.recipe.mode === "external-import" &&
@@ -494,14 +605,89 @@ export function StudioReviewStage(
         ? "目标参考样片"
         : isExternalSingleUnedited
           ? "待指定原片"
-          : "v0 原片基准";
+          : "实拍原片 (v0)";
 
     return {
       url: baseCandidate,
       label,
       identicalSingleImport: isExternalSingleUnedited,
     };
-  }, [effectiveActiveCard, activeRev, customCompareUrls, resolveOriginFaceUrl]);
+  }, [
+    effectiveActiveCard,
+    activeRev,
+    activeRevIdx,
+    originRawUrlForActiveCard,
+    resolveOriginFaceUrl,
+  ]);
+
+  // Resolve active comparison base image according to per-card selection
+  const resolvedCompareInfo = useMemo(() => {
+    if (!effectiveActiveCard || !activeRev) {
+      return {
+        url: "",
+        label: "无对比底图",
+        identicalSingleImport: false,
+        activeMode: "direct-input" as const,
+        revIndex: -1,
+      };
+    }
+
+    const sel: CompareBaseSelection = compareSelectionByCard[
+      effectiveActiveCard.id
+    ] ?? { mode: "direct-input" };
+
+    if (sel.mode === "custom") {
+      return {
+        url: sel.url,
+        label: sel.label || "自定义对比底图",
+        identicalSingleImport: false,
+        activeMode: "custom" as const,
+        revIndex: -1,
+      };
+    }
+
+    if (sel.mode === "origin-raw" && originRawUrlForActiveCard) {
+      const isExternalSingleUnedited =
+        effectiveActiveCard.revisions.length === 1 &&
+        activeRev.recipe.mode === "external-import" &&
+        originRawUrlForActiveCard === activeRev.dataUrl;
+      return {
+        url: originRawUrlForActiveCard,
+        label: "实拍原片 (v0)",
+        identicalSingleImport: isExternalSingleUnedited,
+        activeMode: "origin-raw" as const,
+        revIndex: -1,
+      };
+    }
+
+    if (
+      sel.mode === "rev" &&
+      sel.revIndex !== activeRevIdx &&
+      effectiveActiveCard.revisions[sel.revIndex]
+    ) {
+      const targetRev = effectiveActiveCard.revisions[sel.revIndex];
+      return {
+        url: targetRev.dataUrl,
+        label: `v${sel.revIndex + 1} · ${targetRev.label}`,
+        identicalSingleImport: false,
+        activeMode: "rev" as const,
+        revIndex: sel.revIndex,
+      };
+    }
+
+    return {
+      ...directInputCompareInfo,
+      activeMode: "direct-input" as const,
+      revIndex: -1,
+    };
+  }, [
+    effectiveActiveCard,
+    activeRev,
+    activeRevIdx,
+    compareSelectionByCard,
+    originRawUrlForActiveCard,
+    directInputCompareInfo,
+  ]);
 
   const updateSplitFromClientX = useCallback((clientX: number) => {
     const el = splitStageRef.current;
@@ -539,9 +725,13 @@ export function StudioReviewStage(
     if (!file || !effectiveActiveCard) return;
     try {
       const dataUrl = await fileToDataUrl(file);
-      setCustomCompareUrls((prev) => ({
+      setCompareSelectionByCard((prev) => ({
         ...prev,
-        [effectiveActiveCard.id]: dataUrl,
+        [effectiveActiveCard.id]: {
+          mode: "custom",
+          url: dataUrl,
+          label: "自定义对比底图",
+        },
       }));
       toast.success("已载入对比底图");
     } catch (err) {
@@ -563,32 +753,495 @@ export function StudioReviewStage(
   }, [gridCols]);
 
   const themeSaveSourceCard =
-    effectiveActiveCard ?? pipelineTargetCards[0] ?? null;
+    saveThemeContext?.card ?? effectiveActiveCard ?? pipelineTargetCards[0] ?? null;
+  const themeSaveRevIdx = themeSaveSourceCard
+    ? Math.max(
+        0,
+        Math.min(
+          themeSaveSourceCard.revisions.length - 1,
+          saveThemeContext?.revIndex ?? getActiveRevIndex(themeSaveSourceCard)
+        )
+      )
+    : 0;
   const themeSaveRev = themeSaveSourceCard
-    ? themeSaveSourceCard.revisions[themeSaveSourceCard.activeRevIndex] ??
-      themeSaveSourceCard.revisions[0]
+    ? themeSaveSourceCard.revisions[themeSaveRevIdx] ??
+      getActiveRevision(themeSaveSourceCard)
     : null;
   const themeSaveGenRev = useMemo(() => {
     if (!themeSaveSourceCard || themeSaveSourceCard.revisions.length === 0) {
       return null;
     }
-    const startIdx = Math.min(
-      themeSaveSourceCard.activeRevIndex,
-      themeSaveSourceCard.revisions.length - 1
-    );
-    for (let i = startIdx; i >= 0; i--) {
+    for (let i = themeSaveRevIdx; i >= 0; i--) {
       const rev = themeSaveSourceCard.revisions[i];
       if (rev && VALID_THEME_INTENTS.has(rev.recipe.mode as ThemeIntentMode)) {
         return rev;
       }
     }
     return themeSaveSourceCard.revisions[0] ?? null;
-  }, [themeSaveSourceCard]);
+  }, [themeSaveSourceCard, themeSaveRevIdx]);
   const themeSaveDefaultIntent = VALID_THEME_INTENTS.has(
     (themeSaveGenRev?.recipe.mode ?? "") as ThemeIntentMode
   )
     ? (themeSaveGenRev?.recipe.mode as ThemeIntentMode)
     : undefined;
+
+  const contextMenuViewData = useMemo<{
+    header: string;
+    headerSub?: string;
+    items: DccContextMenuEntry[];
+  } | null>(() => {
+    if (!contextMenu) return null;
+
+    if (contextMenu.kind === "deliverable") {
+      const { cards, source, revIndex } = contextMenu;
+      if (cards.length === 0) return null;
+      const isSingle = cards.length === 1;
+      const primaryCard = cards[0];
+      const ids = cards.map((c) => c.id);
+      const primaryRev = isSingle
+        ? (primaryCard.revisions[revIndex] ?? getDeliveryRevision(primaryCard))
+        : null;
+      const resolvedSingleRevIdx = isSingle
+        ? Math.max(0, Math.min(primaryCard.revisions.length - 1, revIndex))
+        : 0;
+
+      const refItems = cards
+        .map((c) => {
+          const r = isSingle
+            ? (c.revisions[resolvedSingleRevIdx] ?? getDeliveryRevision(c))
+            : getDeliveryRevision(c);
+          return {
+            name: isSingle
+              ? `${c.title}_v${resolvedSingleRevIdx + 1}`
+              : c.title,
+            dataUrl: r?.dataUrl || "",
+          };
+        })
+        .filter((x) => Boolean(x.dataUrl));
+
+      const allStarred = cards.every((c) => c.starred);
+
+      const sendChildren: DccContextMenuEntry[] = [
+        {
+          id: "send-creative-main",
+          label: "自由创作 · 作为主图",
+          onSelect: () =>
+            sendToCreativeLab({
+              role: "main",
+              deliverableIds: ids,
+              preferredRevIndex: isSingle ? resolvedSingleRevIdx : undefined,
+            }),
+        },
+        {
+          id: "send-creative-ref",
+          label: "自由创作 · 作为参考图",
+          disabled: refItems.length === 0,
+          onSelect: () =>
+            sendToCreativeLab({
+              role: "reference",
+              items: refItems,
+            }),
+        },
+        { type: "separator", id: "sep-send-1" },
+        {
+          id: "send-replicate-sample",
+          label: "锁脸复刻 · 作为参考样片",
+          onSelect: () => {
+            if (isSingle && primaryRev?.dataUrl) {
+              sendToReplicateSample([
+                {
+                  name: primaryCard.title,
+                  dataUrl: primaryRev.dataUrl,
+                  width: primaryRev.width,
+                  height: primaryRev.height,
+                  originDeliverableId: primaryCard.id,
+                },
+              ]);
+            } else {
+              sendToReplicateSample(ids);
+            }
+          },
+        },
+        { type: "separator", id: "sep-send-2" },
+        {
+          id: "send-color-queue",
+          label: "无损调色 · 加入队列",
+          onSelect: () => sendToLosslessColor(ids),
+        },
+        ...(isSingle && primaryRev?.dataUrl
+          ? [
+              {
+                id: "send-color-ref",
+                label: "设为无损调色参考色标",
+                onSelect: () =>
+                  setLosslessColorReference({
+                    name: primaryCard.title,
+                    dataUrl: primaryRev.dataUrl,
+                  }),
+              } satisfies DccContextMenuEntry,
+            ]
+          : []),
+        { type: "separator", id: "sep-send-3" },
+        {
+          id: "send-upscale",
+          label: "超清放大",
+          onSelect: () => sendToUpscale(ids),
+        },
+        ...(isSingle && primaryRev?.dataUrl
+          ? [
+              {
+                id: "send-grid-crop",
+                label: "九宫格切图",
+                onSelect: () =>
+                  sendToGridCrop({
+                    name: primaryCard.title,
+                    dataUrl: primaryRev.dataUrl,
+                    originDeliverableId: primaryCard.id,
+                    originRawId: primaryCard.originRawId,
+                    originFaceUrl: resolveOriginFaceUrl(primaryCard),
+                  }),
+              } satisfies DccContextMenuEntry,
+            ]
+          : []),
+      ];
+
+      const items: DccContextMenuEntry[] = [
+        {
+          id: "theme-continue",
+          label: isSingle ? "以此图继续" : `批量以此继续 (${cards.length}张)`,
+          icon: <Sparkles className="h-3 w-3 text-[#C89352]" />,
+          children: [
+            {
+              id: "cont-light",
+              label: "AI 追光",
+              onSelect: () =>
+                continueInThemeFromDeliverables(
+                  ids,
+                  "light-color-match",
+                  "continue",
+                  isSingle ? resolvedSingleRevIdx : undefined
+                ),
+            },
+            {
+              id: "cont-color",
+              label: "AI 影调",
+              onSelect: () =>
+                continueInThemeFromDeliverables(
+                  ids,
+                  "color-match",
+                  "continue",
+                  isSingle ? resolvedSingleRevIdx : undefined
+                ),
+            },
+            {
+              id: "cont-blend",
+              label: "智能溶图",
+              onSelect: () =>
+                continueInThemeFromDeliverables(
+                  ids,
+                  "smart-blend",
+                  "continue",
+                  isSingle ? resolvedSingleRevIdx : undefined
+                ),
+            },
+            {
+              id: "cont-one-click",
+              label: "一键同款",
+              onSelect: () =>
+                continueInThemeFromDeliverables(
+                  ids,
+                  "one-click",
+                  "continue",
+                  isSingle ? resolvedSingleRevIdx : undefined
+                ),
+            },
+          ],
+        },
+        {
+          id: "theme-redo",
+          label: "用原片换方案重做",
+          icon: <Wand2 className="h-3 w-3" />,
+          onSelect: () =>
+            continueInThemeFromDeliverables(
+              ids,
+              undefined,
+              "redo-upstream",
+              isSingle ? 0 : undefined
+            ),
+        },
+        {
+          id: "send-other",
+          label: "送往其他模块",
+          icon: <Send className="h-3 w-3" />,
+          children: sendChildren,
+        },
+      ];
+
+      if (source === "loupe" && isSingle) {
+        items.push(
+          {
+            id: "branch-new",
+            label: "另存为新成片",
+            icon: <CopyPlus className="h-3 w-3" />,
+            onSelect: () =>
+              branchDeliverableFromRevision(primaryCard.id, resolvedSingleRevIdx),
+          },
+          {
+            id: "save-theme",
+            label: "存为门店主题...",
+            icon: <Layers className="h-3 w-3" />,
+            onSelect: () =>
+              setSaveThemeContext({
+                card: primaryCard,
+                revIndex: resolvedSingleRevIdx,
+              }),
+          },
+          {
+            id: "download-current",
+            label: "下载当前画面",
+            icon: <Download className="h-3 w-3" />,
+            onSelect: () =>
+              void handleSingleDownload(primaryCard, resolvedSingleRevIdx),
+          }
+        );
+      } else {
+        const exportChildren: DccContextMenuEntry[] = isSingle
+          ? [
+              {
+                id: "grid-branch-new",
+                label: "另存为新成片",
+                onSelect: () =>
+                  branchDeliverableFromRevision(
+                    primaryCard.id,
+                    resolvedSingleRevIdx
+                  ),
+              },
+              {
+                id: "grid-save-theme",
+                label: "存为门店主题...",
+                onSelect: () =>
+                  setSaveThemeContext({
+                    card: primaryCard,
+                    revIndex: resolvedSingleRevIdx,
+                  }),
+              },
+              {
+                id: "grid-download",
+                label: "下载此成片",
+                onSelect: () =>
+                  void handleSingleDownload(primaryCard, resolvedSingleRevIdx),
+              },
+            ]
+          : [
+              {
+                id: "grid-zip",
+                label: `打包导出 ZIP (${cards.length}张)`,
+                onSelect: () => void exportCardsAsZip(cards),
+              },
+            ];
+
+        items.push(
+          {
+            id: "grid-save-export",
+            label: "保存与导出",
+            icon: <Download className="h-3 w-3" />,
+            children: exportChildren,
+          },
+          {
+            id: "grid-star",
+            label: isSingle
+              ? primaryCard.starred
+                ? "取消精选旗标"
+                : "标记精选旗标"
+              : allStarred
+                ? "取消所选精选旗标"
+                : "全部标记精选旗标",
+            icon: <Flag className="h-3 w-3" />,
+            onSelect: () => {
+              if (isSingle) {
+                toggleStarDeliverable(primaryCard.id);
+              } else {
+                const targetStar = !allStarred;
+                for (const c of cards) {
+                  if (c.starred !== targetStar) {
+                    toggleStarDeliverable(c.id);
+                  }
+                }
+              }
+            },
+          },
+          { type: "separator", id: "sep-grid-del" },
+          {
+            id: "grid-delete",
+            label: isSingle ? "删除成片" : `删除所选 ${cards.length} 张成片`,
+            icon: <Trash2 className="h-3 w-3" />,
+            danger: true,
+            onSelect: () => {
+              for (const c of cards) {
+                removeDeliverable(c.id);
+              }
+            },
+          }
+        );
+      }
+
+      return {
+        header: isSingle
+          ? `${primaryCard.title} · v${resolvedSingleRevIdx + 1}`
+          : `已选 ${cards.length} 张成片`,
+        headerSub: isSingle
+          ? primaryRev?.label || undefined
+          : "批量操作仅保留多张通用动作",
+        items,
+      };
+    }
+
+    if (contextMenu.kind === "raw-preview") {
+      const { raw, relatedDeliverableId, relatedDeliverableCount } =
+        contextMenu;
+      return {
+        header: `客片原图 · ${raw.name}`,
+        items: [
+          {
+            id: "raw-view-rel",
+            label: `查看关联成片 (${relatedDeliverableCount}张)`,
+            icon: <Eye className="h-3 w-3" />,
+            disabled: relatedDeliverableCount === 0 || !relatedDeliverableId,
+            onSelect: () => {
+              if (!relatedDeliverableId) return;
+              setActiveDeliverableId(relatedDeliverableId);
+              setStageSourceMode("deliverables");
+              setCanvasViewMode("loupe");
+            },
+          },
+          {
+            id: "raw-stage",
+            label: "直接进入精修",
+            icon: <Wand2 className="h-3 w-3 text-[#C89352]" />,
+            onSelect: () => handleSendRawToStage(raw),
+          },
+          {
+            id: "raw-creative",
+            label: "送入自由创作",
+            icon: <Send className="h-3 w-3" />,
+            onSelect: () =>
+              sendToCreativeLab({ role: "raw-main", rawIds: [raw.id] }),
+          },
+          {
+            id: "raw-identity",
+            label: "设为三视图锚点",
+            icon: <UserCheck className="h-3 w-3" />,
+            children: [
+              {
+                id: "id-face",
+                label: "正脸锚点",
+                onSelect: () => assignRawToIdentity(raw.id, "face"),
+              },
+              {
+                id: "id-full",
+                label: "全身锚点",
+                onSelect: () => assignRawToIdentity(raw.id, "full"),
+              },
+              {
+                id: "id-side",
+                label: "侧脸锚点",
+                onSelect: () => assignRawToIdentity(raw.id, "side"),
+              },
+            ],
+          },
+          {
+            id: "raw-download",
+            label: "下载原片",
+            icon: <Download className="h-3 w-3" />,
+            onSelect: () => triggerBrowserDownload(raw.dataUrl, raw.name),
+          },
+        ],
+      };
+    }
+
+    // revision-pill
+    const { card, revIndex } = contextMenu;
+    const rev = card.revisions[revIndex];
+    if (!rev) return null;
+    const cardActiveIdx = getActiveRevIndex(card);
+    const cardDeliveryIdx = getDeliveryRevIndex(card);
+    const isDelivery = revIndex === cardDeliveryIdx;
+
+    return {
+      header: `v${revIndex + 1} · ${rev.label}${isDelivery ? " ★ 交付版" : ""}`,
+      items: [
+        {
+          id: "rev-compare",
+          label: "与当前画面对比",
+          shortcut: "\\",
+          icon: <SplitSquareHorizontal className="h-3 w-3" />,
+          onSelect: () => {
+            setCompareSelectionByCard((prev) => ({
+              ...prev,
+              [card.id]:
+                revIndex !== cardActiveIdx
+                  ? { mode: "rev", revIndex }
+                  : { mode: "direct-input" },
+            }));
+            setCanvasToolMode("compare");
+          },
+        },
+        {
+          id: "rev-branch",
+          label: "从这一版另存新成片",
+          icon: <CopyPlus className="h-3 w-3" />,
+          onSelect: () => branchDeliverableFromRevision(card.id, revIndex),
+        },
+        {
+          id: "rev-set-delivery",
+          label: "设为交付版本 ★",
+          checked: isDelivery,
+          icon: <Star className="h-3 w-3 text-[#C89352]" />,
+          onSelect: () => setDeliveryRevision(card.id, revIndex),
+        },
+        {
+          id: "rev-download",
+          label: "单独下载此版本",
+          icon: <Download className="h-3 w-3" />,
+          onSelect: () => void handleSingleDownload(card, revIndex),
+        },
+        { type: "separator", id: "sep-rev-del" },
+        {
+          id: "rev-delete",
+          label: "删除此版本",
+          icon: <Trash2 className="h-3 w-3" />,
+          danger: true,
+          disabled: card.revisions.length < 2,
+          onSelect: () => {
+            deleteDeliverableRevision(card.id, revIndex);
+          },
+        },
+      ],
+    };
+  }, [
+    contextMenu,
+    sendToCreativeLab,
+    sendToReplicateSample,
+    sendToLosslessColor,
+    setLosslessColorReference,
+    sendToUpscale,
+    sendToGridCrop,
+    resolveOriginFaceUrl,
+    continueInThemeFromDeliverables,
+    branchDeliverableFromRevision,
+    toggleStarDeliverable,
+    removeDeliverable,
+    setActiveDeliverableId,
+    setStageSourceMode,
+    setCanvasViewMode,
+    assignRawToIdentity,
+    setCanvasToolMode,
+    setDeliveryRevision,
+    deleteDeliverableRevision,
+    handleSendRawToStage,
+    handleSingleDownload,
+    exportCardsAsZip,
+  ]);
 
   return (
     <div className="flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden bg-[#131315] text-[#E4E4E8]">
@@ -698,7 +1351,7 @@ export function StudioReviewStage(
           )}
         </div>
 
-        {/* Center: Connected In-Place Rescue Operator Strip + Zoom (Active in Loupe with Deliverable) */}
+        {/* Center: Connected In-Place Precision Retouch Toolbar + Zoom (Active in Loupe with Deliverable) */}
         {!showingStagePreviewOverride &&
           canvasViewMode === "loupe" &&
           effectiveActiveCard && (
@@ -802,7 +1455,18 @@ export function StudioReviewStage(
               <DccButton
                 variant="secondary"
                 size="xs"
-                onClick={() => setSaveThemeOpen(true)}
+                onClick={() => {
+                  const source =
+                    effectiveActiveCard ?? pipelineTargetCards[0] ?? null;
+                  setSaveThemeContext({
+                    card: source,
+                    revIndex: source
+                      ? canvasViewMode === "loupe"
+                        ? getActiveRevIndex(source)
+                        : getDeliveryRevIndex(source)
+                      : undefined,
+                  });
+                }}
                 icon={<Layers className="h-3 w-3" />}
                 title="将当前成片的参考图与配方提示词沉淀至门店自建主题库"
               >
@@ -813,9 +1477,20 @@ export function StudioReviewStage(
                 <DccButton
                   variant="secondary"
                   size="xs"
-                  onClick={() => void handleSingleDownload(effectiveActiveCard)}
+                  onClick={() =>
+                    void handleSingleDownload(
+                      effectiveActiveCard,
+                      canvasViewMode === "loupe"
+                        ? activeRevIdx
+                        : deliveryRevIdx
+                    )
+                  }
                   icon={<Download className="h-3 w-3" />}
-                  title={`下载当前生效版本 (${settings.outputFormat.toUpperCase()})`}
+                  title={`下载${
+                    canvasViewMode === "loupe"
+                      ? `当前查看版 v${activeRevIdx + 1}`
+                      : `★ 交付版 v${deliveryRevIdx + 1}`
+                  } (${settings.outputFormat.toUpperCase()})`}
                 >
                   下载
                 </DccButton>
@@ -905,6 +1580,19 @@ export function StudioReviewStage(
         {showingStagePreviewOverride && stagePreviewOverride ? (
           <div
             style={{ backgroundColor: canvasBgHex }}
+            onContextMenu={(e) => {
+              if (!stagePreviewOverride.rawPhoto) return;
+              e.preventDefault();
+              setContextMenu({
+                kind: "raw-preview",
+                x: e.clientX,
+                y: e.clientY,
+                raw: stagePreviewOverride.rawPhoto,
+                relatedDeliverableId: stagePreviewOverride.relatedDeliverableId,
+                relatedDeliverableCount:
+                  stagePreviewOverride.relatedDeliverableCount ?? 0,
+              });
+            }}
             className="relative flex flex-1 min-h-0 flex-col items-center justify-center overflow-hidden p-4"
           >
             <div className="dcc-mono pointer-events-none absolute left-3 top-3 z-10 inline-flex max-w-[65%] items-center gap-1.5 truncate rounded-[2px] border border-[#C89352]/40 bg-[#111113]/85 px-2 py-0.5 text-[10px] text-[#F0D0A8]">
@@ -952,6 +1640,19 @@ export function StudioReviewStage(
           /* CASE A1: No Deliverables yet, but Raw Pool has photos -> High-res Darkroom Preview */
           <div
             style={{ backgroundColor: canvasBgHex }}
+            onContextMenu={(e) => {
+              const firstRaw = rawPool[0];
+              if (!firstRaw) return;
+              e.preventDefault();
+              setContextMenu({
+                kind: "raw-preview",
+                x: e.clientX,
+                y: e.clientY,
+                raw: firstRaw,
+                relatedDeliverableId: null,
+                relatedDeliverableCount: 0,
+              });
+            }}
             className="relative flex flex-1 min-h-0 flex-col items-center justify-center overflow-hidden p-4"
           >
             <div className="dcc-mono pointer-events-none absolute left-3 top-3 z-10 inline-flex max-w-[75%] items-center gap-1.5 truncate rounded-[2px] border border-[#C89352]/40 bg-[#111113]/85 px-2 py-0.5 text-[10px] text-[#F0D0A8]">
@@ -1014,7 +1715,7 @@ export function StudioReviewStage(
                 compact
                 onFiles={(files) => void handleImportExternalFiles(files)}
                 title="拖入外部照片直接进入精修画布"
-                subtitle="支持 JPG · PNG · WebP 批量拖入，免跑生图直调四大算子"
+                subtitle="支持 JPG · PNG · WebP 批量拖入，直接进入暗房精修工具"
               />
             </div>
           </div>
@@ -1101,8 +1802,8 @@ export function StudioReviewStage(
             >
               <div className={`grid ${gridColumnClass} gap-2.5`}>
                 {visibleDeliverables.map((card, idx) => {
-                  const rev =
-                    card.revisions[card.activeRevIndex] ?? card.revisions[0];
+                  const deliveryIdx = getDeliveryRevIndex(card);
+                  const rev = getDeliveryRevision(card);
                   const isFocused = effectiveActiveCard?.id === card.id;
                   const isChecked = selectedDeliverableIds.includes(card.id);
 
@@ -1113,6 +1814,37 @@ export function StudioReviewStage(
                       onDoubleClick={() => {
                         setActiveDeliverableId(card.id);
                         setCanvasViewMode("loupe");
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        const isMulti =
+                          selectedDeliverableIds.includes(card.id) &&
+                          selectedDeliverableIds.length >= 2;
+                        if (isMulti) {
+                          const idSet = new Set(selectedDeliverableIds);
+                          const checkedCards = deliverables.filter((d) =>
+                            idSet.has(d.id)
+                          );
+                          setContextMenu({
+                            kind: "deliverable",
+                            x: e.clientX,
+                            y: e.clientY,
+                            source: "grid",
+                            cards:
+                              checkedCards.length >= 2 ? checkedCards : [card],
+                            revIndex: deliveryIdx,
+                          });
+                        } else {
+                          setActiveDeliverableId(card.id);
+                          setContextMenu({
+                            kind: "deliverable",
+                            x: e.clientX,
+                            y: e.clientY,
+                            source: "grid",
+                            cards: [card],
+                            revIndex: deliveryIdx,
+                          });
+                        }
                       }}
                       className={`group relative flex flex-col overflow-hidden rounded-[2px] border bg-[#18181B] transition-colors cursor-pointer ${
                         isFocused
@@ -1210,7 +1942,7 @@ export function StudioReviewStage(
                               : "border-[#262629] bg-[#111113] text-[#8E8E96]"
                           }`}
                         >
-                          v{card.activeRevIndex + 1} · {rev?.label || "初片"}
+                          ★ v{deliveryIdx + 1} · {rev?.label || "初片"}
                         </span>
                       </div>
                     </div>
@@ -1220,7 +1952,7 @@ export function StudioReviewStage(
             </div>
           </div>
         ) : effectiveActiveCard && activeRev ? (
-          /* CASE D: Single Darkroom Loupe + Non-Destructive Revision Bar + 4 Operators */
+          /* CASE D: Single Darkroom Loupe + Non-Destructive Revision Bar + 4 Retouch Tools */
           <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
             {/* Non-Destructive Revision History Bar */}
             <div className="flex h-[28px] shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-[#0B0B0C] bg-[#161618] px-2.5">
@@ -1284,7 +2016,8 @@ export function StudioReviewStage(
               <div className="flex shrink-0 items-center gap-1">
                 <span className="text-[10px] text-[#7E7E86]">版本栈:</span>
                 {effectiveActiveCard.revisions.map((rev, idx) => {
-                  const isCurrent = idx === effectiveActiveCard.activeRevIndex;
+                  const isCurrent = idx === activeRevIdx;
+                  const isDelivery = idx === deliveryRevIdx;
                   return (
                     <React.Fragment key={rev.revId}>
                       {idx > 0 && (
@@ -1295,26 +2028,58 @@ export function StudioReviewStage(
                         onClick={() =>
                           setActiveRevision(effectiveActiveCard.id, idx)
                         }
-                        title={`无损回溯至 v${idx + 1} · ${rev.label}`}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setContextMenu({
+                            kind: "revision-pill",
+                            x: e.clientX,
+                            y: e.clientY,
+                            card: effectiveActiveCard,
+                            revIndex: idx,
+                          });
+                        }}
+                        title={`点击查看 v${idx + 1} · ${rev.label}${
+                          isDelivery ? "（当前 ★ 交付版）" : ""
+                        } · 右键更多操作`}
                         className={`dcc-mono inline-flex h-[20px] items-center gap-1 rounded-[2px] border px-1.5 text-[10px] transition-colors ${
                           isCurrent
                             ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
                             : "border-[#262629] bg-[#111113] text-[#8E8E96] hover:border-[#3A3A40] hover:text-[#E4E4E8]"
                         }`}
                       >
+                        {isDelivery && (
+                          <span
+                            title="当前交付版本 ★"
+                            className="text-[#E8A84C] leading-none"
+                          >
+                            ★
+                          </span>
+                        )}
                         <span>v{idx + 1}</span>
                         <span>{rev.label}</span>
                       </button>
                     </React.Fragment>
                   );
                 })}
+                {activeRevIdx !== deliveryRevIdx && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDeliveryRevision(effectiveActiveCard.id, activeRevIdx)
+                    }
+                    title={`将当前查看的 v${activeRevIdx + 1} 设为成片墙与导出的 ★ 交付版本`}
+                    className="ml-0.5 inline-flex h-[20px] items-center gap-1 rounded-[2px] border border-[#C89352]/65 bg-[#26211B] px-1.5 text-[10px] font-medium text-[#F0D0A8] hover:border-[#C89352] hover:bg-[#332A20] transition-colors"
+                  >
+                    <span>设为交付版 ★</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Active Operator Body */}
+            {/* Active Tool Body */}
             {canvasToolMode === "face-restore" ? (
               <FaceRestoreCanvasTool
-                key={`${effectiveActiveCard.id}-${effectiveActiveCard.activeRevIndex}`}
+                key={`${effectiveActiveCard.id}-${activeRevIdx}`}
                 card={effectiveActiveCard}
                 zoom={zoom}
                 canvasBgHex={canvasBgHex}
@@ -1322,7 +2087,7 @@ export function StudioReviewStage(
               />
             ) : canvasToolMode === "inpaint" ? (
               <LocalInpaintCanvasTool
-                key={`${effectiveActiveCard.id}-${effectiveActiveCard.activeRevIndex}`}
+                key={`${effectiveActiveCard.id}-${activeRevIdx}`}
                 card={effectiveActiveCard}
                 zoom={zoom}
                 canvasBgHex={canvasBgHex}
@@ -1330,16 +2095,16 @@ export function StudioReviewStage(
               />
             ) : canvasToolMode === "crop" ? (
               <AspectCropCanvasTool
-                key={`${effectiveActiveCard.id}-${effectiveActiveCard.activeRevIndex}`}
+                key={`${effectiveActiveCard.id}-${activeRevIdx}`}
                 card={effectiveActiveCard}
                 canvasBgHex={canvasBgHex}
                 onExit={() => setCanvasToolMode("view")}
               />
             ) : canvasToolMode === "compare" ? (
-              /* Operator: Split / Side-by-Side Comparison */
+              /* Tool: Split / Side-by-Side Comparison */
               <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
-                <div className="flex h-[28px] shrink-0 items-center justify-between gap-2 border-b border-[#0B0B0C] bg-[#161618] px-2.5">
-                  <div className="flex items-center gap-2">
+                <div className="flex h-[28px] shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-[#0B0B0C] bg-[#161618] px-2.5">
+                  <div className="flex shrink-0 items-center gap-2">
                     <SegmentedControl<CompareLayoutMode>
                       size="xs"
                       value={compareLayout}
@@ -1379,33 +2144,85 @@ export function StudioReviewStage(
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5 text-[11px]">
-                    <span className="text-[#7E7E86]">
-                      对比底图: {resolvedCompareInfo.label}
-                    </span>
+                  <div className="flex shrink-0 items-center gap-1 text-[11px]">
+                    <span className="text-[#7E7E86] mr-0.5">对比底图:</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCompareSelectionByCard((prev) => ({
+                          ...prev,
+                          [effectiveActiveCard.id]: { mode: "direct-input" },
+                        }))
+                      }
+                      title={directInputCompareInfo.label}
+                      className={`inline-flex h-[20px] items-center rounded-[2px] border px-1.5 text-[10px] transition-colors ${
+                        resolvedCompareInfo.activeMode === "direct-input"
+                          ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
+                          : "border-[#262629] bg-[#111113] text-[#8E8E96] hover:text-[#E4E4E8]"
+                      }`}
+                    >
+                      本步输入
+                    </button>
+                    {originRawUrlForActiveCard && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCompareSelectionByCard((prev) => ({
+                            ...prev,
+                            [effectiveActiveCard.id]: { mode: "origin-raw" },
+                          }))
+                        }
+                        title="一键切换对比最初实拍客片原图"
+                        className={`inline-flex h-[20px] items-center rounded-[2px] border px-1.5 text-[10px] transition-colors ${
+                          resolvedCompareInfo.activeMode === "origin-raw"
+                            ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
+                            : "border-[#262629] bg-[#111113] text-[#8E8E96] hover:text-[#E4E4E8]"
+                        }`}
+                      >
+                        实拍原片
+                      </button>
+                    )}
+                    {effectiveActiveCard.revisions.map((rev, idx) => {
+                      if (idx === activeRevIdx) return null;
+                      const activeThisRev =
+                        resolvedCompareInfo.activeMode === "rev" &&
+                        resolvedCompareInfo.revIndex === idx;
+                      return (
+                        <button
+                          key={rev.revId}
+                          type="button"
+                          onClick={() =>
+                            setCompareSelectionByCard((prev) => ({
+                              ...prev,
+                              [effectiveActiveCard.id]: {
+                                mode: "rev",
+                                revIndex: idx,
+                              },
+                            }))
+                          }
+                          title={`对比版本 v${idx + 1} · ${rev.label}`}
+                          className={`dcc-mono inline-flex h-[20px] items-center rounded-[2px] border px-1.5 text-[10px] transition-colors ${
+                            activeThisRev
+                              ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
+                              : "border-[#262629] bg-[#111113] text-[#8E8E96] hover:text-[#E4E4E8]"
+                          }`}
+                        >
+                          v{idx + 1}
+                        </button>
+                      );
+                    })}
                     <DccButton
-                      variant="secondary"
+                      variant={
+                        resolvedCompareInfo.activeMode === "custom"
+                          ? "accent"
+                          : "secondary"
+                      }
                       size="xs"
                       onClick={() => compareBaseInputRef.current?.click()}
                       icon={<Upload className="h-3 w-3" />}
                     >
-                      指定对比底图
+                      指定底图
                     </DccButton>
-                    {customCompareUrls[effectiveActiveCard.id] && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCustomCompareUrls((prev) => {
-                            const next = { ...prev };
-                            delete next[effectiveActiveCard.id];
-                            return next;
-                          })
-                        }
-                        className="text-[10px] text-[#8E8E96] hover:text-[#C89352]"
-                      >
-                        恢复默认底图
-                      </button>
-                    )}
                   </div>
                 </div>
 
@@ -1414,6 +2231,17 @@ export function StudioReviewStage(
                 resolvedCompareInfo.identicalSingleImport ? (
                   <div
                     style={{ backgroundColor: canvasBgHex }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({
+                        kind: "deliverable",
+                        x: e.clientX,
+                        y: e.clientY,
+                        source: "loupe",
+                        cards: [effectiveActiveCard],
+                        revIndex: activeRevIdx,
+                      });
+                    }}
                     className="relative flex flex-1 min-h-0 flex-col items-center justify-center gap-3 p-4"
                   >
                     <div className="flex max-w-[520px] flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#2E2E34] bg-[#18181A] px-3 py-2 text-[11px]">
@@ -1435,9 +2263,13 @@ export function StudioReviewStage(
                             type="button"
                             title={`使用客片 ${raw.name} 作为对比底图`}
                             onClick={() =>
-                              setCustomCompareUrls((prev) => ({
+                              setCompareSelectionByCard((prev) => ({
                                 ...prev,
-                                [effectiveActiveCard.id]: raw.dataUrl,
+                                [effectiveActiveCard.id]: {
+                                  mode: "custom",
+                                  url: raw.dataUrl,
+                                  label: raw.name,
+                                },
                               }))
                             }
                             className="h-6 w-6 overflow-hidden rounded-[2px] border border-[#2C2C32] hover:border-[#C89352]"
@@ -1464,11 +2296,23 @@ export function StudioReviewStage(
                 ) : compareLayout === "split" ? (
                   <div
                     style={{ backgroundColor: canvasBgHex }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({
+                        kind: "deliverable",
+                        x: e.clientX,
+                        y: e.clientY,
+                        source: "loupe",
+                        cards: [effectiveActiveCard],
+                        revIndex: activeRevIdx,
+                      });
+                    }}
                     className="relative flex flex-1 min-h-0 overflow-auto p-3"
                   >
                     <div
                       ref={splitStageRef}
                       onPointerDown={(e) => {
+                        if (e.button !== 0) return;
                         isDraggingSplitRef.current = true;
                         e.currentTarget.setPointerCapture(e.pointerId);
                         updateSplitFromClientX(e.clientX);
@@ -1547,8 +2391,7 @@ export function StudioReviewStage(
                         {resolvedCompareInfo.label}
                       </div>
                       <div className="dcc-mono pointer-events-none absolute right-2 top-2 rounded-[2px] border border-[#C89352]/60 bg-[#111113]/85 px-1.5 py-[1px] text-[10px] text-[#F0D0A8]">
-                        v{effectiveActiveCard.activeRevIndex + 1} ·{" "}
-                        {activeRev.label}
+                        v{activeRevIdx + 1} · {activeRev.label}
                       </div>
                     </div>
                   </div>
@@ -1556,6 +2399,17 @@ export function StudioReviewStage(
                   /* Side-by-Side Synchronized Dual Viewport */
                   <div
                     style={{ backgroundColor: canvasBgHex }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({
+                        kind: "deliverable",
+                        x: e.clientX,
+                        y: e.clientY,
+                        source: "loupe",
+                        cards: [effectiveActiveCard],
+                        revIndex: activeRevIdx,
+                      });
+                    }}
                     className="grid flex-1 min-h-0 grid-cols-2 divide-x divide-[#0B0B0C] overflow-hidden"
                   >
                     <div
@@ -1616,8 +2470,7 @@ export function StudioReviewStage(
                         />
                       </div>
                       <div className="dcc-mono pointer-events-none sticky left-2 top-2 inline-block rounded-[2px] border border-[#C89352]/60 bg-[#111113]/85 px-1.5 py-[1px] text-[10px] text-[#F0D0A8]">
-                        v{effectiveActiveCard.activeRevIndex + 1} ·{" "}
-                        {activeRev.label}
+                        v{activeRevIdx + 1} · {activeRev.label}
                       </div>
                     </div>
                   </div>
@@ -1628,8 +2481,19 @@ export function StudioReviewStage(
               <div
                 ref={viewScrollRef}
                 style={{ backgroundColor: canvasBgHex }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextMenu({
+                    kind: "deliverable",
+                    x: e.clientX,
+                    y: e.clientY,
+                    source: "loupe",
+                    cards: [effectiveActiveCard],
+                    revIndex: activeRevIdx,
+                  });
+                }}
                 onPointerDown={(e) => {
-                  if (zoom === "fit" || !viewScrollRef.current) return;
+                  if (e.button !== 0 || zoom === "fit" || !viewScrollRef.current) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
                   panDragRef.current = {
                     startX: e.clientX,
@@ -1701,15 +2565,27 @@ export function StudioReviewStage(
         canvasViewMode === "loupe" ? (
         <div className="flex h-[72px] shrink-0 items-center gap-1.5 overflow-x-auto border-t border-[#0B0B0C] bg-[#151517] px-2.5 py-1.5">
           {visibleDeliverables.map((card, idx) => {
-            const rev =
-              card.revisions[card.activeRevIndex] ?? card.revisions[0];
+            const deliveryIdx = getDeliveryRevIndex(card);
+            const rev = getDeliveryRevision(card);
             const isSelected = effectiveActiveCard?.id === card.id;
             return (
               <button
                 key={card.id}
                 type="button"
                 onClick={() => setActiveDeliverableId(card.id)}
-                title={`${card.title} (v${card.activeRevIndex + 1} · ${
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setActiveDeliverableId(card.id);
+                  setContextMenu({
+                    kind: "deliverable",
+                    x: e.clientX,
+                    y: e.clientY,
+                    source: "grid",
+                    cards: [card],
+                    revIndex: deliveryIdx,
+                  });
+                }}
+                title={`${card.title} (★ v${deliveryIdx + 1} · ${
                   rev?.label || "初片"
                 })`}
                 className={`group relative flex h-[56px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[2px] border bg-[#111113] transition-colors ${
@@ -1733,7 +2609,7 @@ export function StudioReviewStage(
                 </span>
                 {card.revisions.length > 1 && (
                   <span className="dcc-mono absolute right-0.5 bottom-0.5 rounded-[1px] bg-[#26211B]/95 px-0.5 text-[9px] leading-[12px] text-[#C89352]">
-                    v{card.activeRevIndex + 1}
+                    ★v{deliveryIdx + 1}
                   </span>
                 )}
                 {card.starred && (
@@ -1745,10 +2621,21 @@ export function StudioReviewStage(
         </div>
       ) : null}
 
-      {/* 4. Save As Studio Theme Modal */}
+      {/* 4. Context Menu (Canvas / Grid / Raw Preview / Version Pills) */}
+      <DccContextMenu
+        open={Boolean(contextMenu && contextMenuViewData)}
+        x={contextMenu?.x ?? 0}
+        y={contextMenu?.y ?? 0}
+        header={contextMenuViewData?.header}
+        headerSub={contextMenuViewData?.headerSub}
+        items={contextMenuViewData?.items ?? []}
+        onClose={() => setContextMenu(null)}
+      />
+
+      {/* 5. Save As Studio Theme Modal */}
       <SaveAsThemeDialog
-        open={saveThemeOpen}
-        onClose={() => setSaveThemeOpen(false)}
+        open={Boolean(saveThemeContext)}
+        onClose={() => setSaveThemeContext(null)}
         defaultCoverUrl={themeSaveRev?.dataUrl}
         defaultReferenceUrl={
           themeSaveGenRev?.recipe.referenceUrl ||
@@ -1759,6 +2646,8 @@ export function StudioReviewStage(
           themeSaveGenRev?.recipe.prompt ?? themeSaveRev?.recipe.prompt
         }
         defaultIntentMode={themeSaveDefaultIntent}
+        sourceCard={saveThemeContext?.card ?? null}
+        sourceRevIndex={saveThemeContext?.revIndex}
       />
     </div>
   );

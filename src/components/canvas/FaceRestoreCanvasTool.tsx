@@ -22,7 +22,11 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { DeliverableCard } from "@/types/kada";
+import {
+  getActiveRevIndex,
+  getActiveRevision,
+  type DeliverableCard,
+} from "@/types/kada";
 import { useKadaStore } from "@/store/kada-store";
 import {
   DccButton,
@@ -92,8 +96,8 @@ export function FaceRestoreCanvasTool({
     settings,
   } = useKadaStore();
 
-  const activeRev =
-    card.revisions[card.activeRevIndex] ?? card.revisions[0] ?? null;
+  const activeRevIdx = getActiveRevIndex(card);
+  const activeRev = getActiveRevision(card);
   const generatedUrl = activeRev?.dataUrl ?? "";
 
   const storeOriginFaceUrl = useMemo(
@@ -555,6 +559,8 @@ export function FaceRestoreCanvasTool({
         dataUrl: fullRes.dataUrl,
         width: fullRes.width,
         height: fullRes.height,
+        inputDataUrl: activeRev.dataUrl,
+        parentRevId: activeRev.revId,
         recipe: {
           ...activeRev.recipe,
           mode: "e3-face-restore",
@@ -569,15 +575,39 @@ export function FaceRestoreCanvasTool({
     }
   };
 
-  // Candidate raw pool items for quick one-click face selection
+  // 同构历史版本（本卡 >=2 版时供 0 对齐局部细节恢复）
+  const cardRevisionFaceItems = useMemo(() => {
+    if (card.revisions.length < 2) return [];
+    const list: { id: string; shortLabel: string; label: string; dataUrl: string }[] = [];
+    card.revisions.forEach((rev, idx) => {
+      if (idx === activeRevIdx || !rev.dataUrl) return;
+      list.push({
+        id: `card-rev-${rev.revId}`,
+        shortLabel: `本片 v${idx + 1}`,
+        label: `本片 v${idx + 1} · ${rev.label}`,
+        dataUrl: rev.dataUrl,
+      });
+    });
+    return list;
+  }, [card.revisions, activeRevIdx]);
+
+  // 三视图 + 客片原图池候选面部来源
   const candidateFaceItems = useMemo(() => {
     const list: { id: string; label: string; dataUrl: string }[] = [];
-    if (identityCard.face) {
-      list.push({
-        id: `id-face-${identityCard.face.id}`,
-        label: "身份卡·正脸",
-        dataUrl: identityCard.face.dataUrl,
-      });
+    const idSlots: Array<{ key: "face" | "full" | "side"; label: string }> = [
+      { key: "face", label: "身份卡·正脸" },
+      { key: "full", label: "身份卡·全身" },
+      { key: "side", label: "身份卡·侧脸" },
+    ];
+    for (const slot of idSlots) {
+      const item = identityCard[slot.key];
+      if (item?.dataUrl && !list.some((x) => x.dataUrl === item.dataUrl)) {
+        list.push({
+          id: `id-${slot.key}-${item.id}`,
+          label: slot.label,
+          dataUrl: item.dataUrl,
+        });
+      }
     }
     for (const raw of rawPool.slice(0, 12)) {
       if (!list.some((x) => x.dataUrl === raw.dataUrl)) {
@@ -589,7 +619,35 @@ export function FaceRestoreCanvasTool({
       }
     }
     return list;
-  }, [identityCard.face, rawPool]);
+  }, [identityCard, rawPool]);
+
+  const selectedSourceLabel = useMemo(() => {
+    if (!overrideFaceUrl) {
+      return storeOriginFaceUrl ? "已自动溯源 v0 真脸" : "未绑定真脸原片";
+    }
+    const matchedRev = cardRevisionFaceItems.find(
+      (item) => item.dataUrl === overrideFaceUrl
+    );
+    if (matchedRev) return `${matchedRev.label}（同构 0 对齐）`;
+    const matchedCandidate = candidateFaceItems.find(
+      (item) => item.dataUrl === overrideFaceUrl
+    );
+    if (matchedCandidate) return matchedCandidate.label;
+    return "手动指定参考底图";
+  }, [overrideFaceUrl, storeOriginFaceUrl, cardRevisionFaceItems, candidateFaceItems]);
+
+  const handleSelectFaceSource = useCallback(
+    (dataUrl: string, resetAlignment = false) => {
+      setOverrideFaceUrl(dataUrl);
+      if (resetAlignment) {
+        setParams((p) => ({
+          ...p,
+          alignment: { offsetX: 0, offsetY: 0, scale: 1, rotation: 0 },
+        }));
+      }
+    },
+    []
+  );
 
   const cursorOuterPx = Math.max(8, brushRadius * 2 * cursorInfo.scaleToCss);
   const cursorInnerPx = Math.max(3, cursorOuterPx * brushHardness);
@@ -713,16 +771,33 @@ export function FaceRestoreCanvasTool({
                   上传真脸底图
                 </DccButton>
               </div>
-              {candidateFaceItems.length > 0 && (
+              {(cardRevisionFaceItems.length > 0 || candidateFaceItems.length > 0) && (
                 <div className="flex items-center gap-1.5 overflow-x-auto pt-0.5">
                   <span className="shrink-0 text-[10px] text-[#8E8E96]">
-                    从客片池点选：
+                    快速选用：
                   </span>
+                  {cardRevisionFaceItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      title={`同构 0 对齐恢复：${item.label}`}
+                      onClick={() => handleSelectFaceSource(item.dataUrl, true)}
+                      className="flex shrink-0 items-center gap-1 rounded-[2px] border border-[#C89352]/40 bg-[#1B1713] px-1.5 py-0.5 text-[10px] text-[#F0D0A8] hover:border-[#C89352]"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.dataUrl}
+                        alt={item.label}
+                        className="h-5 w-5 rounded-[1px] object-cover"
+                      />
+                      <span className="shrink-0">{item.shortLabel}</span>
+                    </button>
+                  ))}
                   {candidateFaceItems.map((item) => (
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setOverrideFaceUrl(item.dataUrl)}
+                      onClick={() => handleSelectFaceSource(item.dataUrl)}
                       className="flex shrink-0 items-center gap-1 rounded-[2px] border border-[#2C2C32] bg-[#111113] px-1.5 py-0.5 text-[10px] text-[#DCDCE0] hover:border-[#C89352]"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -831,7 +906,7 @@ export function FaceRestoreCanvasTool({
           <button
             type="button"
             onClick={onExit}
-            title="退出算子 (Esc)"
+            title="退出擦回真脸 (Esc)"
             className="flex h-[20px] w-[20px] items-center justify-center rounded-[2px] text-[#7E7E86] hover:bg-[#26262A] hover:text-[#E4E4E8]"
           >
             <X className="h-3 w-3" />
@@ -876,12 +951,11 @@ export function FaceRestoreCanvasTool({
                 )}
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="truncate text-[11px] leading-[14px] text-[#DCDCE0]">
-                  {overrideFaceUrl
-                    ? "手动指定真脸底图"
-                    : storeOriginFaceUrl
-                      ? "已自动溯源 v0 真脸"
-                      : "未绑定真脸原片"}
+                <div
+                  className="truncate text-[11px] leading-[14px] text-[#DCDCE0]"
+                  title={selectedSourceLabel}
+                >
+                  {selectedSourceLabel}
                 </div>
                 <div className="flex items-center gap-1">
                   <button
@@ -904,6 +978,40 @@ export function FaceRestoreCanvasTool({
               </div>
             </div>
 
+            {cardRevisionFaceItems.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[10px] text-[#8E8E96]">
+                  同构历史版本（0 对齐恢复局部细节）
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {cardRevisionFaceItems.map((item) => {
+                    const selected = effectiveOriginFaceUrl === item.dataUrl;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        title={`选用 ${item.label}（自动归零对齐偏移）`}
+                        onClick={() => handleSelectFaceSource(item.dataUrl, true)}
+                        className={`inline-flex h-[22px] items-center gap-1 rounded-[2px] border px-1.5 text-[10px] transition-colors ${
+                          selected
+                            ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
+                            : "border-[#262629] bg-[#111113] text-[#B4B4BC] hover:border-[#42424A] hover:text-[#E4E4E8]"
+                        }`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={item.dataUrl}
+                          alt={item.label}
+                          className="h-3.5 w-3.5 rounded-[1px] object-cover"
+                        />
+                        <span>{item.shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {candidateFaceItems.length > 0 && (
               <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
                 {candidateFaceItems.map((item) => {
@@ -913,7 +1021,7 @@ export function FaceRestoreCanvasTool({
                       key={item.id}
                       type="button"
                       title={`选用 ${item.label}`}
-                      onClick={() => setOverrideFaceUrl(item.dataUrl)}
+                      onClick={() => handleSelectFaceSource(item.dataUrl)}
                       className={`h-6 w-6 shrink-0 overflow-hidden rounded-[2px] border transition-colors ${
                         selected
                           ? "border-[#C89352]"

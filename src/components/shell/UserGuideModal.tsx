@@ -597,7 +597,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
 
                 <StepBlock step="A" title="用法 A：2× / 4K 超清放大">
                   <p>
-                    • 在左栏 <BtnTag>待超清队列</BtnTag> 拖入图片，或点「同步成片篮作品到队列」把刚生成的成片拉进来。<br />
+                    • 在左栏 <BtnTag>待超清队列</BtnTag> 拖入图片，或点「从成片中选择」把刚生成的成片拉进来。<br />
                     • 右栏选择 <BtnTag>超清倍率与重建档位</BtnTag>（2× / 4K）和导出格式（PNG / JPG / WebP），点生成即可。
                   </p>
                 </StepBlock>

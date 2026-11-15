@@ -18,7 +18,8 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { SAMPLE_STUDIO_ASSETS } from "@/types/kada";
+import { getDeliveryRevision, SAMPLE_STUDIO_ASSETS } from "@/types/kada";
+import { useKadaStore } from "@/store/kada-store";
 import {
   POSE_TEMPLATES,
   buildPoseTemplatePoints,
@@ -77,7 +78,23 @@ export function PoseLineArtModal({
   candidateImages = [],
   onConfirm,
 }: PoseLineArtModalProps): React.JSX.Element | null {
+  const { deliverables } = useKadaStore();
   const [tab, setTab] = useState<ConditionerTab>("skeleton");
+
+  const deliverableCandidates = useMemo<PoseCandidateImage[]>(() => {
+    const list: PoseCandidateImage[] = [];
+    for (const card of deliverables) {
+      const rev = getDeliveryRevision(card);
+      if (rev?.dataUrl) {
+        list.push({
+          id: `deliv:${card.id}`,
+          name: `成片 · ${card.title}`,
+          dataUrl: rev.dataUrl,
+        });
+      }
+    }
+    return list;
+  }, [deliverables]);
 
   // Shared trace / edge source image
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
@@ -527,7 +544,7 @@ export function PoseLineArtModal({
               <span className="rounded-[2px] border border-[#2A2A2E] bg-[#111113]/85 px-1.5 py-0.5 text-[#DCDCE0]">
                 {tab === "skeleton"
                   ? "拖拽彩色关节点调整动作 · 按住 Shift 拖拽平移整副骨架"
-                  : "本地 E3 高斯卷积 + Sobel 梯度算子 · 0 网络消耗实时解算"}
+                  : "本地 E3 高斯卷积 + Sobel 边缘检测 · 0 网络消耗实时解算"}
               </span>
               <span className="dcc-mono rounded-[2px] border border-[#2A2A2E] bg-[#111113]/85 px-1.5 py-0.5 text-[#DCDCE0]">
                 {stageSize.width}×{stageSize.height}
@@ -589,6 +606,43 @@ export function PoseLineArtModal({
                     载入演示图
                   </DccButton>
                 </div>
+
+                {deliverableCandidates.length > 0 && (
+                  <div className="space-y-1 pt-1">
+                    <div className="text-[10px] text-[#C89352]">
+                      从已有成片选用 ({deliverableCandidates.length}):
+                    </div>
+                    <div className="grid max-h-[96px] grid-cols-5 gap-1 overflow-y-auto pr-0.5">
+                      {deliverableCandidates.map((cand) => {
+                        const selected = sourceUrl === cand.dataUrl;
+                        return (
+                          <button
+                            key={cand.id}
+                            type="button"
+                            title={cand.name}
+                            onClick={() => {
+                              setSourceUrl(cand.dataUrl);
+                              setSourceName(
+                                cand.name.replace(/\.[a-zA-Z0-9]+$/, "")
+                              );
+                            }}
+                            className={`relative aspect-square overflow-hidden rounded-[2px] border ${
+                              selected
+                                ? "border-[#C89352] ring-1 ring-[#C89352]"
+                                : "border-[#2A2A2E] hover:border-[#52525B]"
+                            }`}
+                          >
+                            <img
+                              src={cand.dataUrl}
+                              alt={cand.name}
+                              className="h-full w-full object-cover"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {candidateImages.length > 0 && (
                   <div className="space-y-1 pt-1">
@@ -727,7 +781,7 @@ export function PoseLineArtModal({
                   </div>
                 </PanelSection>
               ) : (
-                <PanelSection title="Sobel 边缘梯度算子参数 (E3)">
+                <PanelSection title="Sobel 边缘提取参数 (E3)">
                   <ScrubSlider
                     label="梯度响应阈值"
                     value={sobelThreshold}

@@ -5,6 +5,7 @@ import { KadaProvider, useKadaStore } from "@/store/kada-store";
 import type { WorkspaceId } from "@/types/kada";
 import { KadaTopBar } from "@/components/shell/KadaTopBar";
 import { KadaStatusBar } from "@/components/shell/KadaStatusBar";
+import { AccessUnlockModal } from "@/components/shell/AccessUnlockModal";
 import { SettingsModal } from "@/components/shell/SettingsModal";
 import { UserGuideModal } from "@/components/shell/UserGuideModal";
 import { ThemeProductionWorkspace } from "@/components/workspaces/ThemeProductionWorkspace";
@@ -46,6 +47,8 @@ function KadaStudioViewport() {
     setSettingsOpen,
     guideOpen,
     setGuideOpen,
+    unlockOpen,
+    setUnlockOpen,
   } = useKadaStore();
 
   const [visitedWorkspaces, setVisitedWorkspaces] = useState<
@@ -81,6 +84,11 @@ function KadaStudioViewport() {
       }
 
       if (e.key === "Escape") {
+        if (unlockOpen) {
+          e.preventDefault();
+          setUnlockOpen(false);
+          return;
+        }
         if (guideOpen) {
           e.preventDefault();
           setGuideOpen(false);
@@ -107,6 +115,7 @@ function KadaStudioViewport() {
         !e.ctrlKey &&
         !e.altKey &&
         !settingsOpen &&
+        !unlockOpen &&
         !isEditableTarget(e.target)
       ) {
         e.preventDefault();
@@ -115,6 +124,7 @@ function KadaStudioViewport() {
       }
 
       if (
+        unlockOpen ||
         guideOpen ||
         settingsOpen ||
         isEditableTarget(e.target) ||
@@ -175,6 +185,8 @@ function KadaStudioViewport() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
+    unlockOpen,
+    setUnlockOpen,
     guideOpen,
     setGuideOpen,
     settingsOpen,
@@ -262,6 +274,11 @@ function KadaStudioViewport() {
       <UserGuideModal
         open={guideOpen}
         onClose={() => setGuideOpen(false)}
+      />
+
+      <AccessUnlockModal
+        open={unlockOpen}
+        onClose={() => setUnlockOpen(false)}
       />
     </div>
   );

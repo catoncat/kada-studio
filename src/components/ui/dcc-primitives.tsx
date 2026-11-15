@@ -1,6 +1,14 @@
 "use client";
 
-import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import {
   Check,
   ChevronDown,
@@ -929,3 +937,371 @@ export function EmptyDropZone({
     </div>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* 8. DccContextMenu — 暗房高密度桌面右键上下文菜单（支持二级子菜单与视口翻转） */
+/* -------------------------------------------------------------------------- */
+
+export type DccContextMenuEntry =
+  | {
+      type: "separator";
+      id?: string;
+    }
+  | {
+      type?: "item";
+      id: string;
+      label: string;
+      icon?: React.ReactNode;
+      shortcut?: string;
+      badge?: string;
+      danger?: boolean;
+      disabled?: boolean;
+      checked?: boolean;
+      onSelect?: () => void;
+      children?: DccContextMenuEntry[];
+    };
+
+export interface DccContextMenuProps {
+  open: boolean;
+  x: number;
+  y: number;
+  header?: string;
+  headerSub?: string;
+  items: DccContextMenuEntry[];
+  onClose: () => void;
+}
+
+type DccContextMenuItemEntry = Extract<DccContextMenuEntry, { id: string }>;
+
+export function DccContextMenu({
+  open,
+  x,
+  y,
+  header,
+  headerSub,
+  items,
+  onClose,
+}: DccContextMenuProps): React.JSX.Element | null {
+  if (!open || typeof document === "undefined") return null;
+
+  return createPortal(
+    <DccContextMenuContent
+      key={`${x}:${y}`}
+      x={x}
+      y={y}
+      header={header}
+      headerSub={headerSub}
+      items={items}
+      onClose={onClose}
+    />,
+    document.body
+  );
+}
+
+function DccContextMenuContent({
+  x,
+  y,
+  header,
+  headerSub,
+  items,
+  onClose,
+}: Omit<DccContextMenuProps, "open">) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number }>({
+    left: x,
+    top: y,
+  });
+
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const margin = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    let nextLeft = x;
+    if (x + rect.width > vw - margin) {
+      nextLeft = Math.max(margin, x - rect.width);
+      if (nextLeft + rect.width > vw - margin) {
+        nextLeft = Math.max(margin, vw - rect.width - margin);
+      }
+    }
+    if (nextLeft < margin) nextLeft = margin;
+
+    let nextTop = y;
+    if (y + rect.height > vh - margin) {
+      nextTop = Math.max(margin, y - rect.height);
+      if (nextTop + rect.height > vh - margin) {
+        nextTop = Math.max(margin, vh - rect.height - margin);
+      }
+    }
+    if (nextTop < margin) nextTop = margin;
+
+    setPos({ left: nextLeft, top: nextTop });
+  }, [x, y, items, header, headerSub]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (menuRef.current && target && !menuRef.current.contains(target)) {
+        onClose();
+      }
+    };
+    const handleWindowClose = () => {
+      onClose();
+    };
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("pointerdown", handlePointerDown, true);
+    window.addEventListener("resize", handleWindowClose);
+    window.addEventListener("blur", handleWindowClose);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("pointerdown", handlePointerDown, true);
+      window.removeEventListener("resize", handleWindowClose);
+      window.removeEventListener("blur", handleWindowClose);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      ref={menuRef}
+      role="menu"
+      data-kada-overlay="true"
+      onContextMenu={(e) => e.preventDefault()}
+      style={{ left: pos.left, top: pos.top }}
+      className="fixed z-[95] min-w-[188px] max-w-[252px] rounded-[2px] border border-[#343439] bg-[#1C1C1F] py-1 text-[11px] text-[#E4E4E8] shadow-[0_12px_32px_rgba(0,0,0,0.68)]"
+    >
+      {(header || headerSub) && (
+        <div className="mb-1 border-b border-[#262629] px-2.5 py-1 select-none">
+          {header && (
+            <div className="truncate text-[10px] font-medium text-[#8E8E96]">
+              {header}
+            </div>
+          )}
+          {headerSub && (
+            <div className="truncate text-[10px] text-[#686870]">
+              {headerSub}
+            </div>
+          )}
+        </div>
+      )}
+
+      <DccContextMenuList items={items} onClose={onClose} />
+    </div>
+  );
+}
+
+function DccContextMenuList({
+  items,
+  onClose,
+}: {
+  items: DccContextMenuEntry[];
+  onClose: () => void;
+}) {
+  const [openSubId, setOpenSubId] = useState<string | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleCloseSub = useCallback(() => {
+    clearCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => {
+      setOpenSubId(null);
+    }, 100);
+  }, [clearCloseTimer]);
+
+  const handleEnterItem = useCallback(
+    (entry: DccContextMenuItemEntry) => {
+      clearCloseTimer();
+      if (!entry.disabled && entry.children && entry.children.length > 0) {
+        setOpenSubId(entry.id);
+      } else {
+        setOpenSubId(null);
+      }
+    },
+    [clearCloseTimer]
+  );
+
+  return (
+    <div className="flex flex-col">
+      {items.map((entry, idx) => {
+        if (entry.type === "separator") {
+          return (
+            <div
+              key={entry.id ?? `sep-${idx}`}
+              role="separator"
+              className="my-1 h-[1px] bg-[#262629]"
+            />
+          );
+        }
+
+        const hasChildren = Boolean(entry.children && entry.children.length > 0);
+        const isSubOpen = hasChildren && openSubId === entry.id && !entry.disabled;
+
+        return (
+          <div
+            key={entry.id}
+            className="relative"
+            onMouseEnter={() => handleEnterItem(entry)}
+            onMouseLeave={() => {
+              if (hasChildren) {
+                scheduleCloseSub();
+              }
+            }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              aria-disabled={entry.disabled || undefined}
+              aria-haspopup={hasChildren ? "menu" : undefined}
+              aria-expanded={hasChildren ? isSubOpen : undefined}
+              disabled={entry.disabled}
+              onClick={() => {
+                if (entry.disabled) return;
+                if (hasChildren) {
+                  clearCloseTimer();
+                  setOpenSubId((curr) => (curr === entry.id ? null : entry.id));
+                  return;
+                }
+                entry.onSelect?.();
+                onClose();
+              }}
+              className={cx(
+                "flex w-full items-center gap-2 px-2.5 py-[5px] text-left transition-colors select-none",
+                "focus-visible:outline-none focus-visible:bg-[#2A2A30]",
+                entry.disabled
+                  ? "cursor-not-allowed opacity-40"
+                  : entry.danger
+                  ? "text-[#F09A9E] hover:bg-[#3A2023] hover:text-[#FFB8BC]"
+                  : isSubOpen
+                  ? "bg-[#2A2A30] text-[#F4F4F8]"
+                  : "text-[#E4E4E8] hover:bg-[#28282E] hover:text-[#FFFFFF]"
+              )}
+            >
+              <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+                {entry.checked ? (
+                  <Check className="h-3 w-3 text-[#C89352]" strokeWidth={2.5} />
+                ) : entry.icon ? (
+                  entry.icon
+                ) : null}
+              </span>
+
+              <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+
+              {entry.badge && (
+                <span className="dcc-mono shrink-0 rounded-[2px] border border-[#2C2C32] bg-[#141416] px-1 py-[1px] text-[9.5px] leading-none text-[#9E9EA6]">
+                  {entry.badge}
+                </span>
+              )}
+
+              {entry.shortcut && (
+                <span className="dcc-mono shrink-0 text-[10px] text-[#7E7E86]">
+                  {entry.shortcut}
+                </span>
+              )}
+
+              {hasChildren && (
+                <ChevronRight className="h-3 w-3 shrink-0 text-[#8E8E96]" />
+              )}
+            </button>
+
+            {isSubOpen && entry.children && (
+              <DccContextSubmenu
+                items={entry.children}
+                onClose={onClose}
+                onMouseEnter={clearCloseTimer}
+                onMouseLeave={scheduleCloseSub}
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function DccContextSubmenu({
+  items,
+  onClose,
+  onMouseEnter,
+  onMouseLeave,
+}: {
+  items: DccContextMenuEntry[];
+  onClose: () => void;
+  onMouseEnter: () => void;
+  onMouseLeave: () => void;
+}) {
+  const subRef = useRef<HTMLDivElement>(null);
+  const [flipLeft, setFlipLeft] = useState(false);
+  const [offsetY, setOffsetY] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = subRef.current;
+    const parent = el?.parentElement;
+    if (!el || !parent) return;
+
+    const parentRect = parent.getBoundingClientRect();
+    const subRect = el.getBoundingClientRect();
+    const margin = 8;
+
+    const shouldFlipLeft =
+      parentRect.right + subRect.width > window.innerWidth - margin &&
+      parentRect.left - subRect.width >= margin;
+    setFlipLeft(shouldFlipLeft);
+
+    const overflowBottom =
+      parentRect.top + subRect.height - (window.innerHeight - margin);
+    if (overflowBottom > 0) {
+      const maxUp = parentRect.top - margin;
+      setOffsetY(-Math.min(overflowBottom, Math.max(0, maxUp)));
+    } else {
+      setOffsetY(0);
+    }
+  }, [items]);
+
+  return (
+    <div
+      ref={subRef}
+      role="menu"
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      style={{
+        ...(flipLeft
+          ? { right: "calc(100% - 2px)" }
+          : { left: "calc(100% - 2px)" }),
+        top: `${offsetY - 4}px`,
+      }}
+      className="absolute z-[96] min-w-[176px] max-w-[244px] rounded-[2px] border border-[#343439] bg-[#1C1C1F] py-1 text-[11px] text-[#E4E4E8] shadow-[0_12px_32px_rgba(0,0,0,0.72)]"
+    >
+      <DccContextMenuList items={items} onClose={onClose} />
+    </div>
+  );
+}
+
+export {
+  DeliverablePickerModal,
+  type DeliverablePickerModalProps,
+  type PickedDeliverableItem,
+} from "./DeliverablePickerModal";

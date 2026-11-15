@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { FilePlus2, HelpCircle, Loader2, Pencil, Settings } from "lucide-react";
+import { FilePlus2, HelpCircle, KeyRound, Loader2, Pencil, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
 import { WORKSPACE_ITEMS } from "@/types/kada";
@@ -21,6 +21,8 @@ export function KadaTopBar() {
     isLoadingSampleOrder,
     setSettingsOpen,
     setGuideOpen,
+    needsAccessUnlock,
+    setUnlockOpen,
   } = useKadaStore();
 
   const [isEditingName, setIsEditingName] = useState(false);
@@ -174,7 +176,7 @@ export function KadaTopBar() {
                   新建空白客单？
                 </div>
                 <div className="mt-1 text-[10px] leading-[14px] text-[#8E8E96]">
-                  将清空当前客片池（{rawPool.length}）与成片篮（{deliverables.length}），门店自建主题保留。
+                  将清空当前客片池（{rawPool.length}）与成片墙（{deliverables.length}），门店自建主题保留。
                 </div>
                 <div className="mt-2.5 flex items-center justify-end gap-1.5">
                   <DccButton
@@ -259,6 +261,18 @@ export function KadaTopBar() {
         <span className="h-3 w-[1px] bg-[#262629]" />
 
         <JobsQueuePopover />
+
+        {needsAccessUnlock && (
+          <button
+            type="button"
+            onClick={() => setUnlockOpen(true)}
+            title="当前未解锁内置 AI 额度，点击输入口令或自填 API Key"
+            className="inline-flex h-[22px] items-center gap-1 rounded-[2px] border border-[#C89352]/65 bg-[#C89352]/15 px-2 text-[11px] font-medium text-[#F0C87D] hover:border-[#C89352] hover:bg-[#C89352]/25 hover:text-[#FFE0A6] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+          >
+            <KeyRound className="h-3 w-3 shrink-0" />
+            <span>未解锁 · 点击解锁</span>
+          </button>
+        )}
 
         <button
           type="button"

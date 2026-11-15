@@ -16,20 +16,32 @@ import {
   LEGACY_ADULT_DEMO_NAMES,
   SAMPLE_STUDIO_ASSETS,
   SAMPLE_STUDIO_RAW_LIST,
+  getActiveRevIndex,
+  getActiveRevision,
+  getDeliveryRevIndex,
+  getDeliveryRevision,
   type CanvasToolMode,
   type CanvasViewMode,
+  type ColorReferenceRelayPayload,
+  type CreativeLabRelayPayload,
   type CustomCommercialTheme,
   type DeliverableCard,
+  type DeliverablePairSourceMode,
   type DeliverableRecipe,
   type DeliverableRevision,
   type GatewayPingStatus,
   type GenerationJob,
+  type GridCropRelayPayload,
   type IdentityCard,
   type IdentitySlotKey,
   type KadaSettings,
   type PinnedThemeAssignment,
   type RawPhotoItem,
+  type ReplicateSampleRelayItem,
+  type ReplicateSampleRelayPayload,
   type RevisionStage,
+  type ThemeContinueRelayPayload,
+  type ThemeIntentMode,
   type WorkspaceId,
 } from "@/types/kada";
 import {
@@ -60,6 +72,7 @@ import {
   testGatewayConnection,
   type KadaGenerateParams,
 } from "@/lib/ai-client";
+import { consumeUnlockCodeFromWindowLocation } from "@/lib/access-code-input";
 import { isOpenAiImagesModel } from "@/lib/prompt-compiler";
 
 export interface CreateDeliverableInput {
@@ -76,6 +89,8 @@ export interface CreateDeliverableInput {
   originRawId?: string;
   originFaceUrl?: string;
   compareBaseUrl?: string;
+  inputDataUrl?: string;
+  parentRevId?: string;
   starred?: boolean;
 }
 
@@ -88,6 +103,8 @@ export interface AppendRevisionInput {
   label: string;
   recipe: DeliverableRecipe;
   createdAt?: number;
+  inputDataUrl?: string;
+  parentRevId?: string;
 }
 
 export type CreateCustomThemeInput = Omit<
@@ -108,12 +125,29 @@ export interface GenerationBatchTask<TPayload = KadaGenerateParams> {
   originRawId?: string;
   originFaceUrl?: string;
   compareBaseUrl?: string;
+  inputDataUrl?: string;
+  parentRevId?: string;
   stage?: RevisionStage;
   revisionLabel?: string;
   /** 若传入已有成片 ID，则完成后直接向该成片压入新版本（如模块5对成片做 4K 超清重绘） */
   targetDeliverableId?: string;
   recipe?: Partial<DeliverableRecipe>;
 }
+
+export type SendToCreativeLabInput =
+  | {
+      role: "main";
+      deliverableIds: string[];
+      preferredRevIndex?: number;
+    }
+  | {
+      role: "raw-main";
+      rawIds: string[];
+    }
+  | {
+      role: "reference";
+      items: Array<{ name: string; dataUrl: string }>;
+    };
 
 export interface GenerationBatchOutput {
   dataUrl: string;
@@ -153,6 +187,9 @@ export interface KadaStoreContextValue {
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
   guideOpen: boolean;
   setGuideOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  unlockOpen: boolean;
+  setUnlockOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  needsAccessUnlock: boolean;
 
   gatewayStatus: GatewayPingStatus;
   pingGateway: (overrideSettings?: KadaSettings) => Promise<GatewayPingStatus>;
@@ -181,7 +218,7 @@ export interface KadaStoreContextValue {
     item: RawPhotoItem | File | null
   ) => Promise<void>;
 
-  // 成片审片篮与非破坏性版本修订栈
+  // 成片墙与非破坏性版本修订栈
   deliverables: DeliverableCard[];
   activeDeliverableId: string | null;
   setActiveDeliverableId: (id: string | null) => void;
@@ -194,11 +231,26 @@ export interface KadaStoreContextValue {
   addDeliverable: (
     input: CreateDeliverableInput | DeliverableCard
   ) => DeliverableCard;
+  addDeliverablesBatch: (
+    inputs: Array<CreateDeliverableInput | DeliverableCard>,
+    options?: { focusStage?: boolean }
+  ) => DeliverableCard[];
   appendDeliverableRevision: (
     deliverableId: string,
     revision: AppendRevisionInput
   ) => DeliverableRevision | null;
+  replaceDeliverableRevision: (
+    deliverableId: string,
+    revIndex: number,
+    revision: AppendRevisionInput
+  ) => DeliverableRevision | null;
   setActiveRevision: (deliverableId: string, revIndex: number) => void;
+  setDeliveryRevision: (deliverableId: string, revIndex: number) => void;
+  deleteDeliverableRevision: (deliverableId: string, revIndex: number) => boolean;
+  branchDeliverableFromRevision: (
+    deliverableId: string,
+    revIndex?: number
+  ) => DeliverableCard | null;
   toggleStarDeliverable: (id: string) => void;
   removeDeliverable: (id: string) => void;
   clearDeliverables: () => void;
@@ -209,13 +261,53 @@ export interface KadaStoreContextValue {
     cardOrId: DeliverableCard | string | null | undefined
   ) => string | undefined;
 
-  // 跨模块一键接力
+  // 跨模块一键接力（保留既有 pendingColorDeliverableIds / sendToLosslessColor / pendingUpscaleDeliverableIds / sendToUpscale）
   pendingColorDeliverableIds: string[];
   sendToLosslessColor: (deliverableIds: string[]) => void;
   clearPendingColorDeliverables: () => void;
   pendingUpscaleDeliverableIds: string[];
   sendToUpscale: (deliverableIds: string[]) => void;
   clearPendingUpscaleDeliverables: () => void;
+
+  pendingThemeContinue: ThemeContinueRelayPayload | null;
+  continueInThemeFromDeliverables: (
+    deliverableIds: string[],
+    intentMode?: ThemeIntentMode,
+    pairMode?: DeliverablePairSourceMode,
+    sourceRevIndex?: number
+  ) => void;
+  clearPendingThemeContinue: () => void;
+
+  pendingCreativeRelay: CreativeLabRelayPayload | null;
+  sendToCreativeLab: (input: SendToCreativeLabInput) => void;
+  clearPendingCreativeRelay: () => void;
+
+  pendingReplicateSamples: ReplicateSampleRelayPayload | null;
+  sendToReplicateSample: (
+    source: string[] | ReplicateSampleRelayItem[]
+  ) => void;
+  clearPendingReplicateSamples: () => void;
+
+  pendingColorReference: ColorReferenceRelayPayload | null;
+  setLosslessColorReference: (
+    input: { name: string; dataUrl: string },
+    options?: { switchWorkspace?: boolean }
+  ) => void;
+  clearPendingColorReference: () => void;
+
+  pendingGridCropSource: GridCropRelayPayload | null;
+  sendToGridCrop: (
+    source:
+      | string
+      | {
+          name: string;
+          dataUrl: string;
+          originDeliverableId?: string;
+          originRawId?: string;
+          originFaceUrl?: string;
+        }
+  ) => void;
+  clearPendingGridCropSource: () => void;
 
   // 门店自建主题库与 .kada-theme.json 导入导出
   customThemes: CustomCommercialTheme[];
@@ -327,6 +419,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<KadaSettings>(DEFAULT_KADA_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [unlockOpen, setUnlockOpen] = useState(false);
   const [gatewayStatus, setGatewayStatus] = useState<GatewayPingStatus>({
     ok: false,
     latencyMs: null,
@@ -354,6 +447,16 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
   >([]);
   const [pendingUpscaleDeliverableIds, setPendingUpscaleDeliverableIds] =
     useState<string[]>([]);
+  const [pendingThemeContinue, setPendingThemeContinue] =
+    useState<ThemeContinueRelayPayload | null>(null);
+  const [pendingCreativeRelay, setPendingCreativeRelay] =
+    useState<CreativeLabRelayPayload | null>(null);
+  const [pendingReplicateSamples, setPendingReplicateSamples] =
+    useState<ReplicateSampleRelayPayload | null>(null);
+  const [pendingColorReference, setPendingColorReference] =
+    useState<ColorReferenceRelayPayload | null>(null);
+  const [pendingGridCropSource, setPendingGridCropSource] =
+    useState<GridCropRelayPayload | null>(null);
 
   const [customThemes, setCustomThemes] = useState<CustomCommercialTheme[]>([]);
   const [jobs, setJobs] = useState<GenerationJob[]>([]);
@@ -367,6 +470,9 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
 
   // Refs for fresh state inside async schedulers & timers
   const settingsRef = useRef(settings);
+  const gatewayStatusRef = useRef(gatewayStatus);
+  const settingsOpenRef = useRef(settingsOpen);
+  const guideOpenRef = useRef(guideOpen);
   const rawPoolRef = useRef(rawPool);
   const identityCardRef = useRef(identityCard);
   const deliverablesRef = useRef(deliverables);
@@ -381,10 +487,23 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
   });
   const lastSessionSaveWarnAtRef = useRef(0);
   const skipNextHydratedPingRef = useRef(false);
+  const hasAutoPromptedUnlockRef = useRef(false);
 
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+
+  useEffect(() => {
+    gatewayStatusRef.current = gatewayStatus;
+  }, [gatewayStatus]);
+
+  useEffect(() => {
+    settingsOpenRef.current = settingsOpen;
+  }, [settingsOpen]);
+
+  useEffect(() => {
+    guideOpenRef.current = guideOpen;
+  }, [guideOpen]);
 
   useEffect(() => {
     rawPoolRef.current = rawPool;
@@ -503,6 +622,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       const res = await testGatewayConnection(target);
       if (checkCancelled?.()) return res;
 
+      gatewayStatusRef.current = res;
       setGatewayStatus(res);
 
       if (
@@ -541,38 +661,58 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       .then(([loadedSettings, session, themes, outHandle, inHandle]) => {
         if (cancelled) return;
 
-        let effectiveSettings = loadedSettings;
-        let unlockedFromHash = false;
-        if (typeof window !== "undefined" && window.location.hash) {
-          const match = window.location.hash.match(/[#&]unlock=([^&]+)/);
-          if (match && match[1]) {
-            try {
-              const decodedCode = decodeURIComponent(match[1]).trim();
-              if (decodedCode) {
-                effectiveSettings = {
-                  ...loadedSettings,
-                  accessCode: decodedCode,
-                };
-                saveKadaSettings(effectiveSettings);
-                unlockedFromHash = true;
-              }
-            } catch {
-              // ignore malformed URI sequence in hash
-            }
-            window.history.replaceState(
-              null,
-              "",
-              window.location.pathname + window.location.search
-            );
-          }
-        }
+        const consumedUrlCode = consumeUnlockCodeFromWindowLocation();
 
-        settingsRef.current = effectiveSettings;
-        setSettings(effectiveSettings);
-        if (unlockedFromHash) {
+        settingsRef.current = loadedSettings;
+        setSettings(loadedSettings);
+
+        if (consumedUrlCode) {
           skipNextHydratedPingRef.current = true;
-          toast.success("已自动解锁内置 AI 网关额度");
-          void refreshGatewayPing(effectiveSettings, () => cancelled);
+          hasAutoPromptedUnlockRef.current = true;
+          const urlCandidateSettings: KadaSettings = {
+            ...loadedSettings,
+            apiMode: "proxy",
+            accessCode: consumedUrlCode,
+          };
+          void refreshGatewayPing(urlCandidateSettings, () => cancelled).then(
+            (res) => {
+              if (cancelled) return;
+              if (!res.accessCodeRequired || res.accessCodeVerified) {
+                updateSettings({
+                  apiMode: "proxy",
+                  accessCode: consumedUrlCode,
+                });
+                toast.success("已通过专属链接自动解锁内置 AI 网关额度");
+              } else {
+                toast.error("链接中的访问口令无效或已过期，请重新核对");
+                if (
+                  loadedSettings.accessCode.trim() &&
+                  loadedSettings.accessCode.trim() !== consumedUrlCode
+                ) {
+                  void refreshGatewayPing(loadedSettings, () => cancelled).then(
+                    (fallbackRes) => {
+                      if (cancelled) return;
+                      if (
+                        fallbackRes.accessCodeRequired &&
+                        !fallbackRes.accessCodeVerified &&
+                        !settingsRef.current.apiKey.trim() &&
+                        !settingsOpenRef.current &&
+                        !guideOpenRef.current
+                      ) {
+                        setUnlockOpen(true);
+                      }
+                    }
+                  );
+                } else if (
+                  !settingsRef.current.apiKey.trim() &&
+                  !settingsOpenRef.current &&
+                  !guideOpenRef.current
+                ) {
+                  setUnlockOpen(true);
+                }
+              }
+            }
+          );
         }
         if (session) {
           const hasLegacyAdultDemo =
@@ -593,7 +733,10 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
           const migratedDeliverables = detachRemovedOriginRaws(
             session.deliverables,
             removedLegacyById
-          );
+          ).map((card) => ({
+            ...card,
+            deliveryRevIndex: getDeliveryRevIndex(card),
+          }));
           const nextOrderName =
             session.orderName === "演示客单_影楼实测5P" ||
             session.orderName === "演示客单_影楼实测"
@@ -709,7 +852,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [commitDeliverables, refreshGatewayPing]);
+  }, [commitDeliverables, refreshGatewayPing, updateSettings]);
 
   // Initial background gateway ping once hydrated (auto-aligns imageModelId to online model if needed)
   useEffect(() => {
@@ -719,7 +862,19 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     let cancelled = false;
-    void refreshGatewayPing(undefined, () => cancelled);
+    void refreshGatewayPing(undefined, () => cancelled).then((res) => {
+      if (cancelled || hasAutoPromptedUnlockRef.current) return;
+      if (
+        res.accessCodeRequired &&
+        !res.accessCodeVerified &&
+        !settingsRef.current.apiKey.trim() &&
+        !settingsOpenRef.current &&
+        !guideOpenRef.current
+      ) {
+        hasAutoPromptedUnlockRef.current = true;
+        setUnlockOpen(true);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -783,6 +938,11 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       setSelectedDeliverableIds([]);
       setPendingColorDeliverableIds([]);
       setPendingUpscaleDeliverableIds([]);
+      setPendingThemeContinue(null);
+      setPendingCreativeRelay(null);
+      setPendingReplicateSamples(null);
+      setPendingColorReference(null);
+      setPendingGridCropSource(null);
       setJobs([]);
       watchedFileKeysRef.current.clear();
       await clearKadaSession().catch((err) => {
@@ -1010,59 +1170,110 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Deliverables & Non-Destructive Revision Stack Actions
-  const addDeliverable = useCallback(
+  const buildDeliverableCard = useCallback(
     (input: CreateDeliverableInput | DeliverableCard): DeliverableCard => {
-      let card: DeliverableCard;
-
       if (isDeliverableCardEntity(input)) {
-        card = input;
-      } else {
-        const now = Date.now();
-        const inferredOriginFace =
-          input.originFaceUrl ||
-          (input.originRawId
-            ? rawPoolRef.current.find((r) => r.id === input.originRawId)?.dataUrl
-            : input.sourceWorkspace === "replicate"
-              ? identityCardRef.current.face?.dataUrl
-              : undefined);
-
-        const initialRev: DeliverableRevision = {
-          revId: createKadaId("rev"),
-          stage: input.stage || "e1-gen",
-          dataUrl: input.dataUrl,
-          width: input.width,
-          height: input.height,
-          label: input.label || "AI 初片",
-          recipe: input.recipe,
-          createdAt: now,
-        };
-
-        card = {
-          id: input.id || createKadaId("deliv"),
-          title: input.title,
-          sourceName: input.sourceName,
-          originRawId: input.originRawId,
-          originFaceUrl: inferredOriginFace,
-          compareBaseUrl: input.compareBaseUrl || inferredOriginFace,
-          sourceWorkspace: input.sourceWorkspace,
-          starred: Boolean(input.starred),
-          activeRevIndex: 0,
-          revisions: [initialRev],
-          createdAt: now,
+        return {
+          ...input,
+          deliveryRevIndex: getDeliveryRevIndex(input),
         };
       }
+
+      const now = Date.now();
+      const inferredOriginFace =
+        input.originFaceUrl ||
+        (input.originRawId
+          ? rawPoolRef.current.find((r) => r.id === input.originRawId)?.dataUrl
+          : input.sourceWorkspace === "replicate"
+            ? identityCardRef.current.face?.dataUrl
+            : undefined);
+
+      const candidateInputUrl =
+        input.inputDataUrl ?? input.compareBaseUrl ?? inferredOriginFace;
+      const resolvedInputDataUrl =
+        input.recipe?.mode === "external-import" &&
+        candidateInputUrl === input.dataUrl
+          ? undefined
+          : candidateInputUrl;
+
+      const initialRev: DeliverableRevision = {
+        revId: createKadaId("rev"),
+        stage: input.stage || "e1-gen",
+        dataUrl: input.dataUrl,
+        width: input.width,
+        height: input.height,
+        label: input.label || "AI 初片",
+        recipe: input.recipe,
+        createdAt: now,
+        inputDataUrl: resolvedInputDataUrl,
+        parentRevId: input.parentRevId,
+      };
+
+      return {
+        id: input.id || createKadaId("deliv"),
+        title: input.title,
+        sourceName: input.sourceName,
+        originRawId: input.originRawId,
+        originFaceUrl: inferredOriginFace,
+        compareBaseUrl: input.compareBaseUrl || inferredOriginFace,
+        sourceWorkspace: input.sourceWorkspace,
+        starred: Boolean(input.starred),
+        activeRevIndex: 0,
+        deliveryRevIndex: 0,
+        revisions: [initialRev],
+        createdAt: now,
+      };
+    },
+    []
+  );
+
+  const addDeliverable = useCallback(
+    (input: CreateDeliverableInput | DeliverableCard): DeliverableCard => {
+      const card = buildDeliverableCard(input);
 
       commitDeliverables((prev) => [card, ...prev]);
       setActiveDeliverableId(card.id);
 
-      const latestRev = card.revisions[card.activeRevIndex] || card.revisions[0];
+      const latestRev = getActiveRevision(card);
       if (latestRev?.dataUrl) {
         void maybeAutoSaveToDisk(latestRev.dataUrl, card.title, latestRev.label);
       }
 
       return card;
     },
-    [commitDeliverables, maybeAutoSaveToDisk]
+    [buildDeliverableCard, commitDeliverables, maybeAutoSaveToDisk]
+  );
+
+  const addDeliverablesBatch = useCallback(
+    (
+      inputs: Array<CreateDeliverableInput | DeliverableCard>,
+      options?: { focusStage?: boolean }
+    ): DeliverableCard[] => {
+      if (inputs.length === 0) return [];
+      const created = inputs.map((item) => buildDeliverableCard(item));
+
+      commitDeliverables((prev) => [...created, ...prev]);
+
+      for (const card of created) {
+        const latestRev = getActiveRevision(card);
+        if (latestRev?.dataUrl) {
+          void maybeAutoSaveToDisk(
+            latestRev.dataUrl,
+            card.title,
+            latestRev.label
+          );
+        }
+      }
+
+      if (options?.focusStage !== false) {
+        setActiveDeliverableId(created[0].id);
+        setCanvasViewModeState(created.length > 1 ? "grid" : "loupe");
+        setStageSourceMode("deliverables");
+      }
+
+      return created;
+    },
+    [buildDeliverableCard, commitDeliverables, maybeAutoSaveToDisk]
   );
 
   const appendRevisionAndGetCard = useCallback(
@@ -1075,6 +1286,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       );
       if (!existing) return null;
 
+      const sourceRev = getActiveRevision(existing);
       const nextRev: DeliverableRevision = {
         revId: revisionInput.revId || createKadaId("rev"),
         stage: revisionInput.stage,
@@ -1084,13 +1296,17 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
         label: revisionInput.label,
         recipe: revisionInput.recipe,
         createdAt: revisionInput.createdAt || Date.now(),
+        inputDataUrl: revisionInput.inputDataUrl ?? sourceRev?.dataUrl,
+        parentRevId: revisionInput.parentRevId ?? sourceRev?.revId,
       };
 
       const updatedRevs = [...existing.revisions, nextRev];
+      const latestIdx = updatedRevs.length - 1;
       const updatedCard: DeliverableCard = {
         ...existing,
         revisions: updatedRevs,
-        activeRevIndex: updatedRevs.length - 1,
+        activeRevIndex: latestIdx,
+        deliveryRevIndex: latestIdx,
       };
 
       commitDeliverables((prev) =>
@@ -1125,6 +1341,65 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     [appendRevisionAndGetCard]
   );
 
+  const replaceDeliverableRevision = useCallback(
+    (
+      deliverableId: string,
+      revIndex: number,
+      revisionInput: AppendRevisionInput
+    ): DeliverableRevision | null => {
+      const existing = deliverablesRef.current.find(
+        (c) => c.id === deliverableId
+      );
+      if (!existing || existing.revisions.length === 0) return null;
+
+      const clampedIdx = Math.max(
+        0,
+        Math.min(existing.revisions.length - 1, revIndex)
+      );
+      const targetRev = existing.revisions[clampedIdx];
+      if (!targetRev) return null;
+
+      const replacedRev: DeliverableRevision = {
+        revId: targetRev.revId,
+        stage: revisionInput.stage,
+        dataUrl: revisionInput.dataUrl,
+        width: revisionInput.width,
+        height: revisionInput.height,
+        label: revisionInput.label,
+        recipe: revisionInput.recipe,
+        createdAt: revisionInput.createdAt || Date.now(),
+        inputDataUrl: revisionInput.inputDataUrl ?? targetRev.inputDataUrl,
+        parentRevId: revisionInput.parentRevId ?? targetRev.parentRevId,
+      };
+
+      const updatedRevs = existing.revisions.map((rev, idx) =>
+        idx === clampedIdx ? replacedRev : rev
+      );
+      const updatedCard: DeliverableCard = {
+        ...existing,
+        revisions: updatedRevs,
+        activeRevIndex: clampedIdx,
+        deliveryRevIndex: clampedIdx,
+      };
+
+      commitDeliverables((prev) =>
+        prev.map((card) => (card.id === deliverableId ? updatedCard : card))
+      );
+      setActiveDeliverableId(deliverableId);
+
+      if (replacedRev.dataUrl) {
+        void maybeAutoSaveToDisk(
+          replacedRev.dataUrl,
+          updatedCard.title || "KADA_精修",
+          replacedRev.label
+        );
+      }
+
+      return replacedRev;
+    },
+    [commitDeliverables, maybeAutoSaveToDisk]
+  );
+
   const setActiveRevision = useCallback(
     (deliverableId: string, revIndex: number) => {
       commitDeliverables((prev) =>
@@ -1139,6 +1414,115 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       );
     },
     [commitDeliverables]
+  );
+
+  const setDeliveryRevision = useCallback(
+    (deliverableId: string, revIndex: number) => {
+      commitDeliverables((prev) =>
+        prev.map((card) => {
+          if (card.id !== deliverableId) return card;
+          const clamped = Math.max(
+            0,
+            Math.min(card.revisions.length - 1, revIndex)
+          );
+          return { ...card, deliveryRevIndex: clamped };
+        })
+      );
+    },
+    [commitDeliverables]
+  );
+
+  const deleteDeliverableRevision = useCallback(
+    (deliverableId: string, revIndex: number): boolean => {
+      const existing = deliverablesRef.current.find(
+        (c) => c.id === deliverableId
+      );
+      if (!existing || existing.revisions.length < 2) return false;
+      if (revIndex < 0 || revIndex >= existing.revisions.length) return false;
+
+      const removedRev = existing.revisions[revIndex];
+      const nextRevs = existing.revisions
+        .filter((_, idx) => idx !== revIndex)
+        .map((rev) =>
+          rev.parentRevId === removedRev.revId
+            ? { ...rev, parentRevId: removedRev.parentRevId }
+            : rev
+        );
+
+      const recomputeIdx = (oldIdx: number) => {
+        const nextRaw =
+          oldIdx > revIndex
+            ? oldIdx - 1
+            : oldIdx === revIndex
+              ? Math.min(revIndex, nextRevs.length - 1)
+              : oldIdx;
+        return Math.max(0, Math.min(nextRevs.length - 1, nextRaw));
+      };
+
+      const nextActiveIdx = recomputeIdx(getActiveRevIndex(existing));
+      const nextDeliveryIdx = recomputeIdx(getDeliveryRevIndex(existing));
+
+      commitDeliverables((prev) =>
+        prev.map((card) =>
+          card.id === deliverableId
+            ? {
+                ...card,
+                revisions: nextRevs,
+                activeRevIndex: nextActiveIdx,
+                deliveryRevIndex: nextDeliveryIdx,
+              }
+            : card
+        )
+      );
+      return true;
+    },
+    [commitDeliverables]
+  );
+
+  const branchDeliverableFromRevision = useCallback(
+    (deliverableId: string, revIndex?: number): DeliverableCard | null => {
+      const card = deliverablesRef.current.find((c) => c.id === deliverableId);
+      if (!card || card.revisions.length === 0) return null;
+
+      const targetIdx =
+        revIndex !== undefined
+          ? Math.max(0, Math.min(card.revisions.length - 1, revIndex))
+          : getActiveRevIndex(card);
+      const rev = card.revisions[targetIdx];
+      if (!rev) return null;
+
+      const now = Date.now();
+      const inferredFace = card.originFaceUrl ?? resolveOriginFaceUrl(card);
+      const newCard: DeliverableCard = {
+        id: createKadaId("deliv"),
+        title: `${card.title}_v${targetIdx + 1}副本`,
+        sourceName: card.sourceName,
+        originRawId: card.originRawId,
+        originFaceUrl: inferredFace,
+        compareBaseUrl: card.compareBaseUrl ?? inferredFace,
+        sourceWorkspace: card.sourceWorkspace,
+        starred: false,
+        activeRevIndex: 0,
+        deliveryRevIndex: 0,
+        revisions: [
+          {
+            ...rev,
+            revId: createKadaId("rev"),
+            parentRevId: undefined,
+            inputDataUrl:
+              rev.inputDataUrl ?? card.compareBaseUrl ?? inferredFace,
+            createdAt: now,
+          },
+        ],
+        createdAt: now,
+      };
+
+      commitDeliverables((prev) => [newCard, ...prev]);
+      setActiveDeliverableId(newCard.id);
+      setStageSourceMode("deliverables");
+      return newCard;
+    },
+    [commitDeliverables, resolveOriginFaceUrl]
   );
 
   const toggleStarDeliverable = useCallback(
@@ -1200,6 +1584,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
           sourceWorkspace: activeWorkspace,
           starred: false,
           activeRevIndex: 0,
+          deliveryRevIndex: 0,
           revisions: [
             {
               revId: createKadaId("rev"),
@@ -1256,6 +1641,156 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
 
   const clearPendingUpscaleDeliverables = useCallback(() => {
     setPendingUpscaleDeliverableIds([]);
+  }, []);
+
+  const continueInThemeFromDeliverables = useCallback(
+    (
+      deliverableIds: string[],
+      intentMode?: ThemeIntentMode,
+      pairMode: DeliverablePairSourceMode = "continue",
+      sourceRevIndex?: number
+    ) => {
+      if (deliverableIds.length === 0) return;
+      setPendingThemeContinue({
+        nonce: createKadaId("tcont"),
+        deliverableIds,
+        intentMode,
+        pairMode,
+        sourceRevIndex,
+      });
+      if (deliverableIds.length === 1) {
+        setActiveDeliverableId(deliverableIds[0]);
+      } else {
+        setSelectedDeliverableIds(deliverableIds);
+      }
+      setActiveWorkspace("theme");
+      setStageSourceMode("deliverables");
+    },
+    [setActiveWorkspace]
+  );
+
+  const clearPendingThemeContinue = useCallback(() => {
+    setPendingThemeContinue(null);
+  }, []);
+
+  const sendToCreativeLab = useCallback(
+    (input: SendToCreativeLabInput) => {
+      setPendingCreativeRelay({
+        ...input,
+        nonce: createKadaId("crelay"),
+      });
+      setActiveWorkspace("creative");
+    },
+    [setActiveWorkspace]
+  );
+
+  const clearPendingCreativeRelay = useCallback(() => {
+    setPendingCreativeRelay(null);
+  }, []);
+
+  const sendToReplicateSample = useCallback(
+    (source: string[] | ReplicateSampleRelayItem[]) => {
+      if (source.length === 0) return;
+      const items: ReplicateSampleRelayItem[] = [];
+      if (typeof source[0] === "string") {
+        const ids = source as string[];
+        const byId = new Map(deliverablesRef.current.map((d) => [d.id, d]));
+        for (const id of ids) {
+          const card = byId.get(id);
+          if (!card) continue;
+          const rev = getDeliveryRevision(card);
+          if (!rev?.dataUrl) continue;
+          items.push({
+            name: card.title,
+            dataUrl: rev.dataUrl,
+            width: rev.width,
+            height: rev.height,
+            originDeliverableId: card.id,
+          });
+        }
+      } else {
+        items.push(...(source as ReplicateSampleRelayItem[]));
+      }
+      if (items.length === 0) return;
+      setPendingReplicateSamples({
+        nonce: createKadaId("rrelay"),
+        items,
+      });
+      setActiveWorkspace("replicate");
+    },
+    [setActiveWorkspace]
+  );
+
+  const clearPendingReplicateSamples = useCallback(() => {
+    setPendingReplicateSamples(null);
+  }, []);
+
+  const setLosslessColorReference = useCallback(
+    (
+      input: { name: string; dataUrl: string },
+      options?: { switchWorkspace?: boolean }
+    ) => {
+      setPendingColorReference({
+        nonce: createKadaId("crefr"),
+        name: input.name,
+        dataUrl: input.dataUrl,
+      });
+      if (options?.switchWorkspace !== false) {
+        setActiveWorkspace("color");
+      }
+    },
+    [setActiveWorkspace]
+  );
+
+  const clearPendingColorReference = useCallback(() => {
+    setPendingColorReference(null);
+  }, []);
+
+  const sendToGridCrop = useCallback(
+    (
+      source:
+        | string
+        | {
+            name: string;
+            dataUrl: string;
+            originDeliverableId?: string;
+            originRawId?: string;
+            originFaceUrl?: string;
+          }
+    ) => {
+      let payload: GridCropRelayPayload | null = null;
+      if (typeof source === "string") {
+        const card = deliverablesRef.current.find((d) => d.id === source);
+        const rev = getActiveRevision(card) ?? getDeliveryRevision(card);
+        if (card && rev?.dataUrl) {
+          payload = {
+            nonce: createKadaId("gcrop"),
+            name: card.title,
+            dataUrl: rev.dataUrl,
+            originDeliverableId: card.id,
+            originRawId: card.originRawId,
+            originFaceUrl: resolveOriginFaceUrl(card),
+          };
+        }
+      } else {
+        payload = {
+          nonce: createKadaId("gcrop"),
+          name: source.name,
+          dataUrl: source.dataUrl,
+          originDeliverableId: source.originDeliverableId,
+          originRawId: source.originRawId,
+          originFaceUrl: source.originFaceUrl,
+        };
+      }
+      if (!payload) return;
+      setPendingGridCropSource(payload);
+      setActiveWorkspace("upscale-crop");
+    },
+    [resolveOriginFaceUrl, setActiveWorkspace]
+  );
+
+  const clearPendingGridCropSource = useCallback(() => {
+    setPendingGridCropSource(null);
   }, []);
 
   // Custom Commercial Themes CRUD + .kada-theme.json import/export
@@ -1511,7 +2046,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
             }
             if (!genRes.success || !genRes.resultUrl) {
               if (genRes.code === "ACCESS_CODE_REQUIRED") {
-                setSettingsOpen(true);
+                setUnlockOpen(true);
               }
               throw new Error(genRes.error || "生成未返回图像");
             }
@@ -1567,18 +2102,34 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
             referenceUrl: output.referenceUrl ?? task.recipe?.referenceUrl,
           };
 
+          const inferredInputUrl =
+            task.inputDataUrl ??
+            (task.payload as Partial<KadaGenerateParams> | undefined)
+              ?.sourceDataUrl;
+
           let finalDeliverableId = task.targetDeliverableId;
 
           if (task.targetDeliverableId) {
+            const targetCard = deliverablesRef.current.find(
+              (c) => c.id === task.targetDeliverableId
+            );
+            const resolvedParentRevId =
+              task.parentRevId ??
+              (targetCard ? getActiveRevision(targetCard)?.revId : undefined);
+            const nextStage = task.stage || "e1-gen";
+            const nextLabel = task.revisionLabel || "AI 精修";
+
             const updatedCard = appendRevisionAndGetCard(
               task.targetDeliverableId,
               {
-                stage: task.stage || "e1-upscale",
+                stage: nextStage,
                 dataUrl: output.dataUrl,
                 width: dims.width,
                 height: dims.height,
-                label: task.revisionLabel || "AI 超清重绘",
+                label: nextLabel,
                 recipe,
+                inputDataUrl: inferredInputUrl,
+                parentRevId: resolvedParentRevId,
               }
             );
 
@@ -1594,12 +2145,14 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
                 dataUrl: output.dataUrl,
                 width: dims.width,
                 height: dims.height,
-                stage: task.stage || "e1-upscale",
-                label: task.revisionLabel || "AI 超清重绘",
+                stage: nextStage,
+                label: nextLabel,
                 recipe,
                 originRawId: task.originRawId,
                 originFaceUrl: task.originFaceUrl,
                 compareBaseUrl: task.compareBaseUrl,
+                inputDataUrl: inferredInputUrl,
+                parentRevId: resolvedParentRevId,
               });
               finalDeliverableId = fallbackCard.id;
               producedCards.push(fallbackCard);
@@ -1618,6 +2171,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
               originRawId: task.originRawId,
               originFaceUrl: task.originFaceUrl,
               compareBaseUrl: task.compareBaseUrl,
+              inputDataUrl: inferredInputUrl,
+              parentRevId: task.parentRevId,
             });
             finalDeliverableId = createdCard.id;
             producedCards.push(createdCard);
@@ -1783,6 +2338,16 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     [deliverables, activeDeliverableId]
   );
 
+  const needsAccessUnlock = useMemo(
+    () =>
+      Boolean(
+        gatewayStatus?.accessCodeRequired &&
+          !gatewayStatus?.accessCodeVerified &&
+          !settings.apiKey.trim()
+      ),
+    [gatewayStatus, settings.apiKey]
+  );
+
   const value = useMemo<KadaStoreContextValue>(
     () => ({
       hydrated,
@@ -1806,6 +2371,9 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       setSettingsOpen,
       guideOpen,
       setGuideOpen,
+      unlockOpen,
+      setUnlockOpen,
+      needsAccessUnlock,
 
       gatewayStatus,
       pingGateway,
@@ -1835,8 +2403,13 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       starredOnly,
       setStarredOnly,
       addDeliverable,
+      addDeliverablesBatch,
       appendDeliverableRevision,
+      replaceDeliverableRevision,
       setActiveRevision,
+      setDeliveryRevision,
+      deleteDeliverableRevision,
+      branchDeliverableFromRevision,
       toggleStarDeliverable,
       removeDeliverable,
       clearDeliverables,
@@ -1849,6 +2422,21 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       pendingUpscaleDeliverableIds,
       sendToUpscale,
       clearPendingUpscaleDeliverables,
+      pendingThemeContinue,
+      continueInThemeFromDeliverables,
+      clearPendingThemeContinue,
+      pendingCreativeRelay,
+      sendToCreativeLab,
+      clearPendingCreativeRelay,
+      pendingReplicateSamples,
+      sendToReplicateSample,
+      clearPendingReplicateSamples,
+      pendingColorReference,
+      setLosslessColorReference,
+      clearPendingColorReference,
+      pendingGridCropSource,
+      sendToGridCrop,
+      clearPendingGridCropSource,
 
       customThemes,
       addCustomTheme,
@@ -1891,6 +2479,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       setSettingsOpen,
       guideOpen,
       setGuideOpen,
+      unlockOpen,
+      needsAccessUnlock,
       gatewayStatus,
       pingGateway,
       rawPool,
@@ -1912,8 +2502,13 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       toggleSelectDeliverable,
       starredOnly,
       addDeliverable,
+      addDeliverablesBatch,
       appendDeliverableRevision,
+      replaceDeliverableRevision,
       setActiveRevision,
+      setDeliveryRevision,
+      deleteDeliverableRevision,
+      branchDeliverableFromRevision,
       toggleStarDeliverable,
       removeDeliverable,
       clearDeliverables,
@@ -1925,6 +2520,21 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       pendingUpscaleDeliverableIds,
       sendToUpscale,
       clearPendingUpscaleDeliverables,
+      pendingThemeContinue,
+      continueInThemeFromDeliverables,
+      clearPendingThemeContinue,
+      pendingCreativeRelay,
+      sendToCreativeLab,
+      clearPendingCreativeRelay,
+      pendingReplicateSamples,
+      sendToReplicateSample,
+      clearPendingReplicateSamples,
+      pendingColorReference,
+      setLosslessColorReference,
+      clearPendingColorReference,
+      pendingGridCropSource,
+      sendToGridCrop,
+      clearPendingGridCropSource,
       customThemes,
       addCustomTheme,
       removeCustomTheme,

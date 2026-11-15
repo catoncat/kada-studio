@@ -16,6 +16,7 @@ import {
   Camera,
   FolderInput,
   ImagePlus,
+  Images,
   Play,
   SlidersHorizontal,
   Sun,
@@ -28,6 +29,8 @@ import {
   ASPECT_RATIO_OPTIONS,
   RESOLUTION_OPTIONS,
   SAMPLE_STUDIO_ASSETS,
+  getActiveRevision,
+  getDeliveryRevision,
   type AspectRatioOption,
   type ResolutionOption,
 } from "@/types/kada";
@@ -41,6 +44,7 @@ import {
   type LightingOpticalParams,
 } from "@/lib/engines";
 import {
+  ensurePortableImageDataUrl,
   executeKadaAgent,
   type KadaGenerateParams,
 } from "@/lib/ai-client";
@@ -56,10 +60,12 @@ import {
 import {
   DccButton,
   DccSelect,
+  DeliverablePickerModal,
   EmptyDropZone,
   PanelSection,
   SegmentedControl,
   collectImageFilesFromDataTransfer,
+  type PickedDeliverableItem,
 } from "@/components/ui/dcc-primitives";
 import { StudioReviewStage } from "@/components/canvas/StudioReviewStage";
 import { SaveAsThemeDialog } from "@/components/canvas/SaveAsThemeDialog";
@@ -85,6 +91,9 @@ type DrawCountOption = "1" | "2" | "4";
 interface CreativeOriginalItem {
   id: string;
   rawPoolId?: string;
+  targetDeliverableId?: string;
+  parentRevId?: string;
+  originFaceUrl?: string;
   name: string;
   dataUrl: string;
   width: number;
@@ -198,8 +207,11 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     activeDeliverable,
     jobs,
     enqueueGenerationBatch,
-    setSettingsOpen,
+    setUnlockOpen,
     setStageSourceMode,
+    pendingCreativeRelay,
+    clearPendingCreativeRelay,
+    resolveOriginFaceUrl,
   } = useKadaStore();
 
   const [creativeMode, setCreativeMode] =
@@ -231,6 +243,8 @@ export function CreativeLabWorkspace(): React.JSX.Element {
   const [poseModalOpen, setPoseModalOpen] = useState<boolean>(false);
   const [agentDrawerOpen, setAgentDrawerOpen] = useState<boolean>(false);
   const [saveThemeOpen, setSaveThemeOpen] = useState<boolean>(false);
+  const [origPickerOpen, setOrigPickerOpen] = useState<boolean>(false);
+  const [refPickerOpen, setRefPickerOpen] = useState<boolean>(false);
 
   // Batch & single ref reverse-prompt loading states
   const [analyzingAllRefs, setAnalyzingAllRefs] = useState<boolean>(false);
@@ -244,10 +258,153 @@ export function CreativeLabWorkspace(): React.JSX.Element {
   const origInputRef = useRef<HTMLInputElement | null>(null);
   const refInputRef = useRef<HTMLInputElement | null>(null);
   const promptTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const isMountedRef = useRef<boolean>(true);
   const originalsRef = useRef<CreativeOriginalItem[]>(originals);
   useEffect(() => {
     originalsRef.current = originals;
   }, [originals]);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // Consume cross-workspace relay `pendingCreativeRelay` (main / raw-main / reference)
+  useEffect(() => {
+    if (!pendingCreativeRelay) return;
+    const payload = pendingCreativeRelay;
+    const timer = window.setTimeout(() => {
+      clearPendingCreativeRelay();
+
+      if (payload.role === "main") {
+        const items: CreativeOriginalItem[] = [];
+        for (const id of payload.deliverableIds) {
+          const card = deliverables.find((d) => d.id === id);
+          if (!card) continue;
+          const rev =
+            payload.deliverableIds.length === 1 &&
+            typeof payload.preferredRevIndex === "number"
+              ? (card.revisions[payload.preferredRevIndex] ??
+                getDeliveryRevision(card))
+              : getDeliveryRevision(card);
+          if (!rev?.dataUrl) continue;
+          items.push({
+            id: createKadaId("c-orig"),
+            rawPoolId: card.originRawId,
+            targetDeliverableId: card.id,
+            parentRevId: rev.revId,
+            originFaceUrl: resolveOriginFaceUrl(card) || rev.dataUrl,
+            name: card.title,
+            dataUrl: rev.dataUrl,
+            width: rev.width || 0,
+            height: rev.height || 0,
+            customPrompt: "",
+            expanded: false,
+          });
+        }
+        if (items.length > 0) {
+          setCreativeMode("multi-image");
+          setOriginals((prev) => {
+            const byDelivId = new Map(items.map((it) => [it.targetDeliverableId, it]));
+            const retained = prev.filter(
+              (o) => !o.targetDeliverableId || !byDelivId.has(o.targetDeliverableId)
+            );
+            return [...retained, ...items];
+          });
+          setSelectedOrigId(items[0].id);
+          setStageSourceMode("preview");
+          toast.success(
+            `已载入 ${items.length} 张成片作为自由创作主图（生成后自动回写新版本）`
+          );
+        }
+        return;
+      }
+
+      if (payload.role === "raw-main") {
+        const items: CreativeOriginalItem[] = [];
+        for (const rawId of payload.rawIds) {
+          const raw = rawPool.find((r) => r.id === rawId);
+          if (!raw?.dataUrl) continue;
+          items.push({
+            id: createKadaId("c-orig"),
+            rawPoolId: raw.id,
+            originFaceUrl: raw.dataUrl,
+            name: raw.name,
+            dataUrl: raw.dataUrl,
+            width: raw.width,
+            height: raw.height,
+            customPrompt: "",
+            expanded: false,
+          });
+        }
+        if (items.length > 0) {
+          setCreativeMode("multi-image");
+          setOriginals((prev) => {
+            const existingRawIds = new Set(
+              prev.map((o) => o.rawPoolId).filter(Boolean)
+            );
+            const fresh = items.filter(
+              (it) => !it.rawPoolId || !existingRawIds.has(it.rawPoolId)
+            );
+            return fresh.length > 0 ? [...prev, ...fresh] : prev;
+          });
+          setSelectedOrigId(items[0].id);
+          setStageSourceMode("preview");
+          toast.success(`已载入 ${items.length} 张客片原图作为自由创作主图`);
+        }
+        return;
+      }
+
+      if (payload.role === "reference") {
+        void (async () => {
+          const portableItems = await Promise.all(
+            payload.items.map(async (item) => ({
+              name: item.name,
+              dataUrl: await ensurePortableImageDataUrl(item.dataUrl).catch(
+                () => item.dataUrl
+              ),
+            }))
+          );
+          if (!isMountedRef.current) return;
+          let addedCount = 0;
+          let wasFull = false;
+          setRefSlots((prev) => {
+            const remaining = MAX_REFERENCE_SLOTS - prev.length;
+            if (remaining <= 0) {
+              wasFull = true;
+              return prev;
+            }
+            const slice = portableItems.slice(0, remaining);
+            addedCount = slice.length;
+            return [
+              ...prev,
+              ...slice.map<CreativeReferenceSlot>((item) => ({
+                id: createKadaId("c-ref"),
+                name: item.name,
+                dataUrl: item.dataUrl,
+                kind: "image",
+                variantPrompt: "",
+              })),
+            ];
+          });
+          if (wasFull) {
+            toast.warning(`参考与控制槽已满 ${MAX_REFERENCE_SLOTS} 张，请先移除再挂载`);
+          } else if (addedCount > 0) {
+            toast.success(`已挂载 ${addedCount} 张参考图`);
+          }
+        })();
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [
+    pendingCreativeRelay,
+    clearPendingCreativeRelay,
+    deliverables,
+    rawPool,
+    resolveOriginFaceUrl,
+    setStageSourceMode,
+  ]);
 
   // Keyboard shortcut: ⌘J / Ctrl+J toggles AgentDirectorDrawer ONLY when CreativeLabWorkspace is visible and no dialog/overlay is active
   useEffect(() => {
@@ -566,6 +723,76 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     [refSlots.length]
   );
 
+  const handlePickOriginalsFromDeliverables = useCallback(
+    (picked: PickedDeliverableItem[]) => {
+      if (picked.length === 0) return;
+      const items: CreativeOriginalItem[] = picked.map((p) => ({
+        id: createKadaId("c-orig"),
+        rawPoolId: p.card.originRawId,
+        targetDeliverableId: p.card.id,
+        parentRevId: p.revision.revId,
+        originFaceUrl: resolveOriginFaceUrl(p.card) || p.revision.dataUrl,
+        name: p.card.title,
+        dataUrl: p.revision.dataUrl,
+        width: p.revision.width || 0,
+        height: p.revision.height || 0,
+        customPrompt: "",
+        expanded: false,
+      }));
+      setCreativeMode("multi-image");
+      setOriginals((prev) => {
+        const byDelivId = new Map(
+          items.map((it) => [it.targetDeliverableId, it])
+        );
+        const retained = prev.filter(
+          (o) => !o.targetDeliverableId || !byDelivId.has(o.targetDeliverableId)
+        );
+        return [...retained, ...items];
+      });
+      setSelectedOrigId(items[0].id);
+      setStageSourceMode("preview");
+      toast.success(
+        `已选入 ${items.length} 张成片作为主图（生成后自动回写新版本）`
+      );
+    },
+    [resolveOriginFaceUrl, setStageSourceMode]
+  );
+
+  const handlePickRefsFromDeliverables = useCallback(
+    async (picked: PickedDeliverableItem[]) => {
+      if (picked.length === 0) return;
+      const remaining = MAX_REFERENCE_SLOTS - refSlots.length;
+      if (remaining <= 0) {
+        toast.warning(`参考与控制槽上限为 ${MAX_REFERENCE_SLOTS} 张`);
+        return;
+      }
+      const slice = picked.slice(0, remaining);
+      const portable = await Promise.all(
+        slice.map(async (p) => ({
+          name: p.card.title,
+          dataUrl: await ensurePortableImageDataUrl(p.revision.dataUrl).catch(
+            () => p.revision.dataUrl
+          ),
+        }))
+      );
+      if (!isMountedRef.current) return;
+      setRefSlots((prev) =>
+        [
+          ...prev,
+          ...portable.map<CreativeReferenceSlot>((item) => ({
+            id: createKadaId("c-ref"),
+            name: item.name,
+            dataUrl: item.dataUrl,
+            kind: "image",
+            variantPrompt: "",
+          })),
+        ].slice(0, MAX_REFERENCE_SLOTS)
+      );
+      toast.success(`已从成片选入 ${portable.length} 张参考图`);
+    },
+    [refSlots.length]
+  );
+
   const insertTokenAtCursor = useCallback((token: string) => {
     const el = promptTextareaRef.current;
     if (!el) {
@@ -693,7 +920,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           (err as Error & { code?: string }).code === "ACCESS_CODE_REQUIRED"
         ) {
           toast.error(err.message);
-          setSettingsOpen(true);
+          setUnlockOpen(true);
         } else {
           toast.error(`@参考图${idx + 1} 识词失败`);
         }
@@ -707,7 +934,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       prompt,
       refTopology,
       settings,
-      setSettingsOpen,
+      setUnlockOpen,
     ]
   );
 
@@ -770,14 +997,14 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         (err as Error & { code?: string }).code === "ACCESS_CODE_REQUIRED"
       ) {
         toast.error(err.message);
-        setSettingsOpen(true);
+        setUnlockOpen(true);
       } else {
         toast.error("批量识词未完成，请检查网关设置");
       }
     } finally {
       setAnalyzingAllRefs(false);
     }
-  }, [refSlots, analyzingAllRefs, analyzingRefId, settings, refTopology, setSettingsOpen]);
+  }, [refSlots, analyzingAllRefs, analyzingRefId, settings, refTopology, setUnlockOpen]);
 
   // Apply preset from 672 StylePresetPopover
   const handleApplyStylePreset = useCallback(
@@ -878,6 +1105,27 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             ? `Sobel结构线稿图（参考图${idx + 1}）`
             : `参考图${idx + 1}（${stripExt(r.name)}）`;
 
+      const buildOrigLineage = (
+        orig: CreativeOriginalItem,
+        allowWriteBack: boolean
+      ) => {
+        const writeBack = allowWriteBack && Boolean(orig.targetDeliverableId);
+        return {
+          originRawId: orig.rawPoolId,
+          originFaceUrl: orig.originFaceUrl || orig.dataUrl,
+          compareBaseUrl: orig.dataUrl,
+          inputDataUrl: orig.dataUrl,
+          ...(writeBack
+            ? {
+                targetDeliverableId: orig.targetDeliverableId,
+                parentRevId: orig.parentRevId,
+                stage: "e1-gen" as const,
+                revisionLabel: "自由创作精修",
+              }
+            : {}),
+        };
+      };
+
       if (refSlots.length === 0) {
         for (const orig of originals) {
           const itemPrompt =
@@ -888,9 +1136,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             sourceName: orig.name,
             workspace: "creative",
             mode: "image",
-            originRawId: orig.rawPoolId,
-            originFaceUrl: orig.dataUrl,
-            compareBaseUrl: orig.dataUrl,
+            ...buildOrigLineage(orig, true),
             recipe: {
               workspace: "creative",
               mode: "image",
@@ -911,7 +1157,8 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           });
         }
       } else if (refTopology === "one-to-many") {
-        // M x N Cartesian product matrix
+        // M x N Cartesian product matrix (write back only when single refSlot produces 1:1 result)
+        const allowMatrixWriteBack = refSlots.length === 1;
         for (const orig of originals) {
           for (let rIdx = 0; rIdx < refSlots.length; rIdx++) {
             const ref = refSlots[rIdx];
@@ -933,9 +1180,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               sourceName: orig.name,
               workspace: "creative",
               mode: "image",
-              originRawId: orig.rawPoolId,
-              originFaceUrl: orig.dataUrl,
-              compareBaseUrl: orig.dataUrl,
+              ...buildOrigLineage(orig, allowMatrixWriteBack),
               recipe: {
                 workspace: "creative",
                 mode: "one-to-many",
@@ -983,9 +1228,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             sourceName: orig.name,
             workspace: "creative",
             mode: "image",
-            originRawId: orig.rawPoolId,
-            originFaceUrl: orig.dataUrl,
-            compareBaseUrl: orig.dataUrl,
+            ...buildOrigLineage(orig, true),
             recipe: {
               workspace: "creative",
               mode: "pair",
@@ -1040,9 +1283,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             sourceName: orig.name,
             workspace: "creative",
             mode: "image",
-            originRawId: orig.rawPoolId,
-            originFaceUrl: orig.dataUrl,
-            compareBaseUrl: orig.dataUrl,
+            ...buildOrigLineage(orig, true),
             recipe: {
               workspace: "creative",
               mode: refTopology,
@@ -1084,13 +1325,10 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     enqueueGenerationBatch,
   ]);
 
-  const activeDeliverableUrl = useMemo(() => {
-    if (!activeDeliverable) return undefined;
-    const rev =
-      activeDeliverable.revisions[activeDeliverable.activeRevIndex] ||
-      activeDeliverable.revisions[0];
-    return rev?.dataUrl;
-  }, [activeDeliverable]);
+  const activeDeliverableUrl = useMemo(
+    () => getActiveRevision(activeDeliverable)?.dataUrl,
+    [activeDeliverable]
+  );
 
   const activeOriginal = useMemo(
     () =>
@@ -1103,8 +1341,10 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       activeOriginal
         ? deliverables.filter(
             (d) =>
-              d.sourceWorkspace === "creative" &&
-              d.compareBaseUrl === activeOriginal.dataUrl
+              (activeOriginal.targetDeliverableId &&
+                d.id === activeOriginal.targetDeliverableId) ||
+              (d.sourceWorkspace === "creative" &&
+                d.compareBaseUrl === activeOriginal.dataUrl)
           )
         : [],
     [deliverables, activeOriginal]
@@ -1171,12 +1411,11 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                 }}
               />
 
-              {/* Quick Import Bar: RawPool + Demo Samples */}
-              <div className="flex items-center gap-1">
+              {/* Quick Import Bar: RawPool + Deliverables + Demo Samples */}
+              <div className="grid grid-cols-2 gap-1">
                 <DccButton
                   variant="secondary"
                   size="xs"
-                  className="flex-1"
                   icon={<FolderInput className="h-3 w-3 text-[#C89352]" />}
                   onClick={handleImportFromRawPool}
                   title="将全局客片原图池中的照片引入当前自由创作队列"
@@ -1186,6 +1425,17 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                 <DccButton
                   variant="secondary"
                   size="xs"
+                  disabled={deliverables.length === 0}
+                  icon={<Images className="h-3 w-3 text-[#C89352]" />}
+                  onClick={() => setOrigPickerOpen(true)}
+                  title="从成片墙选择已有成片作为主图（生成后自动回写新版本）"
+                >
+                  从成片中选择 ({deliverables.length})
+                </DccButton>
+                <DccButton
+                  variant="secondary"
+                  size="xs"
+                  className="col-span-2"
                   loading={loadingSampleOrigs}
                   onClick={() => void handleLoadTestOriginals()}
                   title="一键载入内置影楼实测原图与暖阳样片"
@@ -1257,6 +1507,35 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                                   : "原片"}
                                 {orig.rawPoolId ? " · 客片溯源" : ""}
                               </div>
+                              {orig.targetDeliverableId && (
+                                <div className="mt-0.5 flex items-center gap-1">
+                                  <span className="rounded-[2px] border border-[#C89352]/45 bg-[#C89352]/12 px-1 py-[1px] text-[9px] text-[#C89352]">
+                                    关联成片 · 回写新版
+                                  </span>
+                                  <button
+                                    type="button"
+                                    title="切换为生成独立新成片卡，不回写原成片版本栈"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOriginals((prev) =>
+                                        prev.map((item) =>
+                                          item.id === orig.id
+                                            ? {
+                                                ...item,
+                                                targetDeliverableId: undefined,
+                                                parentRevId: undefined,
+                                              }
+                                            : item
+                                        )
+                                      );
+                                      toast.info("已切换为另存新成片");
+                                    }}
+                                    className="rounded-[2px] border border-[#2C2C32] bg-[#18181A] px-1 py-[1px] text-[9px] text-[#9E9EA6] hover:border-[#424248] hover:text-[#E4E4E8]"
+                                  >
+                                    另存新成片
+                                  </button>
+                                </div>
+                              )}
                             </div>
 
                             <button
@@ -1465,7 +1744,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             )}
 
             {/* Reference Slot Action Strip */}
-            <div className="grid grid-cols-3 gap-1">
+            <div className="grid grid-cols-2 gap-1">
               <DccButton
                 variant="secondary"
                 size="xs"
@@ -1474,6 +1753,18 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                 onClick={() => refInputRef.current?.click()}
               >
                 + 上传参考
+              </DccButton>
+              <DccButton
+                variant="secondary"
+                size="xs"
+                disabled={
+                  deliverables.length === 0 ||
+                  refSlots.length >= MAX_REFERENCE_SLOTS
+                }
+                icon={<Images className="h-3 w-3 text-[#C89352]" />}
+                onClick={() => setRefPickerOpen(true)}
+              >
+                从成片中选择
               </DccButton>
               <DccButton
                 variant="secondary"
@@ -2006,6 +2297,24 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         defaultReferenceUrl={refSlots[0]?.dataUrl || activeDeliverableUrl}
         defaultPrompt={combinedBasePrompt}
         defaultIntentMode="one-click"
+      />
+
+      <DeliverablePickerModal
+        open={origPickerOpen}
+        onClose={() => setOrigPickerOpen(false)}
+        multiple
+        title="从成片中选择主图"
+        subtitle="选中成片生成后将直接回写至原成片版本栈"
+        onConfirm={handlePickOriginalsFromDeliverables}
+      />
+
+      <DeliverablePickerModal
+        open={refPickerOpen}
+        onClose={() => setRefPickerOpen(false)}
+        multiple
+        maxSelect={Math.max(1, MAX_REFERENCE_SLOTS - refSlots.length)}
+        title="从成片中选择参考图"
+        onConfirm={(picked) => void handlePickRefsFromDeliverables(picked)}
       />
     </div>
   );

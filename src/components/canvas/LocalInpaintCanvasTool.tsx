@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 import {
   RESOLUTION_OPTIONS,
+  getActiveRevision,
   type DeliverableCard,
   type LocalEditAnnotateTool,
   type LocalEditMarkItem,
@@ -239,10 +240,9 @@ export function LocalInpaintCanvasTool({
   canvasBgHex,
   onExit,
 }: LocalInpaintCanvasToolProps): React.JSX.Element {
-  const { appendDeliverableRevision, rawPool, settings } = useKadaStore();
+  const { appendDeliverableRevision, rawPool, settings, setUnlockOpen } = useKadaStore();
 
-  const activeRev =
-    card.revisions[card.activeRevIndex] ?? card.revisions[0] ?? null;
+  const activeRev = getActiveRevision(card);
   const baseImageUrl = activeRev?.dataUrl ?? "";
 
   const [annotateTool, setAnnotateTool] =
@@ -555,6 +555,9 @@ export function LocalInpaintCanvasTool({
       );
 
       if (!res.success || !res.resultUrl) {
+        if (res.code === "ACCESS_CODE_REQUIRED") {
+          setUnlockOpen(true);
+        }
         throw new Error(res.error || "局部重绘未返回图像，请检查 AI 网关设置");
       }
 
@@ -566,6 +569,8 @@ export function LocalInpaintCanvasTool({
         dataUrl: res.resultUrl,
         width: dims.width || activeRev.width,
         height: dims.height || activeRev.height,
+        inputDataUrl: activeRev.dataUrl,
+        parentRevId: activeRev.revId,
         recipe: {
           workspace: card.sourceWorkspace,
           mode: "local-inpaint",

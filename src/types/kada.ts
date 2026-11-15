@@ -175,24 +175,6 @@ export const BUILTIN_IMAGE_MODELS: ModelOption[] = [
     description: "按次计费 ¥0.2/次 · 商业布光、追光追色与大师影调",
     type: "image",
   },
-  {
-    id: "gpt-image-2.5-flare",
-    name: "GPT Image 2.5 · Flare (¥2.4/次)",
-    description: "按次计费 ¥2.4/次 · 自然光晕与通透肤质表现",
-    type: "image",
-  },
-  {
-    id: "gpt-image-2.5-sunburst",
-    name: "GPT Image 2.5 · Sunburst (¥3.0/次)",
-    description: "按次计费 ¥3.0/次 · 专精追光追色与影楼商业布光",
-    type: "image",
-  },
-  {
-    id: "gpt-image-2",
-    name: "GPT Image 2.0 (¥2.4/次)",
-    description: "按次计费 ¥2.4/次 · 强语义理解与局部精细编辑",
-    type: "image",
-  },
 ];
 
 export const ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS = new Set<string>(
@@ -272,7 +254,7 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   outputFormat: "png",
   canvasBg: "dark",
   autoSaveToDisk: true,
-  settingsSchemaVersion: 4,
+  settingsSchemaVersion: 5,
 };
 
 export interface PinnedThemeAssignment {

@@ -12,6 +12,14 @@
 
 它将多模态 AI 生图能力（主题场景溶图、三视图锁脸复刻、局部涂抹重绘、超清纹理重绘）与**纯本地零消耗的确定性像素引擎**（CIE Lab 毫秒级无损追色、高低频分离真脸回贴、多宫格自动切图、3D 光学机位控制）融合在同一套专业深色审片界面中。
 
+![KADA Studio 主题成片暗房工作台](docs/screenshots/01-theme-production.jpg)
+
+| 本地 CIE Lab 毫秒级无损追色（原片 vs 调色拉线对比） | 自由创作 · Three.js 3D 光学机位与双灯布光仪 |
+| :---: | :---: |
+| ![本地无损调色](docs/screenshots/02-lossless-color.jpg) | ![3D 光学机位器](docs/screenshots/03-creative-3d-optical.jpg) |
+| **九宫格写真自动检测分割线与批量无损切片** | **国内主流 AI 平台一键预设与同源防跨域代理** |
+| ![九宫格自动切图](docs/screenshots/04-grid-crop.jpg) | ![国内网关快捷预设](docs/screenshots/05-gateway-settings.jpg) |
+
 ---
 
 ## 核心特性

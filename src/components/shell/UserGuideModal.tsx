@@ -358,7 +358,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                       右栏：定规格 / 点生成
                     </div>
                     <p className="mt-1 text-[11px] leading-[1.55] text-[#B4B4BE]">
-                      选择模型、比例、分辨率和模式；建议先点 <BtnTag>试跑单张</BtnTag>，满意再批量跑全单。
+                      确认当前配对方案、画幅比例和分辨率；点击 <BtnTag>开始生成</BtnTag> 先出当前这张，或点 <BtnTag>全部 N 张</BtnTag> 批量跑全单。
                     </p>
                   </div>
                 </div>
@@ -379,7 +379,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                     填入即可（通过专用解锁链接进入时已自动保存，不用重复填）。
                   </p>
                   <p>
-                    2. <strong>载入试手素材</strong>：点顶栏右侧 <BtnTag>载入演示客单</BtnTag>，系统会自动填入 5 张影楼演示原图与三视图身份卡，你可以零门槛试跑全流程。
+                    2. <strong>载入试手素材</strong>：点顶栏右侧 <BtnTag>载入演示客单</BtnTag>，系统会自动填入演示客片与客户三视图身份卡，零门槛试跑全流程。
                   </p>
                 </StepBlock>
 
@@ -422,18 +422,18 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
 
                 <StepBlock step="2" title="左栏挑喜欢的商业主题样片">
                   <p>
-                    • 点击左栏任意商业主题（或门店自建主题），展开该套系的几张参考样片（<BtnTag>#1</BtnTag>、<BtnTag>#2</BtnTag>…），选一张光影和构图最贴近的。<br />
-                    • <strong>整单混搭排片</strong>：如果第 1 张客片想配 A 主题、第 2 张想配 B 主题，选好客片和主题后点右栏的 <BtnTag>钉给当前所选 N 张客片</BtnTag>，就能分别锁定。
+                    • 点击左栏任意商业主题（或门店自建主题），进入该主题的子方案页挑选一张光影和构图最贴近的样片（<BtnTag>#1</BtnTag>、<BtnTag>#2</BtnTag>…）。<br />
+                    • <strong>整单混搭排片</strong>：按住 <Kbd>⌘</Kbd> 或勾选多张客片后，可在右栏分别锁定不同主题方案。
                   </p>
                 </StepBlock>
 
-                <StepBlock step="3" title="右栏选套用深度，先试 1 张再批量">
+                <StepBlock step="3" title="右栏核对配对，一键生成">
                   <p>
                     • <BtnTag>智能溶图</BtnTag>（最常用）：锁人物与穿搭，完整替换背景和环境光。<br />
                     • <BtnTag>一键同款</BtnTag>：去掉样片原模特，把客片融进商业样片同款布光与氛围。<br />
-                    • <BtnTag>追光</BtnTag>：原背景与人物不动，只把参考图的光斑、明暗光影投射到客片上。<br />
-                    • <BtnTag>影调</BtnTag>：不动场景和构图，只按参考图进行胶片影调重绘。<br />
-                    • 强烈建议先点右下角 <BtnTag>试跑单张</BtnTag> 看效果，满意后再点 <BtnTag>批量生成</BtnTag> 跑完整单。
+                    • <BtnTag>AI 追光</BtnTag>：原背景与人物不动，只把参考图的光斑、明暗光影投射到客片上。<br />
+                    • <BtnTag>AI 影调</BtnTag>：不动场景和构图，只按参考图进行胶片影调重绘。<br />
+                    • 右栏实时预览「当前客片 → 所选方案」配对，点右下角 <BtnTag>开始生成</BtnTag> 出当前张，或点 <BtnTag>全部 N 张</BtnTag> 跑整单。
                   </p>
                 </StepBlock>
 
@@ -482,7 +482,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                 <StepBlock step="3" title="右栏确认身份锚点并生成">
                   <p>
                     • 右栏 <BtnTag>身份锚点状态</BtnTag> 会显示已锚定的槽位数量，可在 <BtnTag>细节保留补充</BtnTag> 里注明「保留雀斑/酒窝/眼镜」等特征。<br />
-                    • 选好比例与模型后点击生成，出图后同样支持按 <Kbd>\</Kbd> 对比和按 <Kbd>F</Kbd> 五官精修。
+                    • 选好画幅比例与分辨率后点击 <BtnTag>开始复刻</BtnTag>，出图后同样支持按 <Kbd>\</Kbd> 对比和按 <Kbd>F</Kbd> 五官精修。
                   </p>
                 </StepBlock>
               </>

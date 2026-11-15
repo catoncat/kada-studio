@@ -26,7 +26,6 @@ import {
 import { toast } from "sonner";
 import {
   ASPECT_RATIO_OPTIONS,
-  BUILTIN_IMAGE_MODELS,
   RESOLUTION_OPTIONS,
   SAMPLE_STUDIO_ASSETS,
   type AspectRatioOption,
@@ -200,6 +199,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     jobs,
     enqueueGenerationBatch,
     setSettingsOpen,
+    setStageSourceMode,
   } = useKadaStore();
 
   const [creativeMode, setCreativeMode] =
@@ -264,17 +264,6 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [activeWorkspace]);
-
-  const allImageModels = useMemo(() => {
-    const custom = (settings.customModels || []).map((id) => ({
-      id,
-      name: `${id} (自定义)`,
-    }));
-    return [
-      ...BUILTIN_IMAGE_MODELS.map((m) => ({ id: m.id, name: m.name })),
-      ...custom,
-    ];
-  }, [settings.customModels]);
 
   // Compiled optical prompt chips (100% transparent & editable)
   const compiledCameraChip = useMemo(
@@ -396,23 +385,19 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     [jobs]
   );
 
-  const hasCreativeDeliverables = useMemo(
-    () => deliverables.some((d) => d.sourceWorkspace === "creative"),
-    [deliverables]
-  );
-
   // Handlers: Originals Queue
-  const handleAddOriginalFiles = useCallback(async (files: File[]) => {
-    if (files.length === 0) return;
-    const loaded = await Promise.all(
-      files.map((f) => fileToRawPhotoItem(f).catch(() => null))
-    );
-    const valid = loaded.filter((x): x is NonNullable<typeof x> => x !== null);
-    if (valid.length === 0) return;
+  const handleAddOriginalFiles = useCallback(
+    async (files: File[]) => {
+      if (files.length === 0) return;
+      const loaded = await Promise.all(
+        files.map((f) => fileToRawPhotoItem(f).catch(() => null))
+      );
+      const valid = loaded.filter(
+        (x): x is NonNullable<typeof x> => x !== null
+      );
+      if (valid.length === 0) return;
 
-    setOriginals((prev) => [
-      ...prev,
-      ...valid.map((item) => ({
+      const created: CreativeOriginalItem[] = valid.map((item) => ({
         id: createKadaId("c-orig"),
         name: item.name,
         dataUrl: item.dataUrl,
@@ -420,10 +405,14 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         height: item.height,
         customPrompt: "",
         expanded: false,
-      })),
-    ]);
-    toast.success(`已加入 ${valid.length} 张原图`);
-  }, []);
+      }));
+      setOriginals((prev) => [...prev, ...created]);
+      setSelectedOrigId(created[0].id);
+      setStageSourceMode("preview");
+      toast.success(`已加入 ${valid.length} 张原图`);
+    },
+    [setStageSourceMode]
+  );
 
   const handleImportFromRawPool = useCallback(() => {
     if (rawPool.length === 0) {
@@ -435,31 +424,31 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         ? rawPool.filter((r) => selectedRawIds.includes(r.id))
         : rawPool;
 
-    setOriginals((prev) => {
-      const existingRawIds = new Set(
-        prev.map((o) => o.rawPoolId).filter(Boolean)
-      );
-      const fresh = sourceItems
-        .filter((r) => !existingRawIds.has(r.id))
-        .map<CreativeOriginalItem>((r) => ({
-          id: createKadaId("c-orig"),
-          rawPoolId: r.id,
-          name: r.name,
-          dataUrl: r.dataUrl,
-          width: r.width,
-          height: r.height,
-          customPrompt: "",
-          expanded: false,
-        }));
+    const existingRawIds = new Set(
+      originals.map((o) => o.rawPoolId).filter(Boolean)
+    );
+    const fresh = sourceItems
+      .filter((r) => !existingRawIds.has(r.id))
+      .map<CreativeOriginalItem>((r) => ({
+        id: createKadaId("c-orig"),
+        rawPoolId: r.id,
+        name: r.name,
+        dataUrl: r.dataUrl,
+        width: r.width,
+        height: r.height,
+        customPrompt: "",
+        expanded: false,
+      }));
 
-      if (fresh.length === 0) {
-        toast.info("客片池中的照片已在当前原图队列中");
-        return prev;
-      }
-      toast.success(`已从客片池调入 ${fresh.length} 张原片`);
-      return [...prev, ...fresh];
-    });
-  }, [rawPool, selectedRawIds]);
+    if (fresh.length === 0) {
+      toast.info("客片池中的照片已在当前原图队列中");
+      return;
+    }
+    setOriginals((prev) => [...prev, ...fresh]);
+    setSelectedOrigId(fresh[0].id);
+    setStageSourceMode("preview");
+    toast.success(`已从客片池调入 ${fresh.length} 张原片`);
+  }, [rawPool, selectedRawIds, originals, setStageSourceMode]);
 
   const handleLoadTestOriginals = useCallback(async () => {
     setLoadingSampleOrigs(true);
@@ -478,27 +467,27 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           SAMPLE_STUDIO_ASSETS.warmCinemaSample.name
         ),
       ]);
-      setOriginals((prev) => [
-        ...prev,
-        {
-          id: createKadaId("c-orig"),
-          name: p1.name,
-          dataUrl: p1.dataUrl,
-          width: p1.width,
-          height: p1.height,
-          customPrompt: "",
-          expanded: false,
-        },
-        {
-          id: createKadaId("c-orig"),
-          name: p2.name,
-          dataUrl: p2.dataUrl,
-          width: p2.width,
-          height: p2.height,
-          customPrompt: "",
-          expanded: false,
-        },
-      ]);
+      const firstOrig: CreativeOriginalItem = {
+        id: createKadaId("c-orig"),
+        name: p1.name,
+        dataUrl: p1.dataUrl,
+        width: p1.width,
+        height: p1.height,
+        customPrompt: "",
+        expanded: false,
+      };
+      const secondOrig: CreativeOriginalItem = {
+        id: createKadaId("c-orig"),
+        name: p2.name,
+        dataUrl: p2.dataUrl,
+        width: p2.width,
+        height: p2.height,
+        customPrompt: "",
+        expanded: false,
+      };
+      setOriginals((prev) => [...prev, firstOrig, secondOrig]);
+      setSelectedOrigId(firstOrig.id);
+      setStageSourceMode("preview");
       const demoSlot: CreativeReferenceSlot = {
         id: createKadaId("c-ref"),
         name: refSample.name,
@@ -513,7 +502,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     } finally {
       setLoadingSampleOrigs(false);
     }
-  }, []);
+  }, [setStageSourceMode]);
 
   // Handlers: Reference Slots (0..6)
   const handleAddReferenceFiles = useCallback(
@@ -1091,6 +1080,18 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     [originals, selectedOrigId]
   );
 
+  const activeOrigDeliverables = useMemo(
+    () =>
+      activeOriginal
+        ? deliverables.filter(
+            (d) =>
+              d.sourceWorkspace === "creative" &&
+              d.compareBaseUrl === activeOriginal.dataUrl
+          )
+        : [],
+    [deliverables, activeOriginal]
+  );
+
   const previewImageForOptical =
     activeOriginal?.dataUrl ??
     refSlots[0]?.dataUrl ??
@@ -1202,12 +1203,14 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                   <div className="max-h-[224px] space-y-1 overflow-y-auto pr-0.5">
                     {originals.map((orig, idx) => {
                       const hasCustom = Boolean(orig.customPrompt.trim());
-                      const isOrigActive =
-                        originals.length > 1 && activeOriginal?.id === orig.id;
+                      const isOrigActive = activeOriginal?.id === orig.id;
                       return (
                         <div
                           key={orig.id}
-                          onClick={() => setSelectedOrigId(orig.id)}
+                          onClick={() => {
+                            setSelectedOrigId(orig.id);
+                            setStageSourceMode("preview");
+                          }}
                           className={`cursor-pointer rounded-[2px] border bg-[#141416] p-1.5 transition-colors ${
                             isOrigActive
                               ? "border-[#C89352]"
@@ -1624,21 +1627,18 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         <StudioReviewStage
           emptyHint={
             creativeMode === "multi-image"
-              ? "自由创作暗房 · 左侧导入原图与参考控制槽，右侧挂载 3D 光学机位或风格词库后开始生成；满意方案可在顶栏一键「存为门店主题」反哺量产"
-              : "文生图样片研发 · 左侧点选商业置景/九宫格灵感模板，右侧叠加光学机位与风格词一键抽卡试片"
+              ? "左侧导入原图与参考控制槽，右侧叠加光学机位或风格词库后开始生成"
+              : "左侧点选灵感模板，右侧叠加光学机位与风格词抽卡试片"
           }
           stagePreviewOverride={
-            !hasCreativeDeliverables &&
-            creativeMode === "multi-image" &&
-            activeOriginal
+            creativeMode === "multi-image" && activeOriginal
               ? {
                   url: activeOriginal.dataUrl,
                   title: activeOriginal.name,
-                  subtitle:
-                    refSlots.length > 0
-                      ? `已挂载参考控制 · ${topologyStats.summary}`
-                      : "可在左栏挂载参考样片/姿态骨架，或在右栏叠加 3D 光学机位后开始生成",
-                  badge: "待创作原图预审",
+                  badge: "当前原图",
+                  tabLabel: "当前原图",
+                  relatedDeliverableId: activeOrigDeliverables[0]?.id ?? null,
+                  relatedDeliverableCount: activeOrigDeliverables.length,
                 }
               : null
           }
@@ -1864,12 +1864,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               className="w-full resize-y rounded-[2px] border border-[#262629] bg-[#111113] p-2 text-[11px] leading-[16px] text-[#E4E4E8] placeholder:text-[#686870] focus:border-[#C89352] focus:outline-none"
             />
 
-            <div className="flex items-center justify-between text-[10px] text-[#787880]">
-              <span>
-                {compiledCameraChip || compiledLightingChip
-                  ? "生成时将透明拼入上方光学胶囊子句"
-                  : "可叠加右上光学机位、风格词或 ⌘J 导演助手"}
-              </span>
+            <div className="flex items-center justify-end text-[10px] text-[#787880]">
               <span className="dcc-mono">{combinedBasePrompt.length} 字</span>
             </div>
           </PanelSection>
@@ -1877,22 +1872,6 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           {/* Output Specifications */}
           <PanelSection title="输出规格">
             <div className="space-y-2">
-              <div className="space-y-1">
-                <label className="block text-[11px] text-[#B4B4BC]">
-                  图像生成模型
-                </label>
-                <DccSelect
-                  ariaLabel="图像生成模型"
-                  value={settings.imageModelId}
-                  onChange={(modelId) => updateSettings({ imageModelId: modelId })}
-                  options={allImageModels.map((m) => ({
-                    value: m.id,
-                    label: m.name,
-                  }))}
-                  className="w-full"
-                />
-              </div>
-
               <div className="space-y-1">
                 <label className="block text-[11px] text-[#B4B4BC]">
                   输出画幅比例

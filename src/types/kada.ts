@@ -156,59 +156,23 @@ export interface ModelOption {
 }
 
 export const MODEL_ALIAS_MAP: Record<string, string> = {
-  im_15: "gemini-nano-banana-2.1",
+  im_15: "gpt-image-2.6-flare",
   im_17: "gpt-image-2.6-flare",
-  im_25_sunburst: "gpt-image-2.5-sunburst",
-  im_seedream_pro: "gemini-3-pro-image-preview",
+  im_25_sunburst: "gpt-image-2.6-sunburst",
+  im_seedream_pro: "gpt-image-2.6-sunburst",
 };
 
 export const BUILTIN_IMAGE_MODELS: ModelOption[] = [
   {
     id: "gpt-image-2.6-flare",
-    name: "Flare 2.6 旗舰版",
-    description: "新一代商业精修旗舰模型",
+    name: "GPT Image 2.6 · Flare",
+    description: "商业人像精修与自然肤质质感主力模型",
     type: "image",
   },
   {
     id: "gpt-image-2.6-sunburst",
-    name: "Sunburst 2.6 旗舰版",
-    description: "新一代追光追色与大师级影调",
-    type: "image",
-  },
-  {
-    id: "gpt-image-2.5-flare",
-    name: "Flare 2.5 质感版",
-    description: "自然光晕与通透肤质表现",
-    type: "image",
-  },
-  {
-    id: "gpt-image-2.5-sunburst",
-    name: "Sunburst 2.5 光影版",
-    description: "专精追光追色与影楼商业布光",
-    type: "image",
-  },
-  {
-    id: "gpt-image-2",
-    name: "GPT Image 2.0",
-    description: "强语义理解与局部精细编辑",
-    type: "image",
-  },
-  {
-    id: "gemini-nano-banana-2.1",
-    name: "KADA 2.1 (Nano Banana)",
-    description: "商业摄影修图与风格迁移主力模型",
-    type: "image",
-  },
-  {
-    id: "gemini-3.1-flash-image-preview",
-    name: "Gemini 3.1 Flash 生图",
-    description: "极速高性价比文生图与图生图",
-    type: "image",
-  },
-  {
-    id: "gemini-3-pro-image-preview",
-    name: "Gemini 3 Pro 精绘版",
-    description: "复杂构图、高精度细节与人像质感",
+    name: "GPT Image 2.6 · Sunburst",
+    description: "商业布光、追光追色与大师影调模型",
     type: "image",
   },
 ];
@@ -216,35 +180,39 @@ export const BUILTIN_IMAGE_MODELS: ModelOption[] = [
 export const BUILTIN_TEXT_MODELS: ModelOption[] = [
   {
     id: "gpt-4o-mini",
-    name: "GPT-4o mini (多模态识图)",
-    description: "高速低延迟视觉反推与提示词编译",
-    type: "text",
-  },
-  {
-    id: "gemini-2.5-flash",
-    name: "Gemini 2.5 Flash (视觉导演)",
-    description: "细腻光影分析与多轮中文提示词推演",
-    type: "text",
-  },
-  {
-    id: "gemini-3.1-flash-image-preview",
-    name: "Gemini 3.1 Flash (多模态兼容)",
-    description: "单网关免切换视觉理解与识词",
-    type: "text",
-  },
-  {
-    id: "gemini-3-pro-image-preview",
-    name: "Gemini 3 Pro (深度光影解析)",
-    description: "高精度商业摄影布光与构图拆解",
+    name: "GPT-4o mini",
+    description: "高速多模态识图与提示词编译",
     type: "text",
   },
   {
     id: "gpt-4o",
-    name: "GPT-4o (旗舰视觉分析)",
-    description: "复杂多参考图角色分工与指令编排",
+    name: "GPT-4o",
+    description: "多参考图视觉解析与指令编排",
+    type: "text",
+  },
+  {
+    id: "gemini-2.5-flash",
+    name: "Gemini 2.5 Flash",
+    description: "光影分析与多轮中文提示词推演",
     type: "text",
   },
 ];
+
+export const KNOWN_MODEL_LABELS: Record<string, string> = {
+  "gpt-image-2.6-flare": "GPT Image 2.6 · Flare",
+  "gpt-image-2.6-sunburst": "GPT Image 2.6 · Sunburst",
+  "gpt-4o-mini": "GPT-4o mini",
+  "gpt-4o": "GPT-4o",
+  "gemini-2.5-flash": "Gemini 2.5 Flash",
+  "local-compiler": "本地提示词编译器",
+};
+
+export function formatModelDisplayName(modelId: string): string {
+  const clean = (modelId || "").trim();
+  if (!clean) return "GPT Image 2.6 · Flare";
+  const resolved = MODEL_ALIAS_MAP[clean] || clean;
+  return KNOWN_MODEL_LABELS[resolved] || resolved;
+}
 
 export interface KadaSettings {
   apiMode: "direct" | "proxy";
@@ -254,6 +222,7 @@ export interface KadaSettings {
   imageModelId: string;
   textModelId: string;
   customModels: string[];
+  customTextModels?: string[];
   ratio: AspectRatioOption;
   resolution: ResolutionOption;
   concurrency: number;
@@ -271,13 +240,14 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   imageModelId: "gpt-image-2.6-flare",
   textModelId: "gpt-4o-mini",
   customModels: [],
+  customTextModels: [],
   ratio: "3:4",
   resolution: "2K",
   concurrency: 3,
   outputFormat: "png",
   canvasBg: "dark",
   autoSaveToDisk: true,
-  settingsSchemaVersion: 2,
+  settingsSchemaVersion: 3,
 };
 
 export interface PinnedThemeAssignment {

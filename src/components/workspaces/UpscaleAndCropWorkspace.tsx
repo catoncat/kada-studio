@@ -24,7 +24,6 @@ import {
 import {
   DccButton,
   DccCheckbox,
-  DccSelect,
   EmptyDropZone,
   PanelSection,
   ScrubSlider,
@@ -48,7 +47,6 @@ import {
   urlToRawPhotoItem,
 } from "@/lib/idb";
 import {
-  BUILTIN_IMAGE_MODELS,
   SAMPLE_STUDIO_ASSETS,
   type DeliverableCard,
   type RawPhotoItem,
@@ -216,10 +214,6 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     useState<RedrawStrengthTier>("standard");
   const [keepFaceFidelity, setKeepFaceFidelity] = useState(true);
   const [enhanceTexture, setEnhanceTexture] = useState(true);
-  const [selectedUpscaleModelId, setSelectedUpscaleModelId] = useState<
-    string | null
-  >(null);
-  const upscaleModelId = selectedUpscaleModelId || settings.imageModelId;
   const [upscaleFormat, setUpscaleFormat] = useState<ExportFormatChoice>(
     settings.outputFormat === "jpg" ? "jpg" : "png"
   );
@@ -270,17 +264,6 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [pendingUpscaleDeliverableIds, deliverables, clearPendingUpscaleDeliverables]);
-
-  const modelOptions = useMemo(() => {
-    const known = new Set(BUILTIN_IMAGE_MODELS.map((m) => m.id));
-    const extras = settings.customModels
-      .filter((id) => id && !known.has(id))
-      .map((id) => ({ value: id, label: `${id} (自定义)` }));
-    return [
-      ...BUILTIN_IMAGE_MODELS.map((m) => ({ value: m.id, label: m.name })),
-      ...extras,
-    ];
-  }, [settings.customModels]);
 
   // Resolve real-time status & upscaled output per queue item
   const resolvedUpscaleItems = useMemo(() => {
@@ -503,12 +486,12 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         enhanceTexture,
         ratio: "auto",
         resolution,
-        modelId: upscaleModelId,
+        modelId: settings.imageModelId,
       },
       recipe: {
         workspace: "upscale-crop",
         mode: "high-definition-redraw",
-        modelId: upscaleModelId,
+        modelId: settings.imageModelId,
         ratio: "auto",
         resolution,
       },
@@ -543,7 +526,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     redrawStrength,
     keepFaceFidelity,
     enhanceTexture,
-    upscaleModelId,
+    settings.imageModelId,
     enqueueGenerationBatch,
   ]);
 
@@ -1735,24 +1718,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                 </div>
               </PanelSection>
 
-              <PanelSection title="模型与导出格式">
-                <div className="space-y-1">
-                  <span className="block text-[11px] text-[#B4B4BC]">
-                    图像模型
-                  </span>
-                  <DccSelect
-                    ariaLabel="超清重绘图像模型"
-                    value={upscaleModelId}
-                    onChange={setSelectedUpscaleModelId}
-                    options={modelOptions}
-                    className="w-full"
-                  />
-                </div>
-
-                <div className="space-y-1.5 pt-1">
-                  <span className="block text-[11px] text-[#B4B4BC]">
-                    导出格式
-                  </span>
+              <PanelSection title="导出格式">
+                <div className="space-y-1.5">
                   <SegmentedControl<ExportFormatChoice>
                     fullWidth
                     size="sm"

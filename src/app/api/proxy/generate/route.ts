@@ -534,7 +534,7 @@ async function executeWithDualProtocol(options: {
 
 function isModelOfflineOrMissingError(status: number, errText: string): boolean {
   if (status === 404 || status === 503) return true;
-  return /model_not_found|no available channel|does not exist|无可用渠道|模型不存在/i.test(
+  return /no access to model|not authorized for model|model_not_found|no available channel|does not exist|unsupported model|无可用渠道|模型不存在|无权访问|没有权限访问/i.test(
     errText
   );
 }
@@ -697,7 +697,6 @@ export async function POST(req: NextRequest) {
     if (
       !attempt.ok &&
       !req.signal.aborted &&
-      BUILTIN_IMAGE_MODELS.some((m) => m.id === executedModel) &&
       isModelOfflineOrMissingError(
         attempt.status,
         `${attempt.error}\n${attempt.rawErrorText}`

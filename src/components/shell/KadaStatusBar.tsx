@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useKadaStore } from "@/store/kada-store";
+import { formatModelDisplayName } from "@/types/kada";
 
 export function KadaStatusBar() {
   const {
@@ -42,8 +43,15 @@ export function KadaStatusBar() {
 
         <span className="h-2.5 w-[1px] shrink-0 bg-[#262629]" />
 
-        <span className="dcc-mono flex items-center gap-1.5 truncate">
-          <span className="truncate">模型: {settings.imageModelId}</span>
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          title={`当前生图模型: ${settings.imageModelId} · 点击打开偏好设置 (⌘,)`}
+          className="dcc-mono flex items-center gap-1.5 truncate hover:text-[#DCDCE0] transition-colors"
+        >
+          <span className="truncate">
+            模型: {formatModelDisplayName(settings.imageModelId)}
+          </span>
           {latencyText && (
             <span
               className={
@@ -53,7 +61,7 @@ export function KadaStatusBar() {
               {latencyText}
             </span>
           )}
-        </span>
+        </button>
 
         <span className="h-2.5 w-[1px] shrink-0 bg-[#262629]" />
 

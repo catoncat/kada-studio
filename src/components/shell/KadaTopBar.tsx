@@ -241,7 +241,7 @@ export function KadaTopBar() {
             type="button"
             disabled={isLoadingSampleOrder}
             onClick={handleLoadSample}
-            title="一键载入 5 张影楼演示原图与三视图身份卡"
+            title="一键载入演示客片与三视图身份卡"
             className="inline-flex h-[22px] items-center gap-1 rounded-[2px] border border-[#2C2C30] bg-[#202024] px-2 text-[11px] text-[#C8C8D0] hover:border-[#424248] hover:bg-[#26262B] hover:text-[#F0F0F4] disabled:opacity-45 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
           >
             {isLoadingSampleOrder && (

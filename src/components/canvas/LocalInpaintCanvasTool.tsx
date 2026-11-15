@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  BUILTIN_IMAGE_MODELS,
   RESOLUTION_OPTIONS,
   type DeliverableCard,
   type LocalEditAnnotateTool,
@@ -264,7 +263,6 @@ export function LocalInpaintCanvasTool({
   const [localRefs, setLocalRefs] = useState<LocalRefAsset[]>([]);
   const [extraNote, setExtraNote] = useState<string>("");
 
-  const [modelId, setModelId] = useState<string>(settings.imageModelId);
   const [resolution, setResolution] = useState<ResolutionOption>(
     settings.resolution
   );
@@ -418,19 +416,6 @@ export function LocalInpaintCanvasTool({
     return Array.from(set).sort((a, b) => a - b);
   }, [strokes]);
 
-  const modelOptions = useMemo(() => {
-    const base = BUILTIN_IMAGE_MODELS.map((m) => ({
-      value: m.id,
-      label: m.name,
-    }));
-    for (const customId of settings.customModels) {
-      if (!base.some((b) => b.value === customId)) {
-        base.push({ value: customId, label: `${customId} (自定义)` });
-      }
-    }
-    return base;
-  }, [settings.customModels]);
-
   const handleUploadLocalRef = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
@@ -563,7 +548,7 @@ export function LocalInpaintCanvasTool({
           prompt: finalInputPrompt,
           ratio: "auto",
           resolution,
-          modelId,
+          modelId: settings.imageModelId,
           signal: controller.signal,
         },
         settings
@@ -1002,19 +987,8 @@ export function LocalInpaintCanvasTool({
           </PanelSection>
 
           {/* E1 Generation Specs */}
-          <PanelSection title="重绘模型与规格" defaultOpen>
+          <PanelSection title="重绘规格" defaultOpen>
             <div className="space-y-2">
-              <div className="space-y-1">
-                <label className="block text-[11px] text-[#9E9EA6]">
-                  图像生成模型
-                </label>
-                <DccSelect
-                  value={modelId}
-                  onChange={setModelId}
-                  options={modelOptions}
-                />
-              </div>
-
               <div className="space-y-1">
                 <label className="block text-[11px] text-[#9E9EA6]">
                   输出分辨率

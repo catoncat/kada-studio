@@ -1,5 +1,7 @@
 import {
+  BUILTIN_IMAGE_MODELS,
   DEFAULT_KADA_SETTINGS,
+  MODEL_ALIAS_MAP,
   type AspectRatioOption,
   type CustomCommercialTheme,
   type CustomCommercialThemeVariant,
@@ -21,7 +23,7 @@ export const SESSION_STORE_NAME = "kada_session_v1";
 export const CUSTOM_THEMES_STORE_NAME = "kada_custom_themes_v1";
 export const DIR_HANDLES_STORE_NAME = "kada_dir_handles_v1";
 export const SETTINGS_STORAGE_KEY = "kada_settings_v1";
-export const CURRENT_SETTINGS_SCHEMA_VERSION = 2;
+export const CURRENT_SETTINGS_SCHEMA_VERSION = 3;
 
 export const MAX_PERSISTED_DELIVERABLES = 80;
 
@@ -321,16 +323,53 @@ export function loadKadaSettings(
     const hasCustomEndpoint =
       Boolean(cleanEndpoint) && cleanEndpoint !== DEFAULT_KADA_SETTINGS.endpoint;
 
-    let migratedImageModelId = parsed.imageModelId || fallback.imageModelId;
-    let shouldPersistMigration = false;
-    if (prevVersion < CURRENT_SETTINGS_SCHEMA_VERSION) {
-      shouldPersistMigration = true;
-      if (
-        !hasCustomEndpoint &&
-        (!parsed.imageModelId || parsed.imageModelId === "gemini-nano-banana-2.1")
-      ) {
-        migratedImageModelId = "gpt-image-2.6-flare";
+    let cleanCustomModels = Array.isArray(parsed.customModels)
+      ? parsed.customModels
+          .map((x) => (typeof x === "string" ? x.trim() : ""))
+          .filter(Boolean)
+      : fallback.customModels;
+
+    let cleanCustomTextModels = Array.isArray(parsed.customTextModels)
+      ? parsed.customTextModels
+          .map((x) => (typeof x === "string" ? x.trim() : ""))
+          .filter(Boolean)
+      : fallback.customTextModels ?? [];
+
+    const rawTextModelId = (parsed.textModelId || fallback.textModelId).trim();
+    if (
+      prevVersion < CURRENT_SETTINGS_SCHEMA_VERSION &&
+      rawTextModelId &&
+      cleanCustomModels.includes(rawTextModelId)
+    ) {
+      if (!cleanCustomTextModels.includes(rawTextModelId)) {
+        cleanCustomTextModels = [...cleanCustomTextModels, rawTextModelId];
       }
+      if ((parsed.imageModelId || "").trim() !== rawTextModelId) {
+        cleanCustomModels = cleanCustomModels.filter(
+          (id) => id !== rawTextModelId
+        );
+      }
+    }
+
+    const rawModelId = (parsed.imageModelId || fallback.imageModelId).trim();
+    let migratedImageModelId = MODEL_ALIAS_MAP[rawModelId] || rawModelId;
+    let shouldPersistMigration = prevVersion < CURRENT_SETTINGS_SCHEMA_VERSION;
+
+    const isKnownBuiltinImage = BUILTIN_IMAGE_MODELS.some(
+      (m) => m.id === migratedImageModelId
+    );
+    const isCustomModel = cleanCustomModels.includes(migratedImageModelId);
+
+    if (
+      prevVersion < CURRENT_SETTINGS_SCHEMA_VERSION &&
+      !hasCustomEndpoint &&
+      !isKnownBuiltinImage &&
+      !isCustomModel
+    ) {
+      migratedImageModelId = DEFAULT_KADA_SETTINGS.imageModelId;
+      shouldPersistMigration = true;
+    } else if (migratedImageModelId !== parsed.imageModelId) {
+      shouldPersistMigration = true;
     }
 
     const nextSettings: KadaSettings = {
@@ -342,9 +381,8 @@ export function loadKadaSettings(
           : fallback.accessCode,
       imageModelId: migratedImageModelId,
       concurrency,
-      customModels: Array.isArray(parsed.customModels)
-        ? parsed.customModels.filter((x): x is string => typeof x === "string")
-        : fallback.customModels,
+      customModels: cleanCustomModels,
+      customTextModels: cleanCustomTextModels,
       settingsSchemaVersion: CURRENT_SETTINGS_SCHEMA_VERSION,
     };
 

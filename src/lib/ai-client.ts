@@ -707,9 +707,9 @@ function buildAgentModelCandidates(
   const candidates = [
     preferredModelId?.trim(),
     settings.textModelId?.trim(),
-    "gemini-2.5-flash",
-    "gemini-3.1-flash-image-preview",
     "gpt-4o-mini",
+    "gpt-4o",
+    "gemini-2.5-flash",
   ].filter((m): m is string => Boolean(m));
 
   return Array.from(new Set(candidates.map((m) => resolveModelId(m))));
@@ -865,7 +865,7 @@ export async function executeKadaAgent(
         success: true,
         response: local.response,
         optimizedPrompt: local.optimizedPrompt,
-        model: primaryModel,
+        model: "local-compiler",
         routeUsed: "local-fallback",
         usedFallback: true,
         elapsedMs: Date.now() - startedAt,
@@ -957,7 +957,7 @@ export async function executeKadaAgent(
     success: true,
     response: fallback.response,
     optimizedPrompt: fallback.optimizedPrompt,
-    model: primaryModel,
+    model: "local-compiler",
     routeUsed: "local-fallback",
     usedFallback: true,
     elapsedMs: Date.now() - startedAt,

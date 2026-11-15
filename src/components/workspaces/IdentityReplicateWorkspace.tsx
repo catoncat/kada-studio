@@ -24,7 +24,6 @@ import {
 import { toast } from "sonner";
 import {
   ASPECT_RATIO_OPTIONS,
-  BUILTIN_IMAGE_MODELS,
   RESOLUTION_OPTIONS,
   SAMPLE_STUDIO_ASSETS,
   type AspectRatioOption,
@@ -164,6 +163,7 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
     updateSettings,
     enqueueGenerationBatch,
     jobs,
+    setStageSourceMode,
   } = useKadaStore();
 
   // 模块私有目标样片队列（严格隔离，绝不混入全局 rawPool）
@@ -184,23 +184,6 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
   const activeUploadSlotRef = useRef<IdentitySlotKey>("face");
   const sampleFileInputRef = useRef<HTMLInputElement>(null);
   const queueDragDepthRef = useRef(0);
-
-  const modelOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const m of BUILTIN_IMAGE_MODELS) {
-      map.set(m.id, m.name);
-    }
-    for (const customId of settings.customModels) {
-      const cleaned = customId.trim();
-      if (cleaned && !map.has(cleaned)) {
-        map.set(cleaned, `${cleaned} (自定义)`);
-      }
-    }
-    return Array.from(map.entries()).map(([value, label]) => ({
-      value,
-      label,
-    }));
-  }, [settings.customModels]);
 
   const activeReplicateJobs = useMemo(
     () =>
@@ -332,9 +315,11 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
         setTargetSamples((prev) =>
           [...prev, ...validItems].slice(0, MAX_TARGET_SAMPLES)
         );
+        setSelectedSampleId(validItems[0].id);
+        setStageSourceMode("preview");
       }
     },
-    [targetSamples.length]
+    [targetSamples.length, setStageSourceMode]
   );
 
   const appendBuiltinSamples = useCallback(
@@ -378,8 +363,12 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
         const deduped = loaded.filter((item) => !seen.has(item.dataUrl));
         return [...prev, ...deduped].slice(0, MAX_TARGET_SAMPLES);
       });
+      if (loaded.length > 0) {
+        setSelectedSampleId(loaded[0].id);
+        setStageSourceMode("preview");
+      }
     },
-    [targetSamples]
+    [targetSamples, setStageSourceMode]
   );
 
   const handleLoadDemoArchive = useCallback(async () => {
@@ -570,17 +559,25 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
     [identityCard]
   );
 
-  const activeSample = useMemo(
-    () =>
-      targetSamples.find((s) => s.id === selectedSampleId) ??
-      targetSamples[0] ??
-      null,
-    [targetSamples, selectedSampleId]
-  );
+  const activeSampleIndex = useMemo(() => {
+    if (targetSamples.length === 0) return -1;
+    const idx = targetSamples.findIndex((s) => s.id === selectedSampleId);
+    return idx >= 0 ? idx : 0;
+  }, [targetSamples, selectedSampleId]);
 
-  const hasReplicateDeliverables = useMemo(
-    () => deliverables.some((d) => d.sourceWorkspace === "replicate"),
-    [deliverables]
+  const activeSample =
+    activeSampleIndex >= 0 ? targetSamples[activeSampleIndex] ?? null : null;
+
+  const activeSampleDeliverables = useMemo(
+    () =>
+      activeSample
+        ? deliverables.filter(
+            (d) =>
+              d.sourceWorkspace === "replicate" &&
+              d.compareBaseUrl === activeSample.dataUrl
+          )
+        : [],
+    [deliverables, activeSample]
   );
 
   return (
@@ -944,7 +941,10 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
                     return (
                       <div
                         key={sample.id}
-                        onClick={() => setSelectedSampleId(sample.id)}
+                        onClick={() => {
+                          setSelectedSampleId(sample.id);
+                          setStageSourceMode("preview");
+                        }}
                         className={`group flex cursor-pointer flex-col rounded-[2px] border bg-[#111113] overflow-hidden transition-colors ${
                           isSampleActive
                             ? "border-[#C89352]"
@@ -1014,16 +1014,16 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
       {/* ================================================================== */}
       <main className="flex-1 min-w-0 min-h-0 flex flex-col">
         <StudioReviewStage
-          emptyHint="左侧锁入客户三视图并添加目标样片，一键批量换人复刻"
+          emptyHint="左侧锁入客户三视图并添加目标样片，一键换人复刻"
           stagePreviewOverride={
-            !hasReplicateDeliverables && activeSample
+            activeSample
               ? {
                   url: activeSample.dataUrl,
                   title: activeSample.name,
-                  subtitle: hasAnyIdentity
-                    ? "左侧已就绪客户三视图身份锚点 · 点击「试跑」或右下角「批量锁脸复刻」将客户真脸复刻至该样片"
-                    : "请先在左上角传入客户三视图身份锚点，再点击「试跑」或「批量锁脸复刻」",
-                  badge: "目标样片预审",
+                  badge: "目标样片",
+                  tabLabel: "当前样片",
+                  relatedDeliverableId: activeSampleDeliverables[0]?.id ?? null,
+                  relatedDeliverableCount: activeSampleDeliverables.length,
                 }
               : null
           }
@@ -1091,12 +1091,6 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
                 );
               })}
             </div>
-
-            {!identityCard.face && hasAnyIdentity && (
-              <div className="text-[10px] leading-[14px] text-[#9E9EA6] px-0.5">
-                未设「正面脸」锚点，建议补充以支持成片画布按 F 键对齐擦回真脸。
-              </div>
-            )}
           </PanelSection>
 
           {/* 2. 细节保留补充 (可选) */}
@@ -1140,22 +1134,6 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
           <PanelSection title="输出规格">
             <div className="space-y-2">
               <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] text-[#B4B4BC]">图像模型</label>
-                  <span className="dcc-mono text-[10px] text-[#686870]">
-                    并发 {settings.concurrency} 路
-                  </span>
-                </div>
-                <DccSelect
-                  ariaLabel="图像模型"
-                  value={settings.imageModelId}
-                  onChange={(modelId) => updateSettings({ imageModelId: modelId })}
-                  options={modelOptions}
-                  className="w-full"
-                />
-              </div>
-
-              <div className="space-y-1">
                 <label className="block text-[11px] text-[#B4B4BC]">
                   画幅比例
                 </label>
@@ -1190,12 +1168,6 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
 
         {/* 底部固定主动作栏 */}
         <div className="shrink-0 border-t border-[#0B0B0C] bg-[#18181A] p-2.5 space-y-1.5">
-          {disabledReason && (
-            <div className="text-[10px] leading-[14px] text-[#9E9EA6]">
-              {disabledReason}
-            </div>
-          )}
-
           {activeReplicateJobs.length > 0 && (
             <div className="flex items-center justify-between text-[10px] text-[#C89352] dcc-mono">
               <span>队列运行中</span>
@@ -1205,34 +1177,39 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
 
           <div className="flex items-center gap-1.5">
             <DccButton
-              variant="secondary"
-              size="md"
-              disabled={!canSubmit}
-              loading={Boolean(activeSample && runningSampleId === activeSample.id)}
-              icon={<Play className="h-3 w-3" />}
-              onClick={() => activeSample && handleRunSingle(activeSample)}
-              title={
-                activeSample
-                  ? `试跑当前样片：${activeSample.name}`
-                  : "请先添加目标样片"
-              }
-              className="shrink-0 px-2.5"
-            >
-              试跑单张
-            </DccButton>
-
-            <DccButton
               variant="primary"
               size="md"
-              disabled={!canSubmit}
-              loading={isSubmittingBatch}
-              icon={<Layers className="h-3.5 w-3.5" />}
-              onClick={handleRunBatch}
-              title={disabledReason || `批量锁脸复刻 ${targetSamples.length} 张样片`}
+              disabled={!canSubmit || !activeSample}
+              loading={Boolean(activeSample && runningSampleId === activeSample.id)}
+              icon={<Play className="h-3.5 w-3.5 fill-current" />}
+              onClick={() => activeSample && handleRunSingle(activeSample)}
+              title={
+                disabledReason ||
+                (activeSample
+                  ? `复刻当前样片：${activeSample.name}`
+                  : "请先添加目标样片")
+              }
               className="flex-1 min-w-0"
             >
-              {`批量锁脸复刻 (${targetSamples.length})`}
+              {activeSample
+                ? `开始复刻 (#${String(activeSampleIndex + 1).padStart(2, "0")})`
+                : "开始复刻"}
             </DccButton>
+
+            {targetSamples.length > 1 && (
+              <DccButton
+                variant="secondary"
+                size="md"
+                disabled={!canSubmit}
+                loading={isSubmittingBatch}
+                icon={<Layers className="h-3.5 w-3.5" />}
+                onClick={handleRunBatch}
+                title={disabledReason || `批量锁脸复刻全部 ${targetSamples.length} 张样片`}
+                className="shrink-0 px-2.5"
+              >
+                {`全部 ${targetSamples.length} 张`}
+              </DccButton>
+            )}
           </div>
         </div>
       </aside>

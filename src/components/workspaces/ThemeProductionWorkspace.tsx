@@ -2,8 +2,9 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
+  ArrowRight,
   Check,
-  ChevronDown,
   ChevronRight,
   Download,
   FolderUp,
@@ -23,7 +24,6 @@ import {
 import { toast } from "sonner";
 import {
   ASPECT_RATIO_OPTIONS,
-  BUILTIN_IMAGE_MODELS,
   RESOLUTION_OPTIONS,
   THEME_INTENT_ITEMS,
   type AspectRatioOption,
@@ -170,9 +170,11 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
   const {
     settings,
     updateSettings,
+    stageSourceMode,
     rawPool,
     selectedRawIds,
     setSelectedRawIds,
+    selectSingleRawPhoto,
     toggleSelectRawPhoto,
     addRawPhotos,
     removeRawPhoto,
@@ -182,6 +184,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     identityCard,
     assignRawToIdentity,
     deliverables,
+    activeDeliverable,
     customThemes,
     removeCustomTheme,
     exportCustomThemes,
@@ -201,7 +204,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
 
   const [selectedThemeId, setSelectedThemeId] = useState<string>("");
   const [selectedVariantId, setSelectedVariantId] = useState<string>("");
-  const [expandedThemeId, setExpandedThemeId] = useState<string | null>(null);
+  const [drilledThemeId, setDrilledThemeId] = useState<string | null>(null);
 
   // Right Inspector State
   const [roundRobinVariants, setRoundRobinVariants] = useState<boolean>(false);
@@ -300,6 +303,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     return opts;
   }, [allCustomUnifiedThemes.length, intentMode, unifiedThemesForIntent]);
 
+  const supportsPoseFilter =
+    intentMode === "smart-blend" || intentMode === "one-click";
+
   // Filtered themes ("门店自建" displays all custom themes regardless of top intentMode)
   const filteredThemes = useMemo(() => {
     const baseSource =
@@ -313,7 +319,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       } else if (selectedCategory !== "全部") {
         if (t.isCustom || t.category !== selectedCategory) return false;
       }
-      if (!matchesPoseFilter(t, poseFilter)) return false;
+      if (supportsPoseFilter && !matchesPoseFilter(t, poseFilter)) return false;
       if (!isCommercialThemeMatchSearch(t, searchQuery)) return false;
       return true;
     });
@@ -321,6 +327,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     allCustomUnifiedThemes,
     unifiedThemesForIntent,
     selectedCategory,
+    supportsPoseFilter,
     poseFilter,
     searchQuery,
   ]);
@@ -349,14 +356,14 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     );
   }, [selectedTheme, selectedVariantId]);
 
-  // Group filteredThemes into rows of 2 so inline variant drawer expands cleanly under its row
-  const themeRows = useMemo(() => {
-    const rows: UnifiedThemeItem[][] = [];
-    for (let i = 0; i < filteredThemes.length; i += 2) {
-      rows.push(filteredThemes.slice(i, i + 2));
-    }
-    return rows;
-  }, [filteredThemes]);
+  const drilledTheme = useMemo<UnifiedThemeItem | null>(() => {
+    if (!drilledThemeId) return null;
+    const found =
+      unifiedThemesForIntent.find((t) => t.id === drilledThemeId) ??
+      allCustomUnifiedThemes.find((t) => t.id === drilledThemeId) ??
+      null;
+    return found && found.variants.length > 1 ? found : null;
+  }, [allCustomUnifiedThemes, drilledThemeId, unifiedThemesForIntent]);
 
   // Close raw photo context menu on outside click / Escape
   useEffect(() => {
@@ -372,27 +379,6 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       window.removeEventListener("keydown", handleKey);
     };
   }, [contextMenu]);
-
-  // Model options (BUILTIN + settings.customModels deduplicated)
-  const imageModelOptions = useMemo(() => {
-    const seen = new Set<string>();
-    const list: Array<{ value: string; label: string }> = [];
-    for (const m of BUILTIN_IMAGE_MODELS) {
-      seen.add(m.id);
-      list.push({ value: m.id, label: m.name });
-    }
-    for (const customId of settings.customModels) {
-      const cleaned = customId.trim();
-      if (cleaned && !seen.has(cleaned)) {
-        seen.add(cleaned);
-        list.push({ value: cleaned, label: `${cleaned} (自定义)` });
-      }
-    }
-    if (settings.imageModelId && !seen.has(settings.imageModelId)) {
-      list.push({ value: settings.imageModelId, label: settings.imageModelId });
-    }
-    return list;
-  }, [settings.customModels, settings.imageModelId]);
 
   // Progressive Set Production stats
   const pinnedCount = useMemo(
@@ -442,7 +428,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     setIntentMode(nextIntent);
     setSelectedCategory("全部");
     setPoseFilter("all");
-    setExpandedThemeId(null);
+    setDrilledThemeId(null);
     setSelectedThemeId("");
     setSelectedVariantId("");
   }, []);
@@ -453,19 +439,19 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         setIntentMode(theme.intentMode);
       }
       setSelectedThemeId(theme.id);
-      const firstVariant = theme.variants[0];
-      if (firstVariant) {
-        setSelectedVariantId(firstVariant.id);
+      const keepExistingVariant =
+        selectedThemeId === theme.id &&
+        theme.variants.some((v) => v.id === selectedVariantId);
+      if (!keepExistingVariant && theme.variants[0]) {
+        setSelectedVariantId(theme.variants[0].id);
       }
       if (theme.variants.length > 1) {
-        setExpandedThemeId((prev) =>
-          prev === theme.id && selectedThemeId === theme.id ? null : theme.id
-        );
+        setDrilledThemeId(theme.id);
       } else {
-        setExpandedThemeId(null);
+        setDrilledThemeId(null);
       }
     },
-    [intentMode, selectedThemeId]
+    [intentMode, selectedThemeId, selectedVariantId]
   );
 
   const handleSelectVariant = useCallback(
@@ -726,40 +712,70 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     ]
   );
 
-  const handleRunSampleSingle = useCallback(async () => {
-    if (rawPool.length === 0) {
-      toast.error("请先添加客片原图或载入演示客片");
+  const selectedPhotosForRun = useMemo(() => {
+    if (rawPool.length === 0) return [];
+    const selectedSet = new Set(selectedRawIds);
+    const matched = rawPool.filter((p) => selectedSet.has(p.id));
+    return matched.length > 0 ? matched : [rawPool[0]];
+  }, [rawPool, selectedRawIds]);
+
+  const sampleTargetPhoto = useMemo(
+    () => selectedPhotosForRun[0] ?? null,
+    [selectedPhotosForRun]
+  );
+
+  const relatedDeliverablesForSample = useMemo(() => {
+    if (!sampleTargetPhoto) return [];
+    return deliverables.filter((d) => d.originRawId === sampleTargetPhoto.id);
+  }, [deliverables, sampleTargetPhoto]);
+
+  const handleRunSelected = useCallback(async () => {
+    if (selectedPhotosForRun.length === 0) {
+      toast.error("请先添加客片原图或载入演示客单");
       return;
     }
-    const targetPhoto =
-      (selectedRawIds.length > 0
-        ? rawPool.find((p) => p.id === selectedRawIds[0])
-        : undefined) ?? rawPool[0];
-    if (!targetPhoto) return;
-
-    const tasks = buildTasksForPhotos([targetPhoto]);
+    const tasks = buildTasksForPhotos(selectedPhotosForRun);
     if (tasks.length === 0) {
       toast.error("请先在左侧选定一个商业或门店方案");
       return;
     }
 
     setIsDispatching(true);
-    toast.info(`正在试跑单张样片：${targetPhoto.name}`);
+    if (tasks.length === 1) {
+      toast.info(`正在生成：${selectedPhotosForRun[0].name}`);
+    } else {
+      toast.info(
+        `已提交已选 ${tasks.length} 张成片任务（${settings.concurrency} 路并发）`
+      );
+    }
     try {
       const produced = await enqueueGenerationBatch(tasks);
-      if (produced.length > 0) {
-        toast.success(`单张试跑完成：${produced[0].title}`);
+      if (produced.length === tasks.length) {
+        toast.success(
+          tasks.length === 1
+            ? `成片完成：${produced[0].title}`
+            : `已选 ${produced.length} 张成片完成`
+        );
+      } else if (produced.length > 0) {
+        toast.warning(
+          `完成 ${produced.length}/${tasks.length} 张，失败项可在右上角任务队列查看`
+        );
       } else {
-        toast.error("单张试跑未生成有效成片，请检查模型或接口配置");
+        toast.error("生成未成功，请点击右上角任务队列查看详情");
       }
     } finally {
       setIsDispatching(false);
     }
-  }, [buildTasksForPhotos, enqueueGenerationBatch, rawPool, selectedRawIds]);
+  }, [
+    buildTasksForPhotos,
+    enqueueGenerationBatch,
+    selectedPhotosForRun,
+    settings.concurrency,
+  ]);
 
-  const handleRunBatch = useCallback(async () => {
+  const handleRunAllBatch = useCallback(async () => {
     if (rawPool.length === 0) {
-      toast.error("请先添加客片原图或载入演示客片");
+      toast.error("请先添加客片原图或载入演示客单");
       return;
     }
     const tasks = buildTasksForPhotos(rawPool);
@@ -767,26 +783,21 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       toast.error("请先在左侧选定一个商业或门店方案");
       return;
     }
-    if (tasks.length < rawPool.length) {
-      toast.warning(
-        `部分客片未分配方案，本次仅提交 ${tasks.length}/${rawPool.length} 张`
-      );
-    }
 
     setIsDispatching(true);
     toast.info(
-      `已提交 ${tasks.length} 张成片任务（${settings.concurrency} 路并发）`
+      `已提交全部 ${tasks.length} 张成片任务（${settings.concurrency} 路并发）`
     );
     try {
       const produced = await enqueueGenerationBatch(tasks);
       if (produced.length === tasks.length) {
-        toast.success(`批量成片完成：${produced.length} 张已入审片台`);
+        toast.success(`全部成片完成：${produced.length} 张已入审片台`);
       } else if (produced.length > 0) {
         toast.warning(
           `本批完成 ${produced.length}/${tasks.length} 张，失败项可在任务队列查看`
         );
       } else {
-        toast.error("本批生成全部失败，请检查右上角任务队列与 API 设置");
+        toast.error("本批生成失败，请点击右上角任务队列查看原因");
       }
     } finally {
       setIsDispatching(false);
@@ -803,16 +814,6 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
   const activeIntentMeta = useMemo(
     () => THEME_INTENT_ITEMS.find((i) => i.id === intentMode),
     [intentMode]
-  );
-
-  const sampleTargetPhoto = useMemo(
-    () =>
-      (selectedRawIds.length > 0
-        ? rawPool.find((p) => p.id === selectedRawIds[0])
-        : undefined) ??
-      rawPool[0] ??
-      null,
-    [rawPool, selectedRawIds]
   );
 
   /* ------------------------------------------------------------------------ */
@@ -877,9 +878,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             </>
           )}
 
-          {!hasAnyPinned && rawPool.length > 0 && selectedRawIds.length > 0 && (
+          {!hasAnyPinned && selectedRawIds.length > 1 && (
             <span className="dcc-mono truncate text-[10px] text-[#C89352]">
-              已选 {selectedRawIds.length} 张 · 可在左侧方案卡点击「钉给所选」独立排片
+              已选 {selectedRawIds.length} 张
             </span>
           )}
         </div>
@@ -887,31 +888,29 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         <div className="flex shrink-0 items-center gap-1">
           {rawPool.length > 0 && (
             <>
-              <button
-                type="button"
-                onClick={() => {
-                  if (allVisibleSelected) {
-                    const visibleIdSet = new Set(
-                      visibleRawPool.map((p) => p.id)
-                    );
-                    setSelectedRawIds(
-                      selectedRawIds.filter((id) => !visibleIdSet.has(id))
-                    );
-                  } else {
-                    setSelectedRawIds(
-                      Array.from(
-                        new Set([
-                          ...selectedRawIds,
-                          ...visibleRawPool.map((p) => p.id),
-                        ])
-                      )
-                    );
-                  }
-                }}
-                className="h-[20px] rounded-[2px] px-1.5 text-[10px] text-[#9E9EA6] hover:bg-[#242428] hover:text-[#E4E4E8] transition-colors"
-              >
-                {allVisibleSelected ? "取消全选" : "全选"}
-              </button>
+              {rawPool.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (allVisibleSelected) {
+                      const firstId = visibleRawPool[0]?.id ?? rawPool[0]?.id;
+                      setSelectedRawIds(firstId ? [firstId] : []);
+                    } else {
+                      setSelectedRawIds(
+                        Array.from(
+                          new Set([
+                            ...selectedRawIds,
+                            ...visibleRawPool.map((p) => p.id),
+                          ])
+                        )
+                      );
+                    }
+                  }}
+                  className="h-[20px] rounded-[2px] px-1.5 text-[10px] text-[#9E9EA6] hover:bg-[#242428] hover:text-[#E4E4E8] transition-colors"
+                >
+                  {allVisibleSelected ? "仅选首张" : "全选"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -969,6 +968,12 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         ) : (
           visibleRawPool.map((photo, vIdx) => {
             const isSelected = selectedRawIds.includes(photo.id);
+            const isViewingOnStage =
+              (deliverables.length === 0 || stageSourceMode === "preview") &&
+              isSelected;
+            const isOriginOfActiveDeliverable =
+              stageSourceMode === "deliverables" &&
+              activeDeliverable?.originRawId === photo.id;
             const pin = photo.pinnedAssignment;
             const frameNum = rawFrameMap.get(photo.id) ?? vIdx + 1;
             const identityTags: string[] = [];
@@ -979,7 +984,13 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             return (
               <div
                 key={photo.id}
-                onClick={() => toggleSelectRawPhoto(photo.id, true)}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey) {
+                    toggleSelectRawPhoto(photo.id, true);
+                  } else {
+                    selectSingleRawPhoto(photo.id);
+                  }
+                }}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
@@ -991,14 +1002,16 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                 }}
                 title={`${photo.name}${
                   pin ? ` · 已钉: ${pin.themeName} (${pin.variantName})` : ""
-                } · 右键设为三视图或移除`}
+                }`}
                 className={cx(
                   "group relative h-[64px] w-[68px] shrink-0 cursor-pointer overflow-hidden rounded-[2px] border bg-[#111113] transition-colors",
-                  isSelected
+                  isViewingOnStage
                     ? "border-[#C89352] shadow-[0_0_0_1px_#C89352]"
-                    : pin
-                      ? "border-[#8C683B]"
-                      : "border-[#262629] hover:border-[#46464D]"
+                    : isOriginOfActiveDeliverable || isSelected
+                      ? "border-[#C89352]/55"
+                      : pin
+                        ? "border-[#8C683B]"
+                        : "border-[#262629] hover:border-[#46464D]"
                 )}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1009,17 +1022,26 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                   className="h-full w-full object-cover"
                 />
 
-                {/* Selection Checkbox Indicator */}
-                <div
-                  className={cx(
-                    "absolute left-1 top-1 flex h-[13px] w-[13px] items-center justify-center rounded-[2px] border transition-opacity",
-                    isSelected
-                      ? "border-[#C89352] bg-[#C89352] text-[#111113] opacity-100"
-                      : "border-[#52525B] bg-[#111113]/75 text-transparent opacity-0 group-hover:opacity-100"
-                  )}
-                >
-                  <Check className="h-[9px] w-[9px]" strokeWidth={3} />
-                </div>
+                {/* Multi-Select Checkbox (appears when >1 raw photos exist) */}
+                {rawPool.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={`多选 ${photo.name}`}
+                    title="勾选多张客片批量生成"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSelectRawPhoto(photo.id, true);
+                    }}
+                    className={cx(
+                      "absolute left-1 top-1 flex h-[14px] w-[14px] items-center justify-center rounded-[2px] border transition-opacity",
+                      selectedRawIds.length > 1 && isSelected
+                        ? "border-[#C89352] bg-[#C89352] text-[#111113] opacity-100"
+                        : "border-[#52525B] bg-[#111113]/80 text-transparent opacity-0 group-hover:opacity-100 hover:border-[#C89352]"
+                    )}
+                  >
+                    <Check className="h-[9px] w-[9px]" strokeWidth={3} />
+                  </button>
+                )}
 
                 {/* Identity Badge if assigned */}
                 {identityTags.length > 0 && (
@@ -1195,324 +1217,305 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
           </div>
         </div>
 
-        {/* Filter Controls: Category + Pose + Search + Store Bundle */}
-        <div className="shrink-0 border-b border-[#0B0B0C] px-2 py-2 space-y-1.5">
-          <div className="flex items-center gap-1.5">
-            <DccSelect
-              value={selectedCategory}
-              onChange={setSelectedCategory}
-              options={categoryOptions}
-              ariaLabel="主题分类筛选"
-              className="flex-1 min-w-0"
-            />
-            <button
-              type="button"
-              onClick={() => themeImportInputRef.current?.click()}
-              title="导入 .kada-theme.json 门店主题包"
-              className="inline-flex h-[24px] shrink-0 items-center gap-1 rounded-[2px] border border-[#2E2E34] bg-[#141416] px-2 text-[10px] text-[#C8C8D0] hover:border-[#C89352] hover:text-[#FFFFFF] transition-colors"
-            >
-              <Upload className="h-3 w-3 text-[#C89352]" />
-              <span>导入主题</span>
-            </button>
-          </div>
+        {/* Hidden Theme Bundle Input */}
+        <input
+          ref={themeImportInputRef}
+          type="file"
+          accept=".json,.kada-theme.json,application/json"
+          multiple
+          onChange={handleImportThemeFiles}
+          className="sr-only"
+        />
 
-          <input
-            ref={themeImportInputRef}
-            type="file"
-            accept=".json,.kada-theme.json,application/json"
-            multiple
-            onChange={handleImportThemeFiles}
-            className="sr-only"
-          />
-
-          {showCustomManageBar && (
-            <div className="flex items-center justify-between gap-1 rounded-[2px] border border-[#242428] bg-[#151517] px-1.5 py-1">
-              <span className="text-[10px] text-[#8E8E96] truncate">
-                门店自建库 ({customThemes.length} 套)
-              </span>
+        {drilledTheme ? (
+          /* ================================================================ */
+          /* Level 2: Full-Height Sub-Variant Grid (Zero Crushed Split!)      */
+          /* ================================================================ */
+          <>
+            <div className="flex h-[32px] shrink-0 items-center justify-between gap-2 border-b border-[#0B0B0C] bg-[#161618] px-2">
               <button
                 type="button"
-                onClick={() => {
-                  exportCustomThemes();
-                  toast.success(
-                    `已导出 ${customThemes.length} 个门店主题 (.kada-theme.json)`
-                  );
-                }}
-                className="inline-flex h-[18px] shrink-0 items-center gap-1 rounded-[2px] border border-[#2E2E34] bg-[#1B1B1D] px-1.5 text-[10px] text-[#C8C8D0] hover:border-[#C89352] hover:text-[#FFFFFF] transition-colors"
+                onClick={() => setDrilledThemeId(null)}
+                className="inline-flex items-center gap-1 rounded-[2px] border border-[#2C2C32] bg-[#111113] px-2 py-0.5 text-[11px] text-[#DCDCE0] hover:border-[#C89352] hover:text-[#FFFFFF] transition-colors"
               >
-                <Download className="h-2.5 w-2.5" />
-                <span>导出 .kada</span>
+                <ArrowLeft className="h-3 w-3 text-[#C89352]" />
+                <span>全部主题</span>
               </button>
+              <div className="min-w-0 flex-1 text-right">
+                <span className="truncate text-[11px] font-medium text-[#E8C088]">
+                  {drilledTheme.name}
+                </span>
+                <span className="dcc-mono ml-1 text-[10px] text-[#8E8E96]">
+                  ({drilledTheme.variants.length})
+                </span>
+              </div>
             </div>
-          )}
 
-          {/* Pose Filter */}
-          <SegmentedControl<PoseFilterValue>
-            size="xs"
-            fullWidth
-            value={poseFilter}
-            onChange={setPoseFilter}
-            options={[
-              { value: "all", label: "全部姿态" },
-              { value: "standing", label: "站姿" },
-              { value: "sitting", label: "坐姿" },
-            ]}
-          />
-
-          {/* Search Box */}
-          <div className="relative flex items-center">
-            <Search className="pointer-events-none absolute left-2 h-3 w-3 text-[#6E6E76]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索主题、场景、光效..."
-              aria-label="搜索商业主题"
-              className="h-[24px] w-full rounded-[2px] border border-[#262629] bg-[#111113] pl-6 pr-6 text-[11px] text-[#E4E4E8] placeholder:text-[#5E5E66] focus:border-[#C89352] focus:outline-none transition-colors"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="清空搜索"
-                className="absolute right-1.5 text-[#7E7E86] hover:text-[#E4E4E8]"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Theme Grid (2-Column Tight Thumbnails, gap 6px, radius 2px) */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-[6px]">
-          {filteredThemes.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 px-3 text-center space-y-2 border border-dashed border-[#262629] rounded-[2px] bg-[#151517]">
-              <p className="text-[11px] text-[#8E8E96]">
-                {selectedCategory === "门店自建"
-                  ? "暂无门店自建主题，可将满意成片存为主题或导入主题包"
-                  : "没有匹配的商业主题方案"}
-              </p>
+            <div className="flex-1 min-h-0 overflow-y-auto p-2">
+              <div className="grid grid-cols-3 gap-1.5">
+                {drilledTheme.variants.map((variant, vIdx) => {
+                  const isVarActive =
+                    selectedTheme?.id === drilledTheme.id &&
+                    selectedVariant?.id === variant.id;
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      onClick={() => handleSelectVariant(drilledTheme, variant)}
+                      title={variant.name}
+                      className={cx(
+                        "group relative aspect-[3/4] overflow-hidden rounded-[2px] border bg-[#111113] text-left transition-colors",
+                        isVarActive
+                          ? "border-[#C89352] shadow-[0_0_0_1px_#C89352]"
+                          : "border-[#262629] hover:border-[#4A4A52]"
+                      )}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={variant.imageUrl}
+                        alt={variant.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.03]"
+                      />
+                      <span
+                        className={cx(
+                          "dcc-mono absolute left-1 top-1 rounded-[2px] px-1 py-[1px] text-[9px] leading-none",
+                          isVarActive
+                            ? "bg-[#C89352] font-medium text-[#111113]"
+                            : "bg-[#111113]/85 text-[#DCDCE0]"
+                        )}
+                      >
+                        {formatVariantShortLabel(variant.name, vIdx)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        ) : (
+          /* ================================================================ */
+          /* Level 1: Full-Height 2-Column Theme Browser                      */
+          /* ================================================================ */
+          <>
+            {/* Filter Controls: Category + Optional Pose + Search + Store Bundle */}
+            <div className="shrink-0 border-b border-[#0B0B0C] px-2 py-2 space-y-1.5">
               <div className="flex items-center gap-1.5">
-                {(selectedCategory !== "全部" ||
-                  poseFilter !== "all" ||
-                  searchQuery) && (
-                  <DccButton
-                    size="xs"
-                    variant="secondary"
+                <DccSelect
+                  value={selectedCategory}
+                  onChange={setSelectedCategory}
+                  options={categoryOptions}
+                  ariaLabel="主题分类筛选"
+                  className="flex-1 min-w-0"
+                />
+                <button
+                  type="button"
+                  onClick={() => themeImportInputRef.current?.click()}
+                  title="导入 .kada-theme.json 门店主题包"
+                  className="inline-flex h-[24px] shrink-0 items-center gap-1 rounded-[2px] border border-[#2E2E34] bg-[#141416] px-2 text-[10px] text-[#C8C8D0] hover:border-[#C89352] hover:text-[#FFFFFF] transition-colors"
+                >
+                  <Upload className="h-3 w-3 text-[#C89352]" />
+                  <span>导入主题</span>
+                </button>
+              </div>
+
+              {showCustomManageBar && (
+                <div className="flex items-center justify-between gap-1 rounded-[2px] border border-[#242428] bg-[#151517] px-1.5 py-1">
+                  <span className="text-[10px] text-[#8E8E96] truncate">
+                    门店自建库 ({customThemes.length} 套)
+                  </span>
+                  <button
+                    type="button"
                     onClick={() => {
-                      setSelectedCategory("全部");
-                      setPoseFilter("all");
-                      setSearchQuery("");
+                      exportCustomThemes();
+                      toast.success(
+                        `已导出 ${customThemes.length} 个门店主题 (.kada-theme.json)`
+                      );
                     }}
+                    className="inline-flex h-[18px] shrink-0 items-center gap-1 rounded-[2px] border border-[#2E2E34] bg-[#1B1B1D] px-1.5 text-[10px] text-[#C8C8D0] hover:border-[#C89352] hover:text-[#FFFFFF] transition-colors"
                   >
-                    重置筛选
-                  </DccButton>
-                )}
-                {selectedCategory === "门店自建" && (
-                  <DccButton
-                    size="xs"
-                    variant="accent"
-                    onClick={() => themeImportInputRef.current?.click()}
+                    <Download className="h-2.5 w-2.5" />
+                    <span>导出 .kada</span>
+                  </button>
+                </div>
+              )}
+
+              {supportsPoseFilter && (
+                <SegmentedControl<PoseFilterValue>
+                  size="xs"
+                  fullWidth
+                  value={poseFilter}
+                  onChange={setPoseFilter}
+                  options={[
+                    { value: "all", label: "全部姿态" },
+                    { value: "standing", label: "站姿" },
+                    { value: "sitting", label: "坐姿" },
+                  ]}
+                />
+              )}
+
+              <div className="relative flex items-center">
+                <Search className="pointer-events-none absolute left-2 h-3 w-3 text-[#6E6E76]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="搜索主题、场景、光效..."
+                  aria-label="搜索商业主题"
+                  className="h-[24px] w-full rounded-[2px] border border-[#262629] bg-[#111113] pl-6 pr-6 text-[11px] text-[#E4E4E8] placeholder:text-[#5E5E66] focus:border-[#C89352] focus:outline-none transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="清空搜索"
+                    className="absolute right-1.5 text-[#7E7E86] hover:text-[#E4E4E8]"
                   >
-                    导入主题包
-                  </DccButton>
+                    <X className="h-3 w-3" />
+                  </button>
                 )}
               </div>
             </div>
-          ) : (
-            themeRows.map((row, rowIdx) => {
-              const expandedInRow = row.find((t) => t.id === expandedThemeId);
-              return (
-                <div key={`row-${rowIdx}`} className="space-y-[6px]">
-                  <div className="grid grid-cols-2 gap-[6px]">
-                    {row.map((theme) => {
-                      const isSelected = selectedTheme?.id === theme.id;
-                      const isExpanded = expandedThemeId === theme.id;
-                      const activeVariantForCard =
-                        isSelected && selectedVariant
-                          ? selectedVariant
-                          : theme.variants[0];
 
-                      return (
-                        <div
-                          key={theme.id}
-                          onClick={() => handleSelectTheme(theme)}
-                          className={cx(
-                            "group relative flex cursor-pointer flex-col overflow-hidden rounded-[2px] border bg-[#141416] transition-colors",
-                            isSelected
-                              ? "border-[#C89352]"
-                              : "border-[#262629] hover:border-[#424248]"
-                          )}
-                        >
-                          {/* Cover Image */}
-                          <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#111113]">
-                            {theme.coverUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={theme.coverUrl}
-                                alt={theme.name}
-                                loading="lazy"
-                                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-                              />
-                            ) : null}
-
-                            {/* Top-Left Variant Count / Custom Marker with Bound Intent */}
-                            <div className="absolute left-1 top-1 flex items-center gap-1">
-                              {theme.isCustom && (
-                                <span
-                                  className="rounded-[2px] border border-[#C89352]/70 bg-[#111113]/90 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]"
-                                  title={`门店自建 · 绑定意图：${
-                                    THEME_INTENT_ITEMS.find(
-                                      (i) => i.id === theme.intentMode
-                                    )?.label ?? theme.intentMode
-                                  }`}
-                                >
-                                  门店 · {INTENT_SHORT_LABELS[theme.intentMode]}
-                                </span>
-                              )}
-                              {theme.variants.length > 1 && (
-                                <span className="dcc-mono inline-flex items-center gap-0.5 rounded-[2px] border border-[#2C2C30] bg-[#111113]/85 px-1 py-[1px] text-[9px] leading-none text-[#DCDCE0]">
-                                  {isExpanded ? (
-                                    <ChevronDown className="h-2.5 w-2.5 text-[#C89352]" />
-                                  ) : (
-                                    <ChevronRight className="h-2.5 w-2.5 text-[#8E8E96]" />
-                                  )}
-                                  {theme.variants.length}
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Delete Custom Theme Button */}
-                            {theme.isCustom && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  removeCustomTheme(theme.id);
-                                  toast.info(`已删除自建主题「${theme.name}」`);
-                                }}
-                                title="删除自建主题"
-                                className="absolute right-1 top-1 flex h-[18px] w-[18px] items-center justify-center rounded-[2px] bg-[#111113]/85 text-[#9E9EA6] opacity-0 group-hover:opacity-100 hover:bg-[#361D1F] hover:text-[#F0A0A4] transition-opacity"
-                              >
-                                <Trash2 className="h-2.5 w-2.5" />
-                              </button>
-                            )}
-
-                            {/* Pin to Selected Raw Photos Action */}
-                            {selectedRawIds.length > 0 && activeVariantForCard && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handlePinThemeOrVariantToSelected(theme);
-                                }}
-                                className={cx(
-                                  "absolute inset-x-1 bottom-1 flex h-[20px] items-center justify-center gap-1 rounded-[2px] border border-[#C89352]/80 bg-[#111113]/92 px-1 text-[10px] font-medium text-[#E8C088] hover:bg-[#C89352] hover:text-[#111113] transition-opacity",
-                                  isSelected
-                                    ? "opacity-100"
-                                    : "opacity-0 group-hover:opacity-100"
-                                )}
-                              >
-                                <Pin className="h-2.5 w-2.5 shrink-0" />
-                                <span className="truncate">
-                                  钉给所选 ({selectedRawIds.length})
-                                </span>
-                              </button>
-                            )}
-                          </div>
-
-                          {/* Theme Title Row */}
-                          <div className="flex items-center justify-between gap-1 border-t border-[#202024] bg-[#18181A] px-1.5 py-1">
-                            <span
-                              className={cx(
-                                "truncate text-[11px] leading-tight",
-                                isSelected
-                                  ? "font-medium text-[#E8C088]"
-                                  : "text-[#D4D4DA]"
-                              )}
-                              title={theme.name}
-                            >
-                              {theme.name}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
+            <div className="flex-1 min-h-0 overflow-y-auto p-2">
+              {filteredThemes.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-10 px-3 text-center space-y-2 border border-dashed border-[#262629] rounded-[2px] bg-[#151517]">
+                  <p className="text-[11px] text-[#8E8E96]">
+                    {selectedCategory === "门店自建"
+                      ? "暂无门店自建主题，可将满意成片存为主题或导入主题包"
+                      : "没有匹配的商业主题方案"}
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    {(selectedCategory !== "全部" ||
+                      poseFilter !== "all" ||
+                      searchQuery) && (
+                      <DccButton
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => {
+                          setSelectedCategory("全部");
+                          setPoseFilter("all");
+                          setSearchQuery("");
+                        }}
+                      >
+                        重置筛选
+                      </DccButton>
+                    )}
+                    {selectedCategory === "门店自建" && (
+                      <DccButton
+                        size="xs"
+                        variant="accent"
+                        onClick={() => themeImportInputRef.current?.click()}
+                      >
+                        导入主题包
+                      </DccButton>
+                    )}
                   </div>
-
-                  {/* Inline Expanded Variants Strip for Active Row Theme */}
-                  {expandedInRow && expandedInRow.variants.length > 1 && (
-                    <div className="rounded-[2px] border border-[#2C2C32] bg-[#131315] p-1.5 space-y-1.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="truncate text-[10px] font-medium text-[#C8C8D0]">
-                          {expandedInRow.name} · 子方案 ({expandedInRow.variants.length})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setExpandedThemeId(null)}
-                          className="text-[#7E7E86] hover:text-[#E4E4E8]"
-                          title="收起子方案"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-4 gap-1">
-                        {expandedInRow.variants.map((variant, vIdx) => {
-                          const isVarActive =
-                            selectedTheme?.id === expandedInRow.id &&
-                            selectedVariant?.id === variant.id;
-                          return (
-                            <div
-                              key={variant.id}
-                              onClick={() =>
-                                handleSelectVariant(expandedInRow, variant)
-                              }
-                              title={`${variant.name}`}
-                              className={cx(
-                                "group/var relative aspect-[3/4] cursor-pointer overflow-hidden rounded-[2px] border bg-[#111113]",
-                                isVarActive
-                                  ? "border-[#C89352] shadow-[0_0_0_1px_#C89352]"
-                                  : "border-[#262629] hover:border-[#46464E]"
-                              )}
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={variant.imageUrl}
-                                alt={variant.name}
-                                loading="lazy"
-                                className="h-full w-full object-cover"
-                              />
-                              <span className="dcc-mono absolute left-0.5 top-0.5 rounded-[2px] bg-[#111113]/85 px-1 py-[1px] text-[9px] leading-none text-[#DCDCE0]">
-                                {formatVariantShortLabel(variant.name, vIdx)}
-                              </span>
-
-                              {selectedRawIds.length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handlePinThemeOrVariantToSelected(
-                                      expandedInRow,
-                                      variant
-                                    );
-                                  }}
-                                  title={`将 ${variant.name} 钉给已选客片`}
-                                  className="absolute inset-x-0.5 bottom-0.5 flex h-[16px] items-center justify-center rounded-[2px] bg-[#111113]/92 border border-[#C89352]/80 text-[9px] text-[#E8C088] opacity-0 group-hover/var:opacity-100 hover:bg-[#C89352] hover:text-[#111113]"
-                                >
-                                  钉住
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
                 </div>
-              );
-            })
-          )}
-        </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-[6px]">
+                  {filteredThemes.map((theme) => {
+                    const isSelected = selectedTheme?.id === theme.id;
+                    const displayCoverUrl =
+                      isSelected && selectedVariant?.imageUrl
+                        ? selectedVariant.imageUrl
+                        : theme.coverUrl;
+
+                    return (
+                      <div
+                        key={theme.id}
+                        onClick={() => handleSelectTheme(theme)}
+                        className={cx(
+                          "group relative flex cursor-pointer flex-col overflow-hidden rounded-[2px] border bg-[#141416] transition-colors",
+                          isSelected
+                            ? "border-[#C89352] shadow-[0_0_0_1px_#C89352]"
+                            : "border-[#262629] hover:border-[#424248]"
+                        )}
+                      >
+                        <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#111113]">
+                          {displayCoverUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={displayCoverUrl}
+                              alt={theme.name}
+                              loading="lazy"
+                              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                            />
+                          ) : null}
+
+                          <div className="absolute left-1 top-1 flex items-center gap-1">
+                            {theme.isCustom && (
+                              <span
+                                className="rounded-[2px] border border-[#C89352]/70 bg-[#111113]/90 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]"
+                                title={`门店自建 · ${
+                                  THEME_INTENT_ITEMS.find(
+                                    (i) => i.id === theme.intentMode
+                                  )?.label ?? theme.intentMode
+                                }`}
+                              >
+                                门店 · {INTENT_SHORT_LABELS[theme.intentMode]}
+                              </span>
+                            )}
+                            {theme.variants.length > 1 && (
+                              <span className="dcc-mono inline-flex items-center gap-0.5 rounded-[2px] border border-[#2C2C30] bg-[#111113]/85 px-1 py-[1px] text-[9px] leading-none text-[#DCDCE0]">
+                                <span>{theme.variants.length} 款</span>
+                                <ChevronRight className="h-2.5 w-2.5 text-[#C89352]" />
+                              </span>
+                            )}
+                          </div>
+
+                          {theme.isCustom && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeCustomTheme(theme.id);
+                                toast.info(`已删除自建主题「${theme.name}」`);
+                              }}
+                              title="删除自建主题"
+                              className="absolute right-1 top-1 flex h-[18px] w-[18px] items-center justify-center rounded-[2px] bg-[#111113]/85 text-[#9E9EA6] opacity-0 group-hover:opacity-100 hover:bg-[#361D1F] hover:text-[#F0A0A4] transition-opacity"
+                            >
+                              <Trash2 className="h-2.5 w-2.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1 border-t border-[#202024] bg-[#18181A] px-1.5 py-1">
+                          <span
+                            className={cx(
+                              "truncate text-[11px] leading-tight",
+                              isSelected
+                                ? "font-medium text-[#E8C088]"
+                                : "text-[#D4D4DA]"
+                            )}
+                            title={theme.name}
+                          >
+                            {theme.name}
+                          </span>
+                          {isSelected &&
+                            selectedVariant &&
+                            theme.variants.length > 1 && (
+                              <span className="dcc-mono shrink-0 text-[9px] text-[#C89352]">
+                                {formatVariantShortLabel(
+                                  selectedVariant.name,
+                                  Math.max(
+                                    0,
+                                    theme.variants.findIndex(
+                                      (v) => v.id === selectedVariant.id
+                                    )
+                                  )
+                                )}
+                              </span>
+                            )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </aside>
 
       {/* ==================================================================== */}
@@ -1520,17 +1523,21 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       {/* ==================================================================== */}
       <main className="flex flex-1 min-w-0 min-h-0 flex-col bg-[#131315]">
         <StudioReviewStage
-          emptyHint="选定左侧商业方案并在底部添加客片原图，即可试跑单张或并发批量成片"
+          emptyHint="选定左侧商业方案并在底部添加客片原图，即可一键生成成片"
           bottomTray={customerRawFilmstrip}
           stagePreviewOverride={
-            deliverables.length === 0 && sampleTargetPhoto
+            sampleTargetPhoto
               ? {
                   url: sampleTargetPhoto.dataUrl,
-                  title: sampleTargetPhoto.name,
-                  subtitle: sampleTargetPhoto.pinnedAssignment
-                    ? `已钉排片：${sampleTargetPhoto.pinnedAssignment.themeName} · ${sampleTargetPhoto.pinnedAssignment.variantName}`
-                    : "点击右侧「试跑单张」或「按排片并发生成」出片",
-                  badge: "客片底片预审",
+                  title: `#${String(
+                    rawFrameMap.get(sampleTargetPhoto.id) ?? 1
+                  ).padStart(2, "0")} ${sampleTargetPhoto.name}`,
+                  tabLabel: "当前客片",
+                  badge: "当前客片",
+                  rawPhoto: sampleTargetPhoto,
+                  relatedDeliverableId:
+                    relatedDeliverablesForSample[0]?.id ?? null,
+                  relatedDeliverableCount: relatedDeliverablesForSample.length,
                 }
               : null
           }
@@ -1538,114 +1545,185 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       </main>
 
       {/* ==================================================================== */}
-      {/* Right Column (272px): Honest E1 Inspector & Batch Action Bar         */}
+      {/* Right Column (272px): Visual Pairing + Spec + Action Bar             */}
       {/* ==================================================================== */}
       <aside className="flex w-[272px] shrink-0 flex-col border-l border-[#0B0B0C] bg-[#1B1B1D] min-h-0">
         <div className="flex-1 min-h-0 overflow-y-auto">
-          {/* 1. 当前选定方案 */}
+          {/* 1. 当前生成配对 */}
           <PanelSection
-            title="当前选定方案"
+            title="当前配对"
             badge={
               selectedTheme
                 ? THEME_INTENT_ITEMS.find((i) => i.id === selectedTheme.intentMode)
                     ?.label
                 : undefined
             }
-          >
-            {selectedTheme && selectedVariant ? (
-              <div className="space-y-2">
-                <div className="flex items-start gap-2">
-                  <div className="h-[64px] w-[48px] shrink-0 overflow-hidden rounded-[2px] border border-[#2C2C32] bg-[#111113]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={selectedVariant.imageUrl}
-                      alt={selectedVariant.name}
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div
-                      className="truncate text-[12px] font-medium text-[#E4E4E8]"
-                      title={selectedTheme.name}
-                    >
-                      {selectedTheme.name}
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#9E9EA6]">
-                      <span className="truncate">{selectedVariant.name}</span>
-                      {selectedTheme.variants.length > 1 && (
-                        <span className="dcc-mono shrink-0 text-[10px] text-[#686870]">
-                          ({selectedTheme.variants.length} 方案)
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[10px] text-[#7E7E86] leading-snug">
-                      {INTENT_SAFETY_HINTS[selectedTheme.intentMode]}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Variant Mini Strip (6-Col Grid) + Round Robin */}
-                {selectedTheme.variants.length > 1 && (
-                  <div className="space-y-1.5 pt-0.5">
-                    <div className="grid grid-cols-6 gap-1">
-                      {selectedTheme.variants.slice(0, 12).map((variant, idx) => {
-                        const active = variant.id === selectedVariant.id;
-                        return (
-                          <button
-                            key={variant.id}
-                            type="button"
-                            onClick={() => setSelectedVariantId(variant.id)}
-                            title={variant.name}
-                            className={cx(
-                              "relative aspect-square w-full overflow-hidden rounded-[2px] border bg-[#111113] transition-colors",
-                              active
-                                ? "border-[#C89352] shadow-[0_0_0_1px_#C89352]"
-                                : "border-[#262629] hover:border-[#46464E]"
-                            )}
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={variant.imageUrl}
-                              alt={variant.name}
-                              className="h-full w-full object-cover"
-                            />
-                            <span className="dcc-mono absolute bottom-0 right-0 bg-[#111113]/85 px-0.5 text-[8px] leading-tight text-[#DCDCE0]">
-                              {idx + 1}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {selectedTheme.variants.length > 12 && (
-                      <div className="dcc-mono text-right text-[10px] text-[#7E7E86]">
-                        另有 +{selectedTheme.variants.length - 12} 个子方案可在左栏展开查看
-                      </div>
-                    )}
-
-                    <DccCheckbox
-                      checked={roundRobinVariants}
-                      onChange={setRoundRobinVariants}
-                      label="同主题多方案自动轮询"
-                      description="未锁定客片将依次轮换各子方案出图"
-                    />
-                  </div>
-                )}
-
-                {selectedRawIds.length > 0 && (
-                  <DccButton
-                    size="xs"
-                    variant="secondary"
-                    icon={<Pin className="h-3 w-3 text-[#C89352]" />}
+            rightAction={
+              selectedTheme &&
+              selectedVariant &&
+              selectedPhotosForRun.length === 1 &&
+              sampleTargetPhoto ? (
+                sampleTargetPhoto.pinnedAssignment ? (
+                  <button
+                    type="button"
+                    onClick={() => unpinPhotos([sampleTargetPhoto.id])}
+                    title="取消该客片的独立主题锁定"
+                    className="inline-flex h-[18px] items-center gap-1 rounded-[2px] border border-[#C89352]/65 bg-[#C89352]/14 px-1.5 text-[10px] text-[#E8C088] hover:bg-[#361D1F] hover:border-[#613034] hover:text-[#F0A0A4] transition-colors"
+                  >
+                    <Pin className="h-2.5 w-2.5" />
+                    <span>已锁定 · 解除</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
                     onClick={() =>
                       handlePinThemeOrVariantToSelected(
                         selectedTheme,
-                        roundRobinVariants ? undefined : selectedVariant
+                        selectedVariant
                       )
                     }
-                    className="w-full"
+                    title="将该方案独立锁定给当前客片（便于多张客片分别搭配不同主题批量生成）"
+                    className="inline-flex h-[18px] items-center gap-1 rounded-[2px] border border-[#2E2E34] bg-[#202024] px-1.5 text-[10px] text-[#B4B4BC] hover:border-[#C89352] hover:text-[#F0F0F4] transition-colors"
                   >
-                    钉给当前所选 {selectedRawIds.length} 张客片
-                  </DccButton>
+                    <Pin className="h-2.5 w-2.5 text-[#C89352]" />
+                    <span>锁定配对</span>
+                  </button>
+                )
+              ) : null
+            }
+          >
+            {selectedTheme && selectedVariant ? (
+              <div className="space-y-2">
+                {/* Side-by-side Customer Photo -> Selected Theme Variant Pairing */}
+                <div className="flex items-stretch gap-1.5">
+                  {/* Left: Target Customer Photo */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!sampleTargetPhoto) {
+                        rawFileInputRef.current?.click();
+                      } else {
+                        selectSingleRawPhoto(sampleTargetPhoto.id);
+                      }
+                    }}
+                    className="group flex flex-1 min-w-0 flex-col overflow-hidden rounded-[2px] border border-[#2C2C32] bg-[#141416] text-left hover:border-[#C89352]/70 transition-colors"
+                  >
+                    <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#111113]">
+                      {sampleTargetPhoto ? (
+                        <>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={sampleTargetPhoto.dataUrl}
+                            alt={sampleTargetPhoto.name}
+                            className="h-full w-full object-cover"
+                          />
+                          <span className="dcc-mono absolute left-1 top-1 rounded-[2px] bg-[#111113]/85 px-1 py-[1px] text-[9px] leading-none text-[#DCDCE0]">
+                            {selectedPhotosForRun.length > 1
+                              ? `已选 ${selectedPhotosForRun.length} 张`
+                              : `#${String(
+                                  rawFrameMap.get(sampleTargetPhoto.id) ?? 1
+                                ).padStart(2, "0")}`}
+                          </span>
+                        </>
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-[#7E7E86] group-hover:text-[#DCDCE0]">
+                          <Plus className="h-4 w-4 text-[#C89352]" />
+                          <span className="text-[10px]">添加客片</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="truncate border-t border-[#202024] px-1.5 py-1 text-[10px] text-[#B4B4BC]">
+                      {sampleTargetPhoto
+                        ? selectedPhotosForRun.length > 1
+                          ? `共 ${selectedPhotosForRun.length} 张待生图`
+                          : stripFileExtension(sampleTargetPhoto.name)
+                        : "未导入客片"}
+                    </div>
+                  </button>
+
+                  <div className="flex shrink-0 items-center justify-center text-[#C89352]">
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </div>
+
+                  {/* Right: Active Theme / Variant */}
+                  {(() => {
+                    const effectivePin =
+                      selectedPhotosForRun.length === 1
+                        ? sampleTargetPhoto?.pinnedAssignment
+                        : undefined;
+                    const refImg =
+                      effectivePin?.referenceUrl || selectedVariant.imageUrl;
+                    const refThemeName =
+                      effectivePin?.themeName || selectedTheme.name;
+                    const refVariantName =
+                      effectivePin?.variantName || selectedVariant.name;
+
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selectedTheme.variants.length > 1) {
+                            setDrilledThemeId(selectedTheme.id);
+                          }
+                        }}
+                        title={
+                          selectedTheme.variants.length > 1
+                            ? "点击在左栏切换子方案"
+                            : refThemeName
+                        }
+                        className="group flex flex-1 min-w-0 flex-col overflow-hidden rounded-[2px] border border-[#C89352]/65 bg-[#141416] text-left hover:border-[#C89352] transition-colors"
+                      >
+                        <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#111113]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={refImg}
+                            alt={refVariantName}
+                            className="h-full w-full object-cover"
+                          />
+                          {selectedTheme.variants.length > 1 && !effectivePin && (
+                            <span className="dcc-mono absolute right-1 top-1 rounded-[2px] bg-[#111113]/85 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]">
+                              换款 ›
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate border-t border-[#202024] px-1.5 py-1 text-[10px] font-medium text-[#E8C088]">
+                          {refThemeName}
+                          {selectedTheme.variants.length > 1 || effectivePin
+                            ? ` · ${refVariantName}`
+                            : ""}
+                        </div>
+                      </button>
+                    );
+                  })()}
+                </div>
+
+                {/* Multi-photo controls: ONLY shown when multi-selecting (>1) photos */}
+                {selectedPhotosForRun.length > 1 && (
+                  <div className="space-y-1.5 rounded-[2px] border border-[#242428] bg-[#141416] p-2">
+                    {selectedTheme.variants.length > 1 && (
+                      <DccCheckbox
+                        checked={roundRobinVariants}
+                        onChange={setRoundRobinVariants}
+                        label="多张客片轮换不同子方案"
+                      />
+                    )}
+                    {selectedRawIds.length > 1 && (
+                      <DccButton
+                        size="xs"
+                        variant="secondary"
+                        icon={<Pin className="h-3 w-3 text-[#C89352]" />}
+                        onClick={() =>
+                          handlePinThemeOrVariantToSelected(
+                            selectedTheme,
+                            roundRobinVariants ? undefined : selectedVariant
+                          )
+                        }
+                        className="w-full"
+                      >
+                        为已选 {selectedRawIds.length} 张锁定此方案
+                      </DccButton>
+                    )}
+                  </div>
                 )}
               </div>
             ) : (
@@ -1658,31 +1736,18 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
           {/* 2. 补充微调指令 (可选) */}
           <PanelSection title="补充微调指令 (可选)">
             <textarea
-              rows={3}
+              rows={2}
               value={extraInstruction}
               onChange={(e) => setExtraInstruction(e.target.value)}
-              placeholder="例如：保留人物眼镜，暖色调稍微克制，不要加多余花瓣..."
+              placeholder="例如：保留人物眼镜，暖色调克制..."
               aria-label="补充微调指令"
               className="w-full resize-none rounded-[2px] border border-[#262629] bg-[#111113] p-2 text-[11px] leading-[1.45] text-[#E4E4E8] placeholder:text-[#5E5E66] focus:border-[#C89352] focus:outline-none transition-colors"
             />
           </PanelSection>
 
-          {/* 3. 生成规格 (100% 诚实 E1 控件) */}
-          <PanelSection title="生成规格">
+          {/* 3. 输出画幅 */}
+          <PanelSection title="输出画幅">
             <div className="space-y-2.5">
-              <div className="space-y-1">
-                <label className="block text-[11px] text-[#9E9EA6]">
-                  图像模型
-                </label>
-                <DccSelect
-                  value={settings.imageModelId}
-                  onChange={(val) => updateSettings({ imageModelId: val })}
-                  options={imageModelOptions}
-                  ariaLabel="图像生成模型"
-                  className="w-full"
-                />
-              </div>
-
               <div className="space-y-1">
                 <label className="block text-[11px] text-[#9E9EA6]">
                   画幅比例
@@ -1715,43 +1780,11 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                   }))}
                 />
               </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] text-[#9E9EA6]">
-                    并发路数
-                  </label>
-                  <span className="dcc-mono text-[10px] text-[#7E7E86]">
-                    {settings.concurrency} 路并行
-                  </span>
-                </div>
-                <SegmentedControl<"1" | "2" | "3" | "4" | "6">
-                  size="xs"
-                  fullWidth
-                  value={
-                    (["1", "2", "3", "4", "6"].includes(
-                      String(settings.concurrency)
-                    )
-                      ? String(settings.concurrency)
-                      : "3") as "1" | "2" | "3" | "4" | "6"
-                  }
-                  onChange={(val) =>
-                    updateSettings({ concurrency: Number(val) })
-                  }
-                  options={[
-                    { value: "1", label: "1" },
-                    { value: "2", label: "2" },
-                    { value: "3", label: "3" },
-                    { value: "4", label: "4" },
-                    { value: "6", label: "6" },
-                  ]}
-                />
-              </div>
             </div>
           </PanelSection>
         </div>
 
-        {/* Fixed Bottom Action Bar */}
+        {/* Fixed Bottom Action Bar: Primary matches selection! */}
         <div className="shrink-0 border-t border-[#0B0B0C] bg-[#18181A] p-2.5 space-y-2">
           {activeThemeJobsCount > 0 && (
             <div className="flex items-center justify-between rounded-[2px] border border-[#2C2C32] bg-[#111113] px-2 py-1 text-[10px]">
@@ -1769,46 +1802,44 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             </div>
           )}
 
-          {hasAnyPinned && (
-            <div className="flex items-center justify-between text-[10px] text-[#9E9EA6]">
-              <span>排片分布</span>
-              <span className="dcc-mono text-[#DCDCE0]">
-                锁定 {pinnedCount} · 默认 {unpinnedCount}
-              </span>
-            </div>
-          )}
-
           <div className="flex items-center gap-1.5">
             <DccButton
               size="md"
-              variant="secondary"
-              disabled={rawPool.length === 0 || (!selectedVariant && !sampleTargetPhoto?.pinnedAssignment)}
-              loading={isDispatching}
-              icon={<Play className="h-3 w-3" />}
-              title={
-                sampleTargetPhoto
-                  ? `仅对第 1 张客片「${sampleTargetPhoto.name}」试跑打样`
-                  : "仅跑当前选中的第 1 张客片打样"
-              }
-              onClick={() => void handleRunSampleSingle()}
-              className="shrink-0"
-            >
-              试跑单张
-            </DccButton>
-
-            <DccButton
-              size="md"
               variant="primary"
-              disabled={rawPool.length === 0 || (!selectedVariant && unpinnedCount > 0)}
+              disabled={
+                rawPool.length === 0 ||
+                (!selectedVariant &&
+                  selectedPhotosForRun.some((p) => !p.pinnedAssignment))
+              }
               loading={isDispatching}
-              icon={<Layers className="h-3.5 w-3.5" />}
-              onClick={() => void handleRunBatch()}
+              icon={<Play className="h-3.5 w-3.5" />}
+              onClick={() => void handleRunSelected()}
               className="flex-1 min-w-0"
             >
-              {hasAnyPinned
-                ? `按排片并发生成 (${rawPool.length} 张)`
-                : `批量生成 (${rawPool.length} 张)`}
+              {rawPool.length === 0
+                ? "开始生成"
+                : selectedPhotosForRun.length > 1
+                  ? `生成已选 ${selectedPhotosForRun.length} 张`
+                  : `开始生成 (#${String(
+                      rawFrameMap.get(selectedPhotosForRun[0].id) ?? 1
+                    ).padStart(2, "0")})`}
             </DccButton>
+
+            {rawPool.length > 1 &&
+              selectedPhotosForRun.length < rawPool.length && (
+                <DccButton
+                  size="md"
+                  variant="secondary"
+                  disabled={!selectedVariant && unpinnedCount > 0}
+                  loading={isDispatching}
+                  icon={<Layers className="h-3.5 w-3.5" />}
+                  title={`对池内全部 ${rawPool.length} 张客片并发生成`}
+                  onClick={() => void handleRunAllBatch()}
+                  className="shrink-0"
+                >
+                  全部 {rawPool.length} 张
+                </DccButton>
+              )}
           </div>
         </div>
       </aside>

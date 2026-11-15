@@ -60,6 +60,10 @@ export interface StagePreviewOverride {
   title: string;
   subtitle?: string;
   badge?: string;
+  tabLabel?: string;
+  rawPhoto?: RawPhotoItem;
+  relatedDeliverableId?: string | null;
+  relatedDeliverableCount?: number;
 }
 
 export interface StudioReviewStageProps {
@@ -67,7 +71,10 @@ export interface StudioReviewStageProps {
   extraToolbarRight?: React.ReactNode;
   bottomTray?: React.ReactNode;
   stagePreviewOverride?: StagePreviewOverride | null;
+  hideExternalImportButton?: boolean;
 }
+
+type StageUnifiedMode = "preview" | "loupe" | "grid";
 
 type ZoomLevel = "fit" | 1 | 1.5 | 2;
 type GridColsOption = "auto" | "2" | "3" | "4";
@@ -148,11 +155,14 @@ export function StudioReviewStage(
     extraToolbarRight,
     bottomTray,
     stagePreviewOverride = null,
+    hideExternalImportButton = false,
   } = props;
 
   const {
     orderName,
     activeWorkspace,
+    stageSourceMode,
+    setStageSourceMode,
     deliverables,
     activeDeliverable,
     activeDeliverableId,
@@ -179,11 +189,6 @@ export function StudioReviewStage(
     loadSampleStudioOrder,
     settings,
   } = useKadaStore();
-
-  const [manualStageViewState, setManualStageViewState] = useState<{
-    mode: "preview" | "deliverables";
-    atWorkspaceCount: number;
-  } | null>(null);
 
   const [zoom, setZoom] = useState<ZoomLevel>("fit");
   const [gridCols, setGridCols] = useState<GridColsOption>("auto");
@@ -216,21 +221,9 @@ export function StudioReviewStage(
   const canvasBgHex = CANVAS_BG_HEX[settings.canvasBg] ?? "#131315";
   const isLightCanvas = settings.canvasBg === "light";
 
-  const workspaceDeliverablesCount = useMemo(
-    () => deliverables.filter((d) => d.sourceWorkspace === activeWorkspace).length,
-    [deliverables, activeWorkspace]
-  );
-
-  const hasValidManualStageView =
-    manualStageViewState !== null &&
-    manualStageViewState.atWorkspaceCount === workspaceDeliverablesCount;
-
   const showingStagePreviewOverride = Boolean(
     stagePreviewOverride &&
-      (deliverables.length === 0 ||
-        (hasValidManualStageView
-          ? manualStageViewState.mode === "preview"
-          : workspaceDeliverablesCount === 0))
+      (deliverables.length === 0 || stageSourceMode === "preview")
   );
 
   const starredCount = useMemo(
@@ -626,93 +619,83 @@ export function StudioReviewStage(
 
       {/* 1. Top 30px Native Canvas Toolbar */}
       <div className="flex h-[30px] shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-[#0B0B0C] bg-[#18181A] px-2">
-        {/* Left: Preview/Deliverables Switcher + Grid / Loupe + Pick Flag Filter + External Import */}
+        {/* Left: Unified Stage Mode Switcher + Pick Flag Filter + Optional External Import */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {stagePreviewOverride && deliverables.length > 0 && (
-            <SegmentedControl<"preview" | "deliverables">
+          {deliverables.length > 0 ? (
+            <SegmentedControl<StageUnifiedMode>
               size="xs"
-              value={showingStagePreviewOverride ? "preview" : "deliverables"}
-              onChange={(mode) =>
-                setManualStageViewState({
-                  mode,
-                  atWorkspaceCount: workspaceDeliverablesCount,
-                })
-              }
+              value={showingStagePreviewOverride ? "preview" : canvasViewMode}
+              onChange={(mode) => {
+                if (mode === "preview") {
+                  setStageSourceMode("preview");
+                } else {
+                  handleSwitchViewMode(mode);
+                }
+              }}
               options={[
+                ...(stagePreviewOverride
+                  ? [
+                      {
+                        value: "preview" as const,
+                        label: stagePreviewOverride.tabLabel || "当前原片",
+                        icon: <Eye className="h-3 w-3" />,
+                        title: "查看当前选中的原片/样片",
+                      },
+                    ]
+                  : []),
                 {
-                  value: "preview",
-                  label: "预审源片",
-                  title: "查看当前工序选定底片/样片预审",
+                  value: "loupe" as const,
+                  label: "单张精修 E",
+                  icon: <Maximize2 className="h-3 w-3" />,
+                  title: "切换单张暗房精修视口 (E)",
                 },
                 {
-                  value: "deliverables",
-                  label: "成片池",
-                  count: deliverables.length,
-                  title: "查看成片审片池",
+                  value: "grid" as const,
+                  label: "成片墙 G",
+                  icon: <Grid2x2 className="h-3 w-3" />,
+                  count: visibleDeliverables.length,
+                  title: "切换成片网格墙 (G)",
                 },
               ]}
             />
+          ) : stagePreviewOverride ? (
+            <span className="inline-flex h-[22px] items-center gap-1.5 rounded-[2px] border border-[#2C2C31] bg-[#141416] px-2 text-[11px] font-medium text-[#E4E4E8]">
+              <Eye className="h-3 w-3 text-[#C89352]" />
+              <span>{stagePreviewOverride.tabLabel || "当前原片"}</span>
+            </span>
+          ) : null}
+
+          {deliverables.length > 0 && !showingStagePreviewOverride && (
+            <button
+              type="button"
+              onClick={() => setStarredOnly(!starredOnly)}
+              title="仅显示已标记精选旗标的成片"
+              className={`inline-flex h-[22px] items-center gap-1 rounded-[2px] border px-2 text-[11px] transition-colors ${
+                starredOnly
+                  ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
+                  : "border-[#262629] bg-[#111113] text-[#9E9EA6] hover:border-[#38383E] hover:text-[#DCDCE0]"
+              }`}
+            >
+              <Flag
+                className={`h-3 w-3 ${
+                  starredOnly ? "fill-[#C89352] text-[#C89352]" : ""
+                }`}
+              />
+              <span>仅旗标 ({starredCount})</span>
+            </button>
           )}
 
-          <SegmentedControl<CanvasViewMode>
-            size="xs"
-            value={canvasViewMode}
-            onChange={(mode) => {
-              if (showingStagePreviewOverride && deliverables.length > 0) {
-                setManualStageViewState({
-                  mode: "deliverables",
-                  atWorkspaceCount: workspaceDeliverablesCount,
-                });
-              }
-              handleSwitchViewMode(mode);
-            }}
-            options={[
-              {
-                value: "grid",
-                label: "网格 G",
-                icon: <Grid2x2 className="h-3 w-3" />,
-                count:
-                  deliverables.length > 0
-                    ? visibleDeliverables.length
-                    : undefined,
-                title: "切换审片网格墙 (G)",
-              },
-              {
-                value: "loupe",
-                label: "单张 E",
-                icon: <Maximize2 className="h-3 w-3" />,
-                title: "切换单张暗房精修视口 (E)",
-              },
-            ]}
-          />
-
-          <button
-            type="button"
-            onClick={() => setStarredOnly(!starredOnly)}
-            title="仅显示已标记精选旗标的成片"
-            className={`inline-flex h-[22px] items-center gap-1 rounded-[2px] border px-2 text-[11px] transition-colors ${
-              starredOnly
-                ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
-                : "border-[#262629] bg-[#111113] text-[#9E9EA6] hover:border-[#38383E] hover:text-[#DCDCE0]"
-            }`}
-          >
-            <Flag
-              className={`h-3 w-3 ${
-                starredOnly ? "fill-[#C89352] text-[#C89352]" : ""
-              }`}
-            />
-            <span>仅旗标 ({starredCount})</span>
-          </button>
-
-          <DccButton
-            variant="secondary"
-            size="xs"
-            onClick={() => importInputRef.current?.click()}
-            icon={<Plus className="h-3 w-3" />}
-            title="直接导入外部照片进入画布擦回真脸、局部重绘或比例精裁"
-          >
-            导入精修
-          </DccButton>
+          {!hideExternalImportButton && !bottomTray && (
+            <DccButton
+              variant="secondary"
+              size="xs"
+              onClick={() => importInputRef.current?.click()}
+              icon={<Plus className="h-3 w-3" />}
+              title="直接导入外部照片进入画布擦回真脸、局部重绘或比例精裁"
+            >
+              导入精修
+            </DccButton>
+          )}
         </div>
 
         {/* Center: Connected In-Place Rescue Operator Strip + Zoom (Active in Loupe with Deliverable) */}
@@ -774,6 +757,17 @@ export function StudioReviewStage(
 
         {/* Right: Pipeline Relay Actions + Export + Extra Slot */}
         <div className="flex shrink-0 items-center gap-1">
+          {showingStagePreviewOverride && stagePreviewOverride?.rawPhoto && (
+            <DccButton
+              variant="secondary"
+              size="xs"
+              onClick={() => handleSendRawToStage(stagePreviewOverride.rawPhoto!)}
+              icon={<Wand2 className="h-3 w-3 text-[#C89352]" />}
+              title="不跑生成，直接将该原片送入单张精修（局部重绘 / 比例精裁 / 无损调色）"
+            >
+              直修原片
+            </DccButton>
+          )}
           {!showingStagePreviewOverride && pipelineTargetCards.length > 0 && (
             <>
               <DccButton
@@ -913,13 +907,34 @@ export function StudioReviewStage(
             style={{ backgroundColor: canvasBgHex }}
             className="relative flex flex-1 min-h-0 flex-col items-center justify-center overflow-hidden p-4"
           >
-            <div className="dcc-mono pointer-events-none absolute left-3 top-3 z-10 inline-flex max-w-[75%] items-center gap-1.5 truncate rounded-[2px] border border-[#C89352]/40 bg-[#111113]/85 px-2 py-0.5 text-[10px] text-[#F0D0A8]">
+            <div className="dcc-mono pointer-events-none absolute left-3 top-3 z-10 inline-flex max-w-[65%] items-center gap-1.5 truncate rounded-[2px] border border-[#C89352]/40 bg-[#111113]/85 px-2 py-0.5 text-[10px] text-[#F0D0A8]">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C89352]" />
               <span className="truncate">
-                {stagePreviewOverride.badge || "底片预审"} ·{" "}
-                {stagePreviewOverride.title}
+                {stagePreviewOverride.badge ||
+                  stagePreviewOverride.tabLabel ||
+                  "当前原片"}{" "}
+                · {stagePreviewOverride.title}
               </span>
             </div>
+
+            {stagePreviewOverride.relatedDeliverableId &&
+              (stagePreviewOverride.relatedDeliverableCount ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveDeliverableId(
+                      stagePreviewOverride.relatedDeliverableId!
+                    );
+                    setCanvasViewMode("loupe");
+                  }}
+                  className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-[2px] border border-[#C89352]/50 bg-[#181512]/90 px-2 py-0.5 text-[11px] font-medium text-[#F0D0A8] shadow-md transition-colors hover:border-[#C89352] hover:bg-[#241E18]"
+                >
+                  <span>
+                    查看已出成片 ({stagePreviewOverride.relatedDeliverableCount})
+                  </span>
+                  <ChevronRight className="h-3 w-3" />
+                </button>
+              )}
 
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -932,12 +947,6 @@ export function StudioReviewStage(
                   : "shadow-[0_8px_32px_rgba(0,0,0,0.48)]"
               }`}
             />
-
-            {stagePreviewOverride.subtitle && (
-              <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 max-w-[85%] -translate-x-1/2 truncate rounded-[2px] border border-[#262629] bg-[#111113]/90 px-2.5 py-1 text-[11px] text-[#B4B4BC] shadow-lg">
-                {stagePreviewOverride.subtitle}
-              </div>
-            )}
           </div>
         ) : deliverables.length === 0 && rawPool.length > 0 ? (
           /* CASE A1: No Deliverables yet, but Raw Pool has photos -> High-res Darkroom Preview */
@@ -948,7 +957,7 @@ export function StudioReviewStage(
             <div className="dcc-mono pointer-events-none absolute left-3 top-3 z-10 inline-flex max-w-[75%] items-center gap-1.5 truncate rounded-[2px] border border-[#C89352]/40 bg-[#111113]/85 px-2 py-0.5 text-[10px] text-[#F0D0A8]">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C89352]" />
               <span className="truncate">
-                底片预审 · {rawPool[0].name}
+                当前客片 · {rawPool[0].name}
                 {rawPool[0].width > 0 && rawPool[0].height > 0
                   ? ` (${rawPool[0].width}×${rawPool[0].height})`
                   : ""}
@@ -966,20 +975,6 @@ export function StudioReviewStage(
                   : "shadow-[0_8px_32px_rgba(0,0,0,0.48)]"
               }`}
             />
-
-            <div className="absolute bottom-3 left-1/2 z-10 flex max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-[2px] border border-[#262629] bg-[#161618]/92 px-2.5 py-1 text-[11px] text-[#B4B4BC] shadow-lg">
-              <span className="truncate">
-                客片池已就绪（{rawPool.length} 张原片）· 可在右侧试跑单张/并发生成，或点此直接送入精修画布
-              </span>
-              <DccButton
-                variant="secondary"
-                size="xs"
-                onClick={() => handleSendRawToStage(rawPool[0])}
-                className="shrink-0"
-              >
-                送入精修画布
-              </DccButton>
-            </div>
           </div>
         ) : deliverables.length === 0 ? (
           /* CASE A2: True Zero-Data Empty State */
@@ -994,7 +989,7 @@ export function StudioReviewStage(
                 </div>
                 <div className="text-[11px] leading-[1.45] text-[#8E8E96]">
                   {emptyHint ||
-                    "在左侧工作栏提交生图批次，或直接拖入已有照片使用「擦回真脸 / 局部重绘 / 比例精裁」"}
+                    "导入客片开始生图，或直接拖入已有照片进入画布精修"}
                 </div>
               </div>
 
@@ -1006,12 +1001,12 @@ export function StudioReviewStage(
                   onClick={async () => {
                     const res = await loadSampleStudioOrder();
                     toast.success(
-                      `已载入影楼演示客单（${res.rawPool.length} 张实测底片与三视图档案）`
+                      `已载入演示客单（${res.rawPool.length} 张客片 + 三视图档案）`
                     );
                   }}
                   icon={<FolderOpen className="h-3.5 w-3.5" />}
                 >
-                  载入影楼演示客单 (5张实测底片)
+                  载入演示客单
                 </DccButton>
               </div>
 

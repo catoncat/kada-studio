@@ -137,6 +137,8 @@ export interface KadaStoreContextValue {
 
   activeWorkspace: WorkspaceId;
   setActiveWorkspace: (workspace: WorkspaceId) => void;
+  stageSourceMode: "preview" | "deliverables";
+  setStageSourceMode: (mode: "preview" | "deliverables") => void;
   canvasViewMode: CanvasViewMode;
   setCanvasViewMode: (mode: CanvasViewMode) => void;
   canvasToolMode: CanvasToolMode;
@@ -157,6 +159,7 @@ export interface KadaStoreContextValue {
   rawPool: RawPhotoItem[];
   selectedRawIds: string[];
   setSelectedRawIds: React.Dispatch<React.SetStateAction<string[]>>;
+  selectSingleRawPhoto: (id: string) => void;
   toggleSelectRawPhoto: (id: string, additive?: boolean) => void;
   addRawPhotos: (
     filesOrItems: File[] | FileList | RawPhotoItem[]
@@ -289,8 +292,13 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [orderName, setOrderName] = useState<string>(defaultOrderName);
 
-  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>("theme");
-  const [canvasViewMode, setCanvasViewMode] = useState<CanvasViewMode>("loupe");
+  const [activeWorkspace, setActiveWorkspaceState] =
+    useState<WorkspaceId>("theme");
+  const [stageSourceMode, setStageSourceMode] = useState<
+    "preview" | "deliverables"
+  >("preview");
+  const [canvasViewMode, setCanvasViewModeState] =
+    useState<CanvasViewMode>("loupe");
   const [canvasToolMode, setCanvasToolMode] = useState<CanvasToolMode>("view");
 
   const [settings, setSettings] = useState<KadaSettings>(DEFAULT_KADA_SETTINGS);
@@ -380,6 +388,23 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  const setCanvasViewMode = useCallback((mode: CanvasViewMode) => {
+    setCanvasViewModeState(mode);
+    if (deliverablesRef.current.length > 0) {
+      setStageSourceMode("deliverables");
+    }
+  }, []);
+
+  const setActiveWorkspace = useCallback((ws: WorkspaceId) => {
+    setActiveWorkspaceState(ws);
+    if (
+      (ws === "theme" || ws === "replicate" || ws === "creative") &&
+      !deliverablesRef.current.some((d) => d.sourceWorkspace === ws)
+    ) {
+      setStageSourceMode("preview");
+    }
+  }, []);
 
   const watchedFileKeysRef = useRef<Set<string>>(new Set());
   const batchAbortControllersRef = useRef<Set<AbortController>>(new Set());
@@ -530,11 +555,17 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
           setOrderName(session.orderName || defaultOrderName());
           rawPoolRef.current = session.rawPool;
           setRawPool(session.rawPool);
+          if (session.rawPool.length > 0) {
+            setSelectedRawIds([session.rawPool[0].id]);
+          }
           identityCardRef.current = session.identityCard;
           setIdentityCard(session.identityCard);
           commitDeliverables(() => session.deliverables);
           if (session.deliverables.length > 0) {
             setActiveDeliverableId(session.deliverables[0].id);
+            if (session.rawPool.length === 0) {
+              setStageSourceMode("deliverables");
+            }
           }
         }
         setCustomThemes(themes);
@@ -617,6 +648,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       rawPoolRef.current = [];
       setRawPool([]);
       setSelectedRawIds([]);
+      setStageSourceMode("preview");
       identityCardRef.current = {};
       setIdentityCard({});
       commitDeliverables(() => []);
@@ -672,6 +704,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
           rawPoolRef.current = next;
           return next;
         });
+        setSelectedRawIds([prepared[0].id]);
+        setStageSourceMode("preview");
       }
       return prepared;
     },
@@ -679,12 +713,18 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
   );
 
   const removeRawPhoto = useCallback((id: string) => {
+    let fallbackFirstId: string | null = null;
     setRawPool((prev) => {
       const next = prev.filter((item) => item.id !== id);
       rawPoolRef.current = next;
+      fallbackFirstId = next[0]?.id ?? null;
       return next;
     });
-    setSelectedRawIds((prev) => prev.filter((x) => x !== id));
+    setSelectedRawIds((prev) => {
+      const filtered = prev.filter((x) => x !== id);
+      if (filtered.length > 0) return filtered;
+      return fallbackFirstId ? [fallbackFirstId] : [];
+    });
   }, []);
 
   const clearRawPhotos = useCallback(() => {
@@ -693,13 +733,25 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     setSelectedRawIds([]);
   }, []);
 
+  const selectSingleRawPhoto = useCallback((id: string) => {
+    setSelectedRawIds([id]);
+    setStageSourceMode("preview");
+  }, []);
+
   const toggleSelectRawPhoto = useCallback((id: string, additive = true) => {
     setSelectedRawIds((prev) => {
       if (!additive) {
-        return prev.length === 1 && prev[0] === id ? [] : [id];
+        return [id];
       }
-      return prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      if (prev.includes(id)) {
+        if (prev.length <= 1 && rawPoolRef.current.length > 0) {
+          return prev;
+        }
+        return prev.filter((x) => x !== id);
+      }
+      return [...prev, id];
     });
+    setStageSourceMode("preview");
   }, []);
 
   const pinThemeToPhotos = useCallback(
@@ -986,6 +1038,9 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
         curr === id ? (next[0]?.id ?? null) : curr
       );
       setSelectedDeliverableIds((prev) => prev.filter((x) => x !== id));
+      if (next.length === 0) {
+        setStageSourceMode("preview");
+      }
     },
     [commitDeliverables]
   );
@@ -994,6 +1049,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     commitDeliverables(() => []);
     setActiveDeliverableId(null);
     setSelectedDeliverableIds([]);
+    setStageSourceMode("preview");
   }, [commitDeliverables]);
 
   const importExternalToDeliverables = useCallback(
@@ -1042,7 +1098,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       if (created.length > 0) {
         commitDeliverables((prev) => [...created, ...prev]);
         setActiveDeliverableId(created[0].id);
-        setCanvasViewMode("loupe");
+        setCanvasViewModeState("loupe");
+        setStageSourceMode("deliverables");
       }
       return created;
     },
@@ -1050,19 +1107,25 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Cross-workspace relay actions
-  const sendToLosslessColor = useCallback((deliverableIds: string[]) => {
-    setPendingColorDeliverableIds(deliverableIds);
-    setActiveWorkspace("color");
-  }, []);
+  const sendToLosslessColor = useCallback(
+    (deliverableIds: string[]) => {
+      setPendingColorDeliverableIds(deliverableIds);
+      setActiveWorkspace("color");
+    },
+    [setActiveWorkspace]
+  );
 
   const clearPendingColorDeliverables = useCallback(() => {
     setPendingColorDeliverableIds([]);
   }, []);
 
-  const sendToUpscale = useCallback((deliverableIds: string[]) => {
-    setPendingUpscaleDeliverableIds(deliverableIds);
-    setActiveWorkspace("upscale-crop");
-  }, []);
+  const sendToUpscale = useCallback(
+    (deliverableIds: string[]) => {
+      setPendingUpscaleDeliverableIds(deliverableIds);
+      setActiveWorkspace("upscale-crop");
+    },
+    [setActiveWorkspace]
+  );
 
   const clearPendingUpscaleDeliverables = useCallback(() => {
     setPendingUpscaleDeliverableIds([]);
@@ -1325,6 +1388,17 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
               }
               throw new Error(genRes.error || "生成未返回图像");
             }
+            if (
+              genRes.model &&
+              genRes.model !== currentSettings.imageModelId &&
+              (!genParams.modelId ||
+                genParams.modelId === currentSettings.imageModelId) &&
+              !currentSettings.customModels.includes(
+                currentSettings.imageModelId
+              )
+            ) {
+              updateSettings({ imageModelId: genRes.model });
+            }
             output = {
               dataUrl: genRes.resultUrl,
               modelId: genRes.model,
@@ -1464,6 +1538,12 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
         batchAbortControllersRef.current.delete(batchController);
       }
 
+      if (!isCancelledOrStale() && producedCards.length > 0) {
+        setActiveDeliverableId(producedCards[0].id);
+        setCanvasViewModeState(producedCards.length > 1 ? "grid" : "loupe");
+        setStageSourceMode("deliverables");
+      }
+
       return producedCards;
     },
     [
@@ -1471,6 +1551,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       addDeliverable,
       appendRevisionAndGetCard,
       releaseWorkerSlot,
+      updateSettings,
     ]
   );
 
@@ -1509,13 +1590,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
           ),
         ]);
 
-      const nextPool: RawPhotoItem[] = [
-        childSeated,
-        portraitHalf,
-        faceItem,
-        fullItem,
-        sideItem,
-      ];
+      const nextPool: RawPhotoItem[] = [childSeated, portraitHalf];
       const nextIdentity: IdentityCard = {
         face: faceItem,
         full: fullItem,
@@ -1530,10 +1605,11 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       identitySlotReqIdRef.current.full += 1;
       identitySlotReqIdRef.current.side += 1;
 
-      setOrderName("演示客单_影楼实测5P");
+      setOrderName("演示客单_影楼实测");
       rawPoolRef.current = nextPool;
       setRawPool(nextPool);
       setSelectedRawIds([childSeated.id]);
+      setStageSourceMode("preview");
       identityCardRef.current = nextIdentity;
       setIdentityCard(nextIdentity);
 
@@ -1557,6 +1633,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
 
       activeWorkspace,
       setActiveWorkspace,
+      stageSourceMode,
+      setStageSourceMode,
       canvasViewMode,
       setCanvasViewMode,
       canvasToolMode,
@@ -1576,6 +1654,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       rawPool,
       selectedRawIds,
       setSelectedRawIds,
+      selectSingleRawPhoto,
       toggleSelectRawPhoto,
       addRawPhotos,
       removeRawPhoto,
@@ -1641,8 +1720,11 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       orderName,
       resetOrderSession,
       activeWorkspace,
+      setActiveWorkspace,
       canvasViewMode,
+      setCanvasViewMode,
       canvasToolMode,
+      stageSourceMode,
       settings,
       updateSettings,
       resetSettings,
@@ -1654,6 +1736,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       pingGateway,
       rawPool,
       selectedRawIds,
+      selectSingleRawPhoto,
       toggleSelectRawPhoto,
       addRawPhotos,
       removeRawPhoto,

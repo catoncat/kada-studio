@@ -19,11 +19,13 @@ import {
   BUILTIN_IMAGE_MODELS,
   BUILTIN_TEXT_MODELS,
   DEFAULT_KADA_SETTINGS,
+  formatModelDisplayName,
   type CanvasBgMode,
   type GatewayPingStatus,
   type KadaSettings,
   type OutputFormatOption,
 } from "@/types/kada";
+import { isOpenAiImagesModel } from "@/lib/prompt-compiler";
 import { getStorageUsageEstimate } from "@/lib/idb";
 import {
   DccButton,
@@ -73,6 +75,9 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
   const [showAccessCode, setShowAccessCode] = useState(false);
   const [isPinging, setIsPinging] = useState(false);
   const [customModelDraft, setCustomModelDraft] = useState("");
+  const [customModelKind, setCustomModelKind] = useState<"image" | "text">(
+    "image"
+  );
   const [storageEstimate, setStorageEstimate] = useState<{
     usedBytes: number;
     quotaBytes: number;
@@ -94,46 +99,145 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
-  const availableModelSet = useMemo(() => {
-    const ids = (
-      gatewayStatus as GatewayPingStatus & { availableModelIds?: string[] }
-    )?.availableModelIds;
-    return ids && ids.length > 0 ? new Set(ids) : null;
+  const availableModelIds = useMemo(() => {
+    const statusWithIds = gatewayStatus as GatewayPingStatus & {
+      availableModelIds?: string[];
+    };
+    if (
+      statusWithIds?.ok &&
+      typeof statusWithIds.modelCount === "number" &&
+      Array.isArray(statusWithIds.availableModelIds)
+    ) {
+      return statusWithIds.availableModelIds;
+    }
+    return null;
   }, [gatewayStatus]);
 
+  const availableModelSet = useMemo(
+    () => (availableModelIds !== null ? new Set(availableModelIds) : null),
+    [availableModelIds]
+  );
+
+  const customTextModels = useMemo(
+    () => settings.customTextModels ?? [],
+    [settings.customTextModels]
+  );
+
+  const customImageSet = useMemo(
+    () => new Set(settings.customModels.map((x) => x.trim()).filter(Boolean)),
+    [settings.customModels]
+  );
+
+  const customTextSet = useMemo(
+    () => new Set(customTextModels.map((x) => x.trim()).filter(Boolean)),
+    [customTextModels]
+  );
+
+  const classifyModel = useCallback(
+    (id: string): "image" | "text" => {
+      if (customImageSet.has(id)) return "image";
+      if (customTextSet.has(id)) return "text";
+      const builtinImageIds = new Set(BUILTIN_IMAGE_MODELS.map((m) => m.id));
+      if (
+        builtinImageIds.has(id) ||
+        isOpenAiImagesModel(id) ||
+        /image|flux|banana|seedream|sdxl|midjourney|recraft|kolors|ideogram|imagen|hidream|jimeng/i.test(
+          id
+        )
+      ) {
+        return "image";
+      }
+      return "text";
+    },
+    [customImageSet, customTextSet]
+  );
+
   const imageModelOptions: DccSelectOption[] = useMemo(() => {
-    const formatLabel = (base: string, id: string) =>
-      availableModelSet?.has(id) ? `${base} · 在线` : base;
-    const builtin = BUILTIN_IMAGE_MODELS.map((m) => ({
-      value: m.id,
-      label: formatLabel(`${m.name} (${m.id})`, m.id),
+    const map = new Map<string, string>();
+    if (availableModelIds !== null) {
+      for (const id of availableModelIds) {
+        if (classifyModel(id) === "image") {
+          map.set(
+            id,
+            customImageSet.has(id)
+              ? `自定义 · ${id} · 在线`
+              : `${formatModelDisplayName(id)} (${id}) · 在线`
+          );
+        }
+      }
+    } else {
+      for (const m of BUILTIN_IMAGE_MODELS) {
+        map.set(m.id, `${m.name} (${m.id})`);
+      }
+      for (const rawCustom of settings.customModels) {
+        const id = rawCustom.trim();
+        if (!id || map.has(id)) continue;
+        map.set(id, `自定义 · ${id}`);
+      }
+    }
+
+    return Array.from(map.entries()).map(([value, label]) => ({
+      value,
+      label,
     }));
-    const builtinSet = new Set(BUILTIN_IMAGE_MODELS.map((m) => m.id));
-    const custom = settings.customModels
-      .filter((id) => !builtinSet.has(id))
-      .map((id) => ({
-        value: id,
-        label: formatLabel(`自定义 · ${id}`, id),
-      }));
-    return [...builtin, ...custom];
-  }, [settings.customModels, availableModelSet]);
+  }, [settings.customModels, availableModelIds, classifyModel, customImageSet]);
 
   const textModelOptions: DccSelectOption[] = useMemo(() => {
-    const formatLabel = (base: string, id: string) =>
-      availableModelSet?.has(id) ? `${base} · 在线` : base;
-    const builtin = BUILTIN_TEXT_MODELS.map((m) => ({
-      value: m.id,
-      label: formatLabel(`${m.name} (${m.id})`, m.id),
+    const map = new Map<string, string>();
+    if (availableModelIds !== null) {
+      for (const id of availableModelIds) {
+        if (classifyModel(id) === "text") {
+          map.set(
+            id,
+            customTextSet.has(id)
+              ? `自定义 · ${id} · 在线`
+              : `${formatModelDisplayName(id)} (${id}) · 在线`
+          );
+        }
+      }
+    } else {
+      for (const m of BUILTIN_TEXT_MODELS) {
+        map.set(m.id, `${m.name} (${m.id})`);
+      }
+      for (const rawCustom of customTextModels) {
+        const id = rawCustom.trim();
+        if (!id || map.has(id)) continue;
+        map.set(id, `自定义 · ${id}`);
+      }
+    }
+
+    return Array.from(map.entries()).map(([value, label]) => ({
+      value,
+      label,
     }));
-    const builtinSet = new Set(BUILTIN_TEXT_MODELS.map((m) => m.id));
-    const custom = settings.customModels
-      .filter((id) => !builtinSet.has(id))
-      .map((id) => ({
-        value: id,
-        label: formatLabel(`自定义 · ${id}`, id),
-      }));
-    return [...builtin, ...custom];
-  }, [settings.customModels, availableModelSet]);
+  }, [customTextModels, availableModelIds, classifyModel, customTextSet]);
+
+  useEffect(() => {
+    if (!availableModelSet) return;
+    const patch: Partial<KadaSettings> = {};
+    if (
+      imageModelOptions.length > 0 &&
+      !imageModelOptions.some((o) => o.value === settings.imageModelId)
+    ) {
+      patch.imageModelId = imageModelOptions[0].value;
+    }
+    if (
+      textModelOptions.length > 0 &&
+      !textModelOptions.some((o) => o.value === settings.textModelId)
+    ) {
+      patch.textModelId = textModelOptions[0].value;
+    }
+    if (Object.keys(patch).length > 0) {
+      updateSettings(patch);
+    }
+  }, [
+    availableModelSet,
+    imageModelOptions,
+    textModelOptions,
+    settings.imageModelId,
+    settings.textModelId,
+    updateSettings,
+  ]);
 
   const handlePing = async (overrideSettings?: KadaSettings) => {
     setIsPinging(true);
@@ -147,25 +251,69 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
   const handleAddCustomModel = () => {
     const trimmed = customModelDraft.trim();
     if (!trimmed) return;
-    if (settings.customModels.includes(trimmed)) {
-      toast.info(`模型 ${trimmed} 已在列表中`);
-      setCustomModelDraft("");
-      return;
+    if (customModelKind === "text") {
+      if (
+        customTextModels.includes(trimmed) &&
+        !settings.customModels.includes(trimmed)
+      ) {
+        toast.info(`Agent 模型 ${trimmed} 已在列表中`);
+        setCustomModelDraft("");
+        return;
+      }
+      const patch: Partial<KadaSettings> = {
+        customModels: settings.customModels.filter((m) => m !== trimmed),
+        customTextModels: customTextModels.includes(trimmed)
+          ? customTextModels
+          : [...customTextModels, trimmed],
+      };
+      if (settings.imageModelId === trimmed) {
+        patch.imageModelId =
+          imageModelOptions.find((o) => o.value !== trimmed)?.value ??
+          DEFAULT_KADA_SETTINGS.imageModelId;
+      }
+      updateSettings(patch);
+    } else {
+      if (
+        settings.customModels.includes(trimmed) &&
+        !customTextModels.includes(trimmed)
+      ) {
+        toast.info(`生图模型 ${trimmed} 已在列表中`);
+        setCustomModelDraft("");
+        return;
+      }
+      const patch: Partial<KadaSettings> = {
+        customModels: settings.customModels.includes(trimmed)
+          ? settings.customModels
+          : [...settings.customModels, trimmed],
+        customTextModels: customTextModels.filter((m) => m !== trimmed),
+      };
+      if (settings.textModelId === trimmed) {
+        patch.textModelId =
+          textModelOptions.find((o) => o.value !== trimmed)?.value ??
+          DEFAULT_KADA_SETTINGS.textModelId;
+      }
+      updateSettings(patch);
     }
-    updateSettings({
-      customModels: [...settings.customModels, trimmed],
-    });
     setCustomModelDraft("");
   };
 
-  const handleRemoveCustomModel = (modelId: string) => {
-    const nextCustom = settings.customModels.filter((m) => m !== modelId);
-    const patch: Partial<typeof settings> = { customModels: nextCustom };
-    if (settings.imageModelId === modelId) {
-      patch.imageModelId = DEFAULT_KADA_SETTINGS.imageModelId;
+  const handleRemoveCustomModel = (
+    modelId: string,
+    kind: "image" | "text"
+  ) => {
+    const patch: Partial<typeof settings> =
+      kind === "text"
+        ? { customTextModels: customTextModels.filter((m) => m !== modelId) }
+        : { customModels: settings.customModels.filter((m) => m !== modelId) };
+    if (kind === "image" && settings.imageModelId === modelId) {
+      patch.imageModelId =
+        imageModelOptions.find((o) => o.value !== modelId)?.value ??
+        DEFAULT_KADA_SETTINGS.imageModelId;
     }
-    if (settings.textModelId === modelId) {
-      patch.textModelId = DEFAULT_KADA_SETTINGS.textModelId;
+    if (kind === "text" && settings.textModelId === modelId) {
+      patch.textModelId =
+        textModelOptions.find((o) => o.value !== modelId)?.value ??
+        DEFAULT_KADA_SETTINGS.textModelId;
     }
     updateSettings(patch);
   };
@@ -428,26 +576,38 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                 <span className="text-[11px] text-[#A4A4AC]">
                   默认图像生成模型
                 </span>
-                <DccSelect
-                  ariaLabel="默认图像生成模型"
-                  value={settings.imageModelId}
-                  onChange={(imageModelId) => updateSettings({ imageModelId })}
-                  options={imageModelOptions}
-                  className="w-full"
-                />
+                {availableModelSet !== null && imageModelOptions.length === 0 ? (
+                  <div className="dcc-mono flex h-[24px] items-center rounded-[2px] border border-[#262629] bg-[#111113] px-2 text-[11px] text-[#9E9EA6]">
+                    当前网关未开放生图模型
+                  </div>
+                ) : (
+                  <DccSelect
+                    ariaLabel="默认图像生成模型"
+                    value={settings.imageModelId}
+                    onChange={(imageModelId) => updateSettings({ imageModelId })}
+                    options={imageModelOptions}
+                    className="w-full"
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-[128px_1fr] items-center gap-2">
                 <span className="text-[11px] text-[#A4A4AC]">
                   视觉理解 / Agent 模型
                 </span>
-                <DccSelect
-                  ariaLabel="视觉理解 / Agent 模型"
-                  value={settings.textModelId}
-                  onChange={(textModelId) => updateSettings({ textModelId })}
-                  options={textModelOptions}
-                  className="w-full"
-                />
+                {availableModelSet !== null && textModelOptions.length === 0 ? (
+                  <div className="dcc-mono flex h-[24px] items-center rounded-[2px] border border-[#262629] bg-[#111113] px-2 text-[11px] text-[#9E9EA6]">
+                    内置本地编译器
+                  </div>
+                ) : (
+                  <DccSelect
+                    ariaLabel="视觉理解 / Agent 模型"
+                    value={settings.textModelId}
+                    onChange={(textModelId) => updateSettings({ textModelId })}
+                    options={textModelOptions}
+                    className="w-full"
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-[128px_1fr] items-start gap-2 pt-0.5">
@@ -456,6 +616,15 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                 </span>
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-1.5">
+                    <SegmentedControl<"image" | "text">
+                      size="xs"
+                      value={customModelKind}
+                      onChange={setCustomModelKind}
+                      options={[
+                        { value: "image", label: "生图" },
+                        { value: "text", label: "Agent" },
+                      ]}
+                    />
                     <input
                       type="text"
                       value={customModelDraft}
@@ -466,7 +635,7 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                           handleAddCustomModel();
                         }
                       }}
-                      placeholder="输入模型 ID 添加到下拉列表"
+                      placeholder="输入模型 ID"
                       className="dcc-mono h-[24px] flex-1 rounded-[2px] border border-[#262629] bg-[#111113] px-2 text-[11px] text-[#E4E4E8] placeholder:text-[#55555D] hover:border-[#38383E] focus:border-[#C89352] focus:outline-none"
                     />
                     <DccButton
@@ -479,17 +648,40 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                       添加
                     </DccButton>
                   </div>
-                  {settings.customModels.length > 0 && (
+                  {(settings.customModels.length > 0 ||
+                    customTextModels.length > 0) && (
                     <div className="flex flex-wrap gap-1">
                       {settings.customModels.map((modelId) => (
                         <span
-                          key={modelId}
+                          key={`img-${modelId}`}
                           className="dcc-mono inline-flex items-center gap-1 rounded-[2px] border border-[#262629] bg-[#111113] px-1.5 py-[2px] text-[10px] text-[#C8C8D0]"
                         >
+                          <span className="text-[#C89352]">生图</span>
                           <span>{modelId}</span>
                           <button
                             type="button"
-                            onClick={() => handleRemoveCustomModel(modelId)}
+                            onClick={() =>
+                              handleRemoveCustomModel(modelId, "image")
+                            }
+                            aria-label={`删除模型 ${modelId}`}
+                            className="text-[#6E6E76] hover:text-[#E08084]"
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </span>
+                      ))}
+                      {customTextModels.map((modelId) => (
+                        <span
+                          key={`txt-${modelId}`}
+                          className="dcc-mono inline-flex items-center gap-1 rounded-[2px] border border-[#262629] bg-[#111113] px-1.5 py-[2px] text-[10px] text-[#C8C8D0]"
+                        >
+                          <span className="text-[#8E8E96]">Agent</span>
+                          <span>{modelId}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRemoveCustomModel(modelId, "text")
+                            }
                             aria-label={`删除模型 ${modelId}`}
                             className="text-[#6E6E76] hover:text-[#E08084]"
                           >

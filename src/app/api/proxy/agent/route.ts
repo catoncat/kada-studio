@@ -101,6 +101,70 @@ async function resolveStaticAssetToDataUrl(urlOrData?: string): Promise<string> 
   return "";
 }
 
+interface CachedModelsEntry {
+  ids: string[];
+  expiresAt: number;
+}
+
+const gatewayModelsCache = new Map<string, CachedModelsEntry>();
+const GATEWAY_MODELS_TTL_MS = 60_000;
+
+function makeModelsCacheKey(baseUrl: string, effectiveKey: string): string {
+  const suffix = effectiveKey.slice(-12);
+  return `${baseUrl}::${effectiveKey.length}:${suffix}`;
+}
+
+function hasAuthoritativeModelList(data: unknown): boolean {
+  if (!data || typeof data !== "object") return false;
+  const obj = data as { data?: unknown; models?: unknown };
+  return Array.isArray(obj.data) || Array.isArray(obj.models);
+}
+
+function setCachedGatewayModels(
+  baseUrl: string,
+  effectiveKey: string,
+  ids: string[]
+): void {
+  if (!baseUrl || !effectiveKey) return;
+  gatewayModelsCache.set(makeModelsCacheKey(baseUrl, effectiveKey), {
+    ids,
+    expiresAt: Date.now() + GATEWAY_MODELS_TTL_MS,
+  });
+}
+
+async function getAuthorizedGatewayModelSet(options: {
+  baseUrl: string;
+  effectiveKey: string;
+  reqSignal: AbortSignal;
+}): Promise<Set<string> | null> {
+  const { baseUrl, effectiveKey, reqSignal } = options;
+  if (!baseUrl || !effectiveKey) return null;
+  const cacheKey = makeModelsCacheKey(baseUrl, effectiveKey);
+  const hit = gatewayModelsCache.get(cacheKey);
+  if (hit && hit.expiresAt > Date.now()) {
+    return new Set(hit.ids);
+  }
+
+  const { signal, cleanup } = createCombinedSignal(reqSignal, 6_000);
+  try {
+    const res = await fetch(`${baseUrl}/models`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${effectiveKey}` },
+      signal,
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!hasAuthoritativeModelList(data)) return null;
+    const ids = extractAvailableModelIds(data);
+    setCachedGatewayModels(baseUrl, effectiveKey, ids);
+    return new Set(ids);
+  } catch {
+    return null;
+  } finally {
+    cleanup();
+  }
+}
+
 async function handleGatewayPing(options: {
   baseUrl: string;
   effectiveKey: string;
@@ -172,6 +236,9 @@ async function handleGatewayPing(options: {
       };
       const ms = Math.max(1, Date.now() - startedAt);
       const availableModelIds = extractAvailableModelIds(data);
+      if (hasAuthoritativeModelList(data)) {
+        setCachedGatewayModels(baseUrl, effectiveKey, availableModelIds);
+      }
       const modelCount = Array.isArray(data.data)
         ? data.data.length
         : availableModelIds.length || undefined;
@@ -341,15 +408,15 @@ export async function POST(req: NextRequest) {
 
     const compiled = compileAgentMessages(resolvedAgentReq);
 
-    const candidateModels = Array.from(
+    const rawCandidates = Array.from(
       new Set(
         [
           modelId?.trim(),
           process.env.OPENAI_AGENT_MODEL?.trim(),
           ...fallbackModels.map((m) => m?.trim()),
-          "gemini-2.5-flash",
-          "gemini-3.1-flash-image-preview",
           "gpt-4o-mini",
+          "gpt-4o",
+          "gemini-2.5-flash",
         ]
           .filter((m): m is string => Boolean(m))
           .map((m) => resolveModelId(m))
@@ -357,6 +424,15 @@ export async function POST(req: NextRequest) {
     );
 
     if (effectiveKey) {
+      const authorizedSet = await getAuthorizedGatewayModelSet({
+        baseUrl,
+        effectiveKey,
+        reqSignal: req.signal,
+      });
+      const candidateModels = authorizedSet
+        ? rawCandidates.filter((m) => authorizedSet.has(m))
+        : rawCandidates;
+
       const reqId = Math.random().toString(36).slice(2, 8);
       for (let i = 0; i < Math.min(candidateModels.length, 3); i++) {
         if (req.signal.aborted) {
@@ -456,7 +532,7 @@ export async function POST(req: NextRequest) {
       success: true,
       response: fallback.response,
       optimizedPrompt: fallback.optimizedPrompt,
-      model: candidateModels[0] || "local-compiler",
+      model: "local-compiler",
       routeUsed: "local-fallback",
       usedFallback: true,
     });

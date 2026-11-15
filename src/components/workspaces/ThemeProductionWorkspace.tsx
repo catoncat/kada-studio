@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import {
   ASPECT_RATIO_OPTIONS,
   RESOLUTION_OPTIONS,
+  SAMPLE_STUDIO_RAW_LIST,
   THEME_INTENT_ITEMS,
   type AspectRatioOption,
   type IdentitySlotKey,
@@ -933,20 +934,29 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
           >
             添加客片
           </DccButton>
-          {rawPool.length === 0 && (
-            <DccButton
-              size="xs"
-              variant="ghost"
-              loading={isLoadingSampleOrder}
-              onClick={() => {
-                void loadSampleStudioOrder().then((res) => {
-                  toast.success(`已载入演示客片 ${res.rawPool.length} 张`);
-                });
-              }}
-            >
-              载入演示客片
-            </DccButton>
-          )}
+          {(() => {
+            const existingNames = new Set(rawPool.map((p) => p.name));
+            const missingSampleCount = SAMPLE_STUDIO_RAW_LIST.filter(
+              (s) => !existingNames.has(s.name)
+            ).length;
+            if (missingSampleCount === 0) return null;
+            return (
+              <DccButton
+                size="xs"
+                variant="ghost"
+                loading={isLoadingSampleOrder}
+                onClick={() => {
+                  void loadSampleStudioOrder().then((res) => {
+                    toast.success(`已载入儿童摄影测试客片 ${res.rawPool.length} 张`);
+                  });
+                }}
+              >
+                {rawPool.length === 0
+                  ? `测试客片 (${SAMPLE_STUDIO_RAW_LIST.length})`
+                  : `+测试图 (${missingSampleCount})`}
+              </DccButton>
+            );
+          })()}
         </div>
       </div>
 

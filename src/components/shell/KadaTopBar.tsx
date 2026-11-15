@@ -236,12 +236,12 @@ export function KadaTopBar() {
 
       {/* Right: Asset Readout / Sample Loader + Jobs Queue + Settings */}
       <div className="flex shrink-0 items-center gap-1.5">
-        {rawPool.length === 0 && deliverables.length === 0 ? (
+        {rawPool.length === 0 && (
           <button
             type="button"
             disabled={isLoadingSampleOrder}
             onClick={handleLoadSample}
-            title="一键载入演示客片与三视图身份卡"
+            title="一键载入 8 张儿童摄影棚拍客片与女童三视图身份卡"
             className="inline-flex h-[22px] items-center gap-1 rounded-[2px] border border-[#2C2C30] bg-[#202024] px-2 text-[11px] text-[#C8C8D0] hover:border-[#424248] hover:bg-[#26262B] hover:text-[#F0F0F4] disabled:opacity-45 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
           >
             {isLoadingSampleOrder && (
@@ -249,7 +249,8 @@ export function KadaTopBar() {
             )}
             <span>载入演示客单</span>
           </button>
-        ) : (
+        )}
+        {(rawPool.length > 0 || deliverables.length > 0) && (
           <span className="dcc-mono whitespace-nowrap px-1.5 text-[11px] text-[#9A9AA2]">
             客片 {rawPool.length} · 成片 {deliverables.length}
           </span>

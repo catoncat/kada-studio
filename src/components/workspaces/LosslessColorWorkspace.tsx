@@ -480,35 +480,40 @@ export function LosslessColorWorkspace(): React.JSX.Element {
   const handleLoadTestSamples = useCallback(async () => {
     setIsLoadingSample(true);
     try {
-      const [portraitItem, childItem, faceItem, refItem] = await Promise.all([
-        urlToRawPhotoItem(
-          SAMPLE_STUDIO_ASSETS.portraitHalf.url,
-          SAMPLE_STUDIO_ASSETS.portraitHalf.name
-        ),
-        urlToRawPhotoItem(
-          SAMPLE_STUDIO_ASSETS.childSeated.url,
-          SAMPLE_STUDIO_ASSETS.childSeated.name
-        ),
-        urlToRawPhotoItem(
-          SAMPLE_STUDIO_ASSETS.identityFace.url,
-          SAMPLE_STUDIO_ASSETS.identityFace.name
-        ),
-        urlToRawPhotoItem(
-          SAMPLE_STUDIO_ASSETS.warmCinemaSample.url,
-          SAMPLE_STUDIO_ASSETS.warmCinemaSample.name
-        ),
-      ]);
-      const sampleItems = [portraitItem, childItem, faceItem];
+      const [princessItem, hanfuItem, boyItem, childItem, refItem] =
+        await Promise.all([
+          urlToRawPhotoItem(
+            SAMPLE_STUDIO_ASSETS.girlPrincess.url,
+            SAMPLE_STUDIO_ASSETS.girlPrincess.name
+          ),
+          urlToRawPhotoItem(
+            SAMPLE_STUDIO_ASSETS.girlHanfu.url,
+            SAMPLE_STUDIO_ASSETS.girlHanfu.name
+          ),
+          urlToRawPhotoItem(
+            SAMPLE_STUDIO_ASSETS.boyGuofeng.url,
+            SAMPLE_STUDIO_ASSETS.boyGuofeng.name
+          ),
+          urlToRawPhotoItem(
+            SAMPLE_STUDIO_ASSETS.childSeated.url,
+            SAMPLE_STUDIO_ASSETS.childSeated.name
+          ),
+          urlToRawPhotoItem(
+            SAMPLE_STUDIO_ASSETS.warmCinemaSample.url,
+            SAMPLE_STUDIO_ASSETS.warmCinemaSample.name
+          ),
+        ]);
+      const sampleItems = [princessItem, hanfuItem, boyItem, childItem];
       const sampleNames = new Set(sampleItems.map((item) => item.name));
       setQueueSource("standalone");
       setStandaloneItems((prev) => {
         const filtered = prev.filter((p) => !sampleNames.has(p.name));
         return [...sampleItems, ...filtered].slice(0, MAX_STANDALONE_ITEMS);
       });
-      setActiveStandaloneId(portraitItem.id);
+      setActiveStandaloneId(princessItem.id);
       setReferenceUrl(refItem.dataUrl);
       setReferenceName(refItem.name);
-      toast.success("已载入 3 张测试客片与暖阳电影感色标");
+      toast.success("已载入 4 张儿童摄影测试客片与暖阳电影感色标");
     } catch {
       toast.error("载入测试样张失败");
     } finally {
@@ -784,7 +789,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
                 type="button"
                 onClick={handleLoadWarmSampleRef}
                 className="text-[10px] text-[#C89352] hover:text-[#D4A162] transition-colors"
-                title="载入 /test-samples/06_暖阳电影感_参考样片与调色源.jpg"
+                title={`载入 ${SAMPLE_STUDIO_ASSETS.warmCinemaSample.url}`}
               >
                 暖阳测试色标
               </button>

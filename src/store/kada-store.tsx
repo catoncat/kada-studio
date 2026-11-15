@@ -13,7 +13,9 @@ import { toast } from "sonner";
 import {
   BUILTIN_IMAGE_MODELS,
   DEFAULT_KADA_SETTINGS,
+  LEGACY_ADULT_DEMO_NAMES,
   SAMPLE_STUDIO_ASSETS,
+  SAMPLE_STUDIO_RAW_LIST,
   type CanvasToolMode,
   type CanvasViewMode,
   type CustomCommercialTheme,
@@ -268,6 +270,27 @@ function isFileArrayOrList(
     return input[0] instanceof File;
   }
   return false;
+}
+
+function detachRemovedOriginRaws(
+  cards: DeliverableCard[],
+  removedById: Map<string, RawPhotoItem>
+): DeliverableCard[] {
+  if (removedById.size === 0 || cards.length === 0) return cards;
+  let changed = false;
+  const next = cards.map((card) => {
+    if (!card.originRawId) return card;
+    const removedRaw = removedById.get(card.originRawId);
+    if (!removedRaw) return card;
+    changed = true;
+    return {
+      ...card,
+      originRawId: undefined,
+      originFaceUrl: card.originFaceUrl || removedRaw.dataUrl,
+      compareBaseUrl: card.compareBaseUrl || removedRaw.dataUrl,
+    };
+  });
+  return changed ? next : cards;
 }
 
 function defaultOrderName(): string {
@@ -552,20 +575,124 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
           void refreshGatewayPing(effectiveSettings, () => cancelled);
         }
         if (session) {
-          setOrderName(session.orderName || defaultOrderName());
-          rawPoolRef.current = session.rawPool;
-          setRawPool(session.rawPool);
-          if (session.rawPool.length > 0) {
-            setSelectedRawIds([session.rawPool[0].id]);
+          const hasLegacyAdultDemo =
+            session.orderName === "演示客单_影楼实测5P" ||
+            session.rawPool.some((p) => LEGACY_ADULT_DEMO_NAMES.has(p.name)) ||
+            LEGACY_ADULT_DEMO_NAMES.has(session.identityCard.face?.name ?? "") ||
+            LEGACY_ADULT_DEMO_NAMES.has(session.identityCard.full?.name ?? "") ||
+            LEGACY_ADULT_DEMO_NAMES.has(session.identityCard.side?.name ?? "");
+
+          const removedLegacyById = new Map(
+            session.rawPool
+              .filter((p) => LEGACY_ADULT_DEMO_NAMES.has(p.name))
+              .map((p) => [p.id, p])
+          );
+          const cleanedPool = session.rawPool.filter(
+            (p) => !LEGACY_ADULT_DEMO_NAMES.has(p.name)
+          );
+          const migratedDeliverables = detachRemovedOriginRaws(
+            session.deliverables,
+            removedLegacyById
+          );
+          const nextOrderName =
+            session.orderName === "演示客单_影楼实测5P" ||
+            session.orderName === "演示客单_影楼实测"
+              ? "演示客单_儿童影楼实测"
+              : session.orderName || defaultOrderName();
+
+          setOrderName(nextOrderName);
+          rawPoolRef.current = cleanedPool;
+          setRawPool(cleanedPool);
+          if (cleanedPool.length > 0) {
+            setSelectedRawIds([cleanedPool[0].id]);
           }
           identityCardRef.current = session.identityCard;
           setIdentityCard(session.identityCard);
-          commitDeliverables(() => session.deliverables);
-          if (session.deliverables.length > 0) {
-            setActiveDeliverableId(session.deliverables[0].id);
-            if (session.rawPool.length === 0) {
+          commitDeliverables(() => migratedDeliverables);
+          if (migratedDeliverables.length > 0) {
+            setActiveDeliverableId(migratedDeliverables[0].id);
+            if (cleanedPool.length === 0 && !hasLegacyAdultDemo) {
               setStageSourceMode("deliverables");
             }
+          }
+
+          if (hasLegacyAdultDemo) {
+            const hydrateEpoch = sessionEpochRef.current;
+            void Promise.all([
+              ...SAMPLE_STUDIO_RAW_LIST.map((asset) =>
+                urlToRawPhotoItem(asset.url, asset.name)
+              ),
+              urlToRawPhotoItem(
+                SAMPLE_STUDIO_ASSETS.identityFace.url,
+                SAMPLE_STUDIO_ASSETS.identityFace.name
+              ),
+              urlToRawPhotoItem(
+                SAMPLE_STUDIO_ASSETS.identityFull.url,
+                SAMPLE_STUDIO_ASSETS.identityFull.name
+              ),
+              urlToRawPhotoItem(
+                SAMPLE_STUDIO_ASSETS.identitySide.url,
+                SAMPLE_STUDIO_ASSETS.identitySide.name
+              ),
+            ])
+              .then((loaded) => {
+                if (cancelled || sessionEpochRef.current !== hydrateEpoch) return;
+                const sampleRaws = loaded.slice(0, SAMPLE_STUDIO_RAW_LIST.length);
+                const [faceItem, fullItem, sideItem] = loaded.slice(
+                  SAMPLE_STUDIO_RAW_LIST.length
+                );
+
+                const existingByName = new Map(
+                  rawPoolRef.current.map((item) => [item.name, item])
+                );
+                const sampleNameSet = new Set<string>(
+                  SAMPLE_STUDIO_RAW_LIST.map((a) => a.name)
+                );
+                const mergedSamples = sampleRaws.map(
+                  (item) => existingByName.get(item.name) ?? item
+                );
+                const customUserPhotos = rawPoolRef.current.filter(
+                  (item) =>
+                    !sampleNameSet.has(item.name) &&
+                    !LEGACY_ADULT_DEMO_NAMES.has(item.name)
+                );
+                const upgradedPool = [...mergedSamples, ...customUserPhotos];
+
+                rawPoolRef.current = upgradedPool;
+                setRawPool(upgradedPool);
+                if (upgradedPool.length > 0) {
+                  setSelectedRawIds([upgradedPool[0].id]);
+                }
+
+                const upgradedIdentity: IdentityCard = {
+                  face:
+                    identityCardRef.current.face &&
+                    !LEGACY_ADULT_DEMO_NAMES.has(
+                      identityCardRef.current.face.name
+                    )
+                      ? identityCardRef.current.face
+                      : faceItem,
+                  full:
+                    identityCardRef.current.full &&
+                    !LEGACY_ADULT_DEMO_NAMES.has(
+                      identityCardRef.current.full.name
+                    )
+                      ? identityCardRef.current.full
+                      : fullItem,
+                  side:
+                    identityCardRef.current.side &&
+                    !LEGACY_ADULT_DEMO_NAMES.has(
+                      identityCardRef.current.side.name
+                    )
+                      ? identityCardRef.current.side
+                      : sideItem,
+                };
+                identityCardRef.current = upgradedIdentity;
+                setIdentityCard(upgradedIdentity);
+              })
+              .catch(() => {
+                // ignore background demo migration failure
+              });
           }
         }
         setCustomThemes(themes);
@@ -1561,54 +1688,86 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
-  // 1-Click Demo Studio Order Loader
+  // 1-Click Demo Studio Order Loader (8 children photography raw photos + 3-view child identity card)
   const loadSampleStudioOrder = useCallback(async () => {
     const loadEpoch = sessionEpochRef.current;
     setIsLoadingSampleOrder(true);
     try {
-      const [childSeated, portraitHalf, faceItem, fullItem, sideItem] =
-        await Promise.all([
-          urlToRawPhotoItem(
-            SAMPLE_STUDIO_ASSETS.childSeated.url,
-            SAMPLE_STUDIO_ASSETS.childSeated.name
-          ),
-          urlToRawPhotoItem(
-            SAMPLE_STUDIO_ASSETS.portraitHalf.url,
-            SAMPLE_STUDIO_ASSETS.portraitHalf.name
-          ),
-          urlToRawPhotoItem(
-            SAMPLE_STUDIO_ASSETS.identityFace.url,
-            SAMPLE_STUDIO_ASSETS.identityFace.name
-          ),
-          urlToRawPhotoItem(
-            SAMPLE_STUDIO_ASSETS.identityFull.url,
-            SAMPLE_STUDIO_ASSETS.identityFull.name
-          ),
-          urlToRawPhotoItem(
-            SAMPLE_STUDIO_ASSETS.identitySide.url,
-            SAMPLE_STUDIO_ASSETS.identitySide.name
-          ),
-        ]);
+      const loaded = await Promise.all([
+        ...SAMPLE_STUDIO_RAW_LIST.map((asset) =>
+          urlToRawPhotoItem(asset.url, asset.name)
+        ),
+        urlToRawPhotoItem(
+          SAMPLE_STUDIO_ASSETS.identityFace.url,
+          SAMPLE_STUDIO_ASSETS.identityFace.name
+        ),
+        urlToRawPhotoItem(
+          SAMPLE_STUDIO_ASSETS.identityFull.url,
+          SAMPLE_STUDIO_ASSETS.identityFull.name
+        ),
+        urlToRawPhotoItem(
+          SAMPLE_STUDIO_ASSETS.identitySide.url,
+          SAMPLE_STUDIO_ASSETS.identitySide.name
+        ),
+      ]);
 
-      const nextPool: RawPhotoItem[] = [childSeated, portraitHalf];
+      const sampleRaws = loaded.slice(0, SAMPLE_STUDIO_RAW_LIST.length);
+      const [faceItem, fullItem, sideItem] = loaded.slice(
+        SAMPLE_STUDIO_RAW_LIST.length
+      );
+
+      if (sessionEpochRef.current !== loadEpoch) {
+        return {
+          rawPool: rawPoolRef.current,
+          identityCard: identityCardRef.current,
+        };
+      }
+
+      const existingByName = new Map(
+        rawPoolRef.current.map((item) => [item.name, item])
+      );
+      const sampleNameSet = new Set<string>(
+        SAMPLE_STUDIO_RAW_LIST.map((a) => a.name)
+      );
+      const mergedSamples = sampleRaws.map(
+        (item) => existingByName.get(item.name) ?? item
+      );
+      const customUserPhotos = rawPoolRef.current.filter(
+        (item) =>
+          !sampleNameSet.has(item.name) &&
+          !LEGACY_ADULT_DEMO_NAMES.has(item.name)
+      );
+
+      const removedLegacyById = new Map(
+        rawPoolRef.current
+          .filter((item) => LEGACY_ADULT_DEMO_NAMES.has(item.name))
+          .map((item) => [item.id, item])
+      );
+      if (removedLegacyById.size > 0) {
+        commitDeliverables((prev) =>
+          detachRemovedOriginRaws(prev, removedLegacyById)
+        );
+      }
+
+      const nextPool: RawPhotoItem[] = [...mergedSamples, ...customUserPhotos];
       const nextIdentity: IdentityCard = {
         face: faceItem,
         full: fullItem,
         side: sideItem,
       };
 
-      if (sessionEpochRef.current !== loadEpoch) {
-        return { rawPool: rawPoolRef.current, identityCard: identityCardRef.current };
-      }
-
       identitySlotReqIdRef.current.face += 1;
       identitySlotReqIdRef.current.full += 1;
       identitySlotReqIdRef.current.side += 1;
 
-      setOrderName("演示客单_影楼实测");
+      if (customUserPhotos.length === 0) {
+        setOrderName("演示客单_儿童影楼实测");
+      }
       rawPoolRef.current = nextPool;
       setRawPool(nextPool);
-      setSelectedRawIds([childSeated.id]);
+      if (mergedSamples.length > 0) {
+        setSelectedRawIds([mergedSamples[0].id]);
+      }
       setStageSourceMode("preview");
       identityCardRef.current = nextIdentity;
       setIdentityCard(nextIdentity);
@@ -1617,7 +1776,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoadingSampleOrder(false);
     }
-  }, []);
+  }, [commitDeliverables]);
 
   const activeDeliverable = useMemo(
     () => deliverables.find((d) => d.id === activeDeliverableId) ?? null,

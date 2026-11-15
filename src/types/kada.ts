@@ -415,28 +415,74 @@ export const SAMPLE_STUDIO_ASSETS = {
     url: "/test-samples/01_儿童坐姿_棚拍原图.jpg",
     name: "01_儿童坐姿_棚拍原图.jpg",
   },
+  girlPrincess: {
+    url: "/test-samples/02_女童公主裙_皇冠站姿棚拍.jpg",
+    name: "02_女童公主裙_皇冠站姿棚拍.jpg",
+  },
+  girlHanfu: {
+    url: "/test-samples/03_女童花神_古风汉服棚拍.jpg",
+    name: "03_女童花神_古风汉服棚拍.jpg",
+  },
+  boyGuofeng: {
+    url: "/test-samples/04_男童国风_少爷衫站姿棚拍.jpg",
+    name: "04_男童国风_少爷衫站姿棚拍.jpg",
+  },
+  boyBritish: {
+    url: "/test-samples/05_男童英伦_背带裤坐姿棚拍.jpg",
+    name: "05_男童英伦_背带裤坐姿棚拍.jpg",
+  },
+  girlAngel: {
+    url: "/test-samples/06_女童天使纱裙_仙气站姿棚拍.jpg",
+    name: "06_女童天使纱裙_仙气站姿棚拍.jpg",
+  },
+  babyKnit: {
+    url: "/test-samples/07_周岁萌宝_针织趴姿棚拍.jpg",
+    name: "07_周岁萌宝_针织趴姿棚拍.jpg",
+  },
+  momDaughter: {
+    url: "/test-samples/08_母女亲子_白纱礼服棚拍.jpg",
+    name: "08_母女亲子_白纱礼服棚拍.jpg",
+  },
   portraitHalf: {
-    url: "/test-samples/02_人像半身_平光原图.jpg",
-    name: "02_人像半身_平光原图.jpg",
+    url: "/test-samples/03_女童花神_古风汉服棚拍.jpg",
+    name: "03_女童花神_古风汉服棚拍.jpg",
   },
   identityFace: {
-    url: "/test-samples/03_样片复刻_人物正面近景.jpg",
-    name: "03_样片复刻_人物正面近景.jpg",
+    url: "/test-samples/09_锁脸档案_女童正面近景.jpg",
+    name: "09_锁脸档案_女童正面近景.jpg",
   },
   identityFull: {
-    url: "/test-samples/04_样片复刻_人物正面全身.jpg",
-    name: "04_样片复刻_人物正面全身.jpg",
+    url: "/test-samples/10_锁脸档案_女童正面全身.jpg",
+    name: "10_锁脸档案_女童正面全身.jpg",
   },
   identitySide: {
-    url: "/test-samples/05_样片复刻_人物侧面半身.jpg",
-    name: "05_样片复刻_人物侧面半身.jpg",
+    url: "/test-samples/11_锁脸档案_女童侧面半身.jpg",
+    name: "11_锁脸档案_女童侧面半身.jpg",
   },
   warmCinemaSample: {
-    url: "/test-samples/06_暖阳电影感_参考样片与调色源.jpg",
-    name: "06_暖阳电影感_参考样片与调色源.jpg",
+    url: "/test-samples/12_儿童外景_暖阳电影感调色源.jpg",
+    name: "12_儿童外景_暖阳电影感调色源.jpg",
   },
   nineGridSample: {
-    url: "/test-samples/07_九宫格分镜测试图.jpg",
-    name: "07_九宫格分镜测试图.jpg",
+    url: "/test-samples/13_儿童表情抓拍_九宫格分镜测试图.jpg",
+    name: "13_儿童表情抓拍_九宫格分镜测试图.jpg",
   },
 } as const;
+
+export const SAMPLE_STUDIO_RAW_LIST = [
+  SAMPLE_STUDIO_ASSETS.childSeated,
+  SAMPLE_STUDIO_ASSETS.girlPrincess,
+  SAMPLE_STUDIO_ASSETS.girlHanfu,
+  SAMPLE_STUDIO_ASSETS.boyGuofeng,
+  SAMPLE_STUDIO_ASSETS.boyBritish,
+  SAMPLE_STUDIO_ASSETS.girlAngel,
+  SAMPLE_STUDIO_ASSETS.babyKnit,
+  SAMPLE_STUDIO_ASSETS.momDaughter,
+] as const;
+
+export const LEGACY_ADULT_DEMO_NAMES = new Set<string>([
+  "02_人像半身_平光原图.jpg",
+  "03_样片复刻_人物正面近景.jpg",
+  "04_样片复刻_人物正面全身.jpg",
+  "05_样片复刻_人物侧面半身.jpg",
+]);

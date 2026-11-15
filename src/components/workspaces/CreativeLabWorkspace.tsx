@@ -244,6 +244,10 @@ export function CreativeLabWorkspace(): React.JSX.Element {
   const origInputRef = useRef<HTMLInputElement | null>(null);
   const refInputRef = useRef<HTMLInputElement | null>(null);
   const promptTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const originalsRef = useRef<CreativeOriginalItem[]>(originals);
+  useEffect(() => {
+    originalsRef.current = originals;
+  }, [originals]);
 
   // Keyboard shortcut: ⌘J / Ctrl+J toggles AgentDirectorDrawer ONLY when CreativeLabWorkspace is visible and no dialog/overlay is active
   useEffect(() => {
@@ -453,10 +457,18 @@ export function CreativeLabWorkspace(): React.JSX.Element {
   const handleLoadTestOriginals = useCallback(async () => {
     setLoadingSampleOrigs(true);
     try {
-      const [p1, p2, refSample] = await Promise.all([
+      const [p1, p2, p3, p4, refSample] = await Promise.all([
         urlToRawPhotoItem(
-          SAMPLE_STUDIO_ASSETS.portraitHalf.url,
-          SAMPLE_STUDIO_ASSETS.portraitHalf.name
+          SAMPLE_STUDIO_ASSETS.girlPrincess.url,
+          SAMPLE_STUDIO_ASSETS.girlPrincess.name
+        ),
+        urlToRawPhotoItem(
+          SAMPLE_STUDIO_ASSETS.girlHanfu.url,
+          SAMPLE_STUDIO_ASSETS.girlHanfu.name
+        ),
+        urlToRawPhotoItem(
+          SAMPLE_STUDIO_ASSETS.boyGuofeng.url,
+          SAMPLE_STUDIO_ASSETS.boyGuofeng.name
         ),
         urlToRawPhotoItem(
           SAMPLE_STUDIO_ASSETS.childSeated.url,
@@ -467,26 +479,32 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           SAMPLE_STUDIO_ASSETS.warmCinemaSample.name
         ),
       ]);
-      const firstOrig: CreativeOriginalItem = {
+      const loadedItems: CreativeOriginalItem[] = [p1, p2, p3, p4].map((p) => ({
         id: createKadaId("c-orig"),
-        name: p1.name,
-        dataUrl: p1.dataUrl,
-        width: p1.width,
-        height: p1.height,
+        name: p.name,
+        dataUrl: p.dataUrl,
+        width: p.width,
+        height: p.height,
         customPrompt: "",
         expanded: false,
-      };
-      const secondOrig: CreativeOriginalItem = {
-        id: createKadaId("c-orig"),
-        name: p2.name,
-        dataUrl: p2.dataUrl,
-        width: p2.width,
-        height: p2.height,
-        customPrompt: "",
-        expanded: false,
-      };
-      setOriginals((prev) => [...prev, firstOrig, secondOrig]);
-      setSelectedOrigId(firstOrig.id);
+      }));
+      const existingByName = new Map(
+        originalsRef.current.map((item) => [item.name, item])
+      );
+      const fresh = loadedItems.filter(
+        (item) => !existingByName.has(item.name)
+      );
+      const nextOriginals = [...originalsRef.current, ...fresh];
+      originalsRef.current = nextOriginals;
+      setOriginals(nextOriginals);
+      const firstTargetId =
+        existingByName.get(p1.name)?.id ??
+        fresh[0]?.id ??
+        nextOriginals[0]?.id ??
+        null;
+      if (firstTargetId) {
+        setSelectedOrigId(firstTargetId);
+      }
       setStageSourceMode("preview");
       const demoSlot: CreativeReferenceSlot = {
         id: createKadaId("c-ref"),
@@ -496,7 +514,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         variantPrompt: "",
       };
       setRefSlots((prev) => (prev.length > 0 ? prev : [demoSlot]));
-      toast.success("已载入 2 张测试原图与 1 张暖阳参考样片");
+      toast.success("已载入 4 张儿童摄影测试原图与 1 张暖阳参考样片");
     } catch {
       toast.error("载入测试素材失败");
     } finally {

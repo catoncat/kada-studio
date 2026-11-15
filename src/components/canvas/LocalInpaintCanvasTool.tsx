@@ -240,7 +240,13 @@ export function LocalInpaintCanvasTool({
   canvasBgHex,
   onExit,
 }: LocalInpaintCanvasToolProps): React.JSX.Element {
-  const { appendDeliverableRevision, rawPool, settings, setUnlockOpen } = useKadaStore();
+  const {
+    appendDeliverableRevision,
+    rawPool,
+    settings,
+    setSettingsOpen,
+    setUnlockOpen,
+  } = useKadaStore();
 
   const activeRev = getActiveRevision(card);
   const baseImageUrl = activeRev?.dataUrl ?? "";
@@ -557,6 +563,8 @@ export function LocalInpaintCanvasTool({
       if (!res.success || !res.resultUrl) {
         if (res.code === "ACCESS_CODE_REQUIRED") {
           setUnlockOpen(true);
+        } else if (res.code === "NO_API_KEY") {
+          setSettingsOpen(true);
         }
         throw new Error(res.error || "局部重绘未返回图像，请检查 AI 网关设置");
       }

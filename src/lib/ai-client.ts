@@ -1,5 +1,6 @@
 import {
   DEFAULT_KADA_SETTINGS,
+  FALLBACK_UPSTREAM_ENDPOINT,
   type GatewayPingStatus,
   type KadaSettings,
 } from "@/types/kada";
@@ -74,7 +75,9 @@ function isAbortError(err: unknown, signal?: AbortSignal): boolean {
 
 function normalizeEndpointUrl(endpoint?: string): string {
   const cleaned = (endpoint || "").trim().replace(/\/+$/, "");
-  return cleaned || DEFAULT_KADA_SETTINGS.endpoint;
+  return (
+    cleaned || DEFAULT_KADA_SETTINGS.endpoint || FALLBACK_UPSTREAM_ENDPOINT
+  );
 }
 
 function isBrowserLocalAssetUrl(url: string): boolean {
@@ -1117,6 +1120,9 @@ export async function testGatewayConnection(
       endpoint?: string;
       modelCount?: number;
       availableModelIds?: unknown;
+      allowedBuiltinModelIds?: unknown;
+      serverDefaultImageModel?: string;
+      serverDefaultTextModel?: string;
       accessCodeRequired?: boolean;
       accessCodeVerified?: boolean;
       message?: string;
@@ -1124,6 +1130,12 @@ export async function testGatewayConnection(
 
     const availableModelIds = Array.isArray(data.availableModelIds)
       ? data.availableModelIds.filter(
+          (x): x is string => typeof x === "string" && Boolean(x.trim())
+        )
+      : undefined;
+
+    const allowedBuiltinModelIds = Array.isArray(data.allowedBuiltinModelIds)
+      ? data.allowedBuiltinModelIds.filter(
           (x): x is string => typeof x === "string" && Boolean(x.trim())
         )
       : undefined;
@@ -1141,6 +1153,17 @@ export async function testGatewayConnection(
       endpoint: data.endpoint || cleanEndpoint,
       modelCount: data.modelCount,
       availableModelIds,
+      allowedBuiltinModelIds,
+      serverDefaultImageModel:
+        typeof data.serverDefaultImageModel === "string" &&
+        data.serverDefaultImageModel.trim()
+          ? data.serverDefaultImageModel.trim()
+          : undefined,
+      serverDefaultTextModel:
+        typeof data.serverDefaultTextModel === "string" &&
+        data.serverDefaultTextModel.trim()
+          ? data.serverDefaultTextModel.trim()
+          : undefined,
       accessCodeRequired:
         typeof data.accessCodeRequired === "boolean"
           ? data.accessCodeRequired

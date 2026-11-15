@@ -1,9 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { DEFAULT_KADA_SETTINGS } from "@/types/kada";
+import {
+  DEFAULT_KADA_SETTINGS,
+  FALLBACK_UPSTREAM_ENDPOINT,
+} from "@/types/kada";
 import {
   extractProvidedAccessCode,
+  getServerBuiltinModelPolicy,
   verifyServerAccessCode,
   type AccessGateResult,
 } from "@/lib/access-gate";
@@ -167,6 +171,7 @@ async function getAuthorizedGatewayModelSet(options: {
 
 async function handleGatewayPing(options: {
   baseUrl: string;
+  publicEndpoint?: string;
   effectiveKey: string;
   hasCallerKey: boolean;
   accessGate: AccessGateResult;
@@ -176,6 +181,7 @@ async function handleGatewayPing(options: {
 }) {
   const {
     baseUrl,
+    publicEndpoint,
     effectiveKey,
     hasCallerKey,
     accessGate,
@@ -184,6 +190,24 @@ async function handleGatewayPing(options: {
     reqSignal,
   } = options;
 
+  const policy = getServerBuiltinModelPolicy({
+    hasCallerKey,
+    accessGateRequired: accessGate.required,
+  });
+  const policyPayload = {
+    allowedBuiltinModelIds: policy.enforceAllowlist
+      ? policy.allowedBuiltinModelIds
+      : undefined,
+    serverDefaultImageModel:
+      !hasCallerKey && policy.serverDefaultImageModel
+        ? policy.serverDefaultImageModel
+        : undefined,
+    serverDefaultTextModel:
+      !hasCallerKey && policy.serverDefaultTextModel
+        ? policy.serverDefaultTextModel
+        : undefined,
+  };
+
   if (isUntrustedCustomWithoutKey) {
     return NextResponse.json(
       {
@@ -191,7 +215,8 @@ async function handleGatewayPing(options: {
         accessCodeRequired: accessGate.required,
         accessCodeVerified: accessGate.verified,
         upstreamLatencyMs: 0,
-        endpoint: baseUrl,
+        endpoint: publicEndpoint,
+        ...policyPayload,
         message: "使用自定义网关地址需填写对应 API Key",
       },
       { status: 400 }
@@ -204,7 +229,8 @@ async function handleGatewayPing(options: {
       accessCodeRequired: true,
       accessCodeVerified: false,
       upstreamLatencyMs: 0,
-      endpoint: baseUrl,
+      endpoint: publicEndpoint,
+      ...policyPayload,
       message: "需输入访问口令解锁内置额度（或自填 BYOK Key）",
     });
   }
@@ -215,8 +241,9 @@ async function handleGatewayPing(options: {
       accessCodeRequired: accessGate.required,
       accessCodeVerified: accessGate.verified,
       upstreamLatencyMs: 0,
-      endpoint: baseUrl,
-      message: "未配置 API Key（本地 E3 无损调色/擦脸/切图仍可离线满血运行）",
+      endpoint: publicEndpoint,
+      ...policyPayload,
+      message: "未配置 API Key（本地无损调色/擦脸/切图仍可离线运行）",
     });
   }
 
@@ -247,7 +274,8 @@ async function handleGatewayPing(options: {
         accessCodeRequired: accessGate.required,
         accessCodeVerified: accessGate.verified,
         upstreamLatencyMs: ms,
-        endpoint: baseUrl,
+        endpoint: publicEndpoint,
+        ...policyPayload,
         modelCount,
         availableModelIds,
         message: `同源代理连通正常 (${ms}ms${
@@ -276,7 +304,8 @@ async function handleGatewayPing(options: {
         accessCodeRequired: accessGate.required,
         accessCodeVerified: accessGate.verified,
         upstreamLatencyMs: ms,
-        endpoint: baseUrl,
+        endpoint: publicEndpoint,
+        ...policyPayload,
         message: chatRes.ok
           ? `同源代理连通正常 (${ms}ms)`
           : `上游网关返回 HTTP ${chatRes.status}`,
@@ -289,7 +318,8 @@ async function handleGatewayPing(options: {
       accessCodeRequired: accessGate.required,
       accessCodeVerified: accessGate.verified,
       upstreamLatencyMs: ms,
-      endpoint: baseUrl,
+      endpoint: publicEndpoint,
+      ...policyPayload,
       message:
         modelsRes.status === 401 || modelsRes.status === 403
           ? `API Key 鉴权失败 (HTTP ${modelsRes.status})`
@@ -301,7 +331,8 @@ async function handleGatewayPing(options: {
       accessCodeRequired: accessGate.required,
       accessCodeVerified: accessGate.verified,
       upstreamLatencyMs: Math.max(1, Date.now() - startedAt),
-      endpoint: baseUrl,
+      endpoint: publicEndpoint,
+      ...policyPayload,
       message: err instanceof Error ? err.message : "上游网关连接超时",
     });
   } finally {
@@ -330,7 +361,9 @@ export async function POST(req: NextRequest) {
     } = body;
 
     const serverDefaultBaseUrl = (
-      process.env.OPENAI_BASE_URL || DEFAULT_KADA_SETTINGS.endpoint
+      process.env.OPENAI_BASE_URL ||
+      DEFAULT_KADA_SETTINGS.endpoint ||
+      FALLBACK_UPSTREAM_ENDPOINT
     ).replace(/\/+$/, "");
 
     const customEndpoint = (endpoint || "").trim().replace(/\/+$/, "");
@@ -341,6 +374,8 @@ export async function POST(req: NextRequest) {
     const isUntrustedCustomWithoutKey =
       Boolean(customEndpoint) &&
       customEndpoint !== serverDefaultBaseUrl &&
+      (!DEFAULT_KADA_SETTINGS.endpoint ||
+        customEndpoint !== DEFAULT_KADA_SETTINGS.endpoint) &&
       !callerKey;
 
     const baseUrl = callerKey
@@ -354,6 +389,7 @@ export async function POST(req: NextRequest) {
     if (agentInput.mode === "ping") {
       return await handleGatewayPing({
         baseUrl: customEndpoint || serverDefaultBaseUrl,
+        publicEndpoint: customEndpoint || undefined,
         effectiveKey,
         hasCallerKey: Boolean(callerKey),
         accessGate,

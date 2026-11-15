@@ -23,7 +23,7 @@ export const SESSION_STORE_NAME = "kada_session_v1";
 export const CUSTOM_THEMES_STORE_NAME = "kada_custom_themes_v1";
 export const DIR_HANDLES_STORE_NAME = "kada_dir_handles_v1";
 export const SETTINGS_STORAGE_KEY = "kada_settings_v1";
-export const CURRENT_SETTINGS_SCHEMA_VERSION = 5;
+export const CURRENT_SETTINGS_SCHEMA_VERSION = 6;
 
 export const MAX_PERSISTED_DELIVERABLES = 80;
 
@@ -359,6 +359,10 @@ export function loadKadaSettings(
       (m) => m.id === migratedImageModelId
     );
     const hasCallerKey = Boolean((parsed.apiKey || "").trim());
+    const migratedEndpoint =
+      prevVersion < CURRENT_SETTINGS_SCHEMA_VERSION && !hasCallerKey
+        ? fallback.endpoint
+        : cleanEndpoint;
 
     if (
       prevVersion < CURRENT_SETTINGS_SCHEMA_VERSION &&
@@ -375,6 +379,7 @@ export function loadKadaSettings(
     const nextSettings: KadaSettings = {
       ...fallback,
       ...parsed,
+      endpoint: migratedEndpoint,
       accessCode:
         typeof parsed.accessCode === "string"
           ? parsed.accessCode

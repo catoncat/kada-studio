@@ -2,12 +2,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS,
   BUILTIN_IMAGE_MODELS,
   DEFAULT_KADA_SETTINGS,
+  FALLBACK_UPSTREAM_ENDPOINT,
 } from "@/types/kada";
 import {
   extractProvidedAccessCode,
+  getServerBuiltinModelPolicy,
   verifyServerAccessCode,
 } from "@/lib/access-gate";
 import {
@@ -547,11 +548,16 @@ async function discoverFirstOnlineImageModel(options: {
   baseUrl: string;
   effectiveKey: string;
   excludeModel: string;
-  allowNonPerRequest: boolean;
+  allowedSet?: Set<string>;
   reqSignal: AbortSignal;
 }): Promise<string | null> {
-  const { baseUrl, effectiveKey, excludeModel, allowNonPerRequest, reqSignal } =
-    options;
+  const {
+    baseUrl,
+    effectiveKey,
+    excludeModel,
+    allowedSet,
+    reqSignal,
+  } = options;
   const { signal, cleanup } = createCombinedSignal(reqSignal, 10_000);
   try {
     const res = await fetch(`${baseUrl}/models`, {
@@ -565,14 +571,16 @@ async function discoverFirstOnlineImageModel(options: {
     if (onlineIds.length === 0) return null;
 
     const onlineSet = new Set(onlineIds);
-    const preferredOrder = BUILTIN_IMAGE_MODELS.map((m) => m.id);
+    const preferredOrder = allowedSet
+      ? Array.from(allowedSet)
+      : BUILTIN_IMAGE_MODELS.map((m) => m.id);
     for (const candidate of preferredOrder) {
       if (candidate !== excludeModel && onlineSet.has(candidate)) {
         return candidate;
       }
     }
 
-    if (!allowNonPerRequest) {
+    if (allowedSet) {
       return null;
     }
 
@@ -602,7 +610,9 @@ export async function POST(req: NextRequest) {
     const { apiKey, endpoint, accessCode, ...compileInput } = body;
 
     const serverDefaultBaseUrl = (
-      process.env.OPENAI_BASE_URL || DEFAULT_KADA_SETTINGS.endpoint
+      process.env.OPENAI_BASE_URL ||
+      DEFAULT_KADA_SETTINGS.endpoint ||
+      FALLBACK_UPSTREAM_ENDPOINT
     ).replace(/\/+$/, "");
 
     const customEndpoint = (endpoint || "").trim().replace(/\/+$/, "");
@@ -611,7 +621,8 @@ export async function POST(req: NextRequest) {
     const isUntrustedCustomEndpoint =
       Boolean(customEndpoint) &&
       customEndpoint !== serverDefaultBaseUrl &&
-      customEndpoint !== DEFAULT_KADA_SETTINGS.endpoint;
+      (!DEFAULT_KADA_SETTINGS.endpoint ||
+        customEndpoint !== DEFAULT_KADA_SETTINGS.endpoint);
 
     if (isUntrustedCustomEndpoint && !callerKey) {
       return NextResponse.json(
@@ -648,7 +659,8 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           code: "NO_API_KEY",
-          error: "未配置前端 API Key，且服务端未设置 OPENAI_API_KEY 环境变量",
+          error:
+            "尚未配置 API Key：请在右上角「偏好设置 (⌘,)」中填写接口地址与密钥，或在 .env.local 中配置 OPENAI_API_KEY",
         },
         { status: 400 }
       );
@@ -671,21 +683,47 @@ export async function POST(req: NextRequest) {
       if (resolved) resolvedRefs.push(resolved);
     }
 
+    const policy = getServerBuiltinModelPolicy({
+      hasCallerKey: Boolean(callerKey),
+      accessGateRequired: accessGate.required,
+    });
+    const enforceBuiltinModelAllowlist = policy.enforceAllowlist;
+    const allowedBuiltinSet = policy.allowedBuiltinSet;
+
+    const effectiveCompileInput: CompileGenerationRequest = { ...compileInput };
+    const requestedModel = (effectiveCompileInput.modelId || "").trim();
+    const isUsingDefaultClientModel =
+      !requestedModel || requestedModel === DEFAULT_KADA_SETTINGS.imageModelId;
+
+    if (!callerKey && isUsingDefaultClientModel) {
+      if (policy.serverDefaultImageModel) {
+        effectiveCompileInput.modelId = policy.serverDefaultImageModel;
+      } else if (
+        enforceBuiltinModelAllowlist &&
+        !allowedBuiltinSet.has(DEFAULT_KADA_SETTINGS.imageModelId)
+      ) {
+        effectiveCompileInput.modelId = policy.allowedBuiltinModelIds[0];
+      }
+    }
+
     const compiled = compileGenerationMessages({
-      ...compileInput,
+      ...effectiveCompileInput,
       sourceDataUrl: resolvedSource || undefined,
       referenceDataUrl: undefined,
       referenceDataUrls: resolvedRefs,
     });
 
-    if (!callerKey && !ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS.has(compiled.model)) {
+    if (
+      enforceBuiltinModelAllowlist &&
+      !allowedBuiltinSet.has(compiled.model)
+    ) {
       return NextResponse.json(
         {
           success: false,
           code: "MODEL_NOT_ALLOWED",
-          error: `内置额度仅支持按次计费生图模型：${Array.from(
-            ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS
-          ).join("、")}`,
+          error: `当前共享额度仅开放指定生图模型：${Array.from(
+            allowedBuiltinSet
+          ).join("、")}（如需调用其他模型请填写自有 API Key）`,
         },
         { status: 400 }
       );
@@ -708,7 +746,7 @@ export async function POST(req: NextRequest) {
       resolvedSource,
       resolvedRefs,
       compiled,
-      compileInput,
+      compileInput: effectiveCompileInput,
       reqSignal: req.signal,
       reqId,
     });
@@ -725,11 +763,15 @@ export async function POST(req: NextRequest) {
         baseUrl,
         effectiveKey,
         excludeModel: executedModel,
-        allowNonPerRequest: Boolean(callerKey),
+        allowedSet: enforceBuiltinModelAllowlist ? allowedBuiltinSet : undefined,
         reqSignal: req.signal,
       });
 
-      if (fallbackModel && !req.signal.aborted) {
+      if (
+        fallbackModel &&
+        !req.signal.aborted &&
+        (!enforceBuiltinModelAllowlist || allowedBuiltinSet.has(fallbackModel))
+      ) {
         console.warn(
           `[kada-proxy:generate:${reqId}] model_offline_fallback from=${executedModel} to=${fallbackModel}`
         );
@@ -741,7 +783,7 @@ export async function POST(req: NextRequest) {
           resolvedSource,
           resolvedRefs,
           compiled,
-          compileInput,
+          compileInput: effectiveCompileInput,
           reqSignal: req.signal,
           reqId,
         });

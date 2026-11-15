@@ -155,6 +155,42 @@ export interface ModelOption {
   type: "image" | "text";
 }
 
+export interface GatewayPresetOption {
+  id: string;
+  label: string;
+  endpoint: string;
+  hint: string;
+}
+
+export const FALLBACK_UPSTREAM_ENDPOINT = "https://api.openai.com/v1";
+
+export const GATEWAY_PRESET_OPTIONS: GatewayPresetOption[] = [
+  {
+    id: "siliconflow",
+    label: "硅基流动",
+    endpoint: "https://api.siliconflow.cn/v1",
+    hint: "国内直连 · 支持 Kolors / FLUX / Qwen-VL 等",
+  },
+  {
+    id: "volcengine",
+    label: "火山方舟",
+    endpoint: "https://ark.cn-beijing.volces.com/api/v3",
+    hint: "国内直连 · 支持豆包 Seedream / Vision 模型",
+  },
+  {
+    id: "dashscope",
+    label: "阿里百炼",
+    endpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    hint: "国内直连 · OpenAI 兼容模式接口",
+  },
+  {
+    id: "openai",
+    label: "OpenAI / 通用中转",
+    endpoint: "https://api.openai.com/v1",
+    hint: "官方接口，或将域名替换为 NewAPI / OneAPI 中转地址",
+  },
+];
+
 export const MODEL_ALIAS_MAP: Record<string, string> = {
   im_15: "gpt-image-2.6-flare",
   im_17: "gpt-image-2.6-flare",
@@ -162,23 +198,55 @@ export const MODEL_ALIAS_MAP: Record<string, string> = {
   im_seedream_pro: "gpt-image-2.6-sunburst",
 };
 
-export const BUILTIN_IMAGE_MODELS: ModelOption[] = [
+/**
+ * 线上受口令保护实例（设置 `KADA_ACCESS_CODE` 时）默认开放的内置生图模型集合。
+ * 本地开源运行（未设 `KADA_ACCESS_CODE`）或填写自有 API Key 时不受此集合限制。
+ */
+export const HOSTED_QUOTA_IMAGE_MODELS: ModelOption[] = [
   {
     id: "gpt-image-2.6-flare",
-    name: "GPT Image 2.6 · Flare (¥0.2/次)",
-    description: "按次计费 ¥0.2/次 · 新一代商业精修主力模型",
+    name: "GPT Image 2.6 · Flare",
+    description: "商业人像精修与场景光影融合模型",
     type: "image",
   },
   {
     id: "gpt-image-2.6-sunburst",
-    name: "GPT Image 2.6 · Sunburst (¥0.2/次)",
-    description: "按次计费 ¥0.2/次 · 商业布光、追光追色与大师影调",
+    name: "GPT Image 2.6 · Sunburst",
+    description: "商业布光、追光追色与影调复刻模型",
+    type: "image",
+  },
+];
+
+export const BUILTIN_IMAGE_MODELS: ModelOption[] = [
+  {
+    id: "gpt-image-1",
+    name: "GPT Image 1",
+    description: "OpenAI 兼容通用多模态生图与局部重绘模型",
+    type: "image",
+  },
+  ...HOSTED_QUOTA_IMAGE_MODELS,
+  {
+    id: "Kwai-Kolors/Kolors",
+    name: "Kolors 可图",
+    description: "硅基流动等国内平台兼容文生图模型",
+    type: "image",
+  },
+  {
+    id: "black-forest-labs/FLUX.1-schnell",
+    name: "FLUX.1 Schnell",
+    description: "高速写实生图模型（支持 OpenAI Images 兼容接口）",
+    type: "image",
+  },
+  {
+    id: "doubao-seedream-3-0-t2i-250415",
+    name: "豆包 Seedream 3.0",
+    description: "火山方舟兼容商业摄影生图模型",
     type: "image",
   },
 ];
 
 export const ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS = new Set<string>(
-  BUILTIN_IMAGE_MODELS.map((m) => m.id)
+  HOSTED_QUOTA_IMAGE_MODELS.map((m) => m.id)
 );
 
 export const BUILTIN_TEXT_MODELS: ModelOption[] = [
@@ -200,23 +268,34 @@ export const BUILTIN_TEXT_MODELS: ModelOption[] = [
     description: "光影分析与多轮中文提示词推演",
     type: "text",
   },
+  {
+    id: "Qwen/Qwen2.5-VL-72B-Instruct",
+    name: "Qwen2.5-VL 72B",
+    description: "国内平台兼容多模态视觉分析与提示词反推",
+    type: "text",
+  },
 ];
 
 export const KNOWN_MODEL_LABELS: Record<string, string> = {
-  "gpt-image-2.6-flare": "GPT Image 2.6 · Flare (¥0.2/次)",
-  "gpt-image-2.6-sunburst": "GPT Image 2.6 · Sunburst (¥0.2/次)",
-  "gpt-image-2.5-flare": "GPT Image 2.5 · Flare (¥2.4/次)",
-  "gpt-image-2.5-sunburst": "GPT Image 2.5 · Sunburst (¥3.0/次)",
-  "gpt-image-2": "GPT Image 2.0 (¥2.4/次)",
+  "gpt-image-1": "GPT Image 1",
+  "gpt-image-2.6-flare": "GPT Image 2.6 · Flare",
+  "gpt-image-2.6-sunburst": "GPT Image 2.6 · Sunburst",
+  "gpt-image-2.5-flare": "GPT Image 2.5 · Flare",
+  "gpt-image-2.5-sunburst": "GPT Image 2.5 · Sunburst",
+  "gpt-image-2": "GPT Image 2.0",
+  "Kwai-Kolors/Kolors": "Kolors 可图",
+  "black-forest-labs/FLUX.1-schnell": "FLUX.1 Schnell",
+  "doubao-seedream-3-0-t2i-250415": "豆包 Seedream 3.0",
   "gpt-4o-mini": "GPT-4o mini",
   "gpt-4o": "GPT-4o",
   "gemini-2.5-flash": "Gemini 2.5 Flash",
+  "Qwen/Qwen2.5-VL-72B-Instruct": "Qwen2.5-VL 72B",
   "local-compiler": "本地提示词编译器",
 };
 
 export function formatModelDisplayName(modelId: string): string {
   const clean = (modelId || "").trim();
-  if (!clean) return "GPT Image 2.6 · Flare (¥0.2/次)";
+  if (!clean) return "GPT Image 1";
   const resolved = MODEL_ALIAS_MAP[clean] || clean;
   return KNOWN_MODEL_LABELS[resolved] || resolved;
 }
@@ -239,13 +318,27 @@ export interface KadaSettings {
   settingsSchemaVersion?: number;
 }
 
+const ENV_DEFAULT_ENDPOINT = (
+  process.env.NEXT_PUBLIC_DEFAULT_ENDPOINT || ""
+)
+  .trim()
+  .replace(/\/+$/, "");
+
+const ENV_DEFAULT_IMAGE_MODEL = (
+  process.env.NEXT_PUBLIC_DEFAULT_IMAGE_MODEL || "gpt-image-1"
+).trim();
+
+const ENV_DEFAULT_TEXT_MODEL = (
+  process.env.NEXT_PUBLIC_DEFAULT_TEXT_MODEL || "gpt-4o-mini"
+).trim();
+
 export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   apiMode: "proxy",
-  endpoint: "https://ai.centos.hk/v1",
+  endpoint: ENV_DEFAULT_ENDPOINT,
   apiKey: "",
   accessCode: "",
-  imageModelId: "gpt-image-2.6-flare",
-  textModelId: "gpt-4o-mini",
+  imageModelId: ENV_DEFAULT_IMAGE_MODEL,
+  textModelId: ENV_DEFAULT_TEXT_MODEL,
   customModels: [],
   customTextModels: [],
   ratio: "3:4",
@@ -254,7 +347,7 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   outputFormat: "png",
   canvasBg: "dark",
   autoSaveToDisk: true,
-  settingsSchemaVersion: 5,
+  settingsSchemaVersion: 6,
 };
 
 export interface PinnedThemeAssignment {
@@ -478,6 +571,9 @@ export interface GatewayPingStatus {
   endpoint: string;
   modelCount?: number;
   availableModelIds?: string[];
+  allowedBuiltinModelIds?: string[];
+  serverDefaultImageModel?: string;
+  serverDefaultTextModel?: string;
   accessCodeRequired?: boolean;
   accessCodeVerified?: boolean;
   corsBlocked?: boolean;

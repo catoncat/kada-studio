@@ -7,16 +7,28 @@ on:
 
 jobs:
   deploy:
+    # Only run automatic Railway CD on the upstream official repository; forks skip cleanly.
+    if: github.repository == 'catoncat/kada-studio' && vars.DISABLE_RAILWAY_DEPLOY != '1'
     runs-on: ubuntu-latest
     steps:
+      - name: Check Railway configuration
+        id: check_secret
+        env:
+          HAS_TOKEN: ${{ secrets.RAILWAY_TOKEN != '' && vars.RAILWAY_SERVICE_ID != '' }}
+        run: echo "enabled=${HAS_TOKEN}" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
+        if: steps.check_secret.outputs.enabled == 'true'
 
       - name: Install Railway CLI
+        if: steps.check_secret.outputs.enabled == 'true'
         run: npm i -g @railway/cli
 
-      - name: Deploy to kada service
-        run: railway up --service d10b44f8-298a-45d0-a42f-97c56c497915 -y --ci
+      - name: Deploy to Railway service
+        if: steps.check_secret.outputs.enabled == 'true'
+        run: railway up --service "${RAILWAY_SERVICE_ID}" -y --ci
         env:
           RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RAILWAY_PROJECT_ID: ca3965ac-77de-4d49-a004-11e3f5a6fd62
-          RAILWAY_ENVIRONMENT_ID: bc460129-56ee-4952-bbe1-5c4883e17f27
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+          RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID }}

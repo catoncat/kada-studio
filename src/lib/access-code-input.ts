@@ -12,7 +12,7 @@ function safeDecodeToken(raw: string): string {
 
 /**
  * Extract an access code from either a raw passcode string OR a pasted full unlock URL
- * such as `https://kada.cam/#unlock=xxx` or `https://kada.cam/?token=xxx`.
+ * such as `https://example.com/#unlock=xxx` or `http://localhost:3000/?token=xxx`.
  */
 export function extractAccessCodeFromInput(raw: string): string {
   const trimmed = raw.trim();

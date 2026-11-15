@@ -91,24 +91,37 @@ export const MODE_SYSTEM_PROMPTS: Record<string, string> = {
 };
 
 export function resolveModelId(modelId?: string): string {
-  const cleaned = (modelId || "").trim() || "gpt-image-2.6-flare";
+  const cleaned = (modelId || "").trim() || "gpt-image-1";
   return MODEL_ALIAS_MAP[cleaned] || cleaned;
 }
 
 export function isOpenAiImagesModel(modelId?: string): boolean {
-  return /^(gpt-image|dall-e|flux)/i.test((modelId || "").trim());
+  const id = (modelId || "").trim();
+  if (!id || /gemini|gpt-4o/i.test(id)) return false;
+  return (
+    /^(gpt-image|dall-e|flux|sdxl|stable-diffusion|ideogram|recraft|imagen|cogview|wanx|seedream|doubao-seedream)/i.test(
+      id
+    ) ||
+    /(?:^|\/)(?:flux|kolors|qwen-image|stable-diffusion|sdxl|hunyuan-image)/i.test(
+      id
+    )
+  );
 }
 
 export function shouldRerouteChatErrorToImagesApi(
   status: number,
   errorText: string
 ): boolean {
-  if (status !== 400 && status !== 404) return false;
+  if (status !== 400 && status !== 404 && status !== 405) return false;
   const lower = (errorText || "").toLowerCase();
   return (
     lower.includes("not supported on the chat completions endpoint") ||
+    lower.includes("not a chat model") ||
+    lower.includes("does not support chat") ||
     lower.includes("images/edits") ||
-    lower.includes("images/generations")
+    lower.includes("images/generations") ||
+    lower.includes("不支持对话") ||
+    lower.includes("仅支持文生图")
   );
 }
 

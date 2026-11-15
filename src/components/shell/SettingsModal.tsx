@@ -19,6 +19,8 @@ import {
   BUILTIN_IMAGE_MODELS,
   BUILTIN_TEXT_MODELS,
   DEFAULT_KADA_SETTINGS,
+  GATEWAY_PRESET_OPTIONS,
+  HOSTED_QUOTA_IMAGE_MODELS,
   formatModelDisplayName,
   type CanvasBgMode,
   type GatewayPingStatus,
@@ -152,29 +154,50 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
     [customImageSet, customTextSet]
   );
 
-  const isUsingBuiltinQuota = useMemo(() => {
-    const cleanEp = settings.endpoint.trim().replace(/\/+$/, "");
-    return (
-      !settings.apiKey.trim() &&
-      (!cleanEp || cleanEp === DEFAULT_KADA_SETTINGS.endpoint)
-    );
-  }, [settings.apiKey, settings.endpoint]);
+  const hostedAllowedModelIds = useMemo(() => {
+    if (
+      gatewayStatus.allowedBuiltinModelIds &&
+      gatewayStatus.allowedBuiltinModelIds.length > 0
+    ) {
+      return gatewayStatus.allowedBuiltinModelIds;
+    }
+    return HOSTED_QUOTA_IMAGE_MODELS.map((m) => m.id);
+  }, [gatewayStatus.allowedBuiltinModelIds]);
+
+  const isRestrictedHostedQuota = useMemo(
+    () =>
+      Boolean(
+        !settings.apiKey.trim() &&
+          (gatewayStatus.accessCodeRequired ||
+            (gatewayStatus.allowedBuiltinModelIds &&
+              gatewayStatus.allowedBuiltinModelIds.length > 0))
+      ),
+    [
+      settings.apiKey,
+      gatewayStatus.accessCodeRequired,
+      gatewayStatus.allowedBuiltinModelIds,
+    ]
+  );
+
+  const showAccessCodeSection = Boolean(
+    gatewayStatus.accessCodeRequired || settings.accessCode.trim()
+  );
 
   const imageModelOptions: DccSelectOption[] = useMemo(() => {
     const map = new Map<string, string>();
-    if (isUsingBuiltinQuota) {
+    if (isRestrictedHostedQuota) {
       const onlineSet =
         availableModelIds !== null ? new Set(availableModelIds) : null;
       const onlineAllowed = onlineSet
-        ? BUILTIN_IMAGE_MODELS.filter((m) => onlineSet.has(m.id))
+        ? hostedAllowedModelIds.filter((id) => onlineSet.has(id))
         : [];
       const list =
-        onlineAllowed.length > 0 ? onlineAllowed : BUILTIN_IMAGE_MODELS;
-      for (const m of list) {
-        map.set(
-          m.id,
-          onlineSet?.has(m.id) ? `${m.name} (${m.id}) · 在线` : `${m.name} (${m.id})`
-        );
+        onlineAllowed.length > 0 ? onlineAllowed : hostedAllowedModelIds;
+      for (const id of list) {
+        const displayName = formatModelDisplayName(id);
+        const baseLabel =
+          displayName === id ? id : `${displayName} (${id})`;
+        map.set(id, onlineSet?.has(id) ? `${baseLabel} · 在线` : baseLabel);
       }
     } else if (availableModelIds !== null) {
       for (const id of availableModelIds) {
@@ -187,9 +210,31 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
           );
         }
       }
+      if (
+        !settings.apiKey.trim() &&
+        gatewayStatus.serverDefaultImageModel &&
+        !map.has(gatewayStatus.serverDefaultImageModel)
+      ) {
+        const sid = gatewayStatus.serverDefaultImageModel;
+        map.set(sid, `${formatModelDisplayName(sid)} (${sid})`);
+      }
+      for (const rawCustom of settings.customModels) {
+        const id = rawCustom.trim();
+        if (!id || map.has(id)) continue;
+        map.set(id, `自定义 · ${id}`);
+      }
     } else {
+      if (
+        !settings.apiKey.trim() &&
+        gatewayStatus.serverDefaultImageModel
+      ) {
+        const sid = gatewayStatus.serverDefaultImageModel;
+        map.set(sid, `${formatModelDisplayName(sid)} (${sid})`);
+      }
       for (const m of BUILTIN_IMAGE_MODELS) {
-        map.set(m.id, `${m.name} (${m.id})`);
+        if (!map.has(m.id)) {
+          map.set(m.id, `${m.name} (${m.id})`);
+        }
       }
       for (const rawCustom of settings.customModels) {
         const id = rawCustom.trim();
@@ -203,8 +248,11 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
       label,
     }));
   }, [
-    isUsingBuiltinQuota,
+    isRestrictedHostedQuota,
+    hostedAllowedModelIds,
+    settings.apiKey,
     settings.customModels,
+    gatewayStatus.serverDefaultImageModel,
     availableModelIds,
     classifyModel,
     customImageSet,
@@ -432,21 +480,50 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                 />
               </div>
 
-              <div className="grid grid-cols-[84px_1fr] items-center gap-2">
-                <label
-                  htmlFor="kada-endpoint-input"
-                  className="text-[11px] text-[#A4A4AC]"
-                >
-                  接口 Base URL
-                </label>
-                <input
-                  id="kada-endpoint-input"
-                  type="text"
-                  value={settings.endpoint}
-                  onChange={(e) => updateSettings({ endpoint: e.target.value })}
-                  placeholder="https://ai.centos.hk/v1"
-                  className="dcc-mono h-[24px] w-full rounded-[2px] border border-[#262629] bg-[#111113] px-2 text-[11px] text-[#E4E4E8] placeholder:text-[#55555D] hover:border-[#38383E] focus:border-[#C89352] focus:outline-none"
-                />
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-[84px_1fr] items-center gap-2">
+                  <label
+                    htmlFor="kada-endpoint-input"
+                    className="text-[11px] text-[#A4A4AC]"
+                  >
+                    接口 Base URL
+                  </label>
+                  <input
+                    id="kada-endpoint-input"
+                    type="text"
+                    value={settings.endpoint}
+                    onChange={(e) =>
+                      updateSettings({ endpoint: e.target.value })
+                    }
+                    placeholder="https://api.siliconflow.cn/v1（留空则使用服务端环境变量）"
+                    className="dcc-mono h-[24px] w-full rounded-[2px] border border-[#262629] bg-[#111113] px-2 text-[11px] text-[#E4E4E8] placeholder:text-[#55555D] hover:border-[#38383E] focus:border-[#C89352] focus:outline-none"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1 pl-[92px]">
+                  <span className="text-[10px] text-[#6E6E76]">快捷预设:</span>
+                  {GATEWAY_PRESET_OPTIONS.map((preset) => {
+                    const isActive =
+                      settings.endpoint.trim().replace(/\/+$/, "") ===
+                      preset.endpoint;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={`${preset.endpoint} — ${preset.hint}`}
+                        onClick={() =>
+                          updateSettings({ endpoint: preset.endpoint })
+                        }
+                        className={`rounded-[2px] border px-1.5 py-[1px] text-[10px] transition-colors ${
+                          isActive
+                            ? "border-[#C89352]/70 bg-[#C89352]/15 text-[#F0C87D]"
+                            : "border-[#26262A] bg-[#141416] text-[#8E8E96] hover:border-[#3A3A40] hover:text-[#DCDCE2]"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="grid grid-cols-[84px_1fr] items-center gap-2">
@@ -465,7 +542,7 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                     placeholder={
                       settings.apiMode === "direct"
                         ? "直连模式必填 sk-..."
-                        : "可选（留空使用服务端环境变量）"
+                        : "填写 sk-...（或留空使用 .env.local 服务端密钥）"
                     }
                     className="dcc-mono h-[24px] w-full rounded-[2px] border border-[#262629] bg-[#111113] pl-2 pr-7 text-[11px] text-[#E4E4E8] placeholder:text-[#55555D] hover:border-[#38383E] focus:border-[#C89352] focus:outline-none"
                   />
@@ -484,82 +561,86 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                 </div>
               </div>
 
-              <div
-                className={
-                  settings.apiMode === "proxy"
-                    ? "rounded-[2px] border border-[#C89352]/40 bg-[#17171A] p-2 space-y-1.5"
-                    : "space-y-1"
-                }
-              >
-                <div className="grid grid-cols-[84px_1fr] items-center gap-2">
-                  <label
-                    htmlFor="kada-access-code-input"
-                    className={
-                      settings.apiMode === "proxy"
-                        ? "text-[11px] font-medium text-[#E5B567]"
-                        : "text-[11px] text-[#A4A4AC]"
-                    }
-                  >
-                    团队访问口令
-                  </label>
-                  <div className="relative flex items-center">
-                    <input
-                      id="kada-access-code-input"
-                      type={showAccessCode ? "text" : "password"}
-                      value={settings.accessCode}
-                      onChange={(e) =>
-                        updateSettings({ accessCode: e.target.value })
+              {showAccessCodeSection && (
+                <div
+                  className={
+                    settings.apiMode === "proxy"
+                      ? "rounded-[2px] border border-[#C89352]/40 bg-[#17171A] p-2 space-y-1.5"
+                      : "space-y-1"
+                  }
+                >
+                  <div className="grid grid-cols-[84px_1fr] items-center gap-2">
+                    <label
+                      htmlFor="kada-access-code-input"
+                      className={
+                        settings.apiMode === "proxy"
+                          ? "text-[11px] font-medium text-[#E5B567]"
+                          : "text-[11px] text-[#A4A4AC]"
                       }
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          void handlePing({
-                            ...settings,
-                            accessCode: e.currentTarget.value,
-                          });
-                        }
-                      }}
-                      placeholder="输入口令解锁内置 AI 额度（按回车测速验证）"
-                      className="dcc-mono h-[24px] w-full rounded-[2px] border border-[#262629] bg-[#111113] pl-2 pr-7 text-[11px] text-[#E4E4E8] placeholder:text-[#55555D] hover:border-[#38383E] focus:border-[#C89352] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowAccessCode((v) => !v)}
-                      aria-label={
-                        showAccessCode ? "隐藏团队访问口令" : "显示团队访问口令"
-                      }
-                      className="absolute right-1 inline-flex h-[18px] w-[18px] items-center justify-center rounded-[2px] text-[#7E7E86] hover:text-[#E4E4E8]"
                     >
-                      {showAccessCode ? (
-                        <EyeOff className="h-3 w-3" />
-                      ) : (
-                        <Eye className="h-3 w-3" />
-                      )}
-                    </button>
+                      团队访问口令
+                    </label>
+                    <div className="relative flex items-center">
+                      <input
+                        id="kada-access-code-input"
+                        type={showAccessCode ? "text" : "password"}
+                        value={settings.accessCode}
+                        onChange={(e) =>
+                          updateSettings({ accessCode: e.target.value })
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void handlePing({
+                              ...settings,
+                              accessCode: e.currentTarget.value,
+                            });
+                          }
+                        }}
+                        placeholder="输入口令解锁共享 AI 额度（按回车测速验证）"
+                        className="dcc-mono h-[24px] w-full rounded-[2px] border border-[#262629] bg-[#111113] pl-2 pr-7 text-[11px] text-[#E4E4E8] placeholder:text-[#55555D] hover:border-[#38383E] focus:border-[#C89352] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowAccessCode((v) => !v)}
+                        aria-label={
+                          showAccessCode
+                            ? "隐藏团队访问口令"
+                            : "显示团队访问口令"
+                        }
+                        className="absolute right-1 inline-flex h-[18px] w-[18px] items-center justify-center rounded-[2px] text-[#7E7E86] hover:text-[#E4E4E8]"
+                      >
+                        {showAccessCode ? (
+                          <EyeOff className="h-3 w-3" />
+                        ) : (
+                          <Eye className="h-3 w-3" />
+                        )}
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <div className="pl-[92px] text-[10px]">
-                  {gatewayStatus.accessCodeRequired ? (
-                    gatewayStatus.accessCodeVerified ? (
+                  <div className="pl-[92px] text-[10px]">
+                    {gatewayStatus.accessCodeRequired ? (
+                      gatewayStatus.accessCodeVerified ? (
+                        <span className="text-[#98C379]">
+                          ✓ 共享生图额度已解锁
+                        </span>
+                      ) : (
+                        <span className="text-[#E5B567]">
+                          需输入口令解锁共享额度，或自填上方 API Key
+                        </span>
+                      )
+                    ) : gatewayStatus.checkedAt !== null && gatewayStatus.ok ? (
                       <span className="text-[#98C379]">
-                        ✓ 内置生图额度已解锁
+                        ✓ 共享生图额度已解锁
                       </span>
                     ) : (
-                      <span className="text-[#E5B567]">
-                        需输入口令解锁内置额度，或自填上方 API Key
+                      <span className="text-[#7E7E86]">
+                        需输入口令解锁共享额度，或自填上方 API Key
                       </span>
-                    )
-                  ) : gatewayStatus.checkedAt !== null && gatewayStatus.ok ? (
-                    <span className="text-[#98C379]">
-                      ✓ 内置生图额度已解锁
-                    </span>
-                  ) : (
-                    <span className="text-[#7E7E86]">
-                      需输入口令解锁内置额度，或自填上方 API Key
-                    </span>
-                  )}
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 <DccButton

@@ -15,7 +15,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
-import { DEFAULT_KADA_SETTINGS } from "@/types/kada";
+import {
+  DEFAULT_KADA_SETTINGS,
+  FALLBACK_UPSTREAM_ENDPOINT,
+  GATEWAY_PRESET_OPTIONS,
+} from "@/types/kada";
 import { extractAccessCodeFromInput } from "@/lib/access-code-input";
 import {
   DccButton,
@@ -189,7 +193,9 @@ function AccessUnlockModalContent({ onClose }: { onClose: () => void }) {
   const handleVerifyByok = async () => {
     const cleanKey = apiKeyDraft.trim();
     const cleanEndpoint =
-      endpointDraft.trim() || DEFAULT_KADA_SETTINGS.endpoint;
+      endpointDraft.trim() ||
+      DEFAULT_KADA_SETTINGS.endpoint ||
+      FALLBACK_UPSTREAM_ENDPOINT;
 
     if (!cleanKey) {
       setErrorMsg("请填写你自己的 API Key（如 sk-...）");
@@ -241,7 +247,9 @@ function AccessUnlockModalContent({ onClose }: { onClose: () => void }) {
     const cleanKey = apiKeyDraft.trim();
     if (!cleanKey) return;
     const cleanEndpoint =
-      endpointDraft.trim() || DEFAULT_KADA_SETTINGS.endpoint;
+      endpointDraft.trim() ||
+      DEFAULT_KADA_SETTINGS.endpoint ||
+      FALLBACK_UPSTREAM_ENDPOINT;
     updateSettings({
       endpoint: cleanEndpoint,
       apiKey: cleanKey,
@@ -367,7 +375,7 @@ function AccessUnlockModalContent({ onClose }: { onClose: () => void }) {
                       void handleVerifyPasscode();
                     }
                   }}
-                  placeholder="输入口令，或直接粘贴 https://kada.cam/#unlock=... 链接"
+                  placeholder="输入口令，或直接粘贴带 #unlock=... 的完整解锁链接"
                   className="dcc-mono h-[30px] w-full rounded-[2px] border border-[#2E2E34] bg-[#0F0F11] pl-2.5 pr-8 text-[11.5px] text-[#F0F0F4] placeholder:text-[#5C5C66] hover:border-[#42424A] focus:border-[#C89352] focus:outline-none"
                 />
                 <button
@@ -425,24 +433,52 @@ function AccessUnlockModalContent({ onClose }: { onClose: () => void }) {
               </p>
 
               <div className="space-y-2">
-                <div className="grid grid-cols-[84px_1fr] items-center gap-2">
-                  <label
-                    htmlFor="kada-guide-endpoint-input"
-                    className="text-[11px] text-[#A4A4AC]"
-                  >
-                    接口 Base URL
-                  </label>
-                  <input
-                    id="kada-guide-endpoint-input"
-                    type="text"
-                    value={endpointDraft}
-                    onChange={(e) => {
-                      setEndpointDraft(e.target.value);
-                      if (errorMsg) setErrorMsg(null);
-                    }}
-                    placeholder="https://api.openai.com/v1"
-                    className="dcc-mono h-[28px] w-full rounded-[2px] border border-[#2E2E34] bg-[#0F0F11] px-2.5 text-[11px] text-[#F0F0F4] placeholder:text-[#5C5C66] hover:border-[#42424A] focus:border-[#C89352] focus:outline-none"
-                  />
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-[84px_1fr] items-center gap-2">
+                    <label
+                      htmlFor="kada-guide-endpoint-input"
+                      className="text-[11px] text-[#A4A4AC]"
+                    >
+                      接口 Base URL
+                    </label>
+                    <input
+                      id="kada-guide-endpoint-input"
+                      type="text"
+                      value={endpointDraft}
+                      onChange={(e) => {
+                        setEndpointDraft(e.target.value);
+                        if (errorMsg) setErrorMsg(null);
+                      }}
+                      placeholder="https://api.siliconflow.cn/v1"
+                      className="dcc-mono h-[28px] w-full rounded-[2px] border border-[#2E2E34] bg-[#0F0F11] px-2.5 text-[11px] text-[#F0F0F4] placeholder:text-[#5C5C66] hover:border-[#42424A] focus:border-[#C89352] focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 pl-[92px]">
+                    <span className="text-[10px] text-[#6E6E76]">快捷预设:</span>
+                    {GATEWAY_PRESET_OPTIONS.map((preset) => {
+                      const isActive =
+                        endpointDraft.trim().replace(/\/+$/, "") ===
+                        preset.endpoint;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          title={`${preset.endpoint} — ${preset.hint}`}
+                          onClick={() => {
+                            setEndpointDraft(preset.endpoint);
+                            if (errorMsg) setErrorMsg(null);
+                          }}
+                          className={`rounded-[2px] border px-1.5 py-[1px] text-[10px] transition-colors ${
+                            isActive
+                              ? "border-[#C89352]/70 bg-[#C89352]/15 text-[#F0C87D]"
+                              : "border-[#26262A] bg-[#0F0F11] text-[#8E8E96] hover:border-[#3A3A40] hover:text-[#DCDCE2]"
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-[84px_1fr] items-center gap-2">

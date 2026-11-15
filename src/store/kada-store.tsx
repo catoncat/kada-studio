@@ -14,6 +14,7 @@ import {
   ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS,
   BUILTIN_IMAGE_MODELS,
   DEFAULT_KADA_SETTINGS,
+  HOSTED_QUOTA_IMAGE_MODELS,
   LEGACY_ADULT_DEMO_NAMES,
   SAMPLE_STUDIO_ASSETS,
   SAMPLE_STUDIO_RAW_LIST,
@@ -393,15 +394,21 @@ function defaultOrderName(): string {
 
 function pickFirstOnlineImageModel(
   availableModelIds: string[],
-  allowNonPerRequest = false
+  isRestrictedHostedQuota = false,
+  preferredAllowedIds?: string[]
 ): string | null {
   const onlineSet = new Set(availableModelIds);
-  const builtinMatch = BUILTIN_IMAGE_MODELS.find((m) =>
-    onlineSet.has(m.id)
-  )?.id;
+  const candidateIds =
+    preferredAllowedIds && preferredAllowedIds.length > 0
+      ? preferredAllowedIds
+      : (isRestrictedHostedQuota
+          ? HOSTED_QUOTA_IMAGE_MODELS
+          : BUILTIN_IMAGE_MODELS
+        ).map((m) => m.id);
+  const builtinMatch = candidateIds.find((id) => onlineSet.has(id));
   if (builtinMatch) return builtinMatch;
 
-  if (!allowNonPerRequest) {
+  if (isRestrictedHostedQuota) {
     return null;
   }
 
@@ -634,28 +641,83 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       setGatewayStatus(res);
 
       const hasCallerKey = Boolean(target.apiKey.trim());
+      const hasServerAllowlist = Boolean(
+        res.allowedBuiltinModelIds && res.allowedBuiltinModelIds.length > 0
+      );
+      const isRestrictedHostedQuota =
+        !hasCallerKey && Boolean(res.accessCodeRequired || hasServerAllowlist);
+      const effectiveAllowedIds =
+        res.allowedBuiltinModelIds && res.allowedBuiltinModelIds.length > 0
+          ? res.allowedBuiltinModelIds
+          : Array.from(ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS);
+      const effectiveAllowedSet = new Set(effectiveAllowedIds);
+      const hostedFallbackModelId =
+        res.serverDefaultImageModel ||
+        effectiveAllowedIds[0] ||
+        HOSTED_QUOTA_IMAGE_MODELS[0]?.id ||
+        DEFAULT_KADA_SETTINGS.imageModelId;
+
+      const nextPatch: Partial<KadaSettings> = {};
+      const currentImageModel = settingsRef.current.imageModelId;
+      const currentTextModel = settingsRef.current.textModelId;
+
+      if (
+        !hasCallerKey &&
+        res.serverDefaultTextModel &&
+        currentTextModel === DEFAULT_KADA_SETTINGS.textModelId &&
+        currentTextModel !== res.serverDefaultTextModel &&
+        (!Array.isArray(res.availableModelIds) ||
+          res.availableModelIds.length === 0 ||
+          res.availableModelIds.includes(res.serverDefaultTextModel))
+      ) {
+        nextPatch.textModelId = res.serverDefaultTextModel;
+      }
+
       if (
         res.ok &&
         Array.isArray(res.availableModelIds) &&
         res.availableModelIds.length > 0
       ) {
         const onlineSet = new Set(res.availableModelIds);
-        const currentModel = settingsRef.current.imageModelId;
+        const preferredServerDefault =
+          !hasCallerKey &&
+          res.serverDefaultImageModel &&
+          currentImageModel === DEFAULT_KADA_SETTINGS.imageModelId &&
+          onlineSet.has(res.serverDefaultImageModel)
+            ? res.serverDefaultImageModel
+            : null;
         const isAllowedForTarget =
-          hasCallerKey || ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS.has(currentModel);
-        if (!onlineSet.has(currentModel) || !isAllowedForTarget) {
+          !isRestrictedHostedQuota || effectiveAllowedSet.has(currentImageModel);
+
+        if (preferredServerDefault && preferredServerDefault !== currentImageModel) {
+          nextPatch.imageModelId = preferredServerDefault;
+        } else if (!onlineSet.has(currentImageModel) || !isAllowedForTarget) {
           const firstOnlineImageModel =
-            pickFirstOnlineImageModel(res.availableModelIds, hasCallerKey) ||
-            (!hasCallerKey ? DEFAULT_KADA_SETTINGS.imageModelId : null);
-          if (firstOnlineImageModel && firstOnlineImageModel !== currentModel) {
-            updateSettings({ imageModelId: firstOnlineImageModel });
+            pickFirstOnlineImageModel(
+              res.availableModelIds,
+              isRestrictedHostedQuota,
+              isRestrictedHostedQuota ? effectiveAllowedIds : undefined
+            ) || (isRestrictedHostedQuota ? hostedFallbackModelId : null);
+          if (firstOnlineImageModel && firstOnlineImageModel !== currentImageModel) {
+            nextPatch.imageModelId = firstOnlineImageModel;
           }
         }
       } else if (
         !hasCallerKey &&
-        !ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS.has(settingsRef.current.imageModelId)
+        res.serverDefaultImageModel &&
+        currentImageModel === DEFAULT_KADA_SETTINGS.imageModelId &&
+        currentImageModel !== res.serverDefaultImageModel
       ) {
-        updateSettings({ imageModelId: DEFAULT_KADA_SETTINGS.imageModelId });
+        nextPatch.imageModelId = res.serverDefaultImageModel;
+      } else if (
+        isRestrictedHostedQuota &&
+        !effectiveAllowedSet.has(currentImageModel)
+      ) {
+        nextPatch.imageModelId = hostedFallbackModelId;
+      }
+
+      if (Object.keys(nextPatch).length > 0) {
+        updateSettings(nextPatch);
       }
 
       return res;
@@ -2063,6 +2125,8 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
             if (!genRes.success || !genRes.resultUrl) {
               if (genRes.code === "ACCESS_CODE_REQUIRED") {
                 setUnlockOpen(true);
+              } else if (genRes.code === "NO_API_KEY") {
+                setSettingsOpen(true);
               }
               throw new Error(genRes.error || "生成未返回图像");
             }

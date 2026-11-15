@@ -21,9 +21,17 @@ export function KadaTopBar() {
     isLoadingSampleOrder,
     setSettingsOpen,
     setGuideOpen,
+    settings,
+    gatewayStatus,
     needsAccessUnlock,
     setUnlockOpen,
   } = useKadaStore();
+
+  const needsLocalApiKeySetup =
+    !needsAccessUnlock &&
+    !settings.apiKey.trim() &&
+    gatewayStatus.checkedAt !== null &&
+    !gatewayStatus.ok;
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(orderName);
@@ -262,7 +270,7 @@ export function KadaTopBar() {
 
         <JobsQueuePopover />
 
-        {needsAccessUnlock && (
+        {needsAccessUnlock ? (
           <button
             type="button"
             onClick={() => setUnlockOpen(true)}
@@ -272,7 +280,17 @@ export function KadaTopBar() {
             <KeyRound className="h-3 w-3 shrink-0" />
             <span>未解锁 · 点击解锁</span>
           </button>
-        )}
+        ) : needsLocalApiKeySetup ? (
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            title="尚未配置 AI 接口与密钥，点击打开偏好设置 (⌘,)"
+            className="inline-flex h-[22px] items-center gap-1 rounded-[2px] border border-[#C89352]/55 bg-[#C89352]/12 px-2 text-[11px] font-medium text-[#E8BA7E] hover:border-[#C89352] hover:bg-[#C89352]/22 hover:text-[#FFE0A6] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+          >
+            <KeyRound className="h-3 w-3 shrink-0" />
+            <span>配置 API Key</span>
+          </button>
+        ) : null}
 
         <button
           type="button"

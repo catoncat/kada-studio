@@ -1,9 +1,18 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
+import { ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS } from "@/types/kada";
 
 export interface AccessGateResult {
   required: boolean;
   verified: boolean;
+}
+
+export interface ServerBuiltinModelPolicy {
+  enforceAllowlist: boolean;
+  allowedBuiltinModelIds: string[];
+  allowedBuiltinSet: Set<string>;
+  serverDefaultImageModel: string;
+  serverDefaultTextModel: string;
 }
 
 function sha256Digest(value: string): Buffer {
@@ -42,4 +51,51 @@ export function verifyServerAccessCode(providedCode: string): AccessGateResult {
     sha256Digest(expected)
   );
   return { required: true, verified };
+}
+
+/**
+ * Compute server-side built-in model policy for non-BYOK requests.
+ */
+export function getServerBuiltinModelPolicy(options: {
+  hasCallerKey: boolean;
+  accessGateRequired: boolean;
+}): ServerBuiltinModelPolicy {
+  const { hasCallerKey, accessGateRequired } = options;
+  const serverDefaultImageModel = (process.env.OPENAI_IMAGE_MODEL || "").trim();
+  const serverDefaultTextModel = (process.env.OPENAI_AGENT_MODEL || "").trim();
+
+  const fromEnv = (process.env.KADA_ALLOWED_BUILTIN_MODELS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const allowedBuiltinModelIds =
+    fromEnv.length > 0
+      ? fromEnv
+      : serverDefaultImageModel &&
+          !ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS.has(serverDefaultImageModel)
+        ? [
+            serverDefaultImageModel,
+            ...Array.from(ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS),
+          ]
+        : Array.from(ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS);
+
+  const allowedBuiltinSet = new Set(allowedBuiltinModelIds);
+  const enforceAllowlist =
+    !hasCallerKey && (accessGateRequired || fromEnv.length > 0);
+
+  const effectiveDefaultImageModel =
+    enforceAllowlist &&
+    serverDefaultImageModel &&
+    !allowedBuiltinSet.has(serverDefaultImageModel)
+      ? allowedBuiltinModelIds[0] || ""
+      : serverDefaultImageModel;
+
+  return {
+    enforceAllowlist,
+    allowedBuiltinModelIds,
+    allowedBuiltinSet,
+    serverDefaultImageModel: effectiveDefaultImageModel,
+    serverDefaultTextModel,
+  };
 }

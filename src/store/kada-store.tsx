@@ -11,6 +11,7 @@ import React, {
 } from "react";
 import { toast } from "sonner";
 import {
+  ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS,
   BUILTIN_IMAGE_MODELS,
   DEFAULT_KADA_SETTINGS,
   LEGACY_ADULT_DEMO_NAMES,
@@ -390,12 +391,19 @@ function defaultOrderName(): string {
   return `${datePart}_客单精修`;
 }
 
-function pickFirstOnlineImageModel(availableModelIds: string[]): string | null {
+function pickFirstOnlineImageModel(
+  availableModelIds: string[],
+  allowNonPerRequest = false
+): string | null {
   const onlineSet = new Set(availableModelIds);
   const builtinMatch = BUILTIN_IMAGE_MODELS.find((m) =>
     onlineSet.has(m.id)
   )?.id;
   if (builtinMatch) return builtinMatch;
+
+  if (!allowNonPerRequest) {
+    return null;
+  }
 
   const heuristicMatch = availableModelIds.find(
     (id) => isOpenAiImagesModel(id) || /image/i.test(id)
@@ -625,6 +633,7 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       gatewayStatusRef.current = res;
       setGatewayStatus(res);
 
+      const hasCallerKey = Boolean(target.apiKey.trim());
       if (
         res.ok &&
         Array.isArray(res.availableModelIds) &&
@@ -632,14 +641,21 @@ export function KadaProvider({ children }: { children: React.ReactNode }) {
       ) {
         const onlineSet = new Set(res.availableModelIds);
         const currentModel = settingsRef.current.imageModelId;
-        if (!onlineSet.has(currentModel)) {
-          const firstOnlineImageModel = pickFirstOnlineImageModel(
-            res.availableModelIds
-          );
+        const isAllowedForTarget =
+          hasCallerKey || ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS.has(currentModel);
+        if (!onlineSet.has(currentModel) || !isAllowedForTarget) {
+          const firstOnlineImageModel =
+            pickFirstOnlineImageModel(res.availableModelIds, hasCallerKey) ||
+            (!hasCallerKey ? DEFAULT_KADA_SETTINGS.imageModelId : null);
           if (firstOnlineImageModel && firstOnlineImageModel !== currentModel) {
             updateSettings({ imageModelId: firstOnlineImageModel });
           }
         }
+      } else if (
+        !hasCallerKey &&
+        !ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS.has(settingsRef.current.imageModelId)
+      ) {
+        updateSettings({ imageModelId: DEFAULT_KADA_SETTINGS.imageModelId });
       }
 
       return res;

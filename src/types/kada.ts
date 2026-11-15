@@ -165,17 +165,39 @@ export const MODEL_ALIAS_MAP: Record<string, string> = {
 export const BUILTIN_IMAGE_MODELS: ModelOption[] = [
   {
     id: "gpt-image-2.6-flare",
-    name: "GPT Image 2.6 · Flare",
-    description: "商业人像精修与自然肤质质感主力模型",
+    name: "GPT Image 2.6 · Flare (¥0.2/次)",
+    description: "按次计费 ¥0.2/次 · 新一代商业精修主力模型",
     type: "image",
   },
   {
     id: "gpt-image-2.6-sunburst",
-    name: "GPT Image 2.6 · Sunburst",
-    description: "商业布光、追光追色与大师影调模型",
+    name: "GPT Image 2.6 · Sunburst (¥0.2/次)",
+    description: "按次计费 ¥0.2/次 · 商业布光、追光追色与大师影调",
+    type: "image",
+  },
+  {
+    id: "gpt-image-2.5-flare",
+    name: "GPT Image 2.5 · Flare (¥2.4/次)",
+    description: "按次计费 ¥2.4/次 · 自然光晕与通透肤质表现",
+    type: "image",
+  },
+  {
+    id: "gpt-image-2.5-sunburst",
+    name: "GPT Image 2.5 · Sunburst (¥3.0/次)",
+    description: "按次计费 ¥3.0/次 · 专精追光追色与影楼商业布光",
+    type: "image",
+  },
+  {
+    id: "gpt-image-2",
+    name: "GPT Image 2.0 (¥2.4/次)",
+    description: "按次计费 ¥2.4/次 · 强语义理解与局部精细编辑",
     type: "image",
   },
 ];
+
+export const ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS = new Set<string>(
+  BUILTIN_IMAGE_MODELS.map((m) => m.id)
+);
 
 export const BUILTIN_TEXT_MODELS: ModelOption[] = [
   {
@@ -199,8 +221,11 @@ export const BUILTIN_TEXT_MODELS: ModelOption[] = [
 ];
 
 export const KNOWN_MODEL_LABELS: Record<string, string> = {
-  "gpt-image-2.6-flare": "GPT Image 2.6 · Flare",
-  "gpt-image-2.6-sunburst": "GPT Image 2.6 · Sunburst",
+  "gpt-image-2.6-flare": "GPT Image 2.6 · Flare (¥0.2/次)",
+  "gpt-image-2.6-sunburst": "GPT Image 2.6 · Sunburst (¥0.2/次)",
+  "gpt-image-2.5-flare": "GPT Image 2.5 · Flare (¥2.4/次)",
+  "gpt-image-2.5-sunburst": "GPT Image 2.5 · Sunburst (¥3.0/次)",
+  "gpt-image-2": "GPT Image 2.0 (¥2.4/次)",
   "gpt-4o-mini": "GPT-4o mini",
   "gpt-4o": "GPT-4o",
   "gemini-2.5-flash": "Gemini 2.5 Flash",
@@ -209,7 +234,7 @@ export const KNOWN_MODEL_LABELS: Record<string, string> = {
 
 export function formatModelDisplayName(modelId: string): string {
   const clean = (modelId || "").trim();
-  if (!clean) return "GPT Image 2.6 · Flare";
+  if (!clean) return "GPT Image 2.6 · Flare (¥0.2/次)";
   const resolved = MODEL_ALIAS_MAP[clean] || clean;
   return KNOWN_MODEL_LABELS[resolved] || resolved;
 }
@@ -247,7 +272,7 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   outputFormat: "png",
   canvasBg: "dark",
   autoSaveToDisk: true,
-  settingsSchemaVersion: 3,
+  settingsSchemaVersion: 4,
 };
 
 export interface PinnedThemeAssignment {

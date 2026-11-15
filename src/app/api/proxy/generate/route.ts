@@ -1,7 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { BUILTIN_IMAGE_MODELS, DEFAULT_KADA_SETTINGS } from "@/types/kada";
+import {
+  ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS,
+  BUILTIN_IMAGE_MODELS,
+  DEFAULT_KADA_SETTINGS,
+} from "@/types/kada";
 import {
   extractProvidedAccessCode,
   verifyServerAccessCode,
@@ -543,9 +547,11 @@ async function discoverFirstOnlineImageModel(options: {
   baseUrl: string;
   effectiveKey: string;
   excludeModel: string;
+  allowNonPerRequest: boolean;
   reqSignal: AbortSignal;
 }): Promise<string | null> {
-  const { baseUrl, effectiveKey, excludeModel, reqSignal } = options;
+  const { baseUrl, effectiveKey, excludeModel, allowNonPerRequest, reqSignal } =
+    options;
   const { signal, cleanup } = createCombinedSignal(reqSignal, 10_000);
   try {
     const res = await fetch(`${baseUrl}/models`, {
@@ -559,15 +565,15 @@ async function discoverFirstOnlineImageModel(options: {
     if (onlineIds.length === 0) return null;
 
     const onlineSet = new Set(onlineIds);
-    const preferredOrder = [
-      "gpt-image-2.6-flare",
-      "gpt-image-2.6-sunburst",
-      ...BUILTIN_IMAGE_MODELS.map((m) => m.id),
-    ];
+    const preferredOrder = BUILTIN_IMAGE_MODELS.map((m) => m.id);
     for (const candidate of preferredOrder) {
       if (candidate !== excludeModel && onlineSet.has(candidate)) {
         return candidate;
       }
+    }
+
+    if (!allowNonPerRequest) {
+      return null;
     }
 
     const otherImageModel = onlineIds.find(
@@ -672,6 +678,19 @@ export async function POST(req: NextRequest) {
       referenceDataUrls: resolvedRefs,
     });
 
+    if (!callerKey && !ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS.has(compiled.model)) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "MODEL_NOT_ALLOWED",
+          error: `内置额度仅支持按次计费生图模型：${Array.from(
+            ALLOWED_PER_REQUEST_IMAGE_MODEL_IDS
+          ).join("、")}`,
+        },
+        { status: 400 }
+      );
+    }
+
     const reqId = Math.random().toString(36).slice(2, 8);
     const startedAt = Date.now();
 
@@ -706,6 +725,7 @@ export async function POST(req: NextRequest) {
         baseUrl,
         effectiveKey,
         excludeModel: executedModel,
+        allowNonPerRequest: Boolean(callerKey),
         reqSignal: req.signal,
       });
 

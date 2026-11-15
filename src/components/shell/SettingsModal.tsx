@@ -152,9 +152,31 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
     [customImageSet, customTextSet]
   );
 
+  const isUsingBuiltinQuota = useMemo(() => {
+    const cleanEp = settings.endpoint.trim().replace(/\/+$/, "");
+    return (
+      !settings.apiKey.trim() &&
+      (!cleanEp || cleanEp === DEFAULT_KADA_SETTINGS.endpoint)
+    );
+  }, [settings.apiKey, settings.endpoint]);
+
   const imageModelOptions: DccSelectOption[] = useMemo(() => {
     const map = new Map<string, string>();
-    if (availableModelIds !== null) {
+    if (isUsingBuiltinQuota) {
+      const onlineSet =
+        availableModelIds !== null ? new Set(availableModelIds) : null;
+      const onlineAllowed = onlineSet
+        ? BUILTIN_IMAGE_MODELS.filter((m) => onlineSet.has(m.id))
+        : [];
+      const list =
+        onlineAllowed.length > 0 ? onlineAllowed : BUILTIN_IMAGE_MODELS;
+      for (const m of list) {
+        map.set(
+          m.id,
+          onlineSet?.has(m.id) ? `${m.name} (${m.id}) · 在线` : `${m.name} (${m.id})`
+        );
+      }
+    } else if (availableModelIds !== null) {
       for (const id of availableModelIds) {
         if (classifyModel(id) === "image") {
           map.set(
@@ -180,7 +202,13 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
       value,
       label,
     }));
-  }, [settings.customModels, availableModelIds, classifyModel, customImageSet]);
+  }, [
+    isUsingBuiltinQuota,
+    settings.customModels,
+    availableModelIds,
+    classifyModel,
+    customImageSet,
+  ]);
 
   const textModelOptions: DccSelectOption[] = useMemo(() => {
     const map = new Map<string, string>();

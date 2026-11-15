@@ -10,6 +10,7 @@ import {
   FolderInput,
   Grid3X3,
   ImagePlus,
+  Images,
   Maximize2,
   Move,
   Plus,
@@ -24,12 +25,18 @@ import {
 import {
   DccButton,
   DccCheckbox,
+  DeliverablePickerModal,
   EmptyDropZone,
   PanelSection,
   ScrubSlider,
   SegmentedControl,
+  type PickedDeliverableItem,
 } from "@/components/ui/dcc-primitives";
-import { useKadaStore, type GenerationBatchTask } from "@/store/kada-store";
+import {
+  useKadaStore,
+  type CreateDeliverableInput,
+  type GenerationBatchTask,
+} from "@/store/kada-store";
 import {
   detectImageGrid,
   insertDividerInLargestGap,
@@ -47,6 +54,8 @@ import {
   urlToRawPhotoItem,
 } from "@/lib/idb";
 import {
+  getDeliveryRevIndex,
+  getDeliveryRevision,
   SAMPLE_STUDIO_ASSETS,
   type DeliverableCard,
   type RawPhotoItem,
@@ -68,6 +77,7 @@ interface UpscaleQueueItem {
   width: number;
   height: number;
   targetDeliverableId?: string;
+  parentRevId?: string;
   jobId?: string;
   manualCompletedUrl?: string;
   manualCompletedWidth?: number;
@@ -147,26 +157,35 @@ async function convertImageUrlToFormatBytes(
   return dataUrlToUint8Array(converted);
 }
 
-function deliverableToUpscaleItem(card: DeliverableCard): UpscaleQueueItem | null {
-  const activeIdx =
-    card.activeRevIndex >= 0 && card.activeRevIndex < card.revisions.length
-      ? card.activeRevIndex
-      : 0;
-  const rev = card.revisions[activeIdx] || card.revisions[0];
+function deliverableToUpscaleItem(
+  card: DeliverableCard,
+  explicitRevIndex?: number
+): UpscaleQueueItem | null {
+  const deliveryIdx =
+    typeof explicitRevIndex === "number" &&
+    explicitRevIndex >= 0 &&
+    explicitRevIndex < card.revisions.length
+      ? explicitRevIndex
+      : getDeliveryRevIndex(card);
+  const rev = card.revisions[deliveryIdx] || card.revisions[0];
   if (!rev?.dataUrl) return null;
 
-  // Walk backwards from activeRevIndex to find the nearest non-upscale source revision
+  // Walk backwards from deliveryIdx to find the nearest non-upscale source revision
   let baseRev = rev;
   if (rev.stage === "e1-upscale") {
-    for (let i = activeIdx - 1; i >= 0; i--) {
+    for (let i = deliveryIdx - 1; i >= 0; i--) {
       const candidate = card.revisions[i];
       if (candidate?.dataUrl && candidate.stage !== "e1-upscale") {
         baseRev = candidate;
         break;
       }
     }
-    if (baseRev === rev && activeIdx > 0 && card.revisions[activeIdx - 1]?.dataUrl) {
-      baseRev = card.revisions[activeIdx - 1];
+    if (
+      baseRev === rev &&
+      deliveryIdx > 0 &&
+      card.revisions[deliveryIdx - 1]?.dataUrl
+    ) {
+      baseRev = card.revisions[deliveryIdx - 1];
     }
   }
 
@@ -178,6 +197,7 @@ function deliverableToUpscaleItem(card: DeliverableCard): UpscaleQueueItem | nul
     width: baseRev.width || rev.width || 0,
     height: baseRev.height || rev.height || 0,
     targetDeliverableId: card.id,
+    parentRevId: baseRev.revId,
   };
 }
 
@@ -187,21 +207,28 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     settings,
     deliverables,
     jobs,
+    setActiveWorkspace,
     addRawPhotos,
+    addDeliverablesBatch,
     enqueueGenerationBatch,
+    resolveOriginFaceUrl,
     pendingUpscaleDeliverableIds,
     clearPendingUpscaleDeliverables,
+    pendingGridCropSource,
+    clearPendingGridCropSource,
   } = useKadaStore();
 
   const rootRef = useRef<HTMLDivElement>(null);
   const [subTool, setSubTool] = useState<SubToolMode>("upscale");
+  const [upscalePickerOpen, setUpscalePickerOpen] = useState(false);
+  const [cropPickerOpen, setCropPickerOpen] = useState(false);
 
   /* ======================================================================== */
   /* SUB-TOOL A: 超清重绘 (E1 Generative Upscale)                           */
   /* ======================================================================== */
   const [upscaleItems, setUpscaleItems] = useState<UpscaleQueueItem[]>(() =>
     deliverables
-      .map(deliverableToUpscaleItem)
+      .map((d) => deliverableToUpscaleItem(d))
       .filter((x): x is UpscaleQueueItem => x !== null)
   );
   const [activeUpscaleId, setActiveUpscaleId] = useState<string | null>(() =>
@@ -245,7 +272,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     const matched = pendingUpscaleDeliverableIds
       .map((id) => deliverables.find((d) => d.id === id))
       .filter((d): d is DeliverableCard => Boolean(d))
-      .map(deliverableToUpscaleItem)
+      .map((d) => deliverableToUpscaleItem(d))
       .filter((item): item is UpscaleQueueItem => item !== null);
 
     const timer = window.setTimeout(() => {
@@ -272,8 +299,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         ? deliverables.find((d) => d.id === item.targetDeliverableId)
         : undefined;
       const latestRev = linkedCard
-        ? linkedCard.revisions[linkedCard.activeRevIndex] ||
-          linkedCard.revisions[linkedCard.revisions.length - 1]
+        ? (getDeliveryRevision(linkedCard) ?? undefined)
         : undefined;
       const job = item.jobId
         ? jobs.find((j) => j.id === item.jobId)
@@ -377,14 +403,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     }
   }, []);
 
-  const handleSyncDeliverablesToUpscale = useCallback(() => {
-    const mapped = deliverables
-      .map(deliverableToUpscaleItem)
-      .filter((x): x is UpscaleQueueItem => x !== null);
-    if (mapped.length === 0) {
-      toast.info("成片审片篮暂无成片");
-      return;
-    }
+  const mergeUpscaleQueueItems = useCallback((mapped: UpscaleQueueItem[]) => {
     setUpscaleItems((prev) => {
       const byId = new Map(prev.map((p) => [p.id, p]));
       for (const m of mapped) {
@@ -401,6 +420,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
             width: m.width,
             height: m.height,
             targetDeliverableId: m.targetDeliverableId,
+            parentRevId: m.parentRevId,
             ...(sourceChanged
               ? {
                   jobId: undefined,
@@ -414,9 +434,34 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       }
       return Array.from(byId.values());
     });
+  }, []);
+
+  const handleSyncDeliverablesToUpscale = useCallback(() => {
+    const mapped = deliverables
+      .map((d) => deliverableToUpscaleItem(d))
+      .filter((x): x is UpscaleQueueItem => x !== null);
+    if (mapped.length === 0) {
+      toast.info("当前暂无已生成成片");
+      return;
+    }
+    mergeUpscaleQueueItems(mapped);
     setActiveUpscaleId((curr) => curr ?? mapped[0].id);
-    toast.success(`已同步 ${mapped.length} 张成片篮作品`);
-  }, [deliverables]);
+    toast.success(`已同步 ${mapped.length} 张成片`);
+  }, [deliverables, mergeUpscaleQueueItems]);
+
+  const handlePickUpscaleDeliverables = useCallback(
+    (picked: PickedDeliverableItem[]) => {
+      const mapped = picked
+        .map((p) => deliverableToUpscaleItem(p.card, p.revIndex))
+        .filter((x): x is UpscaleQueueItem => x !== null);
+      if (mapped.length === 0) return;
+      mergeUpscaleQueueItems(mapped);
+      setActiveUpscaleId(mapped[0].id);
+      setPanOffset({ x: 0, y: 0 });
+      toast.success(`已加入 ${mapped.length} 张成片至待超清队列`);
+    },
+    [mergeUpscaleQueueItems]
+  );
 
   const handleRemoveUpscaleItem = useCallback((id: string) => {
     setUpscaleItems((prev) => {
@@ -477,6 +522,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       stage: "e1-upscale",
       revisionLabel: `超清重绘 ${scaleLabel} · ${strengthLabel}`,
       compareBaseUrl: item.sourceUrl,
+      inputDataUrl: item.sourceUrl,
+      parentRevId: item.parentRevId,
       payload: {
         mode: "high-definition-redraw",
         sourceDataUrl: item.sourceUrl,
@@ -517,7 +564,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
           return entry;
         })
       );
-      toast.success(`超清重绘完成：${produced.length} 张已写入成片篮`);
+      toast.success(`超清重绘完成：${produced.length} 张已更新至成片墙`);
     }
   }, [
     resolvedUpscaleItems,
@@ -683,6 +730,11 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
   /* ======================================================================== */
   const [gridSourceUrl, setGridSourceUrl] = useState<string>("");
   const [gridSourceName, setGridSourceName] = useState<string>("");
+  const [gridOriginMeta, setGridOriginMeta] = useState<{
+    originDeliverableId?: string;
+    originRawId?: string;
+    originFaceUrl?: string;
+  } | null>(null);
   const [layoutChoice, setLayoutChoice] = useState<GridLayoutChoice>("auto");
   const [sensitivity, setSensitivity] = useState<number>(56);
   const [trimPx, setTrimPx] = useState<number>(1);
@@ -706,6 +758,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
 
   const [isDetectingGrid, setIsDetectingGrid] = useState(false);
   const [isSlicingGrid, setIsSlicingGrid] = useState(false);
+  const [isCreatingDeliverables, setIsCreatingDeliverables] = useState(false);
   const [isSendingToPool, setIsSendingToPool] = useState(false);
   const [isExportingSlicesZip, setIsExportingSlicesZip] = useState(false);
 
@@ -714,6 +767,32 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
   const detectSeqRef = useRef(0);
   const detectionRef = useRef<GridDetectionResult | null>(null);
   const lastDraggedPosRef = useRef<number | null>(null);
+
+  // Auto-consume cross-workspace relay `pendingGridCropSource`
+  useEffect(() => {
+    if (!pendingGridCropSource) return;
+    const payload = pendingGridCropSource;
+    const timer = window.setTimeout(() => {
+      setSubTool("crop");
+      detectSeqRef.current += 1;
+      setDetection(null);
+      setSlices([]);
+      setSlicedSignature("");
+      setSelectedSliceIds([]);
+      setSelectedDivider(null);
+      setGridSourceUrl(payload.dataUrl);
+      setGridSourceName(payload.name);
+      setGridOriginMeta({
+        originDeliverableId: payload.originDeliverableId,
+        originRawId: payload.originRawId,
+        originFaceUrl: payload.originFaceUrl,
+      });
+      setLayoutChoice("auto");
+      toast.success(`已载入「${payload.name}」进入宫格切图`);
+      clearPendingGridCropSource();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [pendingGridCropSource, clearPendingGridCropSource]);
 
   useEffect(() => {
     detectionRef.current = detection;
@@ -837,6 +916,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       setSlicedSignature("");
       setSelectedSliceIds([]);
       setSelectedDivider(null);
+      setGridOriginMeta(null);
       setGridSourceUrl(raw.dataUrl);
       setGridSourceName(raw.name);
       setLayoutChoice("auto");
@@ -858,6 +938,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       setSlicedSignature("");
       setSelectedSliceIds([]);
       setSelectedDivider(null);
+      setGridOriginMeta(null);
       setGridSourceUrl(sample.dataUrl);
       setGridSourceName(sample.name);
       setLayoutChoice("auto");
@@ -866,6 +947,30 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       toast.error("载入九宫格测试图失败");
     }
   }, []);
+
+  const handlePickCropDeliverable = useCallback(
+    (picked: PickedDeliverableItem[]) => {
+      const first = picked[0];
+      if (!first) return;
+      const { card, revision } = first;
+      detectSeqRef.current += 1;
+      setDetection(null);
+      setSlices([]);
+      setSlicedSignature("");
+      setSelectedSliceIds([]);
+      setSelectedDivider(null);
+      setGridSourceUrl(revision.dataUrl);
+      setGridSourceName(card.title || card.sourceName);
+      setGridOriginMeta({
+        originDeliverableId: card.id,
+        originRawId: card.originRawId,
+        originFaceUrl: resolveOriginFaceUrl(card),
+      });
+      setLayoutChoice("auto");
+      toast.success(`已载入「${card.title || card.sourceName}」进入宫格切图`);
+    },
+    [resolveOriginFaceUrl]
+  );
 
   const handleChangeCropFormat = useCallback((nextFormat: ExportFormatChoice) => {
     setCropFormat(nextFormat);
@@ -1088,6 +1193,67 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
   }, []);
+
+  const handleCreateSlicesAsDeliverables = useCallback(async () => {
+    if (isSlicingOrStale || selectedSlices.length === 0) {
+      if (selectedSlices.length === 0) toast.warning("请至少勾选 1 张切片");
+      return;
+    }
+    setIsCreatingDeliverables(true);
+    try {
+      const baseName =
+        gridSourceName.replace(/\.[a-zA-Z0-9]+$/, "") || "宫格切片";
+      const inputs: CreateDeliverableInput[] = await Promise.all(
+        selectedSlices.map(async (s, idx) => {
+          const dims =
+            s.width > 0 && s.height > 0
+              ? { width: s.width, height: s.height }
+              : await readImageDimensions(s.dataUrl);
+          return {
+            title: `${baseName}_切片${idx + 1}_R${s.row}C${s.col}`,
+            sourceName: `${baseName}_R${s.row}C${s.col}.${cropFormat}`,
+            sourceWorkspace: "upscale-crop",
+            dataUrl: s.dataUrl,
+            width: dims.width,
+            height: dims.height,
+            stage: "e3-crop",
+            label: `宫格切图 R${s.row}C${s.col}`,
+            originRawId: gridOriginMeta?.originRawId,
+            originFaceUrl: gridOriginMeta?.originFaceUrl,
+            compareBaseUrl: gridSourceUrl,
+            inputDataUrl: gridSourceUrl,
+            recipe: {
+              workspace: "upscale-crop",
+              mode: "grid-crop",
+              ratio: "auto",
+            },
+          };
+        })
+      );
+      const created = addDeliverablesBatch(inputs);
+      if (created.length > 0) {
+        toast.success(`已将 ${created.length} 张宫格单图收入成片墙`, {
+          action: {
+            label: "去成片墙精修",
+            onClick: () => setActiveWorkspace("theme"),
+          },
+        });
+      }
+    } catch {
+      toast.error("新建独立成片失败");
+    } finally {
+      setIsCreatingDeliverables(false);
+    }
+  }, [
+    isSlicingOrStale,
+    selectedSlices,
+    gridSourceName,
+    cropFormat,
+    gridOriginMeta,
+    gridSourceUrl,
+    addDeliverablesBatch,
+    setActiveWorkspace,
+  ]);
 
   const handleSendSlicesToRawPool = useCallback(async () => {
     if (isSlicingOrStale || selectedSlices.length === 0) {
@@ -1324,9 +1490,9 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                         type="button"
                         onClick={handleSyncDeliverablesToUpscale}
                         className="text-[10px] text-[#C89352] hover:text-[#D4A162]"
-                        title="同步成片篮作品到队列"
+                        title="同步全部成片到队列"
                       >
-                        +成片篮({deliverables.length})
+                        同步全部({deliverables.length})
                       </button>
                     )}
                     <button
@@ -1360,16 +1526,28 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                   onFiles={handleAddUpscaleFiles}
                 />
 
-                <DccButton
-                  size="xs"
-                  variant="secondary"
-                  loading={isLoadingUpscaleSample}
-                  icon={<ScanLine className="h-3 w-3 text-[#C89352]" />}
-                  className="w-full"
-                  onClick={handleLoadUpscaleSample}
-                >
-                  载入测试原图
-                </DccButton>
+                <div className="space-y-1.5">
+                  <DccButton
+                    size="xs"
+                    variant="secondary"
+                    disabled={deliverables.length === 0}
+                    icon={<Images className="h-3 w-3 text-[#C89352]" />}
+                    className="w-full"
+                    onClick={() => setUpscalePickerOpen(true)}
+                  >
+                    从成片中选择{deliverables.length > 0 ? ` (${deliverables.length})` : ""}
+                  </DccButton>
+                  <DccButton
+                    size="xs"
+                    variant="secondary"
+                    loading={isLoadingUpscaleSample}
+                    icon={<ScanLine className="h-3 w-3 text-[#C89352]" />}
+                    className="w-full"
+                    onClick={handleLoadUpscaleSample}
+                  >
+                    载入测试原图
+                  </DccButton>
+                </div>
 
                 {resolvedUpscaleItems.length > 0 && (
                   <div className="space-y-1 pt-1">
@@ -1442,7 +1620,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                             </div>
                             {item.targetDeliverableId && (
                               <div className="text-[9px] text-[#C89352]">
-                                关联成片篮 · 自动压入新版本
+                                关联成片 · 自动追加新版本
                               </div>
                             )}
                           </div>
@@ -1474,7 +1652,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                   <EmptyDropZone
                     title="拖入需要 2x / 4K 超清重绘的照片"
                     subtitle="支持 100% / 200% 毛孔与织物细节放大拉线对比"
-                    hint="或从成片审片篮点击「送超清重绘」自动接力"
+                    hint="或从成片墙右键 / 点击「送超清重绘」自动接力"
                     onFiles={handleAddUpscaleFiles}
                   />
                   <div className="flex justify-center gap-2">
@@ -1491,9 +1669,10 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                       <DccButton
                         size="md"
                         variant="secondary"
-                        onClick={handleSyncDeliverablesToUpscale}
+                        icon={<Images className="h-3.5 w-3.5 text-[#C89352]" />}
+                        onClick={() => setUpscalePickerOpen(true)}
                       >
-                        导入成片篮 ({deliverables.length})
+                        从成片中选择 ({deliverables.length})
                       </DccButton>
                     )}
                   </div>
@@ -1815,15 +1994,27 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                   }}
                 />
 
-                <DccButton
-                  size="xs"
-                  variant="secondary"
-                  icon={<Grid3X3 className="h-3 w-3 text-[#C89352]" />}
-                  className="w-full"
-                  onClick={() => void handleLoadNineGridSample()}
-                >
-                  载入九宫格测试图
-                </DccButton>
+                <div className="space-y-1.5">
+                  <DccButton
+                    size="xs"
+                    variant="secondary"
+                    disabled={deliverables.length === 0}
+                    icon={<Images className="h-3 w-3 text-[#C89352]" />}
+                    className="w-full"
+                    onClick={() => setCropPickerOpen(true)}
+                  >
+                    从成片中选择{deliverables.length > 0 ? ` (${deliverables.length})` : ""}
+                  </DccButton>
+                  <DccButton
+                    size="xs"
+                    variant="secondary"
+                    icon={<Grid3X3 className="h-3 w-3 text-[#C89352]" />}
+                    className="w-full"
+                    onClick={() => void handleLoadNineGridSample()}
+                  >
+                    载入九宫格测试图
+                  </DccButton>
+                </div>
 
                 {gridSourceUrl && detection && (
                   <div className="rounded-[2px] border border-[#262629] bg-[#111113] px-2 py-1.5 space-y-0.5">
@@ -1939,12 +2130,12 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                     multiple={false}
                     title="拖入九宫格 / 四宫格 / 多格拼图"
                     subtitle="支持拖拽横纵切线微调、双击新增切线、剥离外白边"
-                    hint="切好的单图可一键转入客片池直接进行主题成片或锁脸复刻"
+                    hint="切好的单图可直接新建为独立成片收入成片墙，或转入客片池"
                     onFiles={(files) => {
                       if (files[0]) void handleLoadGridFile(files[0]);
                     }}
                   />
-                  <div className="flex justify-center">
+                  <div className="flex flex-wrap justify-center gap-2">
                     <DccButton
                       size="md"
                       variant="accent"
@@ -1953,6 +2144,16 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                     >
                       载入九宫格测试图（自动识别 3×3）
                     </DccButton>
+                    {deliverables.length > 0 && (
+                      <DccButton
+                        size="md"
+                        variant="secondary"
+                        icon={<Images className="h-3.5 w-3.5 text-[#C89352]" />}
+                        onClick={() => setCropPickerOpen(true)}
+                      >
+                        从成片中选择 ({deliverables.length})
+                      </DccButton>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2316,28 +2517,71 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                 size="md"
                 variant="accent"
                 className="w-full"
-                loading={isSendingToPool}
-                disabled={selectedSlices.length === 0 || isSlicingOrStale || isExportingSlicesZip}
-                icon={<FolderInput className="h-3.5 w-3.5" />}
-                onClick={() => void handleSendSlicesToRawPool()}
+                loading={isCreatingDeliverables}
+                disabled={
+                  selectedSlices.length === 0 ||
+                  isSlicingOrStale ||
+                  isSendingToPool ||
+                  isExportingSlicesZip
+                }
+                icon={<ImagePlus className="h-3.5 w-3.5" />}
+                onClick={() => void handleCreateSlicesAsDeliverables()}
               >
-                转入客片池 ({selectedSlices.length})
+                新建为独立成片 ({selectedSlices.length})
               </DccButton>
-              <DccButton
-                size="md"
-                variant="secondary"
-                className="w-full"
-                loading={isExportingSlicesZip}
-                disabled={selectedSlices.length === 0 || isSlicingOrStale || isSendingToPool}
-                icon={<FolderDown className="h-3.5 w-3.5" />}
-                onClick={() => void handleExportSlicesZip()}
-              >
-                打包下载切片 ZIP ({selectedSlices.length})
-              </DccButton>
+              <div className="grid grid-cols-2 gap-1.5">
+                <DccButton
+                  size="sm"
+                  variant="secondary"
+                  className="w-full"
+                  loading={isSendingToPool}
+                  disabled={
+                    selectedSlices.length === 0 ||
+                    isSlicingOrStale ||
+                    isCreatingDeliverables ||
+                    isExportingSlicesZip
+                  }
+                  icon={<FolderInput className="h-3 w-3" />}
+                  onClick={() => void handleSendSlicesToRawPool()}
+                >
+                  转入客片池 ({selectedSlices.length})
+                </DccButton>
+                <DccButton
+                  size="sm"
+                  variant="secondary"
+                  className="w-full"
+                  loading={isExportingSlicesZip}
+                  disabled={
+                    selectedSlices.length === 0 ||
+                    isSlicingOrStale ||
+                    isCreatingDeliverables ||
+                    isSendingToPool
+                  }
+                  icon={<FolderDown className="h-3 w-3" />}
+                  onClick={() => void handleExportSlicesZip()}
+                >
+                  下载 ZIP ({selectedSlices.length})
+                </DccButton>
+              </div>
             </div>
           </aside>
         </div>
       )}
+
+      <DeliverablePickerModal
+        open={upscalePickerOpen}
+        onClose={() => setUpscalePickerOpen(false)}
+        multiple
+        title="选择待超清放大的成片"
+        onConfirm={handlePickUpscaleDeliverables}
+      />
+
+      <DeliverablePickerModal
+        open={cropPickerOpen}
+        onClose={() => setCropPickerOpen(false)}
+        title="选择待切分的宫格成片"
+        onConfirm={handlePickCropDeliverable}
+      />
     </div>
   );
 }

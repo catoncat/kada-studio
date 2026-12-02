@@ -1602,7 +1602,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                       type="button"
                       onClick={() => {
                         setPrompt(tpl.prompt);
-                        updateSettings({ ratio: tpl.ratio });
+                        updateSettings({ ratio: tpl.ratio, imageOutputSize: undefined });
                         toast.success(`已填入「${tpl.title}」模板 (${tpl.ratio})`);
                       }}
                       title={tpl.prompt}

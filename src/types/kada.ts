@@ -167,7 +167,7 @@ export interface KadaSettings {
 
 export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   imageModelId: "",
-  ratio: "3:4",
+  ratio: "auto",
   resolution: "2K",
   concurrency: 3,
   outputFormat: "png",

@@ -36,6 +36,8 @@ import {
   ScrubSlider,
   SegmentedControl,
 } from "@/components/ui/dcc-primitives";
+import { ImageOutputControls, type ImageOutputValue } from "@/components/ui/ImageOutputControls";
+import { resolutionTierForSize } from "@/lib/image-output";
 import {
   LOCAL_EDIT_MARK_PALETTE,
   buildLocalEditStructuredPrompt,
@@ -270,6 +272,9 @@ export function LocalInpaintCanvasTool({
   const [resolution, setResolution] = useState<ResolutionOption>(
     settings.resolution
   );
+  const [outputSpec, setOutputSpec] = useState<ImageOutputValue>({
+    ratio: "auto",
+  });
 
   const [imgSize, setImgSize] = useState<{ w: number; h: number }>({
     w: 900,
@@ -533,6 +538,11 @@ export function LocalInpaintCanvasTool({
         ? `${structuredPrompt}\n补充整体约束：${extraNote.trim()}`
         : structuredPrompt;
 
+      const selectedSize =
+        outputSpec.ratio !== "auto" ? outputSpec.imageOutputSize : undefined;
+      const effectiveResolution =
+        resolutionTierForSize(selectedSize) ?? resolution;
+
       const res = await executeKadaGenerate(
         {
           mode: "image",
@@ -550,8 +560,9 @@ export function LocalInpaintCanvasTool({
           ],
           localEditMarks,
           prompt: finalInputPrompt,
-          ratio: "auto",
-          resolution,
+          ratio: outputSpec.ratio,
+          size: selectedSize,
+          resolution: effectiveResolution,
           modelId: settings.imageModelId,
           signal: controller.signal,
         },
@@ -577,8 +588,8 @@ export function LocalInpaintCanvasTool({
           mode: "local-inpaint",
           modelId: res.model,
           prompt: res.finalPrompt,
-          ratio: "auto",
-          resolution,
+          ratio: outputSpec.ratio,
+          resolution: effectiveResolution,
         },
       });
       toast.success("已完成局部重绘并保存为新修订版本");
@@ -995,22 +1006,26 @@ export function LocalInpaintCanvasTool({
           {/* E1 Generation Specs */}
           <PanelSection title="重绘规格" defaultOpen>
             <div className="space-y-2">
-              <div className="space-y-1">
-                <label className="block text-[11px] text-[#9E9EA6]">
-                  输出分辨率
-                </label>
-                <SegmentedControl
-                  fullWidth
-                  size="xs"
-                  value={resolution}
-                  onChange={setResolution}
-                  options={RESOLUTION_OPTIONS.map((r) => ({
-                    value: r.value,
-                    label: r.value,
-                    title: r.label,
-                  }))}
-                />
-              </div>
+              <ImageOutputControls value={outputSpec} onChange={setOutputSpec} />
+
+              {outputSpec.ratio === "auto" && (
+                <div className="space-y-1">
+                  <label className="block text-[11px] text-[#9E9EA6]">
+                    输出清晰度偏好
+                  </label>
+                  <SegmentedControl
+                    fullWidth
+                    size="xs"
+                    value={resolution}
+                    onChange={setResolution}
+                    options={RESOLUTION_OPTIONS.map((r) => ({
+                      value: r.value,
+                      label: r.value,
+                      title: r.label,
+                    }))}
+                  />
+                </div>
+              )}
 
               <div className="space-y-1">
                 <label className="block text-[11px] text-[#9E9EA6]">

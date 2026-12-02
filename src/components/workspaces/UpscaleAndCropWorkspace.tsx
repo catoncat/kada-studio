@@ -32,6 +32,8 @@ import {
   SegmentedControl,
   type PickedDeliverableItem,
 } from "@/components/ui/dcc-primitives";
+import { ImageOutputControls, type ImageOutputValue } from "@/components/ui/ImageOutputControls";
+import { resolutionTierForSize } from "@/lib/image-output";
 import {
   useKadaStore,
   type CreateDeliverableInput,
@@ -237,6 +239,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
 
   // Honest discrete parameters only (NO fake sliders!)
   const [scaleTier, setScaleTier] = useState<UpscaleScaleTier>("2x");
+  const [outputSpec, setOutputSpec] = useState<ImageOutputValue>({ ratio: "auto" });
   const [redrawStrength, setRedrawStrength] =
     useState<RedrawStrengthTier>("standard");
   const [keepFaceFidelity, setKeepFaceFidelity] = useState(true);
@@ -491,8 +494,9 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     }
 
     const targets = pendingUpscaleTargets;
-    const resolution = scaleTier === "4x" ? "4K" : "2K";
-    const scaleLabel = scaleTier === "4x" ? "4x · 4K" : "2x · 2K";
+    const selectedSize = outputSpec.ratio !== "auto" ? outputSpec.imageOutputSize : undefined;
+    const resolution = resolutionTierForSize(selectedSize) ?? (scaleTier === "4x" ? "4K" : "2K");
+    const scaleLabel = resolution === "4K" ? "4x · 4K" : "2x · 2K";
     const strengthLabel =
       redrawStrength === "soft"
         ? "柔和"
@@ -531,7 +535,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         redrawStrength,
         keepFaceFidelity,
         enhanceTexture,
-        ratio: "auto",
+        ratio: outputSpec.ratio,
+        size: selectedSize,
         resolution,
         modelId: settings.imageModelId,
       },
@@ -539,7 +544,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         workspace: "upscale-crop",
         mode: "high-definition-redraw",
         modelId: settings.imageModelId,
-        ratio: "auto",
+        ratio: outputSpec.ratio,
         resolution,
       },
     }));
@@ -573,6 +578,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     redrawStrength,
     keepFaceFidelity,
     enhanceTexture,
+    outputSpec,
     settings.imageModelId,
     enqueueGenerationBatch,
   ]);
@@ -1859,6 +1865,10 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                       { value: "4x", label: "4x · 4K" },
                     ]}
                   />
+                </div>
+
+                <div className="pt-1">
+                  <ImageOutputControls value={outputSpec} onChange={setOutputSpec} />
                 </div>
 
                 <div className="space-y-1.5 pt-1">

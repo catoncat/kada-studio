@@ -10,7 +10,7 @@ import React, {
   useState,
 } from "react";
 import { toast } from "sonner";
-import { sizesForRatio } from "@/lib/image-output";
+import { pickSizeForTier, resolutionTierForSize, sizesForRatio } from "@/lib/image-output";
 import {
   DEFAULT_KADA_SETTINGS,
   LEGACY_ADULT_DEMO_NAMES,
@@ -164,6 +164,7 @@ export type GenerationBatchExecutor<TPayload = KadaGenerateParams> = (
 ) => Promise<GenerationBatchOutput | string>;
 
 export interface KadaStoreContextValue {
+  accountId: string;
   hydrated: boolean;
   orderName: string;
   setOrderName: (name: string) => void;
@@ -391,10 +392,19 @@ function chooseImageOutput(
 ): Pick<KadaSettings, "ratio" | "imageOutputSize"> {
   const model = models.find(({ kind, modelId }) => kind === "image" && modelId === settings.imageModelId);
   if (!model) return { ratio: settings.ratio, imageOutputSize: settings.imageOutputSize };
+  if (settings.ratio === "auto") {
+    return { ratio: "auto", imageOutputSize: undefined };
+  }
   const sizes = sizesForRatio(model.outputSizes ?? [], settings.ratio);
+  if (!sizes.length) {
+    return { ratio: "auto", imageOutputSize: undefined };
+  }
+  const imageOutputSize = sizes.includes(settings.imageOutputSize ?? "")
+    ? settings.imageOutputSize
+    : pickSizeForTier(sizes, settings.resolution);
   return {
-    ratio: sizes.length ? settings.ratio : "auto",
-    imageOutputSize: sizes.includes(settings.imageOutputSize ?? "") ? settings.imageOutputSize : undefined,
+    ratio: settings.ratio,
+    imageOutputSize,
   };
 }
 
@@ -567,9 +577,14 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
         typeof patch.concurrency === "number"
           ? Math.max(1, Math.min(6, Math.round(patch.concurrency)))
           : prev.concurrency;
+      const inferredTier =
+        patch.imageOutputSize && !patch.resolution
+          ? resolutionTierForSize(patch.imageOutputSize)
+          : undefined;
       const next: KadaSettings = {
         ...prev,
         ...patch,
+        ...(inferredTier ? { resolution: inferredTier } : {}),
         concurrency: nextConcurrency,
       };
       Object.assign(next, chooseImageOutput(next, modelsRef.current));
@@ -2221,6 +2236,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
   const value = useMemo<KadaStoreContextValue>(
     () => ({
+      accountId,
       hydrated,
       orderName,
       setOrderName,
@@ -2331,6 +2347,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       loadSampleStudioOrder,
     }),
     [
+      accountId,
       hydrated,
       orderName,
       resetOrderSession,

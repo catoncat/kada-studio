@@ -163,16 +163,18 @@ export interface KadaSettings {
   outputFormat: OutputFormatOption;
   canvasBg: CanvasBgMode;
   autoSaveToDisk: boolean;
+  settingsVersion?: number;
 }
 
 export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   imageModelId: "",
   ratio: "auto",
-  resolution: "2K",
+  resolution: "4K",
   concurrency: 3,
   outputFormat: "png",
   canvasBg: "dark",
   autoSaveToDisk: true,
+  settingsVersion: 2,
 };
 
 export interface PinnedThemeAssignment {

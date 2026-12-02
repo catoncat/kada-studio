@@ -4,14 +4,15 @@ const STANDARD_GPT_SIZES = ["1024x1024", "1024x1536", "1536x1024"];
 
 // Exact presets within the custom-size constraints documented for GPT Image 2–2.6
 // (multiples of 16, max edge 3840, max total pixels 3840x2160 = 8,294,400).
+// 4K sizes are ordered first per aspect ratio so 4K is the default selection.
 const FLEXIBLE_GPT_SIZES = [
-  "1152x1536", "2448x3264",
-  "1536x1152", "3264x2448",
-  "1024x1536", "2304x3456",
-  "1536x1024", "3456x2304",
-  "1024x1024", "2880x2880",
-  "864x1536", "2160x3840",
-  "1536x864", "3840x2160",
+  "2448x3264", "1152x1536",
+  "3264x2448", "1536x1152",
+  "2304x3456", "1024x1536",
+  "3456x2304", "1536x1024",
+  "2880x2880", "1024x1024",
+  "2160x3840", "864x1536",
+  "3840x2160", "1536x864",
 ];
 
 export function parseImageSize(value: unknown) {
@@ -70,4 +71,44 @@ export function formatImageSizeLabel(size: string) {
   const tier = resolutionTierForSize(size);
   const pretty = size.replace("x", " × ");
   return tier ? `${pretty}（${tier}）` : pretty;
+}
+
+export function pickSizeForTier(
+  sizes: string[],
+  tier: "1K" | "2K" | "4K" = "4K",
+): string | undefined {
+  if (!sizes.length) return;
+  const exact = sizes.find((size) => resolutionTierForSize(size) === tier);
+  if (exact) return exact;
+  const parsed = sizes
+    .map((size) => parseImageSize(size))
+    .filter((item): item is NonNullable<ReturnType<typeof parseImageSize>> => Boolean(item));
+  if (!parsed.length) return sizes[0];
+  parsed.sort((a, b) => a.width * a.height - b.width * b.height);
+  if (tier === "4K") return parsed[parsed.length - 1].size;
+  if (tier === "1K") return parsed[0].size;
+  return parsed[Math.floor((parsed.length - 1) / 2)].size;
+}
+
+export function pickAutoSizeForDimensions(
+  sizes: string[],
+  width: number,
+  height: number,
+  tier: "1K" | "2K" | "4K" = "4K",
+): string | undefined {
+  if (!sizes.length || width < 1 || height < 1) return;
+  const targetRatio = width / height;
+  const candidates = sizes
+    .map((size) => parseImageSize(size))
+    .filter((item): item is NonNullable<ReturnType<typeof parseImageSize>> => Boolean(item))
+    .map((item) => ({
+      ...item,
+      diff: Math.abs(Math.log(item.width / item.height / targetRatio)),
+    }));
+  if (!candidates.length) return;
+  const minDiff = Math.min(...candidates.map((c) => c.diff));
+  const bestRatioSizes = candidates
+    .filter((c) => c.diff <= minDiff + 1e-6)
+    .map((c) => c.size);
+  return pickSizeForTier(bestRatioSizes, tier);
 }

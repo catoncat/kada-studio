@@ -212,7 +212,7 @@ export async function executeKadaGenerate(
       signal,
       body: JSON.stringify({
         ...input, sourceDataUrl, referenceDataUrl: undefined, referenceDataUrls,
-        modelId, ratio, size, resolution: input.resolution,
+        modelId, ratio, size, resolution: input.resolution || settings.resolution,
       }),
     });
     const data = await response.json().catch(() => null);

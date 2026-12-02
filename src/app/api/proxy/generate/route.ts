@@ -1,7 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { imageSize } from "image-size";
-import { imageRatio, parseImageSize, sizesForRatio } from "@/lib/image-output";
+import {
+  imageRatio,
+  parseImageSize,
+  pickAutoSizeForDimensions,
+  pickSizeForTier,
+  sizesForRatio,
+} from "@/lib/image-output";
 import { NextRequest, NextResponse } from "next/server";
 import { getAccount, type Account } from "@/lib/server/accounts";
 import { apiError, jsonObject, RequestInputError } from "@/lib/server/http";
@@ -301,12 +307,45 @@ function validateOutput(resultUrl: string, requestedSize?: string) {
   }
 }
 
-function resolveOutput(input: CompileGenerationRequest, model: UpstreamModel) {
+function readDataUrlDimensions(dataUrl?: string) {
+  if (!dataUrl) return;
+  const data = /^data:image\/[a-zA-Z0-9+.-]+;base64,([\s\S]+)$/.exec(dataUrl)?.[1];
+  if (!data) return;
+  try {
+    const dimensions = imageSize(Buffer.from(data, "base64"));
+    if (dimensions.width && dimensions.height) {
+      return { width: dimensions.width, height: dimensions.height };
+    }
+  } catch {
+    return;
+  }
+}
+
+function resolveOutput(
+  input: CompileGenerationRequest,
+  model: UpstreamModel,
+  referenceImageDataUrl?: string,
+) {
   const ratio = input.ratio || "auto";
   const allowed = model.outputSizes ?? [];
-  if (!input.size && ratio === "auto") return { ratio, size: undefined };
+  const tier =
+    input.resolution === "1K" || input.resolution === "2K" || input.resolution === "4K"
+      ? input.resolution
+      : "4K";
+  if (!input.size && ratio === "auto") {
+    if (!allowed.length) return { ratio, size: undefined };
+    const refDims = readDataUrlDimensions(referenceImageDataUrl);
+    const autoSize = refDims
+      ? pickAutoSizeForDimensions(allowed, refDims.width, refDims.height, tier)
+      : pickSizeForTier(sizesForRatio(allowed, "1:1"), tier) ?? pickSizeForTier(allowed, tier);
+    const pixels = parseImageSize(autoSize);
+    return {
+      ratio: pixels ? imageRatio(pixels.width, pixels.height) : ratio,
+      size: autoSize,
+    };
+  }
   const specific = parseImageSize(input.size);
-  const size = specific?.size ?? (!input.size ? sizesForRatio(allowed, ratio)[0] : undefined);
+  const size = specific?.size ?? (!input.size ? pickSizeForTier(sizesForRatio(allowed, ratio), tier) : undefined);
   if (!size || !allowed.includes(size)) {
     throw new RequestInputError("当前模型没有此输出规格，请重新选择画幅和尺寸");
   }
@@ -455,7 +494,6 @@ export async function POST(req: NextRequest) {
       return apiError(requestedModel ? "该生图模型不可用，请重新选择" : "暂无可用生图模型，请联系管理员", 400);
     }
 
-    const output = resolveOutput(input, model);
     const resolvedSource = await resolveStaticAssetToDataUrl(input.sourceDataUrl);
     const rawRefs = Array.isArray(input.referenceDataUrls) && input.referenceDataUrls.length > 0
       ? input.referenceDataUrls
@@ -465,6 +503,7 @@ export async function POST(req: NextRequest) {
       const resolved = await resolveStaticAssetToDataUrl(ref);
       if (resolved) resolvedRefs.push(resolved);
     }
+    const output = resolveOutput(input, model, resolvedSource || resolvedRefs[0]);
     req.signal.throwIfAborted();
     const compileInput = {
       ...input,

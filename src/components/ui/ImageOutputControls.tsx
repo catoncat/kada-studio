@@ -1,13 +1,21 @@
 "use client";
 
-import { formatImageSizeLabel, imageRatio, parseImageSize, sizesForRatio } from "@/lib/image-output";
+import {
+  formatImageSizeLabel,
+  imageRatio,
+  parseImageSize,
+  pickSizeForTier,
+  resolutionTierForSize,
+  sizesForRatio,
+} from "@/lib/image-output";
 import { useKadaStore } from "@/store/kada-store";
-import type { AspectRatioOption } from "@/types/kada";
-import { DccSelect } from "./dcc-primitives";
+import type { AspectRatioOption, ResolutionOption } from "@/types/kada";
+import { DccSelect, SegmentedControl } from "./dcc-primitives";
 
 export interface ImageOutputValue {
   ratio: AspectRatioOption;
   imageOutputSize?: string;
+  resolution?: ResolutionOption;
 }
 
 interface ImageOutputControlsProps {
@@ -15,21 +23,29 @@ interface ImageOutputControlsProps {
   onChange?: (next: ImageOutputValue) => void;
 }
 
+const TIER_ORDER: ResolutionOption[] = ["4K", "2K", "1K"];
+
 export function ImageOutputControls({ value, onChange }: ImageOutputControlsProps = {}) {
   const { managedModels, settings, updateSettings } = useKadaStore();
   const model = managedModels.find(({ kind, modelId }) => kind === "image" && modelId === settings.imageModelId);
   const sizes = model?.outputSizes ?? [];
   const exactRatios = new Set<AspectRatioOption>();
+  const availableTiers = new Set<ResolutionOption>();
   for (const size of sizes) {
     const dimensions = parseImageSize(size);
     if (dimensions) exactRatios.add(imageRatio(dimensions.width, dimensions.height));
+    const tier = resolutionTierForSize(size);
+    if (tier) availableTiers.add(tier);
   }
+  const tierOptions = TIER_ORDER.filter((tier) => availableTiers.has(tier));
   const ratioOptions = [
     { value: "auto", label: "自动（按输入原比例）" } as const,
     ...[...exactRatios].map((item) => ({ value: item, label: item })),
   ];
   const activeRatio = value ? value.ratio : settings.ratio;
   const activeSize = value ? value.imageOutputSize : settings.imageOutputSize;
+  const activeResolution: ResolutionOption =
+    (value ? value.resolution : settings.resolution) ?? "4K";
   const commit = (next: ImageOutputValue) => {
     if (onChange) onChange(next);
     else updateSettings(next);
@@ -39,7 +55,10 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
   const outputs = sizesForRatio(sizes, ratio);
   const currentSize = activeSize && outputs.includes(activeSize)
     ? activeSize
-    : outputs[0];
+    : pickSizeForTier(outputs, activeResolution) ?? outputs[0];
+  const currentTier = tierOptions.includes(activeResolution)
+    ? activeResolution
+    : tierOptions[0] ?? activeResolution;
 
   return (
     <div className="space-y-2">
@@ -49,7 +68,23 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
           ariaLabel="输出画幅比例"
           value={ratio}
           disabled={!model}
-          onChange={(nextRatio) => commit({ ratio: nextRatio, imageOutputSize: undefined })}
+          onChange={(nextRatio) => {
+            if (nextRatio === "auto") {
+              commit({
+                ratio: "auto",
+                imageOutputSize: undefined,
+                resolution: activeResolution,
+              });
+              return;
+            }
+            const nextOutputs = sizesForRatio(sizes, nextRatio);
+            const nextSize = pickSizeForTier(nextOutputs, activeResolution);
+            commit({
+              ratio: nextRatio,
+              imageOutputSize: nextSize,
+              resolution: resolutionTierForSize(nextSize) ?? activeResolution,
+            });
+          }}
           options={ratioOptions}
           className="w-full"
         />
@@ -60,7 +95,13 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
           <DccSelect
             ariaLabel="输出像素尺寸"
             value={currentSize}
-            onChange={(imageOutputSize) => commit({ ratio, imageOutputSize })}
+            onChange={(imageOutputSize) =>
+              commit({
+                ratio,
+                imageOutputSize,
+                resolution: resolutionTierForSize(imageOutputSize) ?? activeResolution,
+              })
+            }
             options={outputs.map((item) => ({ value: item, label: formatImageSizeLabel(item) }))}
             className="w-full"
           />
@@ -70,9 +111,32 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
         <p className="dcc-mono text-[11px] text-[var(--kada-text-secondary)]">{formatImageSizeLabel(currentSize)}</p>
       )}
       {model && sizes.length > 0 && ratio === "auto" && (
-        <p className="text-[11px] leading-relaxed text-[var(--kada-text-secondary)]">
-          当前保持输入原比例；如需指定 2K / 4K 像素尺寸，请先选择具体画幅比例。
-        </p>
+        <div className="space-y-1.5">
+          {tierOptions.length > 1 && (
+            <div className="space-y-1">
+              <span className="block text-[11px] text-[#B4B4BC]">输出清晰度</span>
+              <SegmentedControl<ResolutionOption>
+                fullWidth
+                size="xs"
+                value={currentTier}
+                onChange={(resolution) =>
+                  commit({
+                    ratio: "auto",
+                    imageOutputSize: undefined,
+                    resolution,
+                  })
+                }
+                options={tierOptions.map((tier) => ({
+                  value: tier,
+                  label: tier === "4K" ? "4K 超清" : tier === "2K" ? "2K 高清" : "1K 小样",
+                }))}
+              />
+            </div>
+          )}
+          <p className="text-[11px] leading-relaxed text-[var(--kada-text-secondary)]">
+            按输入原图比例自动匹配 {currentTier}（无原图时按 1:1 {currentTier}）。
+          </p>
+        </div>
       )}
       {model && !sizes.length && (
         <p className="text-[11px] text-[var(--kada-text-secondary)]">网关未提供此模型的尺寸列表。</p>

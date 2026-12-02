@@ -21,12 +21,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  RESOLUTION_OPTIONS,
   getActiveRevision,
   type DeliverableCard,
   type LocalEditAnnotateTool,
   type LocalEditMarkItem,
-  type ResolutionOption,
 } from "@/types/kada";
 import { useKadaStore } from "@/store/kada-store";
 import {
@@ -43,7 +41,13 @@ import {
   buildLocalEditStructuredPrompt,
 } from "@/lib/prompt-compiler";
 import { executeKadaGenerate } from "@/lib/ai-client";
-import { createKadaId, fileToDataUrl, readImageDimensions } from "@/lib/idb";
+import {
+  createKadaId,
+  fileToDataUrl,
+  loadToolOutputPrefs,
+  readImageDimensions,
+  saveToolOutputPrefs,
+} from "@/lib/idb";
 
 interface AnnotationStroke {
   id: string;
@@ -243,6 +247,7 @@ export function LocalInpaintCanvasTool({
   onExit,
 }: LocalInpaintCanvasToolProps): React.JSX.Element {
   const {
+    accountId,
     appendDeliverableRevision,
     rawPool,
     settings,
@@ -269,12 +274,16 @@ export function LocalInpaintCanvasTool({
   const [localRefs, setLocalRefs] = useState<LocalRefAsset[]>([]);
   const [extraNote, setExtraNote] = useState<string>("");
 
-  const [resolution, setResolution] = useState<ResolutionOption>(
-    settings.resolution
+  const [outputSpec, setOutputSpecState] = useState<ImageOutputValue>(() =>
+    loadToolOutputPrefs<ImageOutputValue>(accountId, "inpaint", {
+      ratio: "auto",
+      resolution: settings.resolution,
+    })
   );
-  const [outputSpec, setOutputSpec] = useState<ImageOutputValue>({
-    ratio: "auto",
-  });
+  const updateOutputSpec = (next: ImageOutputValue) => {
+    setOutputSpecState(next);
+    saveToolOutputPrefs(accountId, "inpaint", next);
+  };
 
   const [imgSize, setImgSize] = useState<{ w: number; h: number }>({
     w: 900,
@@ -541,7 +550,9 @@ export function LocalInpaintCanvasTool({
       const selectedSize =
         outputSpec.ratio !== "auto" ? outputSpec.imageOutputSize : undefined;
       const effectiveResolution =
-        resolutionTierForSize(selectedSize) ?? resolution;
+        resolutionTierForSize(selectedSize) ??
+        outputSpec.resolution ??
+        settings.resolution;
 
       const res = await executeKadaGenerate(
         {
@@ -1006,26 +1017,7 @@ export function LocalInpaintCanvasTool({
           {/* E1 Generation Specs */}
           <PanelSection title="重绘规格" defaultOpen>
             <div className="space-y-2">
-              <ImageOutputControls value={outputSpec} onChange={setOutputSpec} />
-
-              {outputSpec.ratio === "auto" && (
-                <div className="space-y-1">
-                  <label className="block text-[11px] text-[#9E9EA6]">
-                    输出清晰度偏好
-                  </label>
-                  <SegmentedControl
-                    fullWidth
-                    size="xs"
-                    value={resolution}
-                    onChange={setResolution}
-                    options={RESOLUTION_OPTIONS.map((r) => ({
-                      value: r.value,
-                      label: r.value,
-                      title: r.label,
-                    }))}
-                  />
-                </div>
-              )}
+              <ImageOutputControls value={outputSpec} onChange={updateOutputSpec} />
 
               <div className="space-y-1">
                 <label className="block text-[11px] text-[#9E9EA6]">

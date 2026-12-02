@@ -33,7 +33,7 @@ import {
   type PickedDeliverableItem,
 } from "@/components/ui/dcc-primitives";
 import { ImageOutputControls, type ImageOutputValue } from "@/components/ui/ImageOutputControls";
-import { resolutionTierForSize } from "@/lib/image-output";
+import { pickSizeForTier, resolutionTierForSize, sizesForRatio } from "@/lib/image-output";
 import {
   useKadaStore,
   type CreateDeliverableInput,
@@ -51,7 +51,9 @@ import {
 import {
   createKadaId,
   fileToRawPhotoItem,
+  loadToolOutputPrefs,
   readImageDimensions,
+  saveToolOutputPrefs,
   triggerBrowserDownload,
   urlToRawPhotoItem,
 } from "@/lib/idb";
@@ -205,8 +207,10 @@ function deliverableToUpscaleItem(
 
 export function UpscaleAndCropWorkspace(): React.JSX.Element {
   const {
+    accountId,
     orderName,
     settings,
+    managedModels,
     deliverables,
     jobs,
     setActiveWorkspace,
@@ -238,8 +242,41 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
   );
 
   // Honest discrete parameters only (NO fake sliders!)
-  const [scaleTier, setScaleTier] = useState<UpscaleScaleTier>("2x");
-  const [outputSpec, setOutputSpec] = useState<ImageOutputValue>({ ratio: "auto" });
+  const [outputSpec, setOutputSpecState] = useState<ImageOutputValue>(() =>
+    loadToolOutputPrefs<ImageOutputValue>(accountId, "upscale", {
+      ratio: "auto",
+      resolution: "4K",
+    })
+  );
+  const scaleTier: UpscaleScaleTier =
+    (resolutionTierForSize(outputSpec.imageOutputSize) ?? outputSpec.resolution) === "2K"
+      ? "2x"
+      : "4x";
+  const updateOutputSpec = useCallback(
+    (next: ImageOutputValue) => {
+      setOutputSpecState(next);
+      saveToolOutputPrefs(accountId, "upscale", next);
+    },
+    [accountId]
+  );
+  const setScaleTier = useCallback(
+    (tier: UpscaleScaleTier) => {
+      const nextResolution = tier === "4x" ? "4K" : "2K";
+      const model = managedModels.find(
+        ({ kind, modelId }) => kind === "image" && modelId === settings.imageModelId
+      );
+      const nextSize =
+        outputSpec.ratio !== "auto" && model?.outputSizes?.length
+          ? pickSizeForTier(sizesForRatio(model.outputSizes, outputSpec.ratio), nextResolution)
+          : undefined;
+      updateOutputSpec({
+        ratio: outputSpec.ratio,
+        imageOutputSize: nextSize,
+        resolution: nextResolution,
+      });
+    },
+    [managedModels, outputSpec.ratio, settings.imageModelId, updateOutputSpec]
+  );
   const [redrawStrength, setRedrawStrength] =
     useState<RedrawStrengthTier>("standard");
   const [keepFaceFidelity, setKeepFaceFidelity] = useState(true);
@@ -495,7 +532,10 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
 
     const targets = pendingUpscaleTargets;
     const selectedSize = outputSpec.ratio !== "auto" ? outputSpec.imageOutputSize : undefined;
-    const resolution = resolutionTierForSize(selectedSize) ?? (scaleTier === "4x" ? "4K" : "2K");
+    const resolution =
+      resolutionTierForSize(selectedSize) ??
+      outputSpec.resolution ??
+      (scaleTier === "4x" ? "4K" : "2K");
     const scaleLabel = resolution === "4K" ? "4x · 4K" : "2x · 2K";
     const strengthLabel =
       redrawStrength === "soft"
@@ -1868,7 +1908,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                 </div>
 
                 <div className="pt-1">
-                  <ImageOutputControls value={outputSpec} onChange={setOutputSpec} />
+                  <ImageOutputControls value={outputSpec} onChange={updateOutputSpec} />
                 </div>
 
                 <div className="space-y-1.5 pt-1">

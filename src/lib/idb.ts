@@ -295,7 +295,10 @@ export async function clearDirHandle(accountId: string, slot: DirHandleSlot): Pr
 
 export function saveKadaSettings(accountId: string, settings: KadaSettings): void {
   try {
-    localStorage.setItem(`${SETTINGS_STORAGE_KEY}:${accountId}`, JSON.stringify(settings));
+    localStorage.setItem(
+      `${SETTINGS_STORAGE_KEY}:${accountId}`,
+      JSON.stringify({ ...settings, settingsVersion: 2 })
+    );
   } catch {
     // The working copy remains available if browser storage is full.
   }
@@ -307,16 +310,50 @@ export function loadKadaSettings(accountId: string): KadaSettings {
     const raw = localStorage.getItem(`${SETTINGS_STORAGE_KEY}:${accountId}`);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<KadaSettings>;
-    return {
+    const legacyDefaultUpgrade =
+      parsed.settingsVersion !== 2 && !parsed.imageOutputSize;
+    const ratio =
+      legacyDefaultUpgrade && parsed.ratio === "3:4"
+        ? fallback.ratio
+        : parsed.ratio ?? fallback.ratio;
+    const resolution =
+      legacyDefaultUpgrade && (!parsed.resolution || parsed.resolution === "2K")
+        ? fallback.resolution
+        : parsed.resolution ?? fallback.resolution;
+    const loaded: KadaSettings = {
       imageModelId: typeof parsed.imageModelId === "string" ? parsed.imageModelId : fallback.imageModelId,
       concurrency: Math.max(1, Math.min(6, Math.round(Number(parsed.concurrency) || fallback.concurrency))),
-      ratio: parsed.ratio ?? fallback.ratio,
+      ratio,
       imageOutputSize: typeof parsed.imageOutputSize === "string" ? parsed.imageOutputSize : undefined,
-      resolution: parsed.resolution ?? fallback.resolution,
+      resolution,
       outputFormat: parsed.outputFormat ?? fallback.outputFormat,
       canvasBg: parsed.canvasBg ?? fallback.canvasBg,
       autoSaveToDisk: parsed.autoSaveToDisk ?? fallback.autoSaveToDisk,
+      settingsVersion: 2,
     };
+    if (parsed.settingsVersion !== 2) {
+      saveKadaSettings(accountId, loaded);
+    }
+    return loaded;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveToolOutputPrefs<T>(accountId: string, toolKey: string, value: T): void {
+  try {
+    localStorage.setItem(`kada_tool_output_${toolKey}:${accountId}`, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+export function loadToolOutputPrefs<T>(accountId: string, toolKey: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(`kada_tool_output_${toolKey}:${accountId}`);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<T>;
+    return parsed && typeof parsed === "object" ? { ...fallback, ...parsed } : fallback;
   } catch {
     return fallback;
   }

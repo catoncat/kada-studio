@@ -1,6 +1,7 @@
 "use client";
 
 import { ImageOutputControls } from "@/components/ui/ImageOutputControls";
+import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -1843,9 +1844,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                             : "border-[#262629] hover:border-[#46464D]"
                 )}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <ThumbnailImg
                   src={photo.dataUrl}
+                  maxSide={180}
                   alt={photo.name}
                   draggable={false}
                   className="h-full w-full object-cover"

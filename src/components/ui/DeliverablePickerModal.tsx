@@ -10,6 +10,7 @@ import {
   type DeliverableRevision,
 } from "@/types/kada";
 import { DccButton, SegmentedControl } from "./dcc-primitives";
+import { ThumbnailImg } from "./ThumbnailImg";
 
 export interface PickedDeliverableItem {
   card: DeliverableCard;
@@ -328,8 +329,9 @@ function DeliverablePickerModalContent({
                     {/* Thumbnail */}
                     <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#0E0E10]">
                       {chosenRev?.dataUrl ? (
-                        <img
+                        <ThumbnailImg
                           src={chosenRev.dataUrl}
+                          maxSide={320}
                           alt={card.title}
                           className="h-full w-full object-cover"
                           draggable={false}

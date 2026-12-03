@@ -60,6 +60,8 @@ import {
 } from "@/components/ui/dcc-primitives";
 import { computeSafeCanvasSize } from "@/lib/engines/_shared";
 import { triggerBrowserDownload, fileToDataUrl } from "@/lib/idb";
+import { releaseCanvas } from "@/lib/image-memory";
+import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import { FaceRestoreCanvasTool } from "./FaceRestoreCanvasTool";
 import { LocalInpaintCanvasTool } from "./LocalInpaintCanvasTool";
 import { AspectCropCanvasTool } from "./AspectCropCanvasTool";
@@ -152,6 +154,14 @@ async function convertUrlToFormatBlob(
     return await res.blob();
   }
 
+  if (srcUrl.startsWith("blob:")) {
+    const res = await fetch(srcUrl);
+    const sourceBlob = await res.blob();
+    if (sourceBlob.type === mime) {
+      return sourceBlob;
+    }
+  }
+
   return new Promise<Blob>((resolve, reject) => {
     const img = new Image();
     if (!srcUrl.startsWith("data:") && !srcUrl.startsWith("blob:")) {
@@ -166,6 +176,7 @@ async function convertUrlToFormatBlob(
       canvas.height = h;
       const ctx = canvas.getContext("2d");
       if (!ctx) {
+        releaseCanvas(canvas);
         reject(new Error("Canvas 初始化失败"));
         return;
       }
@@ -176,6 +187,7 @@ async function convertUrlToFormatBlob(
       ctx.drawImage(img, 0, 0, w, h);
       canvas.toBlob(
         (blob) => {
+          releaseCanvas(canvas);
           if (blob) resolve(blob);
           else reject(new Error("编码导出文件失败"));
         },
@@ -256,7 +268,9 @@ export function StudioReviewStage(
   const [contextMenu, setContextMenu] =
     useState<StageContextMenuState | null>(null);
   const [exportingZip, setExportingZip] = useState<boolean>(false);
+  const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(null);
   const [stageDragOver, setStageDragOver] = useState<boolean>(false);
+  const lastSelectionAnchorIdRef = useRef<string | null>(null);
 
   const importInputRef = useRef<HTMLInputElement>(null);
   const compareBaseInputRef = useRef<HTMLInputElement>(null);
@@ -361,6 +375,54 @@ export function StudioReviewStage(
     return visibleDeliverables;
   }, [selectedDeliverableIds, deliverables, starredOnly, visibleDeliverables]);
 
+  const handleToggleAllVisible = useCallback(() => {
+    const visibleIds = visibleDeliverables.map((d) => d.id);
+    if (visibleIds.length === 0) return;
+    const selectedSet = new Set(selectedDeliverableIds);
+    const allSelected = visibleIds.every((id) => selectedSet.has(id));
+    if (allSelected) {
+      setSelectedDeliverableIds([]);
+    } else {
+      setSelectedDeliverableIds(visibleIds);
+    }
+  }, [visibleDeliverables, selectedDeliverableIds, setSelectedDeliverableIds]);
+
+  const handleToggleCardSelection = useCallback(
+    (cardId: string, shiftKey: boolean) => {
+      const targetIdx = visibleDeliverables.findIndex((d) => d.id === cardId);
+      if (shiftKey && targetIdx >= 0) {
+        const anchorId =
+          lastSelectionAnchorIdRef.current ??
+          selectedDeliverableIds[selectedDeliverableIds.length - 1] ??
+          effectiveActiveCard?.id ??
+          null;
+        const anchorIdx = anchorId
+          ? visibleDeliverables.findIndex((d) => d.id === anchorId)
+          : -1;
+        if (anchorIdx >= 0) {
+          const start = Math.min(anchorIdx, targetIdx);
+          const end = Math.max(anchorIdx, targetIdx);
+          const rangeIds = visibleDeliverables
+            .slice(start, end + 1)
+            .map((d) => d.id);
+          const merged = new Set([...selectedDeliverableIds, ...rangeIds]);
+          setSelectedDeliverableIds([...merged]);
+          lastSelectionAnchorIdRef.current = cardId;
+          return;
+        }
+      }
+      toggleSelectDeliverable(cardId);
+      lastSelectionAnchorIdRef.current = cardId;
+    },
+    [
+      visibleDeliverables,
+      selectedDeliverableIds,
+      effectiveActiveCard?.id,
+      setSelectedDeliverableIds,
+      toggleSelectDeliverable,
+    ]
+  );
+
   // Step prev/next frame in loupe view/compare modes via ArrowLeft / ArrowRight
   const stepDeliverable = useCallback(
     (delta: -1 | 1) => {
@@ -379,7 +441,6 @@ export function StudioReviewStage(
   useEffect(() => {
     if (
       showingStagePreviewOverride ||
-      canvasViewMode !== "loupe" ||
       (canvasToolMode !== "view" && canvasToolMode !== "compare")
     ) {
       return;
@@ -396,12 +457,24 @@ export function StudioReviewStage(
       ) {
         return;
       }
-      if (e.key === "ArrowLeft") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && visibleDeliverables.length > 0) {
         e.preventDefault();
-        stepDeliverable(-1);
-      } else if (e.key === "ArrowRight") {
+        setSelectedDeliverableIds(visibleDeliverables.map((d) => d.id));
+        return;
+      }
+      if (e.key === "Escape" && selectedDeliverableIds.length > 0) {
         e.preventDefault();
-        stepDeliverable(1);
+        setSelectedDeliverableIds([]);
+        return;
+      }
+      if (canvasViewMode === "loupe") {
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          stepDeliverable(-1);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          stepDeliverable(1);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -413,6 +486,9 @@ export function StudioReviewStage(
     saveThemeContext,
     contextMenu,
     stepDeliverable,
+    visibleDeliverables,
+    selectedDeliverableIds.length,
+    setSelectedDeliverableIds,
   ]);
 
   const handleSwitchViewMode = (mode: CanvasViewMode) => {
@@ -488,6 +564,7 @@ export function StudioReviewStage(
     async (cards: DeliverableCard[]) => {
       if (cards.length === 0 || exportingZip) return;
       setExportingZip(true);
+      setZipProgress({ done: 0, total: cards.length });
       try {
         const zip = new JSZip();
         const usedNames = new Set<string>();
@@ -510,10 +587,16 @@ export function StudioReviewStage(
             rev.dataUrl,
             settings.outputFormat
           );
-          zip.file(`${base}.${settings.outputFormat}`, blob);
+          zip.file(`${base}.${settings.outputFormat}`, blob, {
+            compression: "STORE",
+          });
+          setZipProgress({ done: i + 1, total: cards.length });
         }
 
-        const content = await zip.generateAsync({ type: "blob" });
+        const content = await zip.generateAsync({
+          type: "blob",
+          compression: "STORE",
+        });
         const url = URL.createObjectURL(content);
         triggerBrowserDownload(
           url,
@@ -525,6 +608,7 @@ export function StudioReviewStage(
         toast.error(err instanceof Error ? err.message : "ZIP 打包失败");
       } finally {
         setExportingZip(false);
+        setZipProgress(null);
       }
     },
     [exportingZip, orderName, settings.outputFormat]
@@ -1271,7 +1355,9 @@ export function StudioReviewStage(
       />
 
       {/* 1. Top 30px Native Canvas Toolbar */}
-      <div className="flex h-[30px] shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-[#0B0B0C] bg-[#18181A] px-2">
+      <div className="flex h-[30px] shrink-0 items-center justify-between gap-2 border-b border-[#0B0B0C] bg-[#18181A] px-2">
+        {/* Scrollable Left + Center Tool Controls */}
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
         {/* Left: Unified Stage Mode Switcher + Pick Flag Filter + Optional External Import */}
         <div className="flex shrink-0 items-center gap-1.5">
           {deliverables.length > 0 ? (
@@ -1408,8 +1494,64 @@ export function StudioReviewStage(
           </div>
         )}
 
-        {/* Right: Pipeline Relay Actions + Export + Extra Slot */}
-        <div className="flex shrink-0 items-center gap-1">
+        {/* Secondary Pipeline Relay Actions (inside scrollable zone) */}
+        {!showingStagePreviewOverride && pipelineTargetCards.length > 0 && (
+          <div className="flex shrink-0 items-center gap-1">
+            <DccButton
+              variant="secondary"
+              size="xs"
+              onClick={() =>
+                sendToLosslessColor(pipelineTargetCards.map((c) => c.id))
+              }
+              icon={<Palette className="h-3 w-3 text-[#C89352]" />}
+              title="将所选/当前成片送往「4. 无损调色」做本地像素级统色"
+            >
+              送调色
+              {pipelineTargetCards.length > 1
+                ? ` (${pipelineTargetCards.length})`
+                : ""}
+            </DccButton>
+
+            <DccButton
+              variant="secondary"
+              size="xs"
+              onClick={() =>
+                sendToUpscale(pipelineTargetCards.map((c) => c.id))
+              }
+              title="将所选/当前成片送往「5. 超清切图」做 2x/4K 超清重绘"
+            >
+              送超清
+              {pipelineTargetCards.length > 1
+                ? ` (${pipelineTargetCards.length})`
+                : ""}
+            </DccButton>
+
+            <DccButton
+              variant="secondary"
+              size="xs"
+              onClick={() => {
+                const source =
+                  effectiveActiveCard ?? pipelineTargetCards[0] ?? null;
+                setSaveThemeContext({
+                  card: source,
+                  revIndex: source
+                    ? canvasViewMode === "loupe"
+                      ? getActiveRevIndex(source)
+                      : getDeliveryRevIndex(source)
+                    : undefined,
+                });
+              }}
+              icon={<Layers className="h-3 w-3" />}
+              title="将当前成片的参考图与配方提示词沉淀至门店自建主题库"
+            >
+              存主题
+            </DccButton>
+          </div>
+        )}
+        </div>
+
+        {/* Pinned Right: Primary Export & Batch Download Actions (never clipped off-screen) */}
+        <div className="flex shrink-0 items-center gap-1 border-l border-[#262629] pl-1.5">
           {showingStagePreviewOverride && stagePreviewOverride?.rawPhoto && (
             <DccButton
               variant="secondary"
@@ -1423,56 +1565,6 @@ export function StudioReviewStage(
           )}
           {!showingStagePreviewOverride && pipelineTargetCards.length > 0 && (
             <>
-              <DccButton
-                variant="secondary"
-                size="xs"
-                onClick={() =>
-                  sendToLosslessColor(pipelineTargetCards.map((c) => c.id))
-                }
-                icon={<Palette className="h-3 w-3 text-[#C89352]" />}
-                title="将所选/当前成片送往「4. 无损调色」做本地像素级统色"
-              >
-                送无损调色
-                {pipelineTargetCards.length > 1
-                  ? ` (${pipelineTargetCards.length})`
-                  : ""}
-              </DccButton>
-
-              <DccButton
-                variant="secondary"
-                size="xs"
-                onClick={() =>
-                  sendToUpscale(pipelineTargetCards.map((c) => c.id))
-                }
-                title="将所选/当前成片送往「5. 超清切图」做 2x/4K 超清重绘"
-              >
-                送超清重绘
-                {pipelineTargetCards.length > 1
-                  ? ` (${pipelineTargetCards.length})`
-                  : ""}
-              </DccButton>
-
-              <DccButton
-                variant="secondary"
-                size="xs"
-                onClick={() => {
-                  const source =
-                    effectiveActiveCard ?? pipelineTargetCards[0] ?? null;
-                  setSaveThemeContext({
-                    card: source,
-                    revIndex: source
-                      ? canvasViewMode === "loupe"
-                        ? getActiveRevIndex(source)
-                        : getDeliveryRevIndex(source)
-                      : undefined,
-                  });
-                }}
-                icon={<Layers className="h-3 w-3" />}
-                title="将当前成片的参考图与配方提示词沉淀至门店自建主题库"
-              >
-                存为门店主题
-              </DccButton>
-
               {effectiveActiveCard && (
                 <DccButton
                   variant="secondary"
@@ -1496,16 +1588,24 @@ export function StudioReviewStage(
                 </DccButton>
               )}
 
-              {zipTargetCards.length > 1 && (
+              {(zipTargetCards.length > 1 || selectedDeliverableIds.length > 0) && (
                 <DccButton
-                  variant="secondary"
+                  variant={selectedDeliverableIds.length > 0 ? "accent" : "secondary"}
                   size="xs"
                   loading={exportingZip}
                   onClick={() => void handleExportZip()}
                   icon={<Archive className="h-3 w-3" />}
-                  title="批量打包下载成片 ZIP"
+                  title={
+                    selectedDeliverableIds.length > 0
+                      ? `打包下载已勾选的 ${zipTargetCards.length} 张成片 (ZIP)`
+                      : `一键打包下载全部 ${zipTargetCards.length} 张成片 (ZIP)`
+                  }
                 >
-                  ZIP ({zipTargetCards.length})
+                  {zipProgress
+                    ? `打包 ${zipProgress.done}/${zipProgress.total}`
+                    : selectedDeliverableIds.length > 0
+                      ? `打包已选 (${zipTargetCards.length})`
+                      : `打包下载 (${zipTargetCards.length})`}
                 </DccButton>
               )}
             </>
@@ -1746,25 +1846,15 @@ export function StudioReviewStage(
                   共 {visibleDeliverables.length} 张成片
                   {selectedDeliverableIds.length > 0
                     ? ` · 已勾选 ${selectedDeliverableIds.length} 张`
-                    : " · 双击卡片进入单张精修"}
+                    : " · Shift 连选 / 双击进单张精修"}
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (
-                      selectedDeliverableIds.length ===
-                      visibleDeliverables.length
-                    ) {
-                      setSelectedDeliverableIds([]);
-                    } else {
-                      setSelectedDeliverableIds(
-                        visibleDeliverables.map((d) => d.id)
-                      );
-                    }
-                  }}
+                  onClick={handleToggleAllVisible}
                   className="text-[#9E9EA6] hover:text-[#E4E4E8]"
                 >
-                  {selectedDeliverableIds.length === visibleDeliverables.length
+                  {visibleDeliverables.length > 0 &&
+                  visibleDeliverables.every((d) => selectedDeliverableIds.includes(d.id))
                     ? "取消全选"
                     : "全选当前"}
                 </button>
@@ -1810,7 +1900,14 @@ export function StudioReviewStage(
                   return (
                     <div
                       key={card.id}
-                      onClick={() => setActiveDeliverableId(card.id)}
+                      onClick={(e) => {
+                        setActiveDeliverableId(card.id);
+                        if (e.shiftKey || e.metaKey || e.ctrlKey) {
+                          handleToggleCardSelection(card.id, e.shiftKey);
+                        } else {
+                          lastSelectionAnchorIdRef.current = card.id;
+                        }
+                      }}
                       onDoubleClick={() => {
                         setActiveDeliverableId(card.id);
                         setCanvasViewMode("loupe");
@@ -1860,9 +1957,9 @@ export function StudioReviewStage(
                         className="relative aspect-[3/4] w-full overflow-hidden"
                       >
                         {rev?.dataUrl && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+                          <ThumbnailImg
                             src={rev.dataUrl}
+                            maxSide={420}
                             alt={card.title}
                             loading="lazy"
                             draggable={false}
@@ -1874,9 +1971,10 @@ export function StudioReviewStage(
                         <button
                           type="button"
                           aria-label={`勾选 ${card.title}`}
+                          title="点击勾选（按住 Shift 可区间连选）"
                           onClick={(e) => {
                             e.stopPropagation();
-                            toggleSelectDeliverable(card.id);
+                            handleToggleCardSelection(card.id, e.shiftKey);
                           }}
                           className={`absolute left-1.5 top-1.5 flex h-[16px] w-[16px] items-center justify-center rounded-[2px] border transition-colors ${
                             isChecked
@@ -2563,61 +2661,151 @@ export function StudioReviewStage(
       ) : !showingStagePreviewOverride &&
         deliverables.length > 0 &&
         canvasViewMode === "loupe" ? (
-        <div className="flex h-[72px] shrink-0 items-center gap-1.5 overflow-x-auto border-t border-[#0B0B0C] bg-[#151517] px-2.5 py-1.5">
+        <div className="flex h-[74px] shrink-0 items-center gap-1.5 border-t border-[#0B0B0C] bg-[#151517] px-2.5 py-1.5">
+          {/* Filmstrip Multi-Select Controls */}
+          <div className="flex shrink-0 flex-col items-stretch justify-center gap-1 border-r border-[#242428] pr-2">
+            <button
+              type="button"
+              onClick={handleToggleAllVisible}
+              title="一键全选/取消全选当前成片（也支持 Shift 连选、Ctrl/Cmd+A 全选）"
+              className={`rounded-[2px] border px-1.5 py-[2px] text-[10px] leading-tight transition-colors ${
+                visibleDeliverables.length > 0 &&
+                visibleDeliverables.every((d) => selectedDeliverableIds.includes(d.id))
+                  ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
+                  : "border-[#2A2A30] bg-[#1A1A1E] text-[#B4B4BC] hover:border-[#42424A] hover:text-[#ECECF0]"
+              }`}
+            >
+              {visibleDeliverables.length > 0 &&
+              visibleDeliverables.every((d) => selectedDeliverableIds.includes(d.id))
+                ? "取消全选"
+                : "全选"}
+            </button>
+            <div className="flex items-center justify-between gap-1 text-[9px] text-[#8E8E96]">
+              <span className="dcc-mono">
+                {selectedDeliverableIds.length > 0
+                  ? `已选 ${selectedDeliverableIds.length}/${visibleDeliverables.length}`
+                  : `Shift连选`}
+              </span>
+              {selectedDeliverableIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDeliverableIds([])}
+                  className="text-[#9E9EA6] hover:text-[#F0D0A8]"
+                  title="清空勾选 (Esc)"
+                >
+                  清空
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
           {visibleDeliverables.map((card, idx) => {
             const deliveryIdx = getDeliveryRevIndex(card);
             const rev = getDeliveryRevision(card);
             const isSelected = effectiveActiveCard?.id === card.id;
+            const isChecked = selectedDeliverableIds.includes(card.id);
             return (
-              <button
+              <div
                 key={card.id}
-                type="button"
-                onClick={() => setActiveDeliverableId(card.id)}
+                role="button"
+                tabIndex={0}
+                onClick={(e) => {
+                  setActiveDeliverableId(card.id);
+                  if (e.shiftKey || e.metaKey || e.ctrlKey) {
+                    handleToggleCardSelection(card.id, e.shiftKey);
+                  } else {
+                    lastSelectionAnchorIdRef.current = card.id;
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setActiveDeliverableId(card.id);
+                  }
+                }}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setActiveDeliverableId(card.id);
-                  setContextMenu({
-                    kind: "deliverable",
-                    x: e.clientX,
-                    y: e.clientY,
-                    source: "grid",
-                    cards: [card],
-                    revIndex: deliveryIdx,
-                  });
+                  const isMulti =
+                    selectedDeliverableIds.includes(card.id) &&
+                    selectedDeliverableIds.length >= 2;
+                  if (isMulti) {
+                    const idSet = new Set(selectedDeliverableIds);
+                    const checkedCards = deliverables.filter((d) =>
+                      idSet.has(d.id)
+                    );
+                    setContextMenu({
+                      kind: "deliverable",
+                      x: e.clientX,
+                      y: e.clientY,
+                      source: "grid",
+                      cards: checkedCards.length >= 2 ? checkedCards : [card],
+                      revIndex: deliveryIdx,
+                    });
+                  } else {
+                    setActiveDeliverableId(card.id);
+                    setContextMenu({
+                      kind: "deliverable",
+                      x: e.clientX,
+                      y: e.clientY,
+                      source: "grid",
+                      cards: [card],
+                      revIndex: deliveryIdx,
+                    });
+                  }
                 }}
                 title={`${card.title} (★ v${deliveryIdx + 1} · ${
                   rev?.label || "初片"
-                })`}
-                className={`group relative flex h-[56px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[2px] border bg-[#111113] transition-colors ${
+                }) · 点击查看，Shift 连选，左上角勾选`}
+                className={`group relative flex h-[56px] w-[52px] shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[2px] border bg-[#111113] transition-colors ${
                   isSelected
-                    ? "border-[#C89352] shadow-[0_0_0_1px_rgba(200,147,82,0.4)]"
-                    : "border-[#262629] opacity-80 hover:border-[#3E3E46] hover:opacity-100"
+                    ? "border-[#C89352] shadow-[0_0_0_1px_rgba(200,147,82,0.45)]"
+                    : isChecked
+                      ? "border-[#C89352]/80 opacity-100"
+                      : "border-[#262629] opacity-85 hover:border-[#3E3E46] hover:opacity-100"
                 }`}
               >
                 {rev?.dataUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <ThumbnailImg
                     src={rev.dataUrl}
+                    maxSide={180}
                     alt={card.title}
                     loading="lazy"
                     draggable={false}
                     className="h-full w-full object-cover select-none"
                   />
                 )}
-                <span className="dcc-mono absolute bottom-0.5 left-0.5 rounded-[1px] bg-[#0E0E10]/85 px-1 text-[9px] leading-[12px] text-[#C8C8D0]">
+                <button
+                  type="button"
+                  aria-label={`勾选 ${card.title}`}
+                  title="勾选/取消（按住 Shift 可区间连选）"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggleCardSelection(card.id, e.shiftKey);
+                  }}
+                  className={`absolute left-0.5 top-0.5 flex h-[14px] w-[14px] items-center justify-center rounded-[2px] border transition-opacity ${
+                    isChecked
+                      ? "border-[#C89352] bg-[#C89352] text-[#111113] opacity-100"
+                      : "border-[#4A4A52] bg-[#111113]/85 text-transparent opacity-0 group-hover:opacity-100 hover:border-[#C89352]"
+                  }`}
+                >
+                  <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                </button>
+                <span className="dcc-mono pointer-events-none absolute bottom-0.5 left-0.5 rounded-[1px] bg-[#0E0E10]/85 px-1 text-[9px] leading-[12px] text-[#C8C8D0]">
                   {String(idx + 1).padStart(2, "0")}
                 </span>
                 {card.revisions.length > 1 && (
-                  <span className="dcc-mono absolute right-0.5 bottom-0.5 rounded-[1px] bg-[#26211B]/95 px-0.5 text-[9px] leading-[12px] text-[#C89352]">
+                  <span className="dcc-mono pointer-events-none absolute right-0.5 bottom-0.5 rounded-[1px] bg-[#26211B]/95 px-0.5 text-[9px] leading-[12px] text-[#C89352]">
                     ★v{deliveryIdx + 1}
                   </span>
                 )}
                 {card.starred && (
-                  <Flag className="absolute right-0.5 top-0.5 h-2.5 w-2.5 fill-[#C89352] text-[#C89352]" />
+                  <Flag className="pointer-events-none absolute right-0.5 top-0.5 h-2.5 w-2.5 fill-[#C89352] text-[#C89352]" />
                 )}
-              </button>
+              </div>
             );
           })}
+          </div>
         </div>
       ) : null}
 

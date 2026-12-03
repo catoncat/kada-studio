@@ -657,7 +657,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         zip.file(fileName, bytes);
       }
 
-      const blob = await zip.generateAsync({ type: "blob" });
+      const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
       const url = URL.createObjectURL(blob);
       triggerBrowserDownload(
         url,
@@ -1359,7 +1359,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
           dataUrlToUint8Array(s.dataUrl)
         );
       }
-      const blob = await zip.generateAsync({ type: "blob" });
+      const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
       const url = URL.createObjectURL(blob);
       triggerBrowserDownload(
         url,

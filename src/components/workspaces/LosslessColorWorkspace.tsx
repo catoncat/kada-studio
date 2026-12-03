@@ -863,7 +863,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
           zip.file(fileName, dataUrlToUint8Array(res.dataUrl));
         }
 
-        const blob = await zip.generateAsync({ type: "blob" });
+        const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
         const url = URL.createObjectURL(blob);
         triggerBrowserDownload(
           url,

@@ -817,7 +817,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           toast.warning("本地会话自动快照受限，建议及时导出成片");
         }
       });
-    }, 320);
+    }, 800);
     return () => window.clearTimeout(timer);
   }, [hydrated, persistOrderSession]);
 

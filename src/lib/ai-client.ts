@@ -1,5 +1,6 @@
 import { type KadaSettings, type ManagedModelOption } from "@/types/kada";
 import { sessionFetch } from "@/lib/authenticated-fetch";
+import { promoteImageUrlToObjectUrl, releaseCanvas } from "@/lib/image-memory";
 import {
   buildAgentLocalFallback,
   type CompileAgentRequest,
@@ -106,6 +107,7 @@ function compressDataUrlInBrowser(
       canvas.height = targetH;
       const ctx = canvas.getContext("2d");
       if (!ctx) {
+        releaseCanvas(canvas);
         resolve(dataUrl);
         return;
       }
@@ -113,6 +115,7 @@ function compressDataUrlInBrowser(
       ctx.fillRect(0, 0, targetW, targetH);
       ctx.drawImage(img, 0, 0, targetW, targetH);
       const compressed = canvas.toDataURL("image/jpeg", quality);
+      releaseCanvas(canvas);
       resolve(compressed && compressed !== "data:," ? compressed : dataUrl);
     };
     img.onerror = () => resolve(dataUrl);
@@ -218,8 +221,9 @@ export async function executeKadaGenerate(
     const data = await response.json().catch(() => null);
     const elapsedMs = Date.now() - startedAt;
     if (response.ok && data?.success && data.resultUrl) {
+      const managedResultUrl = promoteImageUrlToObjectUrl(data.resultUrl);
       return {
-        ...defaults, success: true, elapsedMs, resultUrl: data.resultUrl,
+        ...defaults, success: true, elapsedMs, resultUrl: managedResultUrl,
         model: data.model || modelId, finalPrompt: data.finalPrompt || defaults.finalPrompt,
       };
     }

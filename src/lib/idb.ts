@@ -13,14 +13,37 @@ import {
   type ThemeIntentMode,
 } from "@/types/kada";
 import { ensurePortableImageDataUrl } from "@/lib/ai-client";
+import {
+  dataUrlToBlobSync,
+  extractBlobRefId,
+  getManagedBlobEntry,
+  getManagedObjectUrlById,
+  isBlobRef,
+  makeBlobRef,
+  promoteImageUrlToObjectUrl,
+  registerManagedBlob,
+  releaseCanvas,
+} from "@/lib/image-memory";
 
 const DB_NAME = "kada_studio_db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export const SESSION_STORE_NAME = "kada_session_v1";
+export const IMAGE_BLOBS_STORE_NAME = "kada_image_blobs_v1";
 export const CUSTOM_THEMES_STORE_NAME = "kada_custom_themes_v1";
 export const DIR_HANDLES_STORE_NAME = "kada_dir_handles_v1";
 export const SETTINGS_STORAGE_KEY = "kada_settings_v1";
+
+const persistedBlobIdsByAccount = new Map<string, Set<string>>();
+
+function getPersistedBlobSet(accountId: string): Set<string> {
+  let set = persistedBlobIdsByAccount.get(accountId);
+  if (!set) {
+    set = new Set<string>();
+    persistedBlobIdsByAccount.set(accountId, set);
+  }
+  return set;
+}
 
 export const MAX_PERSISTED_DELIVERABLES = 80;
 
@@ -65,6 +88,9 @@ function openKadaDb(accountId: string): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(DIR_HANDLES_STORE_NAME)) {
         db.createObjectStore(DIR_HANDLES_STORE_NAME, { keyPath: "slot" });
       }
+      if (!db.objectStoreNames.contains(IMAGE_BLOBS_STORE_NAME)) {
+        db.createObjectStore(IMAGE_BLOBS_STORE_NAME, { keyPath: "id" });
+      }
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -91,21 +117,156 @@ function openKadaDb(accountId: string): Promise<IDBDatabase> {
   return dbPromise;
 }
 
+function dehydrateImageField(
+  url: string | undefined,
+  pendingBlobs: Map<string, Blob>,
+  persistedSet: Set<string>
+): string | undefined {
+  if (!url) return url;
+  if (isBlobRef(url)) return url;
+  const managed = getManagedBlobEntry(url);
+  if (managed) {
+    if (!persistedSet.has(managed.id)) {
+      pendingBlobs.set(managed.id, managed.blob);
+    }
+    return makeBlobRef(managed.id);
+  }
+  if (url.startsWith("data:image/") && url.length >= 32_768) {
+    const blob = dataUrlToBlobSync(url);
+    if (blob) {
+      const objectUrl = registerManagedBlob(blob);
+      const entry = getManagedBlobEntry(objectUrl);
+      if (entry) {
+        if (!persistedSet.has(entry.id)) {
+          pendingBlobs.set(entry.id, entry.blob);
+        }
+        return makeBlobRef(entry.id);
+      }
+    }
+  }
+  return url;
+}
+
+function collectBlobRefIds(snapshot: KadaSessionSnapshot): Set<string> {
+  const ids = new Set<string>();
+  const add = (value?: string) => {
+    if (value && isBlobRef(value)) ids.add(extractBlobRefId(value));
+  };
+  for (const raw of snapshot.rawPool) add(raw.dataUrl);
+  add(snapshot.identityCard?.face?.dataUrl);
+  add(snapshot.identityCard?.side?.dataUrl);
+  add(snapshot.identityCard?.full?.dataUrl);
+  for (const card of snapshot.deliverables) {
+    add(card.originFaceUrl);
+    add(card.compareBaseUrl);
+    for (const rev of card.revisions) {
+      add(rev.dataUrl);
+      add(rev.inputDataUrl);
+      add(rev.recipe?.referenceUrl);
+    }
+  }
+  return ids;
+}
+
+function rehydrateImageField(
+  url: string | undefined,
+  loadedBlobs: Map<string, Blob>
+): string | undefined {
+  if (!url) return url;
+  if (isBlobRef(url)) {
+    const id = extractBlobRefId(url);
+    const existing = getManagedObjectUrlById(id);
+    if (existing) return existing;
+    const blob = loadedBlobs.get(id);
+    if (blob) return registerManagedBlob(blob, id);
+    return "";
+  }
+  if (url.startsWith("data:image/") && url.length >= 32_768) {
+    return promoteImageUrlToObjectUrl(url);
+  }
+  return url;
+}
+
 export async function saveKadaSession(
   accountId: string,
   snapshot: KadaSessionSnapshot
 ): Promise<void> {
   if (typeof indexedDB === "undefined") return;
   const db = await openKadaDb(accountId);
-  const trimmedDeliverables: DeliverableCard[] = snapshot.deliverables.slice(
-    0,
-    MAX_PERSISTED_DELIVERABLES
-  );
+  const persistedSet = getPersistedBlobSet(accountId);
+  const pendingBlobs = new Map<string, Blob>();
+  const dehydrate = (url?: string) => dehydrateImageField(url, pendingBlobs, persistedSet);
+
+  const trimmedDeliverables: DeliverableCard[] = snapshot.deliverables
+    .slice(0, MAX_PERSISTED_DELIVERABLES)
+    .map((card) => ({
+      ...card,
+      originFaceUrl: dehydrate(card.originFaceUrl),
+      compareBaseUrl: dehydrate(card.compareBaseUrl),
+      revisions: card.revisions.map((rev) => ({
+        ...rev,
+        dataUrl: dehydrate(rev.dataUrl) || "",
+        inputDataUrl: dehydrate(rev.inputDataUrl),
+        recipe: rev.recipe?.referenceUrl
+          ? { ...rev.recipe, referenceUrl: dehydrate(rev.recipe.referenceUrl) }
+          : rev.recipe,
+      })),
+    }));
+
+  const dehydratedRawPool: RawPhotoItem[] = snapshot.rawPool.map((raw) => ({
+    ...raw,
+    dataUrl: dehydrate(raw.dataUrl) || "",
+  }));
+
+  const dehydratedIdentityCard = snapshot.identityCard
+    ? {
+        face: snapshot.identityCard.face
+          ? {
+              ...snapshot.identityCard.face,
+              dataUrl: dehydrate(snapshot.identityCard.face.dataUrl) || "",
+            }
+          : undefined,
+        side: snapshot.identityCard.side
+          ? {
+              ...snapshot.identityCard.side,
+              dataUrl: dehydrate(snapshot.identityCard.side.dataUrl) || "",
+            }
+          : undefined,
+        full: snapshot.identityCard.full
+          ? {
+              ...snapshot.identityCard.full,
+              dataUrl: dehydrate(snapshot.identityCard.full.dataUrl) || "",
+            }
+          : undefined,
+      }
+    : {};
+
+  // Store each new image Blob independently so session metadata stays tiny (< 50KB)
+  // and never hits Chrome's structured-clone size limit or OOMs on 4K batches.
+  for (const [id, blob] of pendingBlobs) {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IMAGE_BLOBS_STORE_NAME, "readwrite");
+      tx.objectStore(IMAGE_BLOBS_STORE_NAME).put({
+        id,
+        blob,
+        updatedAt: Date.now(),
+      });
+      tx.oncomplete = () => {
+        persistedSet.add(id);
+        resolve();
+      };
+      tx.onerror = () =>
+        reject(tx.error ?? new Error("IndexedDB 图片二进制写入失败"));
+      tx.onabort = () =>
+        reject(tx.error ?? new Error("IndexedDB 图片写入事务中止"));
+    });
+  }
+
   const record = {
     key: "active_order",
     orderName: snapshot.orderName,
-    rawPool: snapshot.rawPool,
-    identityCard: snapshot.identityCard,
+    rawPool: dehydratedRawPool,
+    identityCard: dehydratedIdentityCard,
     deliverables: trimmedDeliverables,
     updatedAt: Date.now(),
   };
@@ -134,12 +295,87 @@ export async function loadKadaSession(accountId: string): Promise<KadaSessionSna
         reject(tx.error ?? new Error("IndexedDB 读取事务中止"));
     });
     if (!row) return null;
-    return {
+
+    const snapshot: KadaSessionSnapshot = {
       orderName: row.orderName || "未命名客单",
       rawPool: Array.isArray(row.rawPool) ? row.rawPool : [],
       identityCard: row.identityCard || {},
       deliverables: Array.isArray(row.deliverables) ? row.deliverables : [],
       updatedAt: row.updatedAt || Date.now(),
+    };
+
+    const neededIds = collectBlobRefIds(snapshot);
+    const loadedBlobs = new Map<string, Blob>();
+    const persistedSet = getPersistedBlobSet(accountId);
+
+    if (neededIds.size > 0 && db.objectStoreNames.contains(IMAGE_BLOBS_STORE_NAME)) {
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(IMAGE_BLOBS_STORE_NAME, "readonly");
+        const store = tx.objectStore(IMAGE_BLOBS_STORE_NAME);
+        for (const id of neededIds) {
+          if (getManagedObjectUrlById(id)) {
+            persistedSet.add(id);
+            continue;
+          }
+          const req = store.get(id);
+          req.onsuccess = () => {
+            const found = req.result as { id: string; blob?: Blob } | undefined;
+            if (found?.blob instanceof Blob) {
+              loadedBlobs.set(id, found.blob);
+              persistedSet.add(id);
+            }
+          };
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      });
+    }
+
+    const rehydrate = (url?: string) => rehydrateImageField(url, loadedBlobs);
+
+    return {
+      orderName: snapshot.orderName,
+      rawPool: snapshot.rawPool.map((raw) => ({
+        ...raw,
+        dataUrl: rehydrate(raw.dataUrl) || "",
+      })),
+      identityCard: snapshot.identityCard
+        ? {
+            face: snapshot.identityCard.face
+              ? {
+                  ...snapshot.identityCard.face,
+                  dataUrl: rehydrate(snapshot.identityCard.face.dataUrl) || "",
+                }
+              : undefined,
+            side: snapshot.identityCard.side
+              ? {
+                  ...snapshot.identityCard.side,
+                  dataUrl: rehydrate(snapshot.identityCard.side.dataUrl) || "",
+                }
+              : undefined,
+            full: snapshot.identityCard.full
+              ? {
+                  ...snapshot.identityCard.full,
+                  dataUrl: rehydrate(snapshot.identityCard.full.dataUrl) || "",
+                }
+              : undefined,
+          }
+        : {},
+      deliverables: snapshot.deliverables.map((card) => ({
+        ...card,
+        originFaceUrl: rehydrate(card.originFaceUrl),
+        compareBaseUrl: rehydrate(card.compareBaseUrl),
+        revisions: card.revisions.map((rev) => ({
+          ...rev,
+          dataUrl: rehydrate(rev.dataUrl) || "",
+          inputDataUrl: rehydrate(rev.inputDataUrl),
+          recipe: rev.recipe?.referenceUrl
+            ? { ...rev.recipe, referenceUrl: rehydrate(rev.recipe.referenceUrl) }
+            : rev.recipe,
+        })),
+      })),
+      updatedAt: snapshot.updatedAt,
     };
   } catch {
     return null;
@@ -149,9 +385,16 @@ export async function loadKadaSession(accountId: string): Promise<KadaSessionSna
 export async function clearKadaSession(accountId: string): Promise<void> {
   if (typeof indexedDB === "undefined") return;
   const db = await openKadaDb(accountId);
+  persistedBlobIdsByAccount.delete(accountId);
+  const storeNames = db.objectStoreNames.contains(IMAGE_BLOBS_STORE_NAME)
+    ? [SESSION_STORE_NAME, IMAGE_BLOBS_STORE_NAME]
+    : [SESSION_STORE_NAME];
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(SESSION_STORE_NAME, "readwrite");
+    const tx = db.transaction(storeNames, "readwrite");
     tx.objectStore(SESSION_STORE_NAME).delete("active_order");
+    if (db.objectStoreNames.contains(IMAGE_BLOBS_STORE_NAME)) {
+      tx.objectStore(IMAGE_BLOBS_STORE_NAME).clear();
+    }
     tx.oncomplete = () => resolve();
     tx.onerror = () =>
       reject(tx.error ?? new Error("清空 IndexedDB 会话失败"));
@@ -392,12 +635,12 @@ export function createKadaId(prefix = "kada"): string {
 }
 
 export async function fileToRawPhotoItem(file: File): Promise<RawPhotoItem> {
-  const dataUrl = await fileToDataUrl(file);
-  const dims = await readImageDimensions(dataUrl);
+  const objectUrl = registerManagedBlob(file) || (await fileToDataUrl(file));
+  const dims = await readImageDimensions(objectUrl);
   return {
     id: createKadaId("raw"),
     name: file.name,
-    dataUrl,
+    dataUrl: objectUrl,
     width: dims.width,
     height: dims.height,
     createdAt: Date.now(),
@@ -409,13 +652,14 @@ export async function urlToRawPhotoItem(
   displayName?: string
 ): Promise<RawPhotoItem> {
   const dataUrl = await ensurePortableImageDataUrl(url);
-  const dims = await readImageDimensions(dataUrl || url);
+  const managedUrl = promoteImageUrlToObjectUrl(dataUrl || url);
+  const dims = await readImageDimensions(managedUrl || url);
   const fallbackName =
     displayName || decodeURIComponent(url.split("/").pop() || "sample.jpg");
   return {
     id: createKadaId("raw"),
     name: fallbackName,
-    dataUrl: dataUrl || url,
+    dataUrl: managedUrl || url,
     width: dims.width,
     height: dims.height,
     createdAt: Date.now(),
@@ -504,6 +748,14 @@ async function convertDataUrlToBlob(
     return await res.blob();
   }
 
+  if (dataUrl.startsWith("blob:")) {
+    const res = await fetch(dataUrl);
+    const sourceBlob = await res.blob();
+    if (sourceBlob.type === targetMime) {
+      return sourceBlob;
+    }
+  }
+
   return new Promise<Blob>((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -515,6 +767,7 @@ async function convertDataUrlToBlob(
       canvas.height = h;
       const ctx = canvas.getContext("2d");
       if (!ctx) {
+        releaseCanvas(canvas);
         reject(new Error("Canvas 初始化失败"));
         return;
       }
@@ -525,6 +778,7 @@ async function convertDataUrlToBlob(
       ctx.drawImage(img, 0, 0, w, h);
       canvas.toBlob(
         (blob) => {
+          releaseCanvas(canvas);
           if (blob) resolve(blob);
           else reject(new Error("编码输出图像失败"));
         },

@@ -30,6 +30,7 @@ import {
   SplitSquareHorizontal,
   Star,
   Trash2,
+  Type,
   Upload,
   UserCheck,
   Wand2,
@@ -67,6 +68,10 @@ import { FaceRestoreCanvasTool } from "./FaceRestoreCanvasTool";
 import { LocalInpaintCanvasTool } from "./LocalInpaintCanvasTool";
 import { AspectCropCanvasTool } from "./AspectCropCanvasTool";
 import { SaveAsThemeDialog } from "./SaveAsThemeDialog";
+import {
+  LayoutDesignEditModal,
+  type LayoutDesignEditMode,
+} from "./LayoutDesignEditModals";
 
 export interface StagePreviewOverride {
   url: string;
@@ -211,6 +216,10 @@ export function StudioReviewStage(
   const [saveThemeContext, setSaveThemeContext] = useState<{
     card: DeliverableCard | null;
     revIndex?: number;
+  } | null>(null);
+  const [designEditState, setDesignEditState] = useState<{
+    mode: LayoutDesignEditMode;
+    card: DeliverableCard;
   } | null>(null);
   const [contextMenu, setContextMenu] =
     useState<StageContextMenuState | null>(null);
@@ -2068,8 +2077,39 @@ export function StudioReviewStage(
                 ) : null}
               </div>
 
-              {/* Right: Lossless Non-Destructive Revision Stack */}
-              <div className="flex shrink-0 items-center gap-1">
+              {/* Right: Quick Copy/Palette Revise + Lossless Non-Destructive Revision Stack */}
+              <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDesignEditState({
+                        mode: "copy",
+                        card: effectiveActiveCard,
+                      })
+                    }
+                    title="定向替换成品中的主标题、副标题或落款文案，保留人物与版式"
+                    className="inline-flex h-[20px] items-center gap-1 rounded-[2px] border border-[#352E23] bg-[#211D17] px-1.5 text-[10px] text-[#E6C792] hover:border-[#C89352] hover:bg-[#2A241B] transition-colors"
+                  >
+                    <Type className="h-2.5 w-2.5 text-[#C89352]" />
+                    <span>改文案</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDesignEditState({
+                        mode: "palette",
+                        card: effectiveActiveCard,
+                      })
+                    }
+                    title="定向调整背景底色与装饰配色氛围，保留人物与文案"
+                    className="inline-flex h-[20px] items-center gap-1 rounded-[2px] border border-[#352E23] bg-[#211D17] px-1.5 text-[10px] text-[#E6C792] hover:border-[#C89352] hover:bg-[#2A241B] transition-colors"
+                  >
+                    <Palette className="h-2.5 w-2.5 text-[#C89352]" />
+                    <span>调配色</span>
+                  </button>
+                </div>
+                <span className="h-3 w-[1px] bg-[#2A2A2E]" />
                 <span className="text-[10px] text-[#7E7E86]">版本栈:</span>
                 {effectiveActiveCard.revisions.map((rev, idx) => {
                   const isCurrent = idx === activeRevIdx;
@@ -2794,6 +2834,13 @@ export function StudioReviewStage(
         defaultIntentMode={themeSaveDefaultIntent}
         sourceCard={saveThemeContext?.card ?? null}
         sourceRevIndex={saveThemeContext?.revIndex}
+      />
+      {/* 6. Focused Copy / Background Palette Edit Modal */}
+      <LayoutDesignEditModal
+        open={Boolean(designEditState)}
+        mode={designEditState?.mode ?? "copy"}
+        card={designEditState?.card ?? null}
+        onClose={() => setDesignEditState(null)}
       />
     </div>
   );

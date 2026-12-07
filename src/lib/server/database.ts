@@ -80,6 +80,20 @@ export function db(): DatabaseSync {
         image_count INTEGER
       );
       CREATE INDEX IF NOT EXISTS usage_user_id ON usage(user_id, id DESC);
+
+      CREATE TABLE IF NOT EXISTS layout_templates (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        uploaded_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS layout_templates_created ON layout_templates(created_at DESC);
     `);
     database = connection;
     return database;

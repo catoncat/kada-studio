@@ -1,17 +1,23 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, BarChart3, Layers, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, Layers, LayoutGrid, Users } from "lucide-react";
 import { AccountControls } from "@/components/shell/AccountControls";
 import { listAccounts, requireAccount } from "@/lib/server/accounts";
 import { listGatewayConnections } from "@/lib/server/models";
 import { readUsage } from "@/lib/server/model-usage";
+import {
+  MAX_SHARED_LAYOUT_TEMPLATES,
+  listSharedLayoutTemplates,
+} from "@/lib/server/layout-templates";
 import { UserEditor } from "./AdminForms";
 import { GatewayManager } from "./GatewayManager";
+import { LayoutTemplateManager } from "./LayoutTemplateManager";
 
 type Query = Record<string, string | string[] | undefined>;
 const tabs = [
   { id: "models", label: "模型接入", icon: Layers },
+  { id: "layouts", label: "特色版模板", icon: LayoutGrid },
   { id: "users", label: "用户管理", icon: Users },
   { id: "usage", label: "请求用量", icon: BarChart3 },
 ];
@@ -173,6 +179,16 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
         ))}
       </nav>
       {active === "models" && <GatewayManager connections={listGatewayConnections()} />}
+      {active === "layouts" && (() => {
+        const { items, totalBytes } = listSharedLayoutTemplates();
+        return (
+          <LayoutTemplateManager
+            initialItems={items}
+            initialTotalBytes={totalBytes}
+            maxCount={MAX_SHARED_LAYOUT_TEMPLATES}
+          />
+        );
+      })()}
       {active === "users" && <UserPanel />}
       {active === "usage" && <UsagePanel query={query} />}
       </div>

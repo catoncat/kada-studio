@@ -42,6 +42,11 @@ import {
   type LightingOpticalParams,
 } from "@/lib/engines";
 import {
+  CREATIVE_TRANSFER_OPTIONS,
+  buildCreativeTransferClause,
+  type CreativeTransferKind,
+} from "@/lib/layout-studio-prompts";
+import {
   ensurePortableImageDataUrl,
   executeKadaAgent,
   type KadaGenerateParams,
@@ -219,6 +224,9 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
   // Main prompt + transparent optical conditioner state
   const [prompt, setPrompt] = useState<string>("");
+  const [transferTraits, setTransferTraits] = useState<CreativeTransferKind[]>(
+    []
+  );
   const [cameraOpticalEnabled, setCameraOpticalEnabled] =
     useState<boolean>(false);
   const [lightingOpticalEnabled, setLightingOpticalEnabled] =
@@ -434,14 +442,23 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     [lightingOpticalEnabled, lightingOptical]
   );
 
+  const compiledTransferClause = useMemo(
+    () =>
+      creativeMode === "multi-image" && refSlots.length > 0
+        ? buildCreativeTransferClause(transferTraits)
+        : "",
+    [creativeMode, refSlots.length, transferTraits]
+  );
+
   const combinedBasePrompt = useMemo(
     () =>
       joinPromptClauses([
         prompt,
+        compiledTransferClause,
         compiledCameraChip?.promptClause,
         compiledLightingChip?.promptClause,
       ]),
-    [prompt, compiledCameraChip, compiledLightingChip]
+    [prompt, compiledTransferClause, compiledCameraChip, compiledLightingChip]
   );
 
   // Candidate images for Pose / Sobel conditioner
@@ -2153,6 +2170,63 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               <span className="dcc-mono">{combinedBasePrompt.length} 字</span>
             </div>
           </PanelSection>
+
+          {/* Beginner-friendly 9-trait visual transfer shortcuts */}
+          {creativeMode === "multi-image" && (
+            <PanelSection
+              title="一键迁移标签 · 可选"
+              badge={
+                transferTraits.length > 0
+                  ? `已选 ${transferTraits.length}`
+                  : undefined
+              }
+              defaultOpen={false}
+              rightAction={
+                transferTraits.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setTransferTraits([])}
+                    className="text-[10px] text-[#7E7E86] hover:text-[#F0A0A4]"
+                  >
+                    清空
+                  </button>
+                ) : undefined
+              }
+            >
+              <div className="grid grid-cols-3 gap-1">
+                {CREATIVE_TRANSFER_OPTIONS.map((item) => {
+                  const active = transferTraits.includes(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={active}
+                      title={item.hint}
+                      onClick={() =>
+                        setTransferTraits((prev) =>
+                          prev.includes(item.id)
+                            ? prev.filter((k) => k !== item.id)
+                            : [...prev, item.id]
+                        )
+                      }
+                      className={`rounded-[2px] border px-1.5 py-1 text-[10px] transition-colors ${
+                        active
+                          ? "border-[#C89352] bg-[#C89352]/16 font-medium text-[#F4CE98]"
+                          : "border-[#262629] bg-[#131315] text-[#B4B4BC] hover:border-[#3E3E46] hover:text-[#F0F0F4]"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] leading-relaxed text-[#7E7E86]">
+                {refSlots.length > 0
+                  ? "仅从左侧参考图迁移选中维度，原图人物身份保持不变，可多选。"
+                  : "需先在左栏添加至少 1 张参考图后生效；勾选即可自动拼入提示词。"}
+              </p>
+            </PanelSection>
+          )}
 
           {/* Output Specifications */}
           <PanelSection title="输出规格">

@@ -13,6 +13,7 @@ import { IdentityReplicateWorkspace } from "@/components/workspaces/IdentityRepl
 import { CreativeLabWorkspace } from "@/components/workspaces/CreativeLabWorkspace";
 import { LosslessColorWorkspace } from "@/components/workspaces/LosslessColorWorkspace";
 import { UpscaleAndCropWorkspace } from "@/components/workspaces/UpscaleAndCropWorkspace";
+import { LayoutStudioWorkspace } from "@/components/workspaces/LayoutStudioWorkspace";
 
 const WORKSPACE_SHORTCUT_MAP: Record<string, WorkspaceId> = {
   Digit1: "theme",
@@ -20,11 +21,13 @@ const WORKSPACE_SHORTCUT_MAP: Record<string, WorkspaceId> = {
   Digit3: "creative",
   Digit4: "color",
   Digit5: "upscale-crop",
+  Digit6: "layout-studio",
   "1": "theme",
   "2": "replicate",
   "3": "creative",
   "4": "color",
   "5": "upscale-crop",
+  "6": "layout-studio",
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -57,6 +60,7 @@ function KadaStudioViewport({ account }: { account: Account }) {
     creative: false,
     color: false,
     "upscale-crop": false,
+    "layout-studio": false,
   });
 
   useEffect(() => {
@@ -249,6 +253,19 @@ function KadaStudioViewport({ account }: { account: Account }) {
             }
           >
             <UpscaleAndCropWorkspace />
+          </div>
+        )}
+
+        {(visitedWorkspaces["layout-studio"] ||
+          activeWorkspace === "layout-studio") && (
+          <div
+            className={
+              activeWorkspace === "layout-studio"
+                ? "flex flex-1 min-h-0 min-w-0"
+                : "hidden"
+            }
+          >
+            <LayoutStudioWorkspace />
           </div>
         )}
       </main>

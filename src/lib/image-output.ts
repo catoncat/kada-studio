@@ -13,6 +13,7 @@ const FLEXIBLE_GPT_SIZES = [
   "2880x2880", "1024x1024",
   "2160x3840", "864x1536",
   "3840x2160", "1536x864",
+  "3840x1920", "1536x768",
 ];
 
 export function parseImageSize(value: unknown) {
@@ -37,10 +38,10 @@ export function normalizeImageSizes(value: unknown) {
 
 export function imageSizesForModel(modelId: string, declared: string[] = []) {
   if (declared.length) return declared;
-  if (/^gpt-image-(?:2(?:-\d{4}-\d{2}-\d{2})?|2\.[56]-(?:flare|sunburst)(?:-\d{4}-\d{2}-\d{2})?)$/i.test(modelId)) {
+  if (/(?:^|\/)gpt-image-(?:2(?:-\d{4}-\d{2}-\d{2})?|2\.[56]-(?:flare|sunburst)(?:-\d{4}-\d{2}-\d{2})?)$/i.test(modelId)) {
     return FLEXIBLE_GPT_SIZES;
   }
-  if (/^gpt-image-1(?:\.5|-mini)?$/i.test(modelId)) return STANDARD_GPT_SIZES;
+  if (/(?:^|\/)gpt-image-1(?:\.5|-mini)?$/i.test(modelId)) return STANDARD_GPT_SIZES;
   return [];
 }
 

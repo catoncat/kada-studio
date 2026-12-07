@@ -44,7 +44,6 @@ import {
   type CanvasToolMode,
   type CanvasViewMode,
   type DeliverableCard,
-  type OutputFormatOption,
   type RawPhotoItem,
   type ThemeIntentMode,
 } from "@/types/kada";
@@ -58,9 +57,11 @@ import {
   collectImageFilesFromDataTransfer,
   type DccContextMenuEntry,
 } from "@/components/ui/dcc-primitives";
-import { computeSafeCanvasSize } from "@/lib/engines/_shared";
-import { triggerBrowserDownload, fileToDataUrl } from "@/lib/idb";
-import { releaseCanvas } from "@/lib/image-memory";
+import {
+  convertImageUrlToFormatBlob,
+  triggerBrowserDownload,
+  fileToDataUrl,
+} from "@/lib/idb";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import { FaceRestoreCanvasTool } from "./FaceRestoreCanvasTool";
 import { LocalInpaintCanvasTool } from "./LocalInpaintCanvasTool";
@@ -138,66 +139,12 @@ function sanitizeExportBaseName(raw: string): string {
   return cleaned || "KADA_Deliverable";
 }
 
-async function convertUrlToFormatBlob(
-  srcUrl: string,
-  format: OutputFormatOption
-): Promise<Blob> {
-  const mime =
-    format === "jpg"
-      ? "image/jpeg"
-      : format === "webp"
-        ? "image/webp"
-        : "image/png";
-
-  if (srcUrl.startsWith(`data:${mime};`)) {
-    const res = await fetch(srcUrl);
-    return await res.blob();
+function formatExportFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
-
-  if (srcUrl.startsWith("blob:")) {
-    const res = await fetch(srcUrl);
-    const sourceBlob = await res.blob();
-    if (sourceBlob.type === mime) {
-      return sourceBlob;
-    }
-  }
-
-  return new Promise<Blob>((resolve, reject) => {
-    const img = new Image();
-    if (!srcUrl.startsWith("data:") && !srcUrl.startsWith("blob:")) {
-      img.crossOrigin = "anonymous";
-    }
-    img.onload = () => {
-      const natW = Math.max(1, img.naturalWidth || img.width || 1024);
-      const natH = Math.max(1, img.naturalHeight || img.height || 1024);
-      const { width: w, height: h } = computeSafeCanvasSize(natW, natH, 4096);
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        releaseCanvas(canvas);
-        reject(new Error("Canvas 初始化失败"));
-        return;
-      }
-      if (format === "jpg") {
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, 0, w, h);
-      }
-      ctx.drawImage(img, 0, 0, w, h);
-      canvas.toBlob(
-        (blob) => {
-          releaseCanvas(canvas);
-          if (blob) resolve(blob);
-          else reject(new Error("编码导出文件失败"));
-        },
-        mime,
-        0.95
-      );
-    };
-    img.onerror = () => reject(new Error("加载导出图像失败"));
-    img.src = srcUrl;
-  });
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 export function StudioReviewStage(
@@ -540,7 +487,7 @@ export function StudioReviewStage(
       const rev = card.revisions[revIdx] ?? getDeliveryRevision(card);
       if (!rev?.dataUrl) return;
       try {
-        const blob = await convertUrlToFormatBlob(
+        const blob = await convertImageUrlToFormatBlob(
           rev.dataUrl,
           settings.outputFormat
         );
@@ -550,6 +497,12 @@ export function StudioReviewStage(
         }.${settings.outputFormat}`;
         triggerBrowserDownload(blobUrl, filename);
         setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+        const specParts = [
+          settings.outputFormat.toUpperCase(),
+          rev.width && rev.height ? `${rev.width}×${rev.height}` : "",
+          formatExportFileSize(blob.size),
+        ].filter(Boolean);
+        toast.success(`已导出 ${specParts.join(" · ")}`);
       } catch {
         triggerBrowserDownload(
           rev.dataUrl,
@@ -583,7 +536,7 @@ export function StudioReviewStage(
           }
           usedNames.add(base);
 
-          const blob = await convertUrlToFormatBlob(
+          const blob = await convertImageUrlToFormatBlob(
             rev.dataUrl,
             settings.outputFormat
           );
@@ -603,7 +556,12 @@ export function StudioReviewStage(
           `${sanitizeExportBaseName(orderName)}_${cards.length}P.zip`
         );
         setTimeout(() => URL.revokeObjectURL(url), 4000);
-        toast.success(`已打包导出 ${cards.length} 张成片`);
+        const sizeLabel = formatExportFileSize(content.size);
+        toast.success(
+          `已打包导出 ${cards.length} 张成片 (${settings.outputFormat.toUpperCase()}${
+            sizeLabel ? ` · ${sizeLabel}` : ""
+          })`
+        );
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "ZIP 打包失败");
       } finally {

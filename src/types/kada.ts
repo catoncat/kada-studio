@@ -174,7 +174,7 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   outputFormat: "png",
   canvasBg: "dark",
   autoSaveToDisk: true,
-  settingsVersion: 2,
+  settingsVersion: 3,
 };
 
 export interface PinnedThemeAssignment {

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { formatImageSizeLabel } from "@/lib/image-output";
 import { useKadaStore } from "@/store/kada-store";
 
 export function KadaStatusBar() {
@@ -15,6 +16,13 @@ export function KadaStatusBar() {
   const imageModel = managedModels.find(
     (model) => model.kind === "image" && model.modelId === settings.imageModelId
   );
+  const specLabel = settings.imageOutputSize
+    ? formatImageSizeLabel(settings.imageOutputSize)
+    : `${settings.resolution} 自动比例`;
+  const formatLabel =
+    settings.outputFormat === "png"
+      ? "PNG 无损"
+      : settings.outputFormat.toUpperCase();
 
   return (
     <footer className="flex h-[22px] shrink-0 items-center justify-between border-t border-[#0B0B0C] bg-[#151517] px-2.5 text-[11px] text-[#7E7E86] select-none">
@@ -33,6 +41,17 @@ export function KadaStatusBar() {
           <span className="truncate">
             模型: {imageModel?.name || "未配置"}
           </span>
+        </button>
+
+        <span className="h-2.5 w-[1px] shrink-0 bg-[#262629]" />
+
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          title="当前默认输出清晰度与导出格式 · 点击调整偏好设置 (⌘,)"
+          className="dcc-mono whitespace-nowrap hover:text-[#DCDCE0] transition-colors"
+        >
+          规格: {specLabel} · {formatLabel}
         </button>
 
         <span className="h-2.5 w-[1px] shrink-0 bg-[#262629]" />

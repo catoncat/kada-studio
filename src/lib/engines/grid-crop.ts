@@ -621,7 +621,7 @@ export async function sliceImageByGrid(
         col: c + 1,
         width: outW,
         height: outH,
-        dataUrl: canvasToSafeDataUrl(canvas, outputMime, 0.96),
+        dataUrl: canvasToSafeDataUrl(canvas, outputMime, 0.98),
       });
     }
   }
@@ -663,7 +663,7 @@ export async function cropImageByRect(
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
 
   return {
-    dataUrl: canvasToSafeDataUrl(canvas, outputMime, 0.95),
+    dataUrl: canvasToSafeDataUrl(canvas, outputMime, 0.98),
     width: outW,
     height: outH,
   };

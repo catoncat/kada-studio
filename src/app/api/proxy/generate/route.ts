@@ -143,10 +143,6 @@ function createCombinedSignal(
 }
 
 function sniffImageMime(buf: Buffer, headerType?: string | null): string {
-  const cleanHeader = (headerType || "").split(";")[0].trim().toLowerCase();
-  if (cleanHeader.startsWith("image/")) {
-    return cleanHeader === "image/jpg" ? "image/jpeg" : cleanHeader;
-  }
   if (
     buf.length >= 4 &&
     buf[0] === 0x89 &&
@@ -168,6 +164,10 @@ function sniffImageMime(buf: Buffer, headerType?: string | null): string {
   }
   if (buf.length >= 4 && buf.subarray(0, 3).toString("ascii") === "GIF") {
     return "image/gif";
+  }
+  const cleanHeader = (headerType || "").split(";")[0].trim().toLowerCase();
+  if (cleanHeader.startsWith("image/")) {
+    return cleanHeader === "image/jpg" ? "image/jpeg" : cleanHeader;
   }
   return "image/png";
 }
@@ -264,7 +264,15 @@ async function inlineRemoteImageAsDataUrl(
   reqSignal: AbortSignal
 ): Promise<string> {
   const trimmed = (urlOrData || "").trim();
-  if (!trimmed || trimmed.startsWith("data:image/")) {
+  if (!trimmed) return trimmed;
+  const dataMatch = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([\s\S]+)$/i.exec(trimmed);
+  if (dataMatch) {
+    const cleanB64 = dataMatch[2].replace(/[\r\n\s]+/g, "");
+    const headBuf = Buffer.from(cleanB64.slice(0, 32), "base64");
+    const actualMime = sniffImageMime(headBuf, dataMatch[1]);
+    return `data:${actualMime};base64,${cleanB64}`;
+  }
+  if (trimmed.startsWith("data:image/")) {
     return trimmed;
   }
   if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
@@ -314,7 +322,13 @@ function readDataUrlDimensions(dataUrl?: string) {
   try {
     const dimensions = imageSize(Buffer.from(data, "base64"));
     if (dimensions.width && dimensions.height) {
-      return { width: dimensions.width, height: dimensions.height };
+      const rotated =
+        typeof dimensions.orientation === "number" &&
+        dimensions.orientation >= 5 &&
+        dimensions.orientation <= 8;
+      return rotated
+        ? { width: dimensions.height, height: dimensions.width }
+        : { width: dimensions.width, height: dimensions.height };
     }
   } catch {
     return;
@@ -367,12 +381,14 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
     let endpoint = "/images/generations";
     const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
     let body: FormData | string;
+    const requestLosslessPng = /^gpt-image-/i.test(modelId);
     if (inputs.length > 0) {
       endpoint = "/images/edits";
       const fd = new FormData();
       fd.append("model", modelId);
       fd.append("n", "1");
       if (compileInput.size) fd.append("size", compileInput.size);
+      if (requestLosslessPng) fd.append("output_format", "png");
       fd.append("prompt", buildOpenAiImagesEditPrompt({
         finalPrompt: compiled.finalPrompt,
         hasSource: Boolean(resolvedSource),
@@ -393,6 +409,7 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
         model: modelId,
         prompt: compiled.finalPrompt,
         size: compileInput.size,
+        ...(requestLosslessPng ? { output_format: "png" } : {}),
         n: 1,
       });
     }

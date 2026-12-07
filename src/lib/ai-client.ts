@@ -84,7 +84,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 function compressDataUrlInBrowser(
   dataUrl: string,
   maxSide = 2560,
-  quality = 0.92
+  quality = 0.95
 ): Promise<string> {
   if (typeof document === "undefined" || typeof Image === "undefined") {
     return Promise.resolve(dataUrl);
@@ -141,7 +141,7 @@ export async function ensurePortableImageDataUrl(
 
   const maxSide = options?.maxSide ?? 2560;
   const maxBytes = options?.maxBytes ?? 3.5 * 1024 * 1024;
-  const quality = options?.quality ?? 0.92;
+  const quality = options?.quality ?? 0.95;
 
   if (typeof window === "undefined") {
     return trimmed;

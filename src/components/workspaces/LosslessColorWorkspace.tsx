@@ -48,6 +48,7 @@ import {
   triggerBrowserDownload,
   urlToRawPhotoItem,
 } from "@/lib/idb";
+import { promoteImageUrlToObjectUrl } from "@/lib/image-memory";
 import {
   SAMPLE_STUDIO_ASSETS,
   getDeliveryRevIndex,
@@ -688,7 +689,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
 
           const revPatch = {
             stage: "e3-lossless-color" as const,
-            dataUrl: fullRes.dataUrl,
+            dataUrl: promoteImageUrlToObjectUrl(fullRes.dataUrl),
             width: fullRes.width,
             height: fullRes.height,
             label: `无损调色 (${algoTitle} ${params.intensity}%)`,
@@ -820,7 +821,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
               {
                 maxDim: 4096,
                 outputMime: mime,
-                outputQuality: 0.95,
+                outputQuality: 0.98,
               }
             );
             const ok = await saveDataUrlToDirectory(
@@ -851,7 +852,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
             {
               maxDim: 4096,
               outputMime: mime,
-              outputQuality: 0.95,
+              outputQuality: 0.98,
             }
           );
           const safeBase = entry.title.replace(/[\\/:*?"<>|]+/g, "_") || `photo_${i + 1}`;

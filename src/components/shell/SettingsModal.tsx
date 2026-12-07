@@ -325,18 +325,23 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-[#A4A4AC]">默认导出格式</span>
-                <SegmentedControl<OutputFormatOption>
-                  size="sm"
-                  value={settings.outputFormat}
-                  onChange={(outputFormat) => updateSettings({ outputFormat })}
-                  options={[
-                    { value: "png", label: "PNG" },
-                    { value: "jpg", label: "JPG" },
-                    { value: "webp", label: "WebP" },
-                  ]}
-                />
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#A4A4AC]">默认导出格式</span>
+                  <SegmentedControl<OutputFormatOption>
+                    size="sm"
+                    value={settings.outputFormat}
+                    onChange={(outputFormat) => updateSettings({ outputFormat })}
+                    options={[
+                      { value: "png", label: "PNG 无损" },
+                      { value: "jpg", label: "JPG" },
+                      { value: "webp", label: "WebP" },
+                    ]}
+                  />
+                </div>
+                <p className="text-[10px] leading-relaxed text-[#7E7E86]">
+                  PNG 保留无损原图画质（4K 约 8–15 MB）；JPG / WebP 为有损压缩，文件体积更小。
+                </p>
               </div>
 
               <div className="flex items-center justify-between gap-2">

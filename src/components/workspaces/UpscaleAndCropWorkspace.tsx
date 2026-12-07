@@ -49,6 +49,7 @@ import {
   type GridSlice,
 } from "@/lib/engines";
 import {
+  convertImageUrlToFormatBlob,
   createKadaId,
   fileToRawPhotoItem,
   loadToolOutputPrefs,
@@ -123,42 +124,6 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
-}
-
-async function convertImageUrlToFormatBytes(
-  url: string,
-  format: ExportFormatChoice
-): Promise<Uint8Array> {
-  const targetMime: EngineImageMime =
-    format === "jpg" ? "image/jpeg" : "image/png";
-  if (url.startsWith(`data:${targetMime};`)) {
-    return dataUrlToUint8Array(url);
-  }
-
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new Image();
-    if (!url.startsWith("data:") && !url.startsWith("blob:")) {
-      el.crossOrigin = "anonymous";
-    }
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error("读取图像失败"));
-    el.src = url;
-  });
-
-  const w = img.naturalWidth || img.width || 1024;
-  const h = img.naturalHeight || img.height || 1024;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas 初始化失败");
-  if (format === "jpg") {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, w, h);
-  }
-  ctx.drawImage(img, 0, 0, w, h);
-  const converted = canvas.toDataURL(targetMime, 0.95);
-  return dataUrlToUint8Array(converted);
 }
 
 function deliverableToUpscaleItem(
@@ -645,7 +610,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       for (let i = 0; i < exportList.length; i++) {
         const item = exportList[i];
         const url = item.upscaledUrl || item.sourceUrl;
-        const bytes = await convertImageUrlToFormatBytes(url, upscaleFormat);
+        const fileBlob = await convertImageUrlToFormatBlob(url, upscaleFormat);
         const safeBase =
           item.title.replace(/[\\/:*?"<>|]+/g, "_") || `upscale_${i + 1}`;
         const suffix = item.upscaledUrl ? `_${scaleTier}` : "_原图";
@@ -654,7 +619,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
           fileName = `${safeBase}_${i + 1}${suffix}.${upscaleFormat}`;
         }
         usedNames.add(fileName);
-        zip.file(fileName, bytes);
+        zip.file(fileName, fileBlob, { compression: "STORE" });
       }
 
       const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });

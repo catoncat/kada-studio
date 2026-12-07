@@ -41,11 +41,11 @@ import {
   buildEdgeMapCanvas,
   compositeFaceRestore,
   paintEdgeAwareBrushStroke,
-  type EngineImageMime,
   type FaceRestoreParams,
   type LabDeltaSummary,
 } from "@/lib/engines";
 import { fileToDataUrl } from "@/lib/idb";
+import { promoteImageUrlToObjectUrl } from "@/lib/image-memory";
 
 type FaceInteractTool = "brush" | "erase" | "move";
 
@@ -93,7 +93,6 @@ export function FaceRestoreCanvasTool({
     appendDeliverableRevision,
     rawPool,
     identityCard,
-    settings,
   } = useKadaStore();
 
   const activeRevIdx = getActiveRevIndex(card);
@@ -530,13 +529,7 @@ export function FaceRestoreCanvasTool({
     setSaving(true);
     setErrorMsg("");
     try {
-      const outputMime: EngineImageMime =
-        settings.outputFormat === "jpg"
-          ? "image/jpeg"
-          : settings.outputFormat === "webp"
-            ? "image/webp"
-            : "image/png";
-
+      // Keep revision stack strictly lossless PNG; format conversion only runs at export.
       const fullRes = await compositeFaceRestore({
         originalUrl: effectiveOriginFaceUrl,
         generatedUrl,
@@ -550,13 +543,13 @@ export function FaceRestoreCanvasTool({
         maxDim: 4096,
         cachedOrigImg: origImgRef.current ?? undefined,
         cachedGenImg: genImgRef.current ?? undefined,
-        outputMime,
+        outputMime: "image/png",
       });
 
       appendDeliverableRevision(card.id, {
         stage: "e3-face-restore",
         label: "擦回真脸",
-        dataUrl: fullRes.dataUrl,
+        dataUrl: promoteImageUrlToObjectUrl(fullRes.dataUrl),
         width: fullRes.width,
         height: fullRes.height,
         inputDataUrl: activeRev.dataUrl,

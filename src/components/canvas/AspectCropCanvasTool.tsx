@@ -21,9 +21,9 @@ import {
 } from "@/components/ui/dcc-primitives";
 import {
   cropImageByRect,
-  type EngineImageMime,
   type NormRect,
 } from "@/lib/engines";
+import { promoteImageUrlToObjectUrl } from "@/lib/image-memory";
 
 export type CropPresetId =
   | "free"
@@ -103,7 +103,7 @@ export function AspectCropCanvasTool({
   canvasBgHex,
   onExit,
 }: AspectCropCanvasToolProps): React.JSX.Element {
-  const { appendDeliverableRevision, settings } = useKadaStore();
+  const { appendDeliverableRevision } = useKadaStore();
 
   const activeRev = getActiveRevision(card);
   const imageUrl = activeRev?.dataUrl ?? "";
@@ -396,20 +396,14 @@ export function AspectCropCanvasTool({
     setApplying(true);
     setErrorMsg("");
     try {
-      const outputMime: EngineImageMime =
-        settings.outputFormat === "jpg"
-          ? "image/jpeg"
-          : settings.outputFormat === "webp"
-            ? "image/webp"
-            : "image/png";
-
-      const result = await cropImageByRect(imageUrl, normRect, outputMime, 4096);
+      // Keep revision stack strictly lossless PNG; format conversion only runs at export.
+      const result = await cropImageByRect(imageUrl, normRect, "image/png", 4096);
       const label = preset === "free" ? "自由精裁" : `${preset} 精裁`;
 
       appendDeliverableRevision(card.id, {
         stage: "e3-crop",
         label,
-        dataUrl: result.dataUrl,
+        dataUrl: promoteImageUrlToObjectUrl(result.dataUrl),
         width: result.width,
         height: result.height,
         inputDataUrl: activeRev.dataUrl,

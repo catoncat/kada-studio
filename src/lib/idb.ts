@@ -13,6 +13,8 @@ import {
   type ThemeIntentMode,
 } from "@/types/kada";
 import { ensurePortableImageDataUrl } from "@/lib/ai-client";
+import { computeSafeCanvasSize } from "@/lib/engines/_shared";
+import { resolutionTierForSize } from "@/lib/image-output";
 import {
   dataUrlToBlobSync,
   extractBlobRefId,
@@ -536,11 +538,15 @@ export async function clearDirHandle(accountId: string, slot: DirHandleSlot): Pr
   });
 }
 
+const CURRENT_SETTINGS_VERSION = 3;
+const CURRENT_TOOL_PREFS_VERSION = 2;
+export const LOSSY_EXPORT_QUALITY = 0.98;
+
 export function saveKadaSettings(accountId: string, settings: KadaSettings): void {
   try {
     localStorage.setItem(
       `${SETTINGS_STORAGE_KEY}:${accountId}`,
-      JSON.stringify({ ...settings, settingsVersion: 2 })
+      JSON.stringify({ ...settings, settingsVersion: CURRENT_SETTINGS_VERSION })
     );
   } catch {
     // The working copy remains available if browser storage is full.
@@ -553,28 +559,45 @@ export function loadKadaSettings(accountId: string): KadaSettings {
     const raw = localStorage.getItem(`${SETTINGS_STORAGE_KEY}:${accountId}`);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<KadaSettings>;
-    const legacyDefaultUpgrade =
-      parsed.settingsVersion !== 2 && !parsed.imageOutputSize;
+    const version = typeof parsed.settingsVersion === "number" ? parsed.settingsVersion : 1;
+    const needsV3Upgrade = version < CURRENT_SETTINGS_VERSION;
+    const parsedSize = typeof parsed.imageOutputSize === "string" ? parsed.imageOutputSize : undefined;
+    const parsedSizeTier = resolutionTierForSize(parsedSize);
+
+    // v3 migration: ensure all legacy users (including accounts previously stamped v2
+    // while still pinned to a pre-4K 2K/1K imageOutputSize or lossy JPG export format)
+    // move cleanly onto lossless 4K PNG defaults. Subsequent user choices persist in v3.
     const ratio =
-      legacyDefaultUpgrade && parsed.ratio === "3:4"
+      version < 2 && !parsedSize && parsed.ratio === "3:4"
         ? fallback.ratio
         : parsed.ratio ?? fallback.ratio;
-    const resolution =
-      legacyDefaultUpgrade && (!parsed.resolution || parsed.resolution === "2K")
-        ? fallback.resolution
-        : parsed.resolution ?? fallback.resolution;
+    const imageOutputSize =
+      needsV3Upgrade && parsedSize && parsedSizeTier !== "4K"
+        ? undefined
+        : parsedSize;
+    const resolution = needsV3Upgrade
+      ? "4K"
+      : parsed.resolution ?? fallback.resolution;
+    const outputFormat: OutputFormatOption = needsV3Upgrade
+      ? fallback.outputFormat
+      : parsed.outputFormat === "png" ||
+          parsed.outputFormat === "jpg" ||
+          parsed.outputFormat === "webp"
+        ? parsed.outputFormat
+        : fallback.outputFormat;
+
     const loaded: KadaSettings = {
       imageModelId: typeof parsed.imageModelId === "string" ? parsed.imageModelId : fallback.imageModelId,
       concurrency: Math.max(1, Math.min(6, Math.round(Number(parsed.concurrency) || fallback.concurrency))),
       ratio,
-      imageOutputSize: typeof parsed.imageOutputSize === "string" ? parsed.imageOutputSize : undefined,
+      imageOutputSize,
       resolution,
-      outputFormat: parsed.outputFormat ?? fallback.outputFormat,
+      outputFormat,
       canvasBg: parsed.canvasBg ?? fallback.canvasBg,
       autoSaveToDisk: parsed.autoSaveToDisk ?? fallback.autoSaveToDisk,
-      settingsVersion: 2,
+      settingsVersion: CURRENT_SETTINGS_VERSION,
     };
-    if (parsed.settingsVersion !== 2) {
+    if (needsV3Upgrade) {
       saveKadaSettings(accountId, loaded);
     }
     return loaded;
@@ -585,18 +608,41 @@ export function loadKadaSettings(accountId: string): KadaSettings {
 
 export function saveToolOutputPrefs<T>(accountId: string, toolKey: string, value: T): void {
   try {
-    localStorage.setItem(`kada_tool_output_${toolKey}:${accountId}`, JSON.stringify(value));
+    localStorage.setItem(
+      `kada_tool_output_${toolKey}:${accountId}`,
+      JSON.stringify({ ...value, prefsVersion: CURRENT_TOOL_PREFS_VERSION })
+    );
   } catch {
     // Ignore storage quota errors.
   }
 }
 
-export function loadToolOutputPrefs<T>(accountId: string, toolKey: string, fallback: T): T {
+export function loadToolOutputPrefs<T extends { imageOutputSize?: string; resolution?: string }>(
+  accountId: string,
+  toolKey: string,
+  fallback: T
+): T {
   try {
     const raw = localStorage.getItem(`kada_tool_output_${toolKey}:${accountId}`);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<T>;
-    return parsed && typeof parsed === "object" ? { ...fallback, ...parsed } : fallback;
+    const parsed = JSON.parse(raw) as Partial<T> & { prefsVersion?: number };
+    if (!parsed || typeof parsed !== "object") return fallback;
+    const { prefsVersion, ...rest } = parsed;
+    const merged = { ...fallback, ...rest } as T;
+    if (prefsVersion !== CURRENT_TOOL_PREFS_VERSION) {
+      const sizeTier = resolutionTierForSize(merged.imageOutputSize);
+      const upgraded: T = {
+        ...merged,
+        imageOutputSize:
+          merged.imageOutputSize && sizeTier !== "4K"
+            ? undefined
+            : merged.imageOutputSize,
+        resolution: "4K",
+      };
+      saveToolOutputPrefs(accountId, toolKey, upgraded);
+      return upgraded;
+    }
+    return merged;
   } catch {
     return fallback;
   }
@@ -723,8 +769,8 @@ export async function listImageFilesInDirectory(
   return files;
 }
 
-async function convertDataUrlToBlob(
-  dataUrl: string,
+export async function convertImageUrlToFormatBlob(
+  srcUrl: string,
   format?: OutputFormatOption
 ): Promise<Blob> {
   if (
@@ -732,7 +778,7 @@ async function convertDataUrlToBlob(
     typeof document === "undefined" ||
     typeof Image === "undefined"
   ) {
-    const res = await fetch(dataUrl);
+    const res = await fetch(srcUrl);
     return await res.blob();
   }
 
@@ -743,13 +789,13 @@ async function convertDataUrlToBlob(
         ? "image/webp"
         : "image/png";
 
-  if (dataUrl.startsWith(`data:${targetMime};`)) {
-    const res = await fetch(dataUrl);
+  if (srcUrl.startsWith(`data:${targetMime};`)) {
+    const res = await fetch(srcUrl);
     return await res.blob();
   }
 
-  if (dataUrl.startsWith("blob:")) {
-    const res = await fetch(dataUrl);
+  if (srcUrl.startsWith("blob:")) {
+    const res = await fetch(srcUrl);
     const sourceBlob = await res.blob();
     if (sourceBlob.type === targetMime) {
       return sourceBlob;
@@ -758,10 +804,13 @@ async function convertDataUrlToBlob(
 
   return new Promise<Blob>((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = "anonymous";
+    if (!srcUrl.startsWith("data:") && !srcUrl.startsWith("blob:")) {
+      img.crossOrigin = "anonymous";
+    }
     img.onload = () => {
-      const w = img.naturalWidth || img.width || 1024;
-      const h = img.naturalHeight || img.height || 1024;
+      const natW = Math.max(1, img.naturalWidth || img.width || 1024);
+      const natH = Math.max(1, img.naturalHeight || img.height || 1024);
+      const { width: w, height: h } = computeSafeCanvasSize(natW, natH, 4096);
       const canvas = document.createElement("canvas");
       canvas.width = w;
       canvas.height = h;
@@ -783,11 +832,11 @@ async function convertDataUrlToBlob(
           else reject(new Error("编码输出图像失败"));
         },
         targetMime,
-        0.95
+        LOSSY_EXPORT_QUALITY
       );
     };
     img.onerror = () => reject(new Error("加载待导出图像失败"));
-    img.src = dataUrl;
+    img.src = srcUrl;
   });
 }
 
@@ -808,7 +857,7 @@ export async function saveDataUrlToDirectory(
   try {
     const permitted = await verifyDirectoryPermission(dirHandle, true);
     if (!permitted) return false;
-    const blob = await convertDataUrlToBlob(dataUrl, format);
+    const blob = await convertImageUrlToFormatBlob(dataUrl, format);
     const safeName = sanitizeFileName(filename, format);
     const fileHandle = await dirHandle.getFileHandle(safeName, { create: true });
     const writable = await fileHandle.createWritable();

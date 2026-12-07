@@ -41,6 +41,16 @@ import {
   buildLocalEditStructuredPrompt,
 } from "@/lib/prompt-compiler";
 import { executeKadaGenerate } from "@/lib/ai-client";
+import { releaseCanvas } from "@/lib/image-memory";
+import {
+  buildRegionPrompt,
+  composeRegionEdit,
+  prepareRegionEdit,
+} from "@/lib/engines/region-edit";
+import {
+  notifyGenerationComplete,
+  unlockNotifyAudio,
+} from "@/lib/workbench-notify";
 import {
   createKadaId,
   fileToDataUrl,
@@ -256,6 +266,10 @@ export function LocalInpaintCanvasTool({
   const activeRev = getActiveRevision(card);
   const baseImageUrl = activeRev?.dataUrl ?? "";
 
+  const [inpaintMode, setInpaintMode] = useState<"strict-mask" | "multi-mark">(
+    () => (card.sourceWorkspace === "layout-studio" ? "strict-mask" : "multi-mark")
+  );
+  const [strictInstruction, setStrictInstruction] = useState<string>("");
   const [annotateTool, setAnnotateTool] =
     useState<LocalEditAnnotateTool>("brush");
   const [activeSlot, setActiveSlot] = useState<number>(1);
@@ -486,16 +500,179 @@ export function LocalInpaintCanvasTool({
     ctx.fillRect(0, 0, gw, gh);
     ctx.drawImage(baseImg, 0, 0, gw, gh);
     drawStrokesAndBadges(ctx, gw, gh, strokes);
-    return off.toDataURL("image/jpeg", 0.92);
+    const out = off.toDataURL("image/jpeg", 0.92);
+    releaseCanvas(off);
+    return out;
+  };
+
+  const buildAlphaMaskDataUrl = (): string => {
+    const baseImg = baseImgRef.current;
+    if (!baseImg) throw new Error("底图尚未就绪");
+    const natW = Math.max(1, baseImg.naturalWidth || imgSize.w);
+    const natH = Math.max(1, baseImg.naturalHeight || imgSize.h);
+    const minSide = Math.min(natW, natH);
+    const maskCanvas = document.createElement("canvas");
+    maskCanvas.width = natW;
+    maskCanvas.height = natH;
+    try {
+      const ctx = maskCanvas.getContext("2d");
+      if (!ctx) throw new Error("生成选区蒙版 Canvas 失败");
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, natW, natH);
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "#000000";
+      ctx.strokeStyle = "#000000";
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      let paintedCount = 0;
+      for (const stroke of strokes) {
+        if (stroke.points.length === 0 || stroke.tool === "arrow") continue;
+        paintedCount++;
+        if (stroke.tool === "rect" && stroke.points.length >= 2) {
+          const p0 = stroke.points[0];
+          const p1 = stroke.points[stroke.points.length - 1];
+          ctx.fillRect(
+            Math.min(p0.x, p1.x) * natW,
+            Math.min(p0.y, p1.y) * natH,
+            Math.abs(p1.x - p0.x) * natW,
+            Math.abs(p1.y - p0.y) * natH
+          );
+        } else if (stroke.tool === "circle" && stroke.points.length >= 2) {
+          const p0 = stroke.points[0];
+          const p1 = stroke.points[stroke.points.length - 1];
+          ctx.beginPath();
+          ctx.ellipse(
+            ((p0.x + p1.x) / 2) * natW,
+            ((p0.y + p1.y) / 2) * natH,
+            Math.max(4, (Math.abs(p1.x - p0.x) * natW) / 2),
+            Math.max(4, (Math.abs(p1.y - p0.y) * natH) / 2),
+            0,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        } else {
+          const lineW = Math.max(4, Math.round(minSide * stroke.brushWidthRatio));
+          ctx.lineWidth = lineW;
+          if (stroke.points.length === 1) {
+            ctx.beginPath();
+            ctx.arc(
+              stroke.points[0].x * natW,
+              stroke.points[0].y * natH,
+              lineW / 2,
+              0,
+              Math.PI * 2
+            );
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(stroke.points[0].x * natW, stroke.points[0].y * natH);
+            for (let i = 1; i < stroke.points.length; i++) {
+              ctx.lineTo(stroke.points[i].x * natW, stroke.points[i].y * natH);
+            }
+            ctx.stroke();
+          }
+        }
+      }
+      if (paintedCount === 0) {
+        throw new Error(
+          "严守区外模式请使用画笔涂抹、矩形或圆形完整覆盖需要修改的区域（不支持单独箭头）。"
+        );
+      }
+      ctx.globalCompositeOperation = "source-over";
+      return maskCanvas.toDataURL("image/png");
+    } finally {
+      releaseCanvas(maskCanvas);
+    }
   };
 
   const handleExecuteInpaint = async () => {
     if (!activeRev || !baseImageUrl) return;
     if (activeMarkIndices.length === 0) {
-      setErrorMsg("请先在画布上用 #1 / #2 / #3 画笔或矩形框圈出需要局部重绘的部位");
+      setErrorMsg("请先在画布上用画笔、矩形或圆形圈出需要局部重绘的部位");
       return;
     }
 
+    if (inpaintMode === "strict-mask") {
+      const mergedInstruction = (
+        strictInstruction.trim() ||
+        activeMarkIndices
+          .map((idx) => (instructions[idx] || "").trim())
+          .filter(Boolean)
+          .join("；")
+      ).trim();
+      if (!mergedInstruction) {
+        setErrorMsg("请写一句具体的局部修改要求（例如：删除右下角小人并用背景自然填补）。");
+        return;
+      }
+
+      unlockNotifyAudio();
+      setElapsedSec(0);
+      setRunning(true);
+      setErrorMsg("");
+      const controller = new AbortController();
+      abortRef.current = controller;
+      try {
+        const maskDataUrl = buildAlphaMaskDataUrl();
+        const prepared = await prepareRegionEdit(baseImageUrl, maskDataUrl, {
+          signal: controller.signal,
+        });
+        const regionPrompt = buildRegionPrompt(mergedInstruction, prepared.plan);
+        const res = await executeKadaGenerate(
+          {
+            mode: "region-crop-edit",
+            sourceDataUrl: prepared.image,
+            prompt: regionPrompt,
+            ratio: "auto",
+            modelId: settings.imageModelId,
+            signal: controller.signal,
+          },
+          settings
+        );
+        if (controller.signal.aborted) return;
+        if (!res.success || !res.resultUrl) {
+          throw new Error(res.error || "局部回贴未返回图像，请检查 AI 网关设置");
+        }
+        const compositedUrl = await composeRegionEdit(prepared, res.resultUrl, {
+          signal: controller.signal,
+          featherRadius: 6,
+        });
+        if (controller.signal.aborted) return;
+        appendDeliverableRevision(card.id, {
+          stage: "e1-inpaint",
+          label: "局部回贴",
+          dataUrl: compositedUrl,
+          width: prepared.plan.sourceWidth,
+          height: prepared.plan.sourceHeight,
+          inputDataUrl: activeRev.dataUrl,
+          parentRevId: activeRev.revId,
+          recipe: {
+            workspace: card.sourceWorkspace,
+            mode: "region-crop-edit",
+            modelId: res.model,
+            prompt: res.finalPrompt,
+            ratio: "auto",
+            resolution: settings.resolution,
+          },
+        });
+        notifyGenerationComplete(accountId, "局部回贴已完成");
+        toast.success("已完成局部回贴（未涂抹区域像素 100% 原样保留）");
+        onExit();
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setErrorMsg(
+            err instanceof Error ? err.message : "局部回贴请求失败"
+          );
+        }
+      } finally {
+        abortRef.current = null;
+        setRunning(false);
+      }
+      return;
+    }
+
+    unlockNotifyAudio();
     setElapsedSec(0);
     setRunning(true);
     setErrorMsg("");
@@ -604,6 +781,7 @@ export function LocalInpaintCanvasTool({
         },
       });
       toast.success("已完成局部重绘并保存为新修订版本");
+      notifyGenerationComplete(accountId, "局部重绘已完成");
       onExit();
     } catch (err) {
       if (!controller.signal.aborted) {
@@ -762,7 +940,11 @@ export function LocalInpaintCanvasTool({
         <div className="flex h-[28px] items-center justify-between border-b border-[#0B0B0C] bg-[#18181A] px-2.5">
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#DCDCE0]">
             <Wand2 className="h-3.5 w-3.5 text-[#C89352]" />
-            <span>局部重绘 (多编号导航)</span>
+            <span>
+              {inpaintMode === "strict-mask"
+                ? "局部重绘 (严守区外回贴)"
+                : "局部重绘 (多编号导航)"}
+            </span>
           </div>
           <button
             type="button"
@@ -778,6 +960,30 @@ export function LocalInpaintCanvasTool({
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto">
+          <PanelSection title="重绘模式" defaultOpen>
+            <SegmentedControl<"strict-mask" | "multi-mark">
+              fullWidth
+              size="xs"
+              value={inpaintMode}
+              onChange={(mode) => {
+                setInpaintMode(mode);
+                setErrorMsg("");
+                if (mode === "strict-mask" && annotateTool === "arrow") {
+                  setAnnotateTool("brush");
+                }
+              }}
+              options={[
+                { value: "strict-mask", label: "严守区外(回贴)" },
+                { value: "multi-mark", label: "多点标注(整图)" },
+              ]}
+            />
+            <p className="mt-1 text-[10px] leading-relaxed text-[#7E7E86]">
+              {inpaintMode === "strict-mask"
+                ? "自动裁切小选区并羽化合回原图，未涂抹区域像素 100% 零改动（推荐特色版修单张脸/删小图）。"
+                : "发原图+彩色编号导航图给模型整图重绘，支持多处不同指令与局部参考物融合。"}
+            </p>
+          </PanelSection>
+
           {annotateTool === "brush" && (
             <PanelSection title="标注笔触粗细" defaultOpen>
               <ScrubSlider
@@ -793,6 +999,44 @@ export function LocalInpaintCanvasTool({
             </PanelSection>
           )}
 
+          {inpaintMode === "strict-mask" ? (
+            <PanelSection
+              title="选区修改要求"
+              badge={strokes.length > 0 ? `${strokes.length} 笔` : "待涂抹"}
+              defaultOpen
+            >
+              <div className="space-y-2">
+                <textarea
+                  rows={4}
+                  value={strictInstruction}
+                  onChange={(e) => setStrictInstruction(e.target.value)}
+                  placeholder="例如：把右下角孩子的动作改为坐姿，或完整删除涂抹处的小图并用背景自然填补。"
+                  className="w-full resize-y rounded-[2px] border border-[#262629] bg-[#0E0E10] p-2 text-[11px] leading-relaxed text-[#E4E4E8] placeholder:text-[#585860] focus:border-[#C89352] focus:outline-none"
+                />
+                <div className="space-y-1">
+                  <span className="block text-[10px] text-[#7E7E86]">
+                    点击快捷填入：
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {QUICK_REPAIR_SNIPPETS.map((snippet) => (
+                      <button
+                        key={snippet}
+                        type="button"
+                        onClick={() => setStrictInstruction(snippet)}
+                        className="rounded-[2px] border border-[#262629] bg-[#131315] px-1.5 py-[2px] text-left text-[10px] text-[#9E9EA6] hover:border-[#3A3A40] hover:text-[#E4E4E8]"
+                      >
+                        {snippet.slice(0, 10)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-[10px] leading-relaxed text-[#7E7E86]">
+                  请完整涂满需要改动的目标；若模型返回透明空洞、画幅漂移或几乎无变化，会自动拦截并保留原版。
+                </p>
+              </div>
+            </PanelSection>
+          ) : (
+            <>
           {/* Numbered Instructions List */}
           <PanelSection
             title="编号修改指令清单"
@@ -1033,6 +1277,8 @@ export function LocalInpaintCanvasTool({
               </div>
             </div>
           </PanelSection>
+            </>
+          )}
 
           {errorMsg && (
             <div className="m-2.5 rounded-[2px] border border-[#613034] bg-[#2A1618] px-2 py-1.5 text-[11px] text-[#F0A0A4]">
@@ -1064,7 +1310,7 @@ export function LocalInpaintCanvasTool({
                 icon={<Play className="h-3 w-3" />}
                 className="flex-1"
               >
-                执行局部重绘
+                {inpaintMode === "strict-mask" ? "执行局部回贴" : "执行局部重绘"}
               </DccButton>
             </>
           )}

@@ -45,6 +45,10 @@ import {
   type WorkspaceId,
 } from "@/types/kada";
 import {
+  notifyGenerationComplete,
+  unlockNotifyAudio,
+} from "@/lib/workbench-notify";
+import {
   clearDirHandle,
   clearKadaSession,
   createKadaId,
@@ -1867,6 +1871,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
     ): Promise<DeliverableCard[]> => {
       if (tasks.length === 0) return [];
 
+      unlockNotifyAudio();
       const generationSettings = settingsRef.current;
       const jobEpoch = sessionEpochRef.current;
       const batchController = new AbortController();
@@ -2121,11 +2126,17 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
         setActiveDeliverableId(producedCards[0].id);
         setCanvasViewModeState(producedCards.length > 1 ? "grid" : "loupe");
         setStageSourceMode("deliverables");
+        const summary =
+          producedCards.length === 1
+            ? `${producedCards[0].title} 已完成`
+            : `已完成 ${producedCards.length} 张成片`;
+        notifyGenerationComplete(accountId, summary);
       }
 
       return producedCards;
     },
     [
+      accountId,
       acquireWorkerSlot,
       addDeliverable,
       appendRevisionAndGetCard,

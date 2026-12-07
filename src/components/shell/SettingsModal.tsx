@@ -22,6 +22,7 @@ import {
   PanelSection,
   SegmentedControl,
 } from "@/components/ui/dcc-primitives";
+import { NotifyPreferencesSection } from "./NotifyPreferencesSection";
 
 export interface SettingsModalProps {
   open: boolean;
@@ -42,6 +43,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
 function SettingsModalContent({ onClose }: { onClose: () => void }) {
   const {
+    accountId,
     settings,
     updateSettings,
     resetSettings,
@@ -359,6 +361,8 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
               </div>
             </div>
           </PanelSection>
+
+          <NotifyPreferencesSection accountId={accountId} />
         </div>
 
         {/* Modal Footer */}

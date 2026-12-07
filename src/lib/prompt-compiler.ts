@@ -103,7 +103,7 @@ export function isOpenAiImagesModel(modelId?: string): boolean {
     /^(gpt-image|dall-e|flux|sdxl|stable-diffusion|ideogram|recraft|imagen|cogview|wanx|seedream|doubao-seedream)/i.test(
       id
     ) ||
-    /(?:^|\/)(?:flux|kolors|qwen-image|stable-diffusion|sdxl|hunyuan-image)/i.test(
+    /(?:^|\/)(?:gpt-image|flux|kolors|qwen-image|stable-diffusion|sdxl|hunyuan-image)/i.test(
       id
     )
   );
@@ -136,6 +136,15 @@ export function buildOpenAiImagesEditPrompt(options: {
   const { finalPrompt, hasSource, refCount, mode, isLocalEdit } = options;
   const total = (hasSource ? 1 : 0) + refCount;
   if (total === 0) return finalPrompt;
+
+  if (
+    mode === "special-layout" ||
+    mode === "layout-copy-edit" ||
+    mode === "layout-palette-edit" ||
+    mode === "region-crop-edit"
+  ) {
+    return finalPrompt;
+  }
 
   if (mode === "sample-replication" && hasSource && refCount > 0) {
     const refRange = refCount === 1 ? "第2张图" : `第2..${1 + refCount}张图`;
@@ -422,7 +431,15 @@ export function compileGenerationMessages(
       ? buildSampleReplicationPrompt(hasSource, cleanRefs.length, referenceLabels)
       : MODE_SYSTEM_PROMPTS[mode];
 
-  if (modePrompt) {
+  const isSelfContainedStructuredMode =
+    mode === "special-layout" ||
+    mode === "layout-copy-edit" ||
+    mode === "layout-palette-edit" ||
+    mode === "region-crop-edit";
+
+  if (isSelfContainedStructuredMode) {
+    // 特色排版、改文案、调配色与本地坐标裁切编辑自带精确的 1-based 图片角色与约束说明
+  } else if (modePrompt) {
     instructionParts.push(modePrompt);
   } else if (isLocalEdit) {
     instructionParts.push(
@@ -488,13 +505,15 @@ export function compileGenerationMessages(
     instructionParts.push(...hdClauses);
   }
 
-  if (ratio && ratio !== "auto") {
-    instructionParts.push(`输出画幅比例：${ratio}。`);
-  }
-  if (size) {
-    instructionParts.push(`输出像素尺寸：${size}。`);
-  } else if (resolution) {
-    instructionParts.push(`目标清晰度：${resolution}。`);
+  if (mode !== "region-crop-edit") {
+    if (ratio && ratio !== "auto") {
+      instructionParts.push(`输出画幅比例：${ratio}。`);
+    }
+    if (size) {
+      instructionParts.push(`输出像素尺寸：${size}。`);
+    } else if (resolution) {
+      instructionParts.push(`目标清晰度：${resolution}。`);
+    }
   }
 
   const finalPrompt = instructionParts.join("\n");

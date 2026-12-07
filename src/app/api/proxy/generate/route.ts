@@ -13,6 +13,7 @@ import { getAccount, type Account } from "@/lib/server/accounts";
 import { apiError, jsonObject, RequestInputError } from "@/lib/server/http";
 import { withUsage } from "@/lib/server/model-usage";
 import { findModel, type UpstreamModel } from "@/lib/server/models";
+import { readSharedLayoutTemplateFile } from "@/lib/server/layout-templates";
 import {
   buildOpenAiImagesEditPrompt,
   compileGenerationMessages,
@@ -187,15 +188,30 @@ async function resolveStaticAssetToDataUrl(urlOrData?: string): Promise<string> 
   if (trimmed.startsWith("data:image/")) {
     return trimmed;
   }
+  const sharedMatch = /^\/api\/layout-refs\/([a-f0-9-]{36})$/i.exec(
+    trimmed.split("?")[0]
+  );
+  if (sharedMatch) {
+    const file = await readSharedLayoutTemplateFile(sharedMatch[1]);
+    if (!file) throw new InvalidStaticAssetError("共享特色版模板不存在或已被删除");
+    return `data:${file.mime};base64,${file.buffer.toString("base64")}`;
+  }
   if (
     trimmed.startsWith("/preset-assets/") ||
-    trimmed.startsWith("/test-samples/")
+    trimmed.startsWith("/test-samples/") ||
+    trimmed.startsWith("/layout-refs/")
   ) {
-    const cleanPath = trimmed.split("?")[0];
+    let cleanPath: string;
+    try {
+      cleanPath = decodeURIComponent(trimmed.split("?")[0]);
+    } catch {
+      throw new InvalidStaticAssetError("非法的本地静态资源路径");
+    }
     const publicDir = path.resolve(process.cwd(), "public");
     const allowedRoots = [
       path.join(publicDir, "preset-assets") + path.sep,
       path.join(publicDir, "test-samples") + path.sep,
+      path.join(publicDir, "layout-refs") + path.sep,
     ];
     const absPath = path.resolve(publicDir, "." + cleanPath);
     if (!allowedRoots.some((root) => absPath.startsWith(root))) {
@@ -326,6 +342,9 @@ function resolveOutput(
   model: UpstreamModel,
   referenceImageDataUrl?: string,
 ) {
+  if (input.mode === "region-crop-edit") {
+    return { ratio: "auto", size: undefined };
+  }
   const ratio = input.ratio || "auto";
   const allowed = model.outputSizes ?? [];
   const tier =
@@ -361,7 +380,8 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
   const { account, model, resolvedSource, resolvedRefs, compiled, compileInput, reqSignal } = options;
   const { modelId, baseUrl, apiKey } = model;
   const inputs = [resolvedSource, ...resolvedRefs].filter(Boolean);
-  const { signal, cleanup } = createCombinedSignal(reqSignal, 180_000);
+  const timeoutMs = compileInput.mode === "special-layout" ? 300_000 : 180_000;
+  const { signal, cleanup } = createCombinedSignal(reqSignal, timeoutMs);
 
   try {
     let endpoint = "/images/generations";
@@ -372,6 +392,10 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
       const fd = new FormData();
       fd.append("model", modelId);
       fd.append("n", "1");
+      if (compileInput.mode === "region-crop-edit") {
+        fd.set("background", "opaque");
+        fd.set("output_format", "png");
+      }
       if (compileInput.size) fd.append("size", compileInput.size);
       fd.append("prompt", buildOpenAiImagesEditPrompt({
         finalPrompt: compiled.finalPrompt,
@@ -444,7 +468,8 @@ function upstreamFailure(response: Response, rawText: string): UpstreamAttemptRe
 
 async function callChatCompletionsUpstream(options: ImageCall): Promise<UpstreamAttemptResult> {
   const { account, model, compiled, compileInput, reqSignal } = options;
-  const { signal, cleanup } = createCombinedSignal(reqSignal, 180_000);
+  const timeoutMs = compileInput.mode === "special-layout" ? 300_000 : 180_000;
+  const { signal, cleanup } = createCombinedSignal(reqSignal, timeoutMs);
   try {
     return await withUsage<UpstreamAttemptResult>(account, model, async (meter) => {
       const upstreamRes = await fetch(`${model.baseUrl}/chat/completions`, {

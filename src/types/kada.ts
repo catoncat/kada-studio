@@ -3,7 +3,8 @@ export type WorkspaceId =
   | "replicate"
   | "creative"
   | "color"
-  | "upscale-crop";
+  | "upscale-crop"
+  | "layout-studio";
 
 export type ThemeIntentMode =
   | "smart-blend"
@@ -87,6 +88,12 @@ export const WORKSPACE_ITEMS: WorkspaceDescriptor[] = [
     shortDesc: "2x/4K 超清重绘与 2×2~5×5 宫格自动切片",
     shortcut: "5",
   },
+  {
+    id: "layout-studio",
+    label: "特色排版",
+    shortDesc: "1–5张娃照 × 2:1跨页版式 × 迁移参考，一键出多美姿与文案特色版",
+    shortcut: "6",
+  },
 ];
 
 export interface ThemeIntentDescriptor {
@@ -132,6 +139,7 @@ export const ASPECT_RATIO_OPTIONS: { value: AspectRatioOption; label: string }[]
   { value: "1:1", label: "1:1 方画幅" },
   { value: "9:16", label: "9:16 全屏竖版" },
   { value: "16:9", label: "16:9 电影宽幅" },
+  { value: "2:1", label: "2:1 相册跨页" },
 ];
 
 export const RESOLUTION_OPTIONS: { value: ResolutionOption; label: string }[] = [
@@ -207,6 +215,7 @@ export type RevisionStage =
   | "e1-gen"
   | "e3-face-restore"
   | "e1-inpaint"
+  | "e1-layout-edit"
   | "e3-lossless-color"
   | "e1-upscale"
   | "e3-crop";

@@ -401,7 +401,7 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
     let endpoint = "/images/generations";
     const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
     let body: FormData | string;
-    const requestLosslessPng = /^gpt-image-/i.test(modelId);
+    const requestLosslessPng = /(?:^|\/)gpt-image-/i.test(modelId);
     if (inputs.length > 0) {
       endpoint = "/images/edits";
       const fd = new FormData();
@@ -412,7 +412,7 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
         fd.set("output_format", "png");
       }
       if (compileInput.size) fd.append("size", compileInput.size);
-      if (requestLosslessPng) fd.append("output_format", "png");
+      if (requestLosslessPng) fd.set("output_format", "png");
       fd.append("prompt", buildOpenAiImagesEditPrompt({
         finalPrompt: compiled.finalPrompt,
         hasSource: Boolean(resolvedSource),

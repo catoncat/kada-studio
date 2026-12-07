@@ -70,7 +70,7 @@ export function KadaStatusBar() {
       {/* Right shortcut quick-reference */}
       <div className="hidden lg:flex shrink-0 items-center pl-4">
         <span className="dcc-mono whitespace-nowrap text-[11px] text-[#686870]">
-          Alt+1~5 切工序  ·  G 网格  ·  E 单张  ·  \ 对比  ·  F 擦脸  ·  ⌘, 设置
+          Alt+1~6 切工序  ·  G 网格  ·  E 单张  ·  \ 对比  ·  F 擦脸  ·  ⌘, 设置
         </span>
       </div>
     </footer>

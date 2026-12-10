@@ -1,11 +1,17 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
 import type { RawPhotoItem } from "@/types/kada";
 import { DccButton } from "@/components/ui/dcc-primitives";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
+import {
+  isEditableEventTarget,
+  isSelectAllShortcut,
+  useListMultiSelect,
+  useModifierLabels,
+} from "@/lib/multi-select";
 
 export interface LayoutRawPickerModalProps {
   open: boolean;
@@ -40,31 +46,39 @@ function LayoutRawPickerModalContent({
       .slice(0, multiple ? maxSelect : 1)
       .map((r) => r.id)
   );
+  const modLabels = useModifierLabels();
+  const orderedIds = useMemo(() => rawPool.map((r) => r.id), [rawPool]);
+  const rawPickerMultiSelect = useListMultiSelect({
+    orderedIds,
+    selectedIds,
+    onChange: setSelectedIds,
+    maxSelect: multiple ? maxSelect : 1,
+    plainClickBehavior: multiple ? "toggle" : "replace",
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
+        return;
+      }
+      if (
+        multiple &&
+        isSelectAllShortcut(e) &&
+        !isEditableEventTarget(e.target) &&
+        orderedIds.length > 0
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        rawPickerMultiSelect.selectAll();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose, multiple, orderedIds.length, rawPickerMultiSelect]);
 
   if (typeof document === "undefined") return null;
-
-  const toggle = (id: string) => {
-    if (!multiple) {
-      setSelectedIds([id]);
-      return;
-    }
-    setSelectedIds((prev) => {
-      if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (prev.length >= maxSelect) return prev;
-      return [...prev, id];
-    });
-  };
 
   const handleConfirm = () => {
     const picked = selectedIds
@@ -122,7 +136,13 @@ function LayoutRawPickerModalContent({
                     key={item.id}
                     type="button"
                     disabled={disabled}
-                    onClick={() => toggle(item.id)}
+                    onClick={(e) => {
+                      if (!multiple) {
+                        setSelectedIds([item.id]);
+                        return;
+                      }
+                      rawPickerMultiSelect.handleItemClick(item.id, e);
+                    }}
                     className={`group relative flex flex-col overflow-hidden rounded-[2px] border bg-[#111113] text-left transition-colors ${
                       checked
                         ? "border-[#C89352] shadow-[0_0_0_1px_rgba(200,147,82,0.45)]"
@@ -159,7 +179,7 @@ function LayoutRawPickerModalContent({
         <div className="flex h-[38px] shrink-0 items-center justify-between border-t border-[#0B0B0C] bg-[#1B1B1D] px-3">
           <span className="dcc-mono text-[10px] text-[#8E8E96]">
             已选 {selectedIds.length}
-            {multiple ? ` / ${maxSelect}` : " 张"}
+            {multiple ? ` / ${maxSelect} · Shift 连选 · ${modLabels.selectAll} 全选` : " 张"}
           </span>
           <div className="flex items-center gap-1.5">
             <DccButton variant="ghost" size="xs" onClick={onClose}>

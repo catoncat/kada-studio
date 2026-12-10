@@ -62,6 +62,13 @@ import {
   type DccContextMenuEntry,
 } from "@/components/ui/dcc-primitives";
 import { StudioReviewStage } from "@/components/canvas/StudioReviewStage";
+import {
+  hasOpenOverlay,
+  isEditableEventTarget,
+  isSelectAllShortcut,
+  useListMultiSelect,
+  useModifierLabels,
+} from "@/lib/multi-select";
 
 /* -------------------------------------------------------------------------- */
 /* Constants & Local Types                                                    */
@@ -223,6 +230,7 @@ function buildFinalPrompt(basePrompt: string, extraInstruction: string): string 
 
 export function ThemeProductionWorkspace(): React.JSX.Element {
   const {
+    activeWorkspace,
     settings,
     stageSourceMode,
     setStageSourceMode,
@@ -231,8 +239,6 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     rawPool,
     selectedRawIds,
     setSelectedRawIds,
-    selectSingleRawPhoto,
-    toggleSelectRawPhoto,
     addRawPhotos,
     removeRawPhoto,
     clearRawPhotos,
@@ -599,6 +605,75 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       visibleRawPool.every((item) => selectedRawIds.includes(item.id)),
     [visibleRawPool, selectedRawIds]
   );
+
+  const modLabels = useModifierLabels();
+  const visibleRawIds = useMemo(
+    () => visibleRawPool.map((p) => p.id),
+    [visibleRawPool]
+  );
+
+  const handleRawSelectionChange = useCallback(
+    (nextIds: string[]) => {
+      setSelectedRawIds(nextIds);
+      setStageSourceMode("preview");
+    },
+    [setSelectedRawIds, setStageSourceMode]
+  );
+
+  const rawMultiSelect = useListMultiSelect({
+    orderedIds: visibleRawIds,
+    selectedIds: selectedRawIds,
+    onChange: handleRawSelectionChange,
+    minSelected: rawPool.length > 0 ? 1 : 0,
+    fallbackAnchorId: selectedRawIds[selectedRawIds.length - 1] ?? visibleRawIds[0] ?? null,
+    plainClickBehavior: "replace",
+  });
+
+  useEffect(() => {
+    if (
+      activeWorkspace !== "theme" ||
+      isViewingDeliverable ||
+      visibleRawIds.length === 0
+    ) {
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        Boolean(contextMenu) ||
+        isEditableEventTarget(e.target) ||
+        hasOpenOverlay()
+      ) {
+        return;
+      }
+      if (isSelectAllShortcut(e)) {
+        e.preventDefault();
+        rawMultiSelect.selectAll();
+        return;
+      }
+      if (e.key === "Escape" && selectedRawIds.length > 1) {
+        e.preventDefault();
+        const anchorId =
+          rawMultiSelect.anchorIdRef.current &&
+          visibleRawIds.includes(rawMultiSelect.anchorIdRef.current)
+            ? rawMultiSelect.anchorIdRef.current
+            : (selectedRawIds[0] ?? visibleRawIds[0]);
+        if (anchorId) {
+          rawMultiSelect.setAnchor(anchorId, []);
+          setSelectedRawIds([anchorId]);
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    activeWorkspace,
+    isViewingDeliverable,
+    visibleRawIds,
+    contextMenu,
+    rawMultiSelect,
+    selectedRawIds,
+    setSelectedRawIds,
+  ]);
 
   const activeThemeJobsCount = useMemo(
     () =>
@@ -1697,10 +1772,21 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
           )}
 
           {!hasAnyPinned && !isViewingDeliverable && selectedRawIds.length > 1 && (
-            <span className="dcc-mono truncate text-[10px] text-[#C89352]">
+            <span
+              data-testid="raw-selection-count"
+              className="dcc-mono truncate text-[10px] text-[#C89352]"
+            >
               已选 {selectedRawIds.length} 张
             </span>
           )}
+          {!hasAnyPinned &&
+            !isViewingDeliverable &&
+            rawPool.length > 1 &&
+            selectedRawIds.length <= 1 && (
+              <span className="dcc-mono hidden md:inline truncate text-[10px] text-[#686870]">
+                Shift 连选 · {modLabels.primaryClick}多选 · {modLabels.selectAll} 全选
+              </span>
+            )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -1709,19 +1795,21 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
               {rawPool.length > 1 && (
                 <button
                   type="button"
+                  title={`一键全选当前客片 (${modLabels.selectAll}) · 也支持 Shift 连选、${modLabels.primaryClick}逐项多选`}
                   onClick={() => {
                     if (allVisibleSelected) {
                       const firstId = visibleRawPool[0]?.id ?? rawPool[0]?.id;
+                      rawMultiSelect.setAnchor(firstId ?? null, []);
                       setSelectedRawIds(firstId ? [firstId] : []);
                     } else {
-                      setSelectedRawIds(
-                        Array.from(
-                          new Set([
-                            ...selectedRawIds,
-                            ...visibleRawPool.map((p) => p.id),
-                          ])
-                        )
+                      const merged = Array.from(
+                        new Set([
+                          ...selectedRawIds,
+                          ...visibleRawPool.map((p) => p.id),
+                        ])
                       );
+                      rawMultiSelect.setAnchor(merged[0] ?? null, merged);
+                      setSelectedRawIds(merged);
                     }
                   }}
                   className="h-[20px] rounded-[2px] px-1.5 text-[10px] text-[#9E9EA6] hover:bg-[#242428] hover:text-[#E4E4E8] transition-colors"
@@ -1809,12 +1897,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             return (
               <div
                 key={photo.id}
+                data-testid={`raw-thumb-${vIdx}`}
+                data-selected={isSelected ? "true" : "false"}
                 onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey) {
-                    toggleSelectRawPhoto(photo.id, true);
-                  } else {
-                    selectSingleRawPhoto(photo.id);
-                  }
+                  rawMultiSelect.handleItemClick(photo.id, e);
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -1828,7 +1914,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                 }}
                 title={`${photo.name}${
                   pin ? ` · 已锁定: ${pin.themeName} (${pin.variantName})` : ""
-                }`}
+                } · Shift 连选 / ${modLabels.primaryClick}多选`}
                 className={cx(
                   "group relative h-[64px] w-[68px] shrink-0 cursor-pointer overflow-hidden rounded-[2px] border bg-[#111113] transition-colors",
                   isViewingOnStage
@@ -1857,10 +1943,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                   <button
                     type="button"
                     aria-label={`多选 ${photo.name}`}
-                    title="勾选多张客片批量生成"
+                    title={`勾选多张客片（支持 Shift 连选、${modLabels.primaryClick}点选）`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      toggleSelectRawPhoto(photo.id, true);
+                      rawMultiSelect.handleCheckboxClick(photo.id, e);
                     }}
                     className={cx(
                       "absolute left-1 top-1 flex h-[14px] w-[14px] items-center justify-center rounded-[2px] border transition-opacity",
@@ -2630,7 +2716,8 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                         if (!sampleTargetPhoto) {
                           rawFileInputRef.current?.click();
                         } else {
-                          selectSingleRawPhoto(sampleTargetPhoto.id);
+                          rawMultiSelect.setAnchor(sampleTargetPhoto.id, []);
+                          handleRawSelectionChange([sampleTargetPhoto.id]);
                         }
                       }}
                       className="group flex flex-1 min-w-0 flex-col overflow-hidden rounded-[2px] border border-[#2C2C32] bg-[#141416] text-left hover:border-[#C89352]/70 transition-colors"

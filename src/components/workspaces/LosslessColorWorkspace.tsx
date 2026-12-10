@@ -44,6 +44,7 @@ import {
 import {
   createKadaId,
   fileToRawPhotoItem,
+  resolveAutoSaveSubdirs,
   saveDataUrlToDirectory,
   triggerBrowserDownload,
   urlToRawPhotoItem,
@@ -811,7 +812,16 @@ export function LosslessColorWorkspace(): React.JSX.Element {
 
       try {
         if (writeToDir && outputDirHandle) {
+          const subdirs = resolveAutoSaveSubdirs(
+            settings.autoSaveSubfolderMode,
+            orderName,
+            "color"
+          );
           let savedCount = 0;
+          let lastFolder =
+            subdirs.length > 0
+              ? `${outputDirHandle.name}/${subdirs.join("/")}`
+              : outputDirHandle.name;
           for (let i = 0; i < queueEntries.length; i++) {
             const entry = queueEntries[i];
             const res = await applyColorTransfer(
@@ -824,17 +834,27 @@ export function LosslessColorWorkspace(): React.JSX.Element {
                 outputQuality: 0.98,
               }
             );
-            const ok = await saveDataUrlToDirectory(
+            const saveRes = await saveDataUrlToDirectory(
               outputDirHandle,
               res.dataUrl,
               `${entry.title}_无损调色`,
-              format
+              format,
+              {
+                subdirs,
+                avoidOverwrite: true,
+                requestPermissionIfNeeded: i === 0,
+              }
             );
-            if (ok) savedCount += 1;
+            if (saveRes.ok) {
+              savedCount += 1;
+              if (saveRes.relativePath) {
+                lastFolder = saveRes.relativePath.split("/").slice(0, -1).join("/");
+              }
+            }
           }
           if (savedCount > 0) {
             toast.success(
-              `已将 ${savedCount}/${queueEntries.length} 张全分辨率调色成片写入输出目录`
+              `已将 ${savedCount}/${queueEntries.length} 张全分辨率调色成片写入「${lastFolder}」`
             );
             return;
           }
@@ -878,7 +898,15 @@ export function LosslessColorWorkspace(): React.JSX.Element {
         setIsExporting(false);
       }
     },
-    [queueEntries, referenceUrl, params, outputDirHandle, settings.outputFormat, orderName]
+    [
+      queueEntries,
+      referenceUrl,
+      params,
+      outputDirHandle,
+      settings.outputFormat,
+      settings.autoSaveSubfolderMode,
+      orderName,
+    ]
   );
 
   const resetZonalParams = useCallback(() => {

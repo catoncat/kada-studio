@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-10",
+  "time": "12:40",
+  "title": "客片与成片多选快捷键、本机自动归类落盘",
+  "items": [
+    "客片原图、成片墙及选图弹窗统一支持 Shift 连选、Windows 下 Ctrl+点击 / Mac 下 ⌘+点击逐项多选，以及 Ctrl+A / ⌘+A 全选，输入框内不会误触",
+    "底部状态栏与偏好设置支持指定本机输出目录，生图和精修完成后自动按客单与工序建立子文件夹保存，免去逐张或打包下载",
+    "刷新页面后目录写入授权过期时提供一键恢复提示，不支持本地目录直写的浏览器自动降级为成片墙下载导出"
+  ],
+  "nav": "theme",
+  "costCny": 62.8,
+  "costDetail": {
+    "usd": 9.42,
+    "rate": 6.67,
+    "turns": 61,
+    "inputTokens": 334926,
+    "cacheReadTokens": 12261035,
+    "outputTokens": 81805,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 62.8
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-10T04:23:57.000Z",
+    "untilIso": "2026-12-10T04:40:36.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "e5b87242-274c-4fb9-9714-358fb4b25833",
+        "sinceIso": "2026-12-10T04:23:57.000Z",
+        "untilIso": "2026-12-10T04:40:36.000Z"
+      }
+    ]
+  },
+  "commit": "6ca4801debc08f010c3cf4568525f2fc427e1672",
+  "watermarkIso": "2026-12-10T04:40:49.871Z"
+}

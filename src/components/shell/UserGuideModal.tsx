@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
+import { useModifierLabels } from "@/lib/multi-select";
 import type { WorkspaceId } from "@/types/kada";
 import { DccButton } from "@/components/ui/dcc-primitives";
 
@@ -162,6 +163,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
   } = useKadaStore();
 
   const [section, setSection] = useState<GuideSectionId>("quickstart");
+  const modLabels = useModifierLabels();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -374,9 +376,9 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                       }}
                       className="underline text-[#E8BA7E] hover:text-[#F4CE98]"
                     >
-                      偏好设置 (⌘,)
+                      偏好设置 ({modLabels.settings})
                     </button>{" "}
-                    查看管理员启用的模型。
+                    查看管理员启用的模型，并可指定本机输出目录，生图完成后自动按客单与工序子文件夹归类保存，免去逐张或打包下载。
                   </p>
                   <p>
                     2. <strong>载入试手素材</strong>：点顶栏右侧 <BtnTag>载入演示客单</BtnTag>，系统会自动填入演示客片与客户三视图身份卡，零门槛试跑全流程。
@@ -423,7 +425,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                 <StepBlock step="2" title="左栏挑喜欢的商业主题样片">
                   <p>
                     • 点击左栏任意商业主题（或门店自建主题），进入该主题的子方案页挑选一张光影和构图最贴近的样片（<BtnTag>#1</BtnTag>、<BtnTag>#2</BtnTag>…）。<br />
-                    • <strong>整单混搭排片</strong>：按住 <Kbd>⌘</Kbd> 或勾选多张客片后，可在右栏分别锁定不同主题方案。
+                    • <strong>整单混搭排片</strong>：按住 <Kbd>Shift</Kbd> 连选、按住 <Kbd>{modLabels.primary}</Kbd> 逐张点选，或按 <Kbd>{modLabels.selectAll}</Kbd> 全选客片后，可在右栏分别锁定不同主题方案。
                   </p>
                 </StepBlock>
 
@@ -624,14 +626,17 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
 
                 <div className="grid gap-2 sm:grid-cols-2">
                   {[
-                    ["Alt + 1 ~ 5", "快速切换顶部 5 个工作台"],
+                    ["Alt + 1 ~ 6", "快速切换顶部 6 个工作台"],
+                    ["Shift + 点击", "客片原图 / 成片墙区间连续多选"],
+                    [`${modLabels.primaryClick}`, "客片原图 / 成片墙逐项多选切换"],
+                    [modLabels.selectAll, "全选当前客片或成片（输入框内不误触）"],
                     ["\\", "开/关「修前原图 vs 成片」分屏对比"],
                     ["F", "人脸精修（原图五官本地贴回）"],
                     ["I / C / V", "局部涂抹重绘 / 裁切 / 回到查看"],
                     ["G / E", "在画布多图网格与单张放大间切换"],
-                    ["⌘, (Ctrl+,)", "打开偏好设置（团队模型、存储和导出）"],
+                    [`${modLabels.settings}`, "打开偏好设置（团队模型、本地自动落盘目录和导出）"],
                     ["?", "随时打开 / 关闭本使用说明书"],
-                    ["Esc", "关闭当前弹窗或退出画笔工具"],
+                    ["Esc", "清空多选、关闭当前弹窗或退出画笔工具"],
                   ].map(([keys, desc]) => (
                     <div
                       key={keys}

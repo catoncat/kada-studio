@@ -54,10 +54,19 @@ import {
   fileToRawPhotoItem,
   loadToolOutputPrefs,
   readImageDimensions,
+  resolveAutoSaveSubdirs,
+  saveDataUrlToDirectory,
   saveToolOutputPrefs,
   triggerBrowserDownload,
   urlToRawPhotoItem,
 } from "@/lib/idb";
+import {
+  hasOpenOverlay,
+  isEditableEventTarget,
+  isSelectAllShortcut,
+  useListMultiSelect,
+  useModifierLabels,
+} from "@/lib/multi-select";
 import {
   getDeliveryRevIndex,
   getDeliveryRevision,
@@ -178,6 +187,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     managedModels,
     deliverables,
     jobs,
+    outputDirHandle,
     setActiveWorkspace,
     addRawPhotos,
     addDeliverablesBatch,
@@ -1194,16 +1204,39 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [subTool, selectedDivider, handleDeleteDivider]);
 
+  const modLabels = useModifierLabels();
+  const sliceIds = useMemo(() => slices.map((s) => s.id), [slices]);
+  const sliceMultiSelect = useListMultiSelect({
+    orderedIds: sliceIds,
+    selectedIds: selectedSliceIds,
+    onChange: setSelectedSliceIds,
+    plainClickBehavior: "toggle",
+  });
+
+  useEffect(() => {
+    if (subTool !== "crop" || sliceIds.length === 0) return;
+    const onSelectAllKeyDown = (e: KeyboardEvent) => {
+      if (
+        !rootRef.current ||
+        rootRef.current.offsetParent === null ||
+        hasOpenOverlay() ||
+        isEditableEventTarget(e.target)
+      ) {
+        return;
+      }
+      if (isSelectAllShortcut(e)) {
+        e.preventDefault();
+        sliceMultiSelect.selectAll();
+      }
+    };
+    window.addEventListener("keydown", onSelectAllKeyDown);
+    return () => window.removeEventListener("keydown", onSelectAllKeyDown);
+  }, [subTool, sliceIds.length, sliceMultiSelect]);
+
   const selectedSlices = useMemo(() => {
     const idSet = new Set(selectedSliceIds);
     return slices.filter((s) => idSet.has(s.id));
   }, [slices, selectedSliceIds]);
-
-  const toggleSliceSelection = useCallback((id: string) => {
-    setSelectedSliceIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  }, []);
 
   const handleCreateSlicesAsDeliverables = useCallback(async () => {
     if (isSlicingOrStale || selectedSlices.length === 0) {
@@ -1313,11 +1346,49 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     }
     setIsExportingSlicesZip(true);
     try {
-      const zip = new JSZip();
       const baseName =
         gridSourceName
           .replace(/\.[a-zA-Z0-9]+$/, "")
           .replace(/[\\/:*?"<>|]+/g, "_") || "grid";
+      if (outputDirHandle) {
+        const subdirs = resolveAutoSaveSubdirs(
+          settings.autoSaveSubfolderMode,
+          orderName,
+          "upscale-crop"
+        );
+        let savedCount = 0;
+        let lastFolder =
+          subdirs.length > 0
+            ? `${outputDirHandle.name}/${subdirs.join("/")}`
+            : outputDirHandle.name;
+        for (let i = 0; i < selectedSlices.length; i++) {
+          const s = selectedSlices[i];
+          const res = await saveDataUrlToDirectory(
+            outputDirHandle,
+            s.dataUrl,
+            `${baseName}_R${s.row}_C${s.col}`,
+            cropFormat,
+            {
+              subdirs,
+              avoidOverwrite: true,
+              requestPermissionIfNeeded: i === 0,
+            }
+          );
+          if (res.ok) {
+            savedCount += 1;
+            if (res.relativePath) {
+              lastFolder = res.relativePath.split("/").slice(0, -1).join("/");
+            }
+          }
+        }
+        if (savedCount > 0) {
+          toast.success(`已将 ${savedCount} 张宫格切片写入「${lastFolder}」`);
+          return;
+        }
+        toast.warning("输出目录写入未授权，改为打包下载 ZIP");
+      }
+
+      const zip = new JSZip();
       for (const s of selectedSlices) {
         zip.file(
           `${baseName}_R${s.row}_C${s.col}.${cropFormat}`,
@@ -1333,11 +1404,19 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       window.setTimeout(() => URL.revokeObjectURL(url), 4000);
       toast.success(`已打包下载 ${selectedSlices.length} 张宫格切片`);
     } catch {
-      toast.error("打包切片 ZIP 失败");
+      toast.error("导出宫格切片失败");
     } finally {
       setIsExportingSlicesZip(false);
     }
-  }, [isSlicingOrStale, selectedSlices, gridSourceName, cropFormat]);
+  }, [
+    isSlicingOrStale,
+    selectedSlices,
+    gridSourceName,
+    cropFormat,
+    outputDirHandle,
+    settings.autoSaveSubfolderMode,
+    orderName,
+  ]);
 
   // Sorted divider index lookup for UI labels
   const sortedHPositions = useMemo(
@@ -2095,7 +2174,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                         <button
                           key={slice.id}
                           type="button"
-                          onClick={() => toggleSliceSelection(slice.id)}
+                          title={`勾选/取消（支持 Shift 连选、${modLabels.selectAll} 全选）`}
+                          onClick={(e) => sliceMultiSelect.handleItemClick(slice.id, e)}
                           className={`group relative overflow-hidden rounded-[2px] border text-left transition-colors ${
                             checked
                               ? "border-[#C89352] bg-[#242428]"
@@ -2575,7 +2655,9 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                   icon={<FolderDown className="h-3 w-3" />}
                   onClick={() => void handleExportSlicesZip()}
                 >
-                  下载 ZIP ({selectedSlices.length})
+                  {outputDirHandle
+                    ? `写入目录 (${selectedSlices.length})`
+                    : `下载 ZIP (${selectedSlices.length})`}
                 </DccButton>
               </div>
             </div>

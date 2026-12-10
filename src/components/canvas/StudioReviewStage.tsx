@@ -20,6 +20,7 @@ import {
   Eye,
   Flag,
   FolderOpen,
+  FolderOutput,
   Grid2x2,
   Layers,
   Maximize2,
@@ -63,6 +64,13 @@ import {
   triggerBrowserDownload,
   fileToDataUrl,
 } from "@/lib/idb";
+import {
+  hasOpenOverlay,
+  isEditableEventTarget,
+  isSelectAllShortcut,
+  useListMultiSelect,
+  useModifierLabels,
+} from "@/lib/multi-select";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import { FaceRestoreCanvasTool } from "./FaceRestoreCanvasTool";
 import { LocalInpaintCanvasTool } from "./LocalInpaintCanvasTool";
@@ -174,7 +182,6 @@ export function StudioReviewStage(
     setActiveDeliverableId,
     selectedDeliverableIds,
     setSelectedDeliverableIds,
-    toggleSelectDeliverable,
     starredOnly,
     setStarredOnly,
     toggleStarDeliverable,
@@ -201,6 +208,8 @@ export function StudioReviewStage(
     rawPool,
     isLoadingSampleOrder,
     loadSampleStudioOrder,
+    outputDirHandle,
+    saveDeliverableCardsToDirectory,
     settings,
   } = useKadaStore();
 
@@ -224,9 +233,11 @@ export function StudioReviewStage(
   const [contextMenu, setContextMenu] =
     useState<StageContextMenuState | null>(null);
   const [exportingZip, setExportingZip] = useState<boolean>(false);
+  const [savingToDir, setSavingToDir] = useState<boolean>(false);
   const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(null);
   const [stageDragOver, setStageDragOver] = useState<boolean>(false);
-  const lastSelectionAnchorIdRef = useRef<string | null>(null);
+  const stageRootRef = useRef<HTMLDivElement>(null);
+  const modLabels = useModifierLabels();
 
   const importInputRef = useRef<HTMLInputElement>(null);
   const compareBaseInputRef = useRef<HTMLInputElement>(null);
@@ -331,53 +342,37 @@ export function StudioReviewStage(
     return visibleDeliverables;
   }, [selectedDeliverableIds, deliverables, starredOnly, visibleDeliverables]);
 
+  const visibleDeliverableIds = useMemo(
+    () => visibleDeliverables.map((d) => d.id),
+    [visibleDeliverables]
+  );
+
+  const deliverableMultiSelect = useListMultiSelect({
+    orderedIds: visibleDeliverableIds,
+    selectedIds: selectedDeliverableIds,
+    onChange: setSelectedDeliverableIds,
+    fallbackAnchorId: effectiveActiveCard?.id ?? null,
+    plainClickBehavior: "focus-only",
+  });
+
   const handleToggleAllVisible = useCallback(() => {
     const visibleIds = visibleDeliverables.map((d) => d.id);
     if (visibleIds.length === 0) return;
     const selectedSet = new Set(selectedDeliverableIds);
     const allSelected = visibleIds.every((id) => selectedSet.has(id));
     if (allSelected) {
+      deliverableMultiSelect.setAnchor(null, []);
       setSelectedDeliverableIds([]);
     } else {
+      deliverableMultiSelect.setAnchor(visibleIds[0] ?? null, visibleIds);
       setSelectedDeliverableIds(visibleIds);
     }
-  }, [visibleDeliverables, selectedDeliverableIds, setSelectedDeliverableIds]);
-
-  const handleToggleCardSelection = useCallback(
-    (cardId: string, shiftKey: boolean) => {
-      const targetIdx = visibleDeliverables.findIndex((d) => d.id === cardId);
-      if (shiftKey && targetIdx >= 0) {
-        const anchorId =
-          lastSelectionAnchorIdRef.current ??
-          selectedDeliverableIds[selectedDeliverableIds.length - 1] ??
-          effectiveActiveCard?.id ??
-          null;
-        const anchorIdx = anchorId
-          ? visibleDeliverables.findIndex((d) => d.id === anchorId)
-          : -1;
-        if (anchorIdx >= 0) {
-          const start = Math.min(anchorIdx, targetIdx);
-          const end = Math.max(anchorIdx, targetIdx);
-          const rangeIds = visibleDeliverables
-            .slice(start, end + 1)
-            .map((d) => d.id);
-          const merged = new Set([...selectedDeliverableIds, ...rangeIds]);
-          setSelectedDeliverableIds([...merged]);
-          lastSelectionAnchorIdRef.current = cardId;
-          return;
-        }
-      }
-      toggleSelectDeliverable(cardId);
-      lastSelectionAnchorIdRef.current = cardId;
-    },
-    [
-      visibleDeliverables,
-      selectedDeliverableIds,
-      effectiveActiveCard?.id,
-      setSelectedDeliverableIds,
-      toggleSelectDeliverable,
-    ]
-  );
+  }, [
+    visibleDeliverables,
+    selectedDeliverableIds,
+    setSelectedDeliverableIds,
+    deliverableMultiSelect,
+  ]);
 
   // Step prev/next frame in loupe view/compare modes via ArrowLeft / ArrowRight
   const stepDeliverable = useCallback(
@@ -402,24 +397,26 @@ export function StudioReviewStage(
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
+      // Skip hidden StudioReviewStage instances from inactive visited workspaces
+      if (!stageRootRef.current || stageRootRef.current.offsetParent === null) {
+        return;
+      }
       if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
+        isEditableEventTarget(e.target) ||
         Boolean(saveThemeContext) ||
         Boolean(contextMenu) ||
-        document.querySelector('[role="dialog"], [data-kada-overlay="true"], [data-shipbox-root="true"][data-sheet-open]')
+        hasOpenOverlay()
       ) {
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && visibleDeliverables.length > 0) {
+      if (isSelectAllShortcut(e) && visibleDeliverables.length > 0) {
         e.preventDefault();
-        setSelectedDeliverableIds(visibleDeliverables.map((d) => d.id));
+        deliverableMultiSelect.selectAll();
         return;
       }
       if (e.key === "Escape" && selectedDeliverableIds.length > 0) {
         e.preventDefault();
+        deliverableMultiSelect.setAnchor(effectiveActiveCard?.id ?? null, []);
         setSelectedDeliverableIds([]);
         return;
       }
@@ -445,6 +442,8 @@ export function StudioReviewStage(
     visibleDeliverables,
     selectedDeliverableIds.length,
     setSelectedDeliverableIds,
+    deliverableMultiSelect,
+    effectiveActiveCard?.id,
   ]);
 
   const handleSwitchViewMode = (mode: CanvasViewMode) => {
@@ -582,6 +581,36 @@ export function StudioReviewStage(
   );
 
   const handleExportZip = () => exportCardsAsZip(zipTargetCards);
+
+  const handleSaveToLocalDirectory = useCallback(async () => {
+    const targets =
+      selectedDeliverableIds.length > 0
+        ? zipTargetCards
+        : canvasViewMode === "loupe" && effectiveActiveCard
+          ? [effectiveActiveCard]
+          : zipTargetCards;
+    if (targets.length === 0 || savingToDir) return;
+    setSavingToDir(true);
+    try {
+      const revMap =
+        canvasViewMode === "loupe" &&
+        selectedDeliverableIds.length === 0 &&
+        effectiveActiveCard
+          ? { [effectiveActiveCard.id]: activeRevIdx }
+          : undefined;
+      await saveDeliverableCardsToDirectory(targets, revMap);
+    } finally {
+      setSavingToDir(false);
+    }
+  }, [
+    selectedDeliverableIds.length,
+    zipTargetCards,
+    canvasViewMode,
+    effectiveActiveCard,
+    savingToDir,
+    activeRevIdx,
+    saveDeliverableCardsToDirectory,
+  ]);
 
   const originRawUrlForActiveCard = useMemo(() => {
     if (!effectiveActiveCard) return "";
@@ -1295,7 +1324,10 @@ export function StudioReviewStage(
   ]);
 
   return (
-    <div className="flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden bg-[#131315] text-[#E4E4E8]">
+    <div
+      ref={stageRootRef}
+      className="flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden bg-[#131315] text-[#E4E4E8]"
+    >
       {/* Hidden File Inputs */}
       <input
         ref={importInputRef}
@@ -1552,6 +1584,21 @@ export function StudioReviewStage(
                   } (${settings.outputFormat.toUpperCase()})`}
                 >
                   下载
+                </DccButton>
+              )}
+
+              {outputDirHandle && (
+                <DccButton
+                  variant="secondary"
+                  size="xs"
+                  loading={savingToDir}
+                  onClick={() => void handleSaveToLocalDirectory()}
+                  icon={<FolderOutput className="h-3 w-3 text-[#7DD6A4]" />}
+                  title={`直接按子文件夹归类写入本地目录「${outputDirHandle.name}」`}
+                >
+                  {selectedDeliverableIds.length > 0
+                    ? `写入目录 (${zipTargetCards.length})`
+                    : "写入目录"}
                 </DccButton>
               )}
 
@@ -1813,7 +1860,7 @@ export function StudioReviewStage(
                   共 {visibleDeliverables.length} 张成片
                   {selectedDeliverableIds.length > 0
                     ? ` · 已勾选 ${selectedDeliverableIds.length} 张`
-                    : " · Shift 连选 / 双击进单张精修"}
+                    : ` · Shift 连选 · ${modLabels.primaryClick}多选 · ${modLabels.selectAll} 全选`}
                 </span>
                 <button
                   type="button"
@@ -1867,13 +1914,11 @@ export function StudioReviewStage(
                   return (
                     <div
                       key={card.id}
+                      data-testid={`deliverable-grid-card-${idx}`}
+                      data-checked={isChecked ? "true" : "false"}
                       onClick={(e) => {
                         setActiveDeliverableId(card.id);
-                        if (e.shiftKey || e.metaKey || e.ctrlKey) {
-                          handleToggleCardSelection(card.id, e.shiftKey);
-                        } else {
-                          lastSelectionAnchorIdRef.current = card.id;
-                        }
+                        deliverableMultiSelect.handleItemClick(card.id, e);
                       }}
                       onDoubleClick={() => {
                         setActiveDeliverableId(card.id);
@@ -1938,10 +1983,10 @@ export function StudioReviewStage(
                         <button
                           type="button"
                           aria-label={`勾选 ${card.title}`}
-                          title="点击勾选（按住 Shift 可区间连选）"
+                          title={`点击勾选（Shift 连选、${modLabels.primaryClick}切换）`}
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleToggleCardSelection(card.id, e.shiftKey);
+                            deliverableMultiSelect.handleCheckboxClick(card.id, e);
                           }}
                           className={`absolute left-1.5 top-1.5 flex h-[16px] w-[16px] items-center justify-center rounded-[2px] border transition-colors ${
                             isChecked
@@ -2665,7 +2710,7 @@ export function StudioReviewStage(
             <button
               type="button"
               onClick={handleToggleAllVisible}
-              title="一键全选/取消全选当前成片（也支持 Shift 连选、Ctrl/Cmd+A 全选）"
+              title={`一键全选/取消全选当前成片（支持 Shift 连选、${modLabels.primaryClick}多选、${modLabels.selectAll} 全选）`}
               className={`rounded-[2px] border px-1.5 py-[2px] text-[10px] leading-tight transition-colors ${
                 visibleDeliverables.length > 0 &&
                 visibleDeliverables.every((d) => selectedDeliverableIds.includes(d.id))
@@ -2708,13 +2753,11 @@ export function StudioReviewStage(
                 key={card.id}
                 role="button"
                 tabIndex={0}
+                data-testid={`deliverable-strip-card-${idx}`}
+                data-checked={isChecked ? "true" : "false"}
                 onClick={(e) => {
                   setActiveDeliverableId(card.id);
-                  if (e.shiftKey || e.metaKey || e.ctrlKey) {
-                    handleToggleCardSelection(card.id, e.shiftKey);
-                  } else {
-                    lastSelectionAnchorIdRef.current = card.id;
-                  }
+                  deliverableMultiSelect.handleItemClick(card.id, e);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -2754,7 +2797,7 @@ export function StudioReviewStage(
                 }}
                 title={`${card.title} (★ v${deliveryIdx + 1} · ${
                   rev?.label || "初片"
-                }) · 点击查看，Shift 连选，左上角勾选`}
+                }) · 点击查看，Shift 连选，${modLabels.primaryClick}多选`}
                 className={`group relative flex h-[56px] w-[52px] shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[2px] border bg-[#111113] transition-colors ${
                   isSelected
                     ? "border-[#C89352] shadow-[0_0_0_1px_rgba(200,147,82,0.45)]"
@@ -2776,10 +2819,10 @@ export function StudioReviewStage(
                 <button
                   type="button"
                   aria-label={`勾选 ${card.title}`}
-                  title="勾选/取消（按住 Shift 可区间连选）"
+                  title={`勾选/取消（Shift 连选、${modLabels.primaryClick}多选）`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleToggleCardSelection(card.id, e.shiftKey);
+                    deliverableMultiSelect.handleCheckboxClick(card.id, e);
                   }}
                   className={`absolute left-0.5 top-0.5 flex h-[14px] w-[14px] items-center justify-center rounded-[2px] border transition-opacity ${
                     isChecked

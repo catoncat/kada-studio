@@ -1,6 +1,8 @@
 import {
   DEFAULT_KADA_SETTINGS,
+  WORKSPACE_FOLDER_NAME,
   type AspectRatioOption,
+  type AutoSaveSubfolderMode,
   type CustomCommercialTheme,
   type CustomCommercialThemeVariant,
   type DeliverableCard,
@@ -11,6 +13,7 @@ import {
   type PoseTag,
   type RawPhotoItem,
   type ThemeIntentMode,
+  type WorkspaceId,
 } from "@/types/kada";
 import { ensurePortableImageDataUrl } from "@/lib/ai-client";
 import { computeSafeCanvasSize } from "@/lib/engines/_shared";
@@ -586,6 +589,14 @@ export function loadKadaSettings(accountId: string): KadaSettings {
         ? parsed.outputFormat
         : fallback.outputFormat;
 
+    const subfolderMode: AutoSaveSubfolderMode =
+      parsed.autoSaveSubfolderMode === "order-workspace" ||
+      parsed.autoSaveSubfolderMode === "order" ||
+      parsed.autoSaveSubfolderMode === "workspace" ||
+      parsed.autoSaveSubfolderMode === "flat"
+        ? parsed.autoSaveSubfolderMode
+        : fallback.autoSaveSubfolderMode;
+
     const loaded: KadaSettings = {
       imageModelId: typeof parsed.imageModelId === "string" ? parsed.imageModelId : fallback.imageModelId,
       concurrency: Math.max(1, Math.min(6, Math.round(Number(parsed.concurrency) || fallback.concurrency))),
@@ -595,6 +606,7 @@ export function loadKadaSettings(accountId: string): KadaSettings {
       outputFormat,
       canvasBg: parsed.canvasBg ?? fallback.canvasBg,
       autoSaveToDisk: parsed.autoSaveToDisk ?? fallback.autoSaveToDisk,
+      autoSaveSubfolderMode: subfolderMode,
       settingsVersion: CURRENT_SETTINGS_VERSION,
     };
     if (needsV3Upgrade) {
@@ -712,6 +724,12 @@ export async function urlToRawPhotoItem(
   };
 }
 
+export function isDirectoryPickerSupported(): boolean {
+  if (typeof window === "undefined") return false;
+  const win = window as WindowWithDirectoryPicker;
+  return typeof win.showDirectoryPicker === "function";
+}
+
 export async function pickDirectoryHandle(
   mode: "read" | "readwrite" = "readwrite",
   pickerId = "kada-dir"
@@ -719,12 +737,38 @@ export async function pickDirectoryHandle(
   if (typeof window === "undefined") return null;
   const win = window as WindowWithDirectoryPicker;
   if (typeof win.showDirectoryPicker !== "function") {
-    throw new Error("当前浏览器不支持本地文件夹直写 API（建议使用桌面版 Chrome / Edge）");
+    throw new Error(
+      "当前浏览器不支持直接写入本机文件夹，请改用桌面版 Chrome 或 Edge，或使用成片墙下载导出"
+    );
   }
   try {
     return await win.showDirectoryPicker({ id: pickerId, mode });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return null;
+    }
+    throw new Error(
+      err instanceof Error ? err.message : "选择本机目录失败，请确认未在无痕模式或受限窗口中操作"
+    );
+  }
+}
+
+export async function queryDirectoryPermission(
+  handle: FileSystemDirectoryHandle,
+  readWrite = true
+): Promise<"granted" | "prompt" | "denied"> {
+  const ext = handle as ExtendedDirectoryHandle;
+  const opts = { mode: readWrite ? ("readwrite" as const) : ("read" as const) };
+  try {
+    if (typeof ext.queryPermission === "function") {
+      const state = await ext.queryPermission(opts);
+      if (state === "granted" || state === "denied" || state === "prompt") {
+        return state;
+      }
+    }
+    return "granted";
   } catch {
-    return null;
+    return "denied";
   }
 }
 
@@ -840,32 +884,156 @@ export async function convertImageUrlToFormatBlob(
   });
 }
 
-function sanitizeFileName(rawName: string, ext: OutputFormatOption): string {
-  const base = rawName
-    .replace(/\.[a-zA-Z0-9]+$/, "")
-    .replace(/[\\/:*?"<>|]+/g, "_")
-    .trim();
-  return `${base || "KADA_Output"}.${ext}`;
+export function sanitizePathSegment(raw: string, fallback = "KADA"): string {
+  const cleaned = raw
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_")
+    .replace(/\.+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 64);
+  if (!cleaned || cleaned === "." || cleaned === "..") {
+    return fallback;
+  }
+  return cleaned;
+}
+
+function sanitizeFileBase(rawName: string): string {
+  const withoutExt = rawName.replace(/\.[a-zA-Z0-9]{1,5}$/, "");
+  return sanitizePathSegment(withoutExt, "KADA_Output");
+}
+
+export function resolveAutoSaveSubdirs(
+  mode: AutoSaveSubfolderMode,
+  orderName: string,
+  workspace?: WorkspaceId
+): string[] {
+  const orderSeg = sanitizePathSegment(orderName || "未命名客单", "未命名客单");
+  const wsSeg = workspace
+    ? sanitizePathSegment(WORKSPACE_FOLDER_NAME[workspace] || workspace, "成片")
+    : "";
+
+  switch (mode) {
+    case "order-workspace":
+      return wsSeg ? [orderSeg, wsSeg] : [orderSeg];
+    case "order":
+      return [orderSeg];
+    case "workspace":
+      return wsSeg ? [wsSeg] : [];
+    case "flat":
+      return [];
+  }
+}
+
+async function getOrCreateSubdirectory(
+  root: FileSystemDirectoryHandle,
+  subdirs: string[]
+): Promise<FileSystemDirectoryHandle> {
+  let current = root;
+  for (const rawSeg of subdirs) {
+    const seg = sanitizePathSegment(rawSeg, "");
+    if (!seg) continue;
+    current = await current.getDirectoryHandle(seg, { create: true });
+  }
+  return current;
+}
+
+async function resolveUniqueFileName(
+  dir: FileSystemDirectoryHandle,
+  baseName: string,
+  ext: OutputFormatOption,
+  avoidOverwrite: boolean
+): Promise<string> {
+  const firstCandidate = `${baseName}.${ext}`;
+  if (!avoidOverwrite) return firstCandidate;
+
+  const exists = async (name: string): Promise<boolean> => {
+    try {
+      await dir.getFileHandle(name, { create: false });
+      return true;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "NotFoundError") {
+        return false;
+      }
+      return false;
+    }
+  };
+
+  if (!(await exists(firstCandidate))) {
+    return firstCandidate;
+  }
+
+  for (let i = 2; i <= 99; i += 1) {
+    const candidate = `${baseName}_${i}.${ext}`;
+    if (!(await exists(candidate))) {
+      return candidate;
+    }
+  }
+
+  return `${baseName}_${Date.now()}.${ext}`;
+}
+
+export interface SaveToDirectoryOptions {
+  subdirs?: string[];
+  avoidOverwrite?: boolean;
+  requestPermissionIfNeeded?: boolean;
+}
+
+export interface SaveToDirectoryResult {
+  ok: boolean;
+  reason?: "permission" | "error";
+  relativePath?: string;
+  savedFilename?: string;
 }
 
 export async function saveDataUrlToDirectory(
   dirHandle: FileSystemDirectoryHandle,
   dataUrl: string,
   filename: string,
-  format: OutputFormatOption = "png"
-): Promise<boolean> {
+  format: OutputFormatOption = "png",
+  options?: SaveToDirectoryOptions
+): Promise<SaveToDirectoryResult> {
   try {
-    const permitted = await verifyDirectoryPermission(dirHandle, true);
-    if (!permitted) return false;
+    const requestPermission = options?.requestPermissionIfNeeded ?? false;
+    const permitted = requestPermission
+      ? await verifyDirectoryPermission(dirHandle, true)
+      : (await queryDirectoryPermission(dirHandle, true)) === "granted";
+
+    if (!permitted) {
+      return { ok: false, reason: "permission" };
+    }
+
+    const subdirs = (options?.subdirs ?? [])
+      .map((s) => sanitizePathSegment(s, ""))
+      .filter(Boolean);
+    const targetDir =
+      subdirs.length > 0
+        ? await getOrCreateSubdirectory(dirHandle, subdirs)
+        : dirHandle;
+
     const blob = await convertImageUrlToFormatBlob(dataUrl, format);
-    const safeName = sanitizeFileName(filename, format);
-    const fileHandle = await dirHandle.getFileHandle(safeName, { create: true });
+    const baseName = sanitizeFileBase(filename);
+    const finalName = await resolveUniqueFileName(
+      targetDir,
+      baseName,
+      format,
+      options?.avoidOverwrite ?? true
+    );
+    const fileHandle = await targetDir.getFileHandle(finalName, { create: true });
     const writable = await fileHandle.createWritable();
     await writable.write(blob);
     await writable.close();
-    return true;
-  } catch {
-    return false;
+
+    const relativeDir = subdirs.length > 0 ? `${dirHandle.name}/${subdirs.join("/")}` : dirHandle.name;
+    return {
+      ok: true,
+      relativePath: `${relativeDir}/${finalName}`,
+      savedFilename: finalName,
+    };
+  } catch (err) {
+    if (err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "SecurityError")) {
+      return { ok: false, reason: "permission" };
+    }
+    return { ok: false, reason: "error" };
   }
 }
 

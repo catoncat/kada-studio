@@ -3,19 +3,24 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  AlertTriangle,
+  CheckCircle2,
   FolderOpen,
   HardDrive,
   RotateCcw,
+  ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
 import {
+  type AutoSaveSubfolderMode,
   type CanvasBgMode,
   type OutputFormatOption,
 } from "@/types/kada";
-import { getStorageUsageEstimate } from "@/lib/idb";
+import { getStorageUsageEstimate, resolveAutoSaveSubdirs } from "@/lib/idb";
+import { useModifierLabels } from "@/lib/multi-select";
 import {
   DccButton,
   DccCheckbox,
@@ -44,21 +49,28 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 function SettingsModalContent({ onClose }: { onClose: () => void }) {
   const {
     accountId,
+    orderName,
+    activeWorkspace,
     settings,
     updateSettings,
     resetSettings,
     managedModels,
     refreshModels,
+    directoryPickerSupported,
     outputDirHandle,
+    outputDirPermission,
+    lastAutoSaveInfo,
     watchDirHandle,
     watchFolderActive,
     setWatchFolderActive,
     selectOutputDirectory,
+    requestOutputDirectoryPermission,
     clearOutputDirectory,
     selectWatchDirectory,
     clearWatchDirectory,
     resetOrderSession,
   } = useKadaStore();
+  const modLabels = useModifierLabels();
 
   const [refreshing, setRefreshing] = useState(false);
   const [storageEstimate, setStorageEstimate] = useState<{
@@ -98,12 +110,35 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
     try {
       const handle = await selectOutputDirectory();
       if (handle) {
-        toast.success(`已挂载本地输出目录: ${handle.name}`);
+        toast.success(`已挂载本地输出目录: ${handle.name}，后续生图将自动归类落盘`);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "选择输出目录失败");
     }
   };
+
+  const handleRestoreOutputPermission = async () => {
+    const granted = await requestOutputDirectoryPermission();
+    if (granted) {
+      toast.success(`已恢复写入授权: ${outputDirHandle?.name || "本地输出目录"}`);
+    } else {
+      toast.warning("未获得写入授权，请重新选择目录或检查系统目录权限");
+    }
+  };
+
+  const previewSubdirs = resolveAutoSaveSubdirs(
+    settings.autoSaveSubfolderMode,
+    orderName,
+    activeWorkspace
+  );
+  const previewPath = [
+    outputDirHandle?.name || "本机输出目录",
+    ...previewSubdirs,
+    `客片名_v1_AI初片.${settings.outputFormat}`,
+  ].join(" / ");
+  const needsOutputReauth =
+    Boolean(outputDirHandle) &&
+    (outputDirPermission === "prompt" || outputDirPermission === "denied");
 
   const handlePickWatchDir = async () => {
     try {
@@ -150,7 +185,7 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
             <span className="text-[12px] font-medium text-[#F0F0F4]">
               偏好设置
             </span>
-            <span className="dcc-mono text-[10px] text-[#686870]">⌘,</span>
+            <span className="dcc-mono text-[10px] text-[#686870]">{modLabels.settings}</span>
           </div>
           <button
             type="button"
@@ -188,24 +223,55 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
           <PanelSection title="本地工作区与自动监听" defaultOpen>
             <div className="space-y-2.5">
               {/* Output directory */}
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-[11px] text-[#DCDCE0]">输出目录</div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#DCDCE0]">
+                      <span>本机自动落盘目录</span>
+                      {outputDirHandle && outputDirPermission === "granted" && settings.autoSaveToDisk && (
+                        <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[#2D5943] bg-[#162920] px-1 py-[1px] text-[9.5px] text-[#7DD6A4]">
+                          <CheckCircle2 className="h-2.5 w-2.5" />
+                          <span>自动归类就绪</span>
+                        </span>
+                      )}
+                      {needsOutputReauth && (
+                        <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[#6E4D24] bg-[#2B2014] px-1 py-[1px] text-[9.5px] text-[#F0C284]">
+                          <AlertTriangle className="h-2.5 w-2.5" />
+                          <span>需重新授权</span>
+                        </span>
+                      )}
+                    </div>
                     <div className="dcc-mono truncate text-[10px] text-[#7E7E86]">
                       {outputDirHandle
-                        ? `已挂载: ${outputDirHandle.name}`
-                        : "未挂载（将使用浏览器默认下载）"}
+                        ? `已挂载: ${outputDirHandle.name}${
+                            lastAutoSaveInfo?.savedCount
+                              ? ` · 本次已自动保存 ${lastAutoSaveInfo.savedCount} 张`
+                              : ""
+                          }`
+                        : directoryPickerSupported
+                          ? "未挂载（当前使用浏览器下载；挂载后生图完成即自动入目录）"
+                          : "当前浏览器不支持本地直写，将继续使用浏览器下载"}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    {needsOutputReauth && (
+                      <DccButton
+                        variant="accent"
+                        size="xs"
+                        icon={<ShieldCheck className="h-3 w-3" />}
+                        onClick={() => void handleRestoreOutputPermission()}
+                      >
+                        恢复授权
+                      </DccButton>
+                    )}
                     <DccButton
                       variant="secondary"
                       size="xs"
+                      disabled={!directoryPickerSupported}
                       icon={<FolderOpen className="h-3 w-3" />}
-                      onClick={handlePickOutputDir}
+                      onClick={() => void handlePickOutputDir()}
                     >
-                      选择本地输出目录
+                      {outputDirHandle ? "更换目录" : "选择本地目录"}
                     </DccButton>
                     {outputDirHandle && (
                       <DccButton
@@ -218,13 +284,47 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                     )}
                   </div>
                 </div>
-                <DccCheckbox
-                  checked={settings.autoSaveToDisk}
-                  onChange={(autoSaveToDisk) =>
-                    updateSettings({ autoSaveToDisk })
-                  }
-                  label="生成后自动落盘保存"
-                />
+
+                {directoryPickerSupported ? (
+                  <>
+                    <DccCheckbox
+                      checked={settings.autoSaveToDisk}
+                      onChange={(autoSaveToDisk) =>
+                        updateSettings({ autoSaveToDisk })
+                      }
+                      label="生图及精修完成后自动归类保存到本机目录（免手动下载）"
+                    />
+
+                    <div className="space-y-1.5 rounded-[2px] border border-[#242429] bg-[#141416] p-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] text-[#A4A4AC]">子文件夹归类方式</span>
+                        <SegmentedControl<AutoSaveSubfolderMode>
+                          size="xs"
+                          value={settings.autoSaveSubfolderMode}
+                          onChange={(autoSaveSubfolderMode) =>
+                            updateSettings({ autoSaveSubfolderMode })
+                          }
+                          options={[
+                            { value: "order-workspace", label: "客单/工序" },
+                            { value: "order", label: "仅按客单" },
+                            { value: "workspace", label: "仅按工序" },
+                            { value: "flat", label: "不建子目录" },
+                          ]}
+                        />
+                      </div>
+                      <div
+                        className="dcc-mono truncate text-[10px] text-[#8E8E96]"
+                        title={previewPath}
+                      >
+                        落盘路径: <span className="text-[#C8C8D0]">{previewPath}</span>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="rounded-[2px] border border-[#4A3820] bg-[#211B13] px-2.5 py-2 text-[10.5px] leading-relaxed text-[#DEC39C]">
+                    当前浏览器（如 Safari、Firefox 或隐私模式）未开放本机文件夹直写权限。如需生图完成后自动归类写入本机文件夹，请使用桌面版 Chrome 或 Edge；当前仍可在成片墙使用「下载」或「打包下载」。
+                  </div>
+                )}
               </div>
 
               <div className="h-[1px] bg-[#222226]" />

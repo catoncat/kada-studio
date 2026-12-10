@@ -35,6 +35,36 @@ export type ResolutionOption = "1K" | "2K" | "4K";
 
 export type OutputFormatOption = "png" | "jpg" | "webp";
 
+export type AutoSaveSubfolderMode =
+  | "order-workspace"
+  | "order"
+  | "workspace"
+  | "flat";
+
+export type OutputDirPermissionState =
+  | "unsupported"
+  | "unmounted"
+  | "granted"
+  | "prompt"
+  | "denied";
+
+export interface AutoSaveStatusInfo {
+  savedCount: number;
+  failedCount: number;
+  lastRelativeDir: string;
+  lastFilename: string;
+  updatedAt: number;
+}
+
+export const WORKSPACE_FOLDER_NAME: Record<WorkspaceId, string> = {
+  theme: "主题成片",
+  replicate: "锁脸复刻",
+  creative: "自由创作",
+  color: "无损调色",
+  "upscale-crop": "超清切图",
+  "layout-studio": "特色排版",
+};
+
 export type PoseTag = "standing" | "sitting" | "closeup" | "any";
 
 export type IdentitySlotKey = "face" | "full" | "side";
@@ -171,6 +201,7 @@ export interface KadaSettings {
   outputFormat: OutputFormatOption;
   canvasBg: CanvasBgMode;
   autoSaveToDisk: boolean;
+  autoSaveSubfolderMode: AutoSaveSubfolderMode;
   settingsVersion?: number;
 }
 
@@ -182,6 +213,7 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   outputFormat: "png",
   canvasBg: "dark",
   autoSaveToDisk: true,
+  autoSaveSubfolderMode: "order-workspace",
   settingsVersion: 3,
 };
 

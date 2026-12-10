@@ -11,6 +11,12 @@ import {
 } from "@/types/kada";
 import { DccButton, SegmentedControl } from "./dcc-primitives";
 import { ThumbnailImg } from "./ThumbnailImg";
+import {
+  isEditableEventTarget,
+  isSelectAllShortcut,
+  useListMultiSelect,
+  useModifierLabels,
+} from "@/lib/multi-select";
 
 export interface PickedDeliverableItem {
   card: DeliverableCard;
@@ -76,20 +82,7 @@ function DeliverablePickerModalContent({
     return [];
   });
   const [revOverrides, setRevOverrides] = useState<Record<string, number>>({});
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown, true);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown, true);
-    };
-  }, [onClose]);
+  const modLabels = useModifierLabels();
 
   const starredCount = useMemo(
     () => deliverables.filter((d) => d.starred).length,
@@ -107,6 +100,44 @@ function DeliverablePickerModalContent({
       );
     });
   }, [deliverables, filterTab, searchQuery]);
+
+  const filteredIds = useMemo(
+    () => filteredDeliverables.map((d) => d.id),
+    [filteredDeliverables]
+  );
+
+  const pickerMultiSelect = useListMultiSelect({
+    orderedIds: filteredIds,
+    selectedIds,
+    onChange: setSelectedIds,
+    maxSelect: multiple ? maxSelect : 1,
+    plainClickBehavior: multiple ? "toggle" : "replace",
+  });
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (
+        multiple &&
+        isSelectAllShortcut(e) &&
+        !isEditableEventTarget(e.target) &&
+        filteredIds.length > 0
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        pickerMultiSelect.selectAll();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [onClose, multiple, filteredIds.length, pickerMultiSelect]);
 
   const getChosenRevIndex = (card: DeliverableCard): number => {
     const override = revOverrides[card.id];
@@ -317,7 +348,13 @@ function DeliverablePickerModalContent({
                 return (
                   <div
                     key={card.id}
-                    onClick={() => toggleCardSelection(card.id)}
+                    onClick={(e) => {
+                      if (!multiple) {
+                        setSelectedIds([card.id]);
+                        return;
+                      }
+                      pickerMultiSelect.handleItemClick(card.id, e);
+                    }}
                     onDoubleClick={() => handleDoubleClickCard(card)}
                     className={[
                       "group relative flex cursor-pointer flex-col overflow-hidden rounded-[2px] border transition-colors select-none",
@@ -440,8 +477,8 @@ function DeliverablePickerModalContent({
               <span>
                 {multiple
                   ? maxSelect
-                    ? `可多选（最多 ${maxSelect} 张），默认取各卡 ★ 交付版本`
-                    : "可勾选多张，默认取各卡 ★ 交付版本"
+                    ? `支持 Shift 连选 / ${modLabels.selectAll} 全选（最多 ${maxSelect} 张），默认取 ★ 交付版`
+                    : `支持 Shift 连选、${modLabels.primaryClick}切换、${modLabels.selectAll} 全选，默认取 ★ 交付版`
                   : "单击选中一张成片（双击直接确认）"}
               </span>
             )}

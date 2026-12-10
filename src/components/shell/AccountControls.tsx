@@ -3,15 +3,17 @@
 import { useEffect, useState } from "react";
 import { LogOut } from "lucide-react";
 import { toast } from "sonner";
-import { DccButton } from "@/components/ui/dcc-primitives";
+import { DccButton, type DccButtonVariant } from "@/components/ui/dcc-primitives";
 import { announceSessionChange, postJson, SESSION_CHANGE_KEY } from "@/lib/authenticated-fetch";
 
 export function AccountControls({
   username,
   beforeSignOut,
+  variant = "secondary",
 }: {
   username: string;
   beforeSignOut?: () => Promise<void>;
+  variant?: DccButtonVariant;
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -46,7 +48,7 @@ export function AccountControls({
   }
 
   return (
-    <DccButton size="xs" loading={busy} onClick={signOut} icon={<LogOut size={12} />} aria-label={`退出账号 ${username}`}>
+    <DccButton variant={variant} size="xs" loading={busy} onClick={signOut} icon={<LogOut size={12} />} aria-label={`退出账号 ${username}`} title={`退出账号 ${username}`}>
       <span className="max-w-24 truncate">{username}</span>
     </DccButton>
   );

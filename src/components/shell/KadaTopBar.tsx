@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { FilePlus2, HelpCircle, History, Loader2, MessageSquarePlus, Pencil, Settings } from "lucide-react";
+import {
+  FilePlus2, HelpCircle, History, ImagePlus, Loader2, MessageSquarePlus, Pencil, Settings, ShieldCheck,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
 import { WORKSPACE_ITEMS } from "@/types/kada";
@@ -11,6 +13,14 @@ import { JobsQueuePopover } from "@/components/shell/JobsQueuePopover";
 import { AccountControls } from "@/components/shell/AccountControls";
 import { useShipboxFeedback } from "@/components/shell/ShipboxFeedbackBridge";
 import type { Account } from "@/lib/server/accounts";
+
+// Right-side toolbar controls share DccButton's ghost/xs look: 22px tall, borderless until hover.
+const TOOL_BASE =
+  "relative inline-flex h-[22px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[2px] border border-transparent text-[11px] text-[#A4A4AC] transition-colors hover:bg-[#222226] hover:text-[#E4E4E8] disabled:opacity-45 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]";
+const TOOL_TEXT = `${TOOL_BASE} px-2`;
+const TOOL_ICON = `${TOOL_BASE} w-[22px]`;
+const TOOL_ICON_SIZE = "h-[12px] w-[12px] shrink-0";
+const TOOL_DIVIDER = "mx-1.5 h-3.5 w-[1px] shrink-0 bg-[#2A2A2E]";
 
 export function KadaTopBar({
   account,
@@ -121,8 +131,8 @@ export function KadaTopBar({
   };
 
   return (
-    <header className="flex h-[34px] shrink-0 items-center justify-between border-b border-[#0B0B0C] bg-[#18181A] px-2.5 select-none">
-      {/* Left: Brand + Order Switcher + 5 Flush Workspace Tabs */}
+    <header className="flex h-[34px] shrink-0 items-center justify-between gap-3 border-b border-[#0B0B0C] bg-[#18181A] px-2.5 select-none">
+      {/* Left: Brand + Order Switcher + Flush Workspace Tabs (order name truncates first when tight) */}
       <div className="flex min-w-0 items-center h-full">
         {/* Brand mark */}
         <div className="flex shrink-0 items-center gap-1.5 pr-2">
@@ -142,7 +152,7 @@ export function KadaTopBar({
         <span className="mx-1 h-3.5 w-[1px] shrink-0 bg-[#262629]" />
 
         {/* Inline Editable Order Name + New Order Confirm */}
-        <div className="relative flex shrink-0 items-center gap-0.5 px-1">
+        <div className="relative flex min-w-0 items-center gap-0.5 px-1">
           {isEditingName ? (
             <input
               ref={nameInputRef}
@@ -162,7 +172,7 @@ export function KadaTopBar({
                 setIsEditingName(true);
               }}
               title="点击编辑客单名称"
-              className="group inline-flex h-[22px] max-w-[152px] items-center gap-1 rounded-[2px] px-1.5 text-[11px] text-[#B4B4BC] hover:bg-[#222226] hover:text-[#F0F0F4] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+              className="group inline-flex h-[22px] min-w-0 max-w-[152px] items-center gap-1 rounded-[2px] px-1.5 text-[11px] text-[#B4B4BC] hover:bg-[#222226] hover:text-[#F0F0F4] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
             >
               <span className="truncate">{orderName}</span>
               <Pencil className="h-2.5 w-2.5 shrink-0 text-[#686870] opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -250,38 +260,42 @@ export function KadaTopBar({
         </nav>
       </div>
 
-      {/* Right: Asset Readout / Sample Loader + Jobs Queue + Settings */}
-      <div className="flex shrink-0 items-center gap-1.5">
+      {/* Right: status (readout + jobs) | account | help & preferences */}
+      <div className="flex shrink-0 items-center gap-0.5">
         {rawPool.length === 0 && (
           <button
             type="button"
             disabled={isLoadingSampleOrder}
             onClick={handleLoadSample}
             title="一键载入 8 张儿童摄影棚拍客片与女童三视图身份卡"
-            className="inline-flex h-[22px] items-center gap-1 rounded-[2px] border border-[#2C2C30] bg-[#202024] px-2 text-[11px] text-[#C8C8D0] hover:border-[#424248] hover:bg-[#26262B] hover:text-[#F0F0F4] disabled:opacity-45 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+            className={TOOL_TEXT}
           >
-            {isLoadingSampleOrder && (
-              <Loader2 className="h-3 w-3 animate-spin text-[#C89352]" />
+            {isLoadingSampleOrder ? (
+              <Loader2 className={`${TOOL_ICON_SIZE} animate-spin text-[#C89352]`} />
+            ) : (
+              <ImagePlus className={TOOL_ICON_SIZE} />
             )}
             <span>载入演示客单</span>
           </button>
         )}
         {(rawPool.length > 0 || deliverables.length > 0) && (
-          <span className="dcc-mono whitespace-nowrap px-1.5 text-[11px] text-[#9A9AA2]">
+          <span className="dcc-mono whitespace-nowrap px-1.5 text-[11px] text-[#8E8E96]">
             客片 {rawPool.length} · 成片 {deliverables.length}
           </span>
         )}
-
-        <span className="h-3 w-[1px] bg-[#262629]" />
-
         <JobsQueuePopover />
 
+        <span aria-hidden="true" className={TOOL_DIVIDER} />
+
         {account.role === "admin" && (
-          <a href="/admin" className="inline-flex h-[22px] items-center whitespace-nowrap rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-raised)] px-2 text-[11px] hover:bg-[var(--kada-hover)]">
-            管理后台
+          <a href="/admin" title="管理后台" className={TOOL_TEXT}>
+            <ShieldCheck className={TOOL_ICON_SIZE} />
+            <span>管理后台</span>
           </a>
         )}
-        <AccountControls username={account.username} beforeSignOut={persistOrderSession} />
+        <AccountControls variant="ghost" username={account.username} beforeSignOut={persistOrderSession} />
+
+        <span aria-hidden="true" className={TOOL_DIVIDER} />
 
         {shipbox.enabled && (
           <button
@@ -289,9 +303,9 @@ export function KadaTopBar({
             onClick={() => shipbox.openFeedback("sheet")}
             title="提交问题反馈或查看处理进度"
             aria-label="打开反馈"
-            className="relative inline-flex h-[22px] items-center gap-1 rounded-[2px] border border-[#2C2C30] bg-[#202024] px-2 text-[11px] text-[#E4E4E8] hover:border-[#C89352]/70 hover:bg-[#26262B] hover:text-[#F4CE98] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+            className={TOOL_TEXT}
           >
-            <MessageSquarePlus className="h-3.5 w-3.5 text-[#C89352]" />
+            <MessageSquarePlus className={TOOL_ICON_SIZE} />
             <span>反馈</span>
             {shipbox.cartCount > 0 && (
               <span className="dcc-mono rounded-full bg-[#C89352] px-1 text-[10px] font-semibold leading-[14px] text-[#131315]">
@@ -301,7 +315,7 @@ export function KadaTopBar({
             {shipbox.unreadCount > 0 && shipbox.cartCount === 0 && (
               <span
                 aria-label={`${shipbox.unreadCount} 条未读反馈回复`}
-                className="h-1.5 w-1.5 rounded-full bg-[#C89352]"
+                className="absolute right-[3px] top-[3px] h-[5px] w-[5px] rounded-full bg-[#C89352]"
               />
             )}
           </button>
@@ -313,13 +327,13 @@ export function KadaTopBar({
             onClick={onOpenReleaseNotes}
             title="更新日志"
             aria-label="打开更新日志"
-            className="relative inline-flex h-[24px] w-[24px] items-center justify-center rounded-[2px] text-[#9A9AA2] hover:bg-[#242428] hover:text-[#F0F0F4] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+            className={TOOL_ICON}
           >
-            <History className="h-3.5 w-3.5" />
+            <History className={TOOL_ICON_SIZE} />
             {hasUnseenReleaseNotes && (
               <span
                 aria-label="有新的更新日志"
-                className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#C89352]"
+                className="absolute right-[3px] top-[3px] h-[5px] w-[5px] rounded-full bg-[#C89352]"
               />
             )}
           </button>
@@ -330,9 +344,9 @@ export function KadaTopBar({
           onClick={() => setGuideOpen(true)}
           title="使用说明书 (?)"
           aria-label="打开使用说明书"
-          className="inline-flex h-[22px] items-center gap-1 rounded-[2px] border border-[#2C2C30] bg-[#202024] px-2 text-[11px] text-[#E4E4E8] hover:border-[#C89352]/70 hover:bg-[#26262B] hover:text-[#F4CE98] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+          className={TOOL_TEXT}
         >
-          <HelpCircle className="h-3.5 w-3.5 text-[#C89352]" />
+          <HelpCircle className={TOOL_ICON_SIZE} />
           <span>使用指南</span>
         </button>
 
@@ -341,9 +355,9 @@ export function KadaTopBar({
           onClick={() => setSettingsOpen(true)}
           title="偏好设置 (⌘,)"
           aria-label="偏好设置"
-          className="inline-flex h-[24px] w-[24px] items-center justify-center rounded-[2px] text-[#9A9AA2] hover:bg-[#242428] hover:text-[#F0F0F4] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+          className={TOOL_ICON}
         >
-          <Settings className="h-3.5 w-3.5" />
+          <Settings className={TOOL_ICON_SIZE} />
         </button>
       </div>
     </header>

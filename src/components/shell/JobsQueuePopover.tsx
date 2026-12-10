@@ -122,36 +122,37 @@ export function JobsQueuePopover() {
         aria-label="后台任务队列"
         title="查看后台生成与处理任务队列"
         className={[
-          "inline-flex h-[22px] items-center gap-1.5 rounded-[2px] border px-1.5 text-[11px] transition-colors",
+          "inline-flex h-[22px] shrink-0 items-center justify-center gap-1 rounded-[2px] border text-[11px] transition-colors",
           "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]",
+          stats.total > 0 ? "px-2" : "w-[22px]",
           open
             ? "border-[#424248] bg-[#252529] text-[#F0F0F4]"
             : stats.active > 0
               ? "border-[#383229] bg-[#201D18] text-[#E4E4E8] hover:border-[#C89352]/60"
-              : "border-transparent bg-transparent text-[#9A9AA2] hover:bg-[#222226] hover:text-[#E4E4E8]",
+              : "border-transparent bg-transparent text-[#A4A4AC] hover:bg-[#222226] hover:text-[#E4E4E8]",
         ].join(" ")}
       >
         {stats.active > 0 ? (
           <>
-            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[#C89352]" />
+            <Loader2 className="h-[12px] w-[12px] shrink-0 animate-spin text-[#C89352]" />
             <span className="dcc-mono whitespace-nowrap">
               运行中 {stats.active}/{stats.total}
             </span>
           </>
         ) : stats.failed > 0 ? (
           <>
-            <AlertCircle className="h-3 w-3 shrink-0 text-[#E08084]" />
+            <AlertCircle className="h-[12px] w-[12px] shrink-0 text-[#E08084]" />
             <span className="dcc-mono whitespace-nowrap text-[#E08084]">
               队列 {stats.total} · {stats.failed}失败
             </span>
           </>
         ) : stats.total > 0 ? (
           <>
-            <Layers className="h-3 w-3 shrink-0 text-[#8E8E96]" />
+            <Layers className="h-[12px] w-[12px] shrink-0" />
             <span className="dcc-mono whitespace-nowrap">队列 {stats.total}</span>
           </>
         ) : (
-          <Layers className="h-3.5 w-3.5 shrink-0" />
+          <Layers className="h-[12px] w-[12px] shrink-0" />
         )}
       </button>
 

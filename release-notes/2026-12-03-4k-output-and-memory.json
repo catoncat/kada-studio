@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-03",
+  "time": "15:17",
+  "title": "默认 4K 出图、自动画幅与大客单内存优化",
+  "nav": "theme",
+  "items": [
+    "生图默认升级至 4K 分辨率，自动匹配输入客片画幅并记住个人输出分辨率偏好",
+    "优化 4K 大图内存管理与 IndexedDB Blob 持久化存储，大批量出图更流畅稳定",
+    "成片墙支持多选与一键批量打包导出"
+  ],
+  "commit": "0173976ff20469c0b471ba389d5edab865822473",
+  "costCny": 1.77,
+  "costDetail": {
+    "usd": 0.27,
+    "rate": 6.67,
+    "turns": 9,
+    "inputTokens": 60684,
+    "cacheReadTokens": 229552,
+    "outputTokens": 3249,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 1.77
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-03T07:14:22.000Z",
+    "untilIso": "2026-12-03T07:16:55.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "0659aea7-28d5-4732-8b5e-12b27a55110b",
+        "sinceIso": "2026-12-03T07:14:22.000Z",
+        "untilIso": "2026-12-03T07:16:55.000Z"
+      }
+    ]
+  },
+  "watermarkIso": "2026-12-03T07:16:55.000Z"
+}

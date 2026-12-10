@@ -26,6 +26,29 @@
   /* Geometry */
   --kada-radius-sm: 2px;
   --kada-radius-md: 3px;
+
+  /* Shipbox Feedback Widget Darkroom Theme Mapping */
+  --shipbox-surface: #1b1b1d;
+  --shipbox-surface-2: #242428;
+  --shipbox-surface-hover: rgba(255, 255, 255, 0.07);
+  --shipbox-surface-pill: #2c2c31;
+  --shipbox-ink: #e4e4e8;
+  --shipbox-ink-2: #9e9ea6;
+  --shipbox-muted: #686870;
+  --shipbox-faint: #4b4b52;
+  --shipbox-line: #262629;
+  --shipbox-line-soft: rgba(255, 255, 255, 0.05);
+  --shipbox-line-strong: #36363b;
+  --shipbox-primary-bg: #c89352;
+  --shipbox-primary-hover: #d4a162;
+  --shipbox-primary-fg: #131315;
+  --shipbox-accent: #c89352;
+  --shipbox-accent-hover: #d4a162;
+  --shipbox-accent-soft: rgba(200, 147, 82, 0.14);
+  --shipbox-accent-border: rgba(200, 147, 82, 0.34);
+  --shipbox-amber: #c89352;
+  --shipbox-backdrop: rgba(11, 11, 12, 0.62);
+  --shipbox-shadow-sheet: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 0 1px #36363b;
 }
 
 @layer base {

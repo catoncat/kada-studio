@@ -409,7 +409,7 @@ export function StudioReviewStage(
         tag === "SELECT" ||
         Boolean(saveThemeContext) ||
         Boolean(contextMenu) ||
-        document.querySelector('[role="dialog"], [data-kada-overlay="true"]')
+        document.querySelector('[role="dialog"], [data-kada-overlay="true"], [data-shipbox-root="true"][data-sheet-open]')
       ) {
         return;
       }

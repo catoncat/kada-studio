@@ -6,8 +6,12 @@ import type { WorkspaceId } from "@/types/kada";
 import { KadaTopBar } from "@/components/shell/KadaTopBar";
 import { KadaStatusBar } from "@/components/shell/KadaStatusBar";
 import type { Account } from "@/lib/server/accounts";
+import type { PublicReleaseNote, ShipboxClientConfig } from "@/types/shipbox";
 import { SettingsModal } from "@/components/shell/SettingsModal";
 import { UserGuideModal } from "@/components/shell/UserGuideModal";
+import { ShipboxFeedbackProvider } from "@/components/shell/ShipboxFeedbackBridge";
+import { ReleaseNotesModal, useUnseenReleaseNotes } from "@/components/shell/ReleaseNotesModal";
+import { AppUpdateBanner } from "@/components/shell/AppUpdateBanner";
 import { ThemeProductionWorkspace } from "@/components/workspaces/ThemeProductionWorkspace";
 import { IdentityReplicateWorkspace } from "@/components/workspaces/IdentityReplicateWorkspace";
 import { CreativeLabWorkspace } from "@/components/workspaces/CreativeLabWorkspace";
@@ -39,10 +43,21 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return Boolean(target.isContentEditable || target.closest("[contenteditable='true']"));
 }
 
-function KadaStudioViewport({ account }: { account: Account }) {
+function KadaStudioViewport({
+  account,
+  shipboxConfig,
+  releaseNotes,
+  initialBuildId,
+}: {
+  account: Account;
+  shipboxConfig: ShipboxClientConfig | null;
+  releaseNotes: readonly PublicReleaseNote[];
+  initialBuildId: string;
+}) {
   const {
     activeWorkspace,
     setActiveWorkspace,
+    persistOrderSession,
     canvasToolMode,
     setCanvasViewMode,
     setCanvasToolMode,
@@ -51,6 +66,10 @@ function KadaStudioViewport({ account }: { account: Account }) {
     guideOpen,
     setGuideOpen,
   } = useKadaStore();
+
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const { hasUnseen: hasUnseenReleaseNotes, markSeen: markReleaseNotesSeen } =
+    useUnseenReleaseNotes(releaseNotes);
 
   const [visitedWorkspaces, setVisitedWorkspaces] = useState<
     Record<WorkspaceId, boolean>
@@ -86,6 +105,11 @@ function KadaStudioViewport({ account }: { account: Account }) {
       }
 
       if (e.key === "Escape") {
+        if (releaseNotesOpen) {
+          e.preventDefault();
+          setReleaseNotesOpen(false);
+          return;
+        }
         if (guideOpen) {
           e.preventDefault();
           setGuideOpen(false);
@@ -96,7 +120,11 @@ function KadaStudioViewport({ account }: { account: Account }) {
           setSettingsOpen(false);
           return;
         }
-        if (document.querySelector('[role="dialog"], [data-kada-overlay="true"]')) {
+        if (
+          document.querySelector(
+            '[role="dialog"], [data-kada-overlay="true"], [data-shipbox-root="true"][data-sheet-open]',
+          )
+        ) {
           return;
         }
         if (!isEditableTarget(e.target) && canvasToolMode !== "view") {
@@ -112,7 +140,9 @@ function KadaStudioViewport({ account }: { account: Account }) {
         !e.ctrlKey &&
         !e.altKey &&
         !settingsOpen &&
-        !isEditableTarget(e.target)
+        !releaseNotesOpen &&
+        !isEditableTarget(e.target) &&
+        !document.querySelector('[data-shipbox-root="true"][data-sheet-open]')
       ) {
         e.preventDefault();
         setGuideOpen((v) => !v);
@@ -122,8 +152,11 @@ function KadaStudioViewport({ account }: { account: Account }) {
       if (
         guideOpen ||
         settingsOpen ||
+        releaseNotesOpen ||
         isEditableTarget(e.target) ||
-        document.querySelector('[role="dialog"], [data-kada-overlay="true"]')
+        document.querySelector(
+          '[role="dialog"], [data-kada-overlay="true"], [data-shipbox-root="true"][data-sheet-open]',
+        )
       ) {
         return;
       }
@@ -184,15 +217,37 @@ function KadaStudioViewport({ account }: { account: Account }) {
     setGuideOpen,
     settingsOpen,
     setSettingsOpen,
+    releaseNotesOpen,
     canvasToolMode,
     setActiveWorkspace,
     setCanvasViewMode,
     setCanvasToolMode,
   ]);
 
+  const handleOpenReleaseNotes = () => {
+    markReleaseNotesSeen();
+    setReleaseNotesOpen(true);
+  };
+
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col select-none bg-[#131315] text-[#E4E4E8]">
-      <KadaTopBar account={account} />
+    <ShipboxFeedbackProvider
+      config={shipboxConfig}
+      account={account}
+      workspace={activeWorkspace}
+    >
+      <div className="h-screen w-screen overflow-hidden flex flex-col select-none bg-[#131315] text-[#E4E4E8]">
+        <KadaTopBar
+          account={account}
+          hasReleaseNotes={releaseNotes.length > 0}
+          hasUnseenReleaseNotes={hasUnseenReleaseNotes}
+          onOpenReleaseNotes={handleOpenReleaseNotes}
+        />
+
+        <AppUpdateBanner
+          initialBuildId={initialBuildId}
+          onBeforeReload={persistOrderSession}
+          onOpenReleaseNotes={releaseNotes.length > 0 ? handleOpenReleaseNotes : undefined}
+        />
 
       <main className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
         {(visitedWorkspaces.theme || activeWorkspace === "theme") && (
@@ -282,14 +337,36 @@ function KadaStudioViewport({ account }: { account: Account }) {
         onClose={() => setGuideOpen(false)}
       />
 
-    </div>
+      <ReleaseNotesModal
+        open={releaseNotesOpen}
+        onClose={() => setReleaseNotesOpen(false)}
+        notes={releaseNotes}
+        onNavigateWorkspace={(ws) => setActiveWorkspace(ws)}
+      />
+      </div>
+    </ShipboxFeedbackProvider>
   );
 }
 
-export function KadaStudioApp({ account }: { account: Account }) {
+export function KadaStudioApp({
+  account,
+  shipboxConfig,
+  releaseNotes,
+  initialBuildId,
+}: {
+  account: Account;
+  shipboxConfig: ShipboxClientConfig | null;
+  releaseNotes: readonly PublicReleaseNote[];
+  initialBuildId: string;
+}) {
   return (
     <KadaProvider accountId={account.id}>
-      <KadaStudioViewport account={account} />
+      <KadaStudioViewport
+        account={account}
+        shipboxConfig={shipboxConfig}
+        releaseNotes={releaseNotes}
+        initialBuildId={initialBuildId}
+      />
     </KadaProvider>
   );
 }

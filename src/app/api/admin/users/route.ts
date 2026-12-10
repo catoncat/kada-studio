@@ -2,6 +2,7 @@ import {
   AccountInputError, createAccount, deleteAccount, getAccount, updateAccount,
 } from "@/lib/server/accounts";
 import { apiError, jsonObject, RequestInputError } from "@/lib/server/http";
+import { createRequestId, reportServerError } from "@/lib/server/shipbox-errors";
 
 async function mutate(request: Request, method: "create" | "update" | "delete") {
   const account = await getAccount();
@@ -21,8 +22,10 @@ async function mutate(request: Request, method: "create" | "update" | "delete") 
     if (error instanceof RequestInputError || error instanceof AccountInputError) {
       return apiError(error.message, 400);
     }
-    console.error("[admin/users] mutation failed");
-    return apiError("账号变更失败，请重试", 500);
+    const requestId = createRequestId();
+    console.error("[admin/users] mutation failed", requestId);
+    reportServerError({ route: "/api/admin/users", method: request.method, status: 500, error, requestId, actorRole: account.role });
+    return apiError("账号变更失败，请重试", 500, requestId);
   }
 }
 

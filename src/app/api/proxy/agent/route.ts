@@ -3,6 +3,7 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { getAccount } from "@/lib/server/accounts";
 import { apiError, jsonObject, RequestInputError } from "@/lib/server/http";
+import { createRequestId, reportServerError } from "@/lib/server/shipbox-errors";
 import { withUsage } from "@/lib/server/model-usage";
 import { findModel } from "@/lib/server/models";
 import {
@@ -113,8 +114,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, code: "ABORTED", error: "请求已取消" }, { status: 499 });
     }
     if (error instanceof InvalidStaticAssetError || error instanceof RequestInputError) return apiError(error.message, 400);
-    console.error("[kada-proxy:agent] request failed");
-    return apiError("助手请求失败，请稍后重试", 502);
+    const requestId = createRequestId();
+    console.error("[kada-proxy:agent] request failed", requestId);
+    reportServerError({ route: "/api/proxy/agent", method: "POST", status: 502, error, requestId });
+    return apiError("助手请求失败，请稍后重试", 502, requestId);
   }
 }
 

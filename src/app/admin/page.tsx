@@ -1,16 +1,20 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, BarChart3, Layers, LayoutGrid, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, Coins, Layers, LayoutGrid, Users } from "lucide-react";
 import { AccountControls } from "@/components/shell/AccountControls";
 import { listAccounts, requireAccount } from "@/lib/server/accounts";
 import { listGatewayConnections } from "@/lib/server/models";
 import { readUsage } from "@/lib/server/model-usage";
+import { getReleaseCostsSummary } from "@/lib/server/release-notes";
+import { getShipboxClientConfig } from "@/lib/server/shipbox";
 import {
   MAX_SHARED_LAYOUT_TEMPLATES,
   listSharedLayoutTemplates,
 } from "@/lib/server/layout-templates";
 import { UserEditor } from "./AdminForms";
+import { AdminFeedbackButton } from "./AdminShipboxShell";
+import { DevCostPanel } from "./DevCostPanel";
 import { GatewayManager } from "./GatewayManager";
 import { LayoutTemplateManager } from "./LayoutTemplateManager";
 
@@ -20,6 +24,7 @@ const tabs = [
   { id: "layouts", label: "特色版模板", icon: LayoutGrid },
   { id: "users", label: "用户管理", icon: Users },
   { id: "usage", label: "请求用量", icon: BarChart3 },
+  { id: "dev-cost", label: "开发投入", icon: Coins },
 ];
 const panel = "rounded-[3px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] p-5 sm:p-6";
 const control = "mt-1 block h-9 rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-recessed)] px-2.5 text-sm text-[var(--kada-text)]";
@@ -156,6 +161,7 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
   if (account.role !== "admin") redirect("/");
   const query = await searchParams;
   const active = tabs.find((tab) => tab.id === query.tab)?.id ?? "models";
+  const shipboxConfig = getShipboxClientConfig(account);
 
   return (
     <main className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
@@ -166,6 +172,7 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
           <h1 className="text-2xl font-semibold">管理后台</h1>
         </div>
         <div className="flex items-center gap-2">
+          <AdminFeedbackButton account={account} config={shipboxConfig} activeTab={active} />
           <Link prefetch={false} href="/" className={`inline-flex items-center gap-2 ${link}`}><ArrowLeft className="size-4" />工作台</Link>
           <AccountControls username={account.username} />
         </div>
@@ -191,6 +198,7 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
       })()}
       {active === "users" && <UserPanel />}
       {active === "usage" && <UsagePanel query={query} />}
+      {active === "dev-cost" && <DevCostPanel summary={getReleaseCostsSummary()} />}
       </div>
     </main>
   );

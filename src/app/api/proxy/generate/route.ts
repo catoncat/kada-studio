@@ -11,6 +11,7 @@ import {
 import { NextRequest, NextResponse } from "next/server";
 import { getAccount, type Account } from "@/lib/server/accounts";
 import { apiError, jsonObject, RequestInputError } from "@/lib/server/http";
+import { createRequestId, reportServerError } from "@/lib/server/shipbox-errors";
 import { withUsage } from "@/lib/server/model-usage";
 import { findModel, type UpstreamModel } from "@/lib/server/models";
 import { readSharedLayoutTemplateFile } from "@/lib/server/layout-templates";
@@ -574,8 +575,14 @@ export async function POST(req: NextRequest) {
     if (error instanceof InvalidStaticAssetError || error instanceof RequestInputError) {
       return apiError(error.message, 400);
     }
-    if (error instanceof ImageOutputError) return apiError(error.message, 502);
-    console.error("[kada-proxy:generate] request failed");
-    return apiError("生图请求失败，请检查模型配置或稍后重试", 502);
+    if (error instanceof ImageOutputError) {
+      const requestId = createRequestId();
+      reportServerError({ route: "/api/proxy/generate", method: "POST", status: 502, error, requestId });
+      return apiError(error.message, 502, requestId);
+    }
+    const requestId = createRequestId();
+    console.error("[kada-proxy:generate] request failed", requestId);
+    reportServerError({ route: "/api/proxy/generate", method: "POST", status: 502, error, requestId });
+    return apiError("生图请求失败，请检查模型配置或稍后重试", 502, requestId);
   }
 }

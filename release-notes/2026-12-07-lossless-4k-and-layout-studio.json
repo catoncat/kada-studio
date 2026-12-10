@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-07",
+  "time": "17:33",
+  "title": "新增「特色版设计」工序与无损 4K PNG 管线",
+  "nav": "layout-studio",
+  "items": [
+    "新增第 6 工序「特色版设计」（快捷键 Alt+6）：支持 2:1 跨页版式编排、局部精准重绘与聚焦编辑",
+    "管理后台新增「特色版模板」管理，支持管理员上传共享版式模板供全店调用",
+    "全链路升级为无损 4K PNG 管线，修复大尺寸成片压缩损耗问题"
+  ],
+  "commit": "f9e0f3493952351d1b93b69710e90c55138932eb",
+  "costCny": 31.11,
+  "costDetail": {
+    "usd": 4.66,
+    "rate": 6.67,
+    "turns": 46,
+    "inputTokens": 451727,
+    "cacheReadTokens": 12630459,
+    "outputTokens": 94245,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 31.11
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-07T09:05:38.000Z",
+    "untilIso": "2026-12-07T09:33:16.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "15d83dc6-9ff6-48c1-b7a5-a97904865603",
+        "sinceIso": "2026-12-07T09:05:38.000Z",
+        "untilIso": "2026-12-07T09:33:16.000Z"
+      }
+    ]
+  },
+  "watermarkIso": "2026-12-07T09:33:16.000Z"
+}

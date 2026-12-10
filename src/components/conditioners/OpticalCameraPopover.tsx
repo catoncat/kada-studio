@@ -282,6 +282,7 @@ export function OpticalCameraPopover({
     try {
       renderer = new THREE.WebGLRenderer({
         antialias: true,
+        preserveDrawingBuffer: true,
         powerPreference: "high-performance",
       });
     } catch {

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { FilePlus2, HelpCircle, Loader2, Pencil, Settings } from "lucide-react";
+import { FilePlus2, HelpCircle, History, Loader2, MessageSquarePlus, Pencil, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
 import { WORKSPACE_ITEMS } from "@/types/kada";
@@ -9,9 +9,21 @@ import { DccButton } from "@/components/ui/dcc-primitives";
 import { JobsQueuePopover } from "@/components/shell/JobsQueuePopover";
 
 import { AccountControls } from "@/components/shell/AccountControls";
+import { useShipboxFeedback } from "@/components/shell/ShipboxFeedbackBridge";
 import type { Account } from "@/lib/server/accounts";
 
-export function KadaTopBar({ account }: { account: Account }) {
+export function KadaTopBar({
+  account,
+  hasReleaseNotes = false,
+  hasUnseenReleaseNotes = false,
+  onOpenReleaseNotes,
+}: {
+  account: Account;
+  hasReleaseNotes?: boolean;
+  hasUnseenReleaseNotes?: boolean;
+  onOpenReleaseNotes?: () => void;
+}) {
+  const shipbox = useShipboxFeedback();
   const {
     orderName,
     setOrderName,
@@ -270,6 +282,48 @@ export function KadaTopBar({ account }: { account: Account }) {
           </a>
         )}
         <AccountControls username={account.username} beforeSignOut={persistOrderSession} />
+
+        {shipbox.enabled && (
+          <button
+            type="button"
+            onClick={() => shipbox.openFeedback("sheet")}
+            title="提交问题反馈或查看处理进度"
+            aria-label="打开反馈"
+            className="relative inline-flex h-[22px] items-center gap-1 rounded-[2px] border border-[#2C2C30] bg-[#202024] px-2 text-[11px] text-[#E4E4E8] hover:border-[#C89352]/70 hover:bg-[#26262B] hover:text-[#F4CE98] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+          >
+            <MessageSquarePlus className="h-3.5 w-3.5 text-[#C89352]" />
+            <span>反馈</span>
+            {shipbox.cartCount > 0 && (
+              <span className="dcc-mono rounded-full bg-[#C89352] px-1 text-[10px] font-semibold leading-[14px] text-[#131315]">
+                {shipbox.cartCount}
+              </span>
+            )}
+            {shipbox.unreadCount > 0 && shipbox.cartCount === 0 && (
+              <span
+                aria-label={`${shipbox.unreadCount} 条未读反馈回复`}
+                className="h-1.5 w-1.5 rounded-full bg-[#C89352]"
+              />
+            )}
+          </button>
+        )}
+
+        {hasReleaseNotes && onOpenReleaseNotes && (
+          <button
+            type="button"
+            onClick={onOpenReleaseNotes}
+            title="更新日志"
+            aria-label="打开更新日志"
+            className="relative inline-flex h-[24px] w-[24px] items-center justify-center rounded-[2px] text-[#9A9AA2] hover:bg-[#242428] hover:text-[#F0F0F4] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+          >
+            <History className="h-3.5 w-3.5" />
+            {hasUnseenReleaseNotes && (
+              <span
+                aria-label="有新的更新日志"
+                className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#C89352]"
+              />
+            )}
+          </button>
+        )}
 
         <button
           type="button"

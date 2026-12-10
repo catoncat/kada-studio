@@ -1,5 +1,6 @@
 import { logIn, logOut } from "@/lib/server/accounts";
 import { apiError, jsonObject, RequestInputError } from "@/lib/server/http";
+import { createRequestId, reportServerError } from "@/lib/server/shipbox-errors";
 
 export async function POST(request: Request) {
   try {
@@ -10,8 +11,10 @@ export async function POST(request: Request) {
     return Response.json({ success: true });
   } catch (error) {
     if (error instanceof RequestInputError) return apiError(error.message, 400);
-    console.error("[session] login failed");
-    return apiError("登录服务暂时不可用", 503);
+    const requestId = createRequestId();
+    console.error("[session] login failed", requestId);
+    reportServerError({ route: "/api/session", method: "POST", status: 503, error, requestId });
+    return apiError("登录服务暂时不可用", 503, requestId);
   }
 }
 
@@ -22,7 +25,9 @@ export async function DELETE(request: Request) {
     return Response.json({ success: true });
   } catch (error) {
     if (error instanceof RequestInputError) return apiError(error.message, 400);
-    console.error("[session] logout failed");
-    return apiError("退出失败，请重试", 503);
+    const requestId = createRequestId();
+    console.error("[session] logout failed", requestId);
+    reportServerError({ route: "/api/session", method: "DELETE", status: 503, error, requestId });
+    return apiError("退出失败，请重试", 503, requestId);
   }
 }

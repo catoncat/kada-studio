@@ -418,7 +418,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         if (
           !rootRef.current ||
           rootRef.current.offsetParent === null ||
-          document.querySelector('[role="dialog"], [data-kada-overlay="true"]')
+          document.querySelector('[role="dialog"], [data-kada-overlay="true"], [data-shipbox-root="true"][data-sheet-open]')
         ) {
           return;
         }

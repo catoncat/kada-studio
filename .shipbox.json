@@ -1,0 +1,30 @@
+{
+  "appId": "kada",
+  "inboxUrl": "https://1.12.52.152/shipbox",
+  "cost": {
+    "matchWorkspaces": [
+      "/catoncat/kada",
+      "src-catoncat/kada",
+      "/worktrees/kada/",
+      "kada-studio"
+    ],
+    "matchTitles": [
+      "KADA Studio"
+    ],
+    "excludeWorkspaces": [
+      "/catoncat/shipbox",
+      "/lanli-hub"
+    ]
+  },
+  "releaseNotes": {
+    "dir": "release-notes",
+    "watchPaths": [
+      "src"
+    ]
+  },
+  "worktree": {
+    "linkIgnoredPaths": [
+      ".env.local"
+    ]
+  }
+}

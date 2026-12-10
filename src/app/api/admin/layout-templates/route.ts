@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAccount } from "@/lib/server/accounts";
 import { apiError, jsonObject, RequestInputError } from "@/lib/server/http";
+import { createRequestId, reportServerError } from "@/lib/server/shipbox-errors";
 import {
   LayoutTemplateError,
   MAX_SHARED_LAYOUT_TEMPLATES,
@@ -86,8 +87,10 @@ export async function POST(request: Request) {
     if (err instanceof LayoutTemplateError) {
       return apiError(err.message, 400);
     }
-    console.error("[admin/layout-templates] upload failed");
-    return apiError("上传模板失败，请重试", 500);
+    const requestId = createRequestId();
+    console.error("[admin/layout-templates] upload failed", requestId);
+    reportServerError({ route: "/api/admin/layout-templates", method: "POST", status: 500, error: err, requestId, actorRole: auth.account.role });
+    return apiError("上传模板失败，请重试", 500, requestId);
   }
 }
 
@@ -106,8 +109,10 @@ export async function PATCH(request: Request) {
     if (err instanceof RequestInputError || err instanceof LayoutTemplateError) {
       return apiError(err.message, 400);
     }
-    console.error("[admin/layout-templates] update failed");
-    return apiError("更新模板失败，请重试", 500);
+    const requestId = createRequestId();
+    console.error("[admin/layout-templates] update failed", requestId);
+    reportServerError({ route: "/api/admin/layout-templates", method: "PATCH", status: 500, error: err, requestId, actorRole: auth.account.role });
+    return apiError("更新模板失败，请重试", 500, requestId);
   }
 }
 
@@ -128,7 +133,9 @@ export async function DELETE(request: Request) {
     if (err instanceof RequestInputError || err instanceof LayoutTemplateError) {
       return apiError(err.message, 400);
     }
-    console.error("[admin/layout-templates] delete failed");
-    return apiError("删除模板失败，请重试", 500);
+    const requestId = createRequestId();
+    console.error("[admin/layout-templates] delete failed", requestId);
+    reportServerError({ route: "/api/admin/layout-templates", method: "DELETE", status: 500, error: err, requestId, actorRole: auth.account.role });
+    return apiError("删除模板失败，请重试", 500, requestId);
   }
 }

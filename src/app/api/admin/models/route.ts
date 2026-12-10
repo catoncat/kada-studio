@@ -1,5 +1,6 @@
 import { getAccount } from "@/lib/server/accounts";
 import { apiError, jsonObject, RequestInputError } from "@/lib/server/http";
+import { createRequestId, reportServerError } from "@/lib/server/shipbox-errors";
 import { addGatewayModels, deleteModel, ModelInputError, saveModel, setModelEnabled } from "@/lib/server/models";
 
 async function mutate(request: Request, method: "create" | "update" | "delete") {
@@ -21,8 +22,10 @@ async function mutate(request: Request, method: "create" | "update" | "delete") 
     if (error instanceof RequestInputError || error instanceof ModelInputError) {
       return apiError(error.message, 400);
     }
-    console.error("[admin/models] mutation failed");
-    return apiError("模型配置变更失败，请重试", 500);
+    const requestId = createRequestId();
+    console.error("[admin/models] mutation failed", requestId);
+    reportServerError({ route: "/api/admin/models", method: request.method, status: 500, error, requestId, actorRole: account.role });
+    return apiError("模型配置变更失败，请重试", 500, requestId);
   }
 }
 

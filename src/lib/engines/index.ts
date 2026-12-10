@@ -86,4 +86,15 @@ export {
   compileOpticalPrompt,
 } from "./optical-prompt";
 
+export {
+  type CompareAlignment,
+  type ImageDims,
+  type CompareAlignmentResult,
+  IDENTITY_COMPARE_ALIGNMENT,
+  COMPARE_ALIGN_SCALE_LIMITS,
+  isIdentityAlignment,
+  computeBaseLayerBox,
+  estimateCompareAlignment,
+} from "./compare-align";
+
 export type { EngineImageMime } from "./_shared";

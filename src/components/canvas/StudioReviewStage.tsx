@@ -13,7 +13,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Columns2,
   CopyPlus,
   Crop,
   Download,
@@ -32,7 +31,6 @@ import {
   Star,
   Trash2,
   Type,
-  Upload,
   UserCheck,
   Wand2,
 } from "lucide-react";
@@ -72,6 +70,10 @@ import {
   useModifierLabels,
 } from "@/lib/multi-select";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
+import {
+  CompareCanvasTool,
+  type CompareBaseSelection,
+} from "./CompareCanvasTool";
 import { FaceRestoreCanvasTool } from "./FaceRestoreCanvasTool";
 import { LocalInpaintCanvasTool } from "./LocalInpaintCanvasTool";
 import { AspectCropCanvasTool } from "./AspectCropCanvasTool";
@@ -104,13 +106,6 @@ type StageUnifiedMode = "preview" | "loupe" | "grid";
 
 type ZoomLevel = "fit" | 1 | 1.5 | 2;
 type GridColsOption = "auto" | "2" | "3" | "4";
-type CompareLayoutMode = "split" | "side-by-side";
-
-type CompareBaseSelection =
-  | { mode: "direct-input" }
-  | { mode: "origin-raw" }
-  | { mode: "rev"; revIndex: number }
-  | { mode: "custom"; url: string; label?: string };
 
 type StageContextMenuState =
   | {
@@ -215,10 +210,7 @@ export function StudioReviewStage(
 
   const [zoom, setZoom] = useState<ZoomLevel>("fit");
   const [gridCols, setGridCols] = useState<GridColsOption>("auto");
-  const [compareLayout, setCompareLayout] =
-    useState<CompareLayoutMode>("split");
-  const [splitPct, setSplitPct] = useState<number>(50);
-  const [holdingCompareBase, setHoldingCompareBase] = useState<boolean>(false);
+  const [compareAlignEditing, setCompareAlignEditing] = useState<boolean>(false);
   const [compareSelectionByCard, setCompareSelectionByCard] = useState<
     Record<string, CompareBaseSelection>
   >({});
@@ -241,11 +233,6 @@ export function StudioReviewStage(
 
   const importInputRef = useRef<HTMLInputElement>(null);
   const compareBaseInputRef = useRef<HTMLInputElement>(null);
-  const splitStageRef = useRef<HTMLDivElement>(null);
-  const isDraggingSplitRef = useRef<boolean>(false);
-  const leftCompareScrollRef = useRef<HTMLDivElement>(null);
-  const rightCompareScrollRef = useRef<HTMLDivElement>(null);
-  const syncingCompareScrollRef = useRef<boolean>(false);
   const viewScrollRef = useRef<HTMLDivElement>(null);
   const panDragRef = useRef<{
     startX: number;
@@ -420,7 +407,7 @@ export function StudioReviewStage(
         setSelectedDeliverableIds([]);
         return;
       }
-      if (canvasViewMode === "loupe") {
+      if (canvasViewMode === "loupe" && !compareAlignEditing) {
         if (e.key === "ArrowLeft") {
           e.preventDefault();
           stepDeliverable(-1);
@@ -436,6 +423,7 @@ export function StudioReviewStage(
     showingStagePreviewOverride,
     canvasViewMode,
     canvasToolMode,
+    compareAlignEditing,
     saveThemeContext,
     contextMenu,
     stepDeliverable,
@@ -768,37 +756,6 @@ export function StudioReviewStage(
     originRawUrlForActiveCard,
     directInputCompareInfo,
   ]);
-
-  const updateSplitFromClientX = useCallback((clientX: number) => {
-    const el = splitStageRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const pct = Math.min(
-      100,
-      Math.max(0, ((clientX - rect.left) / rect.width) * 100)
-    );
-    setSplitPct(pct);
-  }, []);
-
-  const syncSideBySideScroll = (from: "left" | "right") => {
-    if (syncingCompareScrollRef.current) return;
-    const src =
-      from === "left"
-        ? leftCompareScrollRef.current
-        : rightCompareScrollRef.current;
-    const dst =
-      from === "left"
-        ? rightCompareScrollRef.current
-        : leftCompareScrollRef.current;
-    if (!src || !dst) return;
-    syncingCompareScrollRef.current = true;
-    dst.scrollLeft = src.scrollLeft;
-    dst.scrollTop = src.scrollTop;
-    window.requestAnimationFrame(() => {
-      syncingCompareScrollRef.current = false;
-    });
-  };
 
   const handleUploadCustomCompareBase = async (files: File[]) => {
     const file = files[0];
@@ -2242,381 +2199,36 @@ export function StudioReviewStage(
                 onExit={() => setCanvasToolMode("view")}
               />
             ) : canvasToolMode === "compare" ? (
-              /* Tool: Split / Side-by-Side Comparison */
-              <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
-                <div className="flex h-[28px] shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-[#0B0B0C] bg-[#161618] px-2.5">
-                  <div className="flex shrink-0 items-center gap-2">
-                    <SegmentedControl<CompareLayoutMode>
-                      size="xs"
-                      value={compareLayout}
-                      onChange={setCompareLayout}
-                      options={[
-                        {
-                          value: "split",
-                          label: "竖向拉线分割",
-                          icon: <SplitSquareHorizontal className="h-3 w-3" />,
-                        },
-                        {
-                          value: "side-by-side",
-                          label: "左右双联对比",
-                          icon: <Columns2 className="h-3 w-3" />,
-                        },
-                      ]}
-                    />
-
-                    {resolvedCompareInfo.url && (
-                      <button
-                        type="button"
-                        onPointerDown={() => setHoldingCompareBase(true)}
-                        onPointerUp={() => setHoldingCompareBase(false)}
-                        onPointerLeave={() => setHoldingCompareBase(false)}
-                        onPointerCancel={() => setHoldingCompareBase(false)}
-                        className={`inline-flex h-[20px] items-center gap-1 rounded-[2px] border px-2 text-[11px] transition-colors ${
-                          holdingCompareBase
-                            ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
-                            : "border-[#262629] bg-[#111113] text-[#9E9EA6] hover:text-[#E4E4E8]"
-                        }`}
-                      >
-                        <Eye className="h-3 w-3" />
-                        <span>
-                          {holdingCompareBase ? "正在查看底图" : "按住看底图"}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1 text-[11px]">
-                    <span className="text-[#7E7E86] mr-0.5">对比底图:</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCompareSelectionByCard((prev) => ({
-                          ...prev,
-                          [effectiveActiveCard.id]: { mode: "direct-input" },
-                        }))
-                      }
-                      title={directInputCompareInfo.label}
-                      className={`inline-flex h-[20px] items-center rounded-[2px] border px-1.5 text-[10px] transition-colors ${
-                        resolvedCompareInfo.activeMode === "direct-input"
-                          ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
-                          : "border-[#262629] bg-[#111113] text-[#8E8E96] hover:text-[#E4E4E8]"
-                      }`}
-                    >
-                      本步输入
-                    </button>
-                    {originRawUrlForActiveCard && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCompareSelectionByCard((prev) => ({
-                            ...prev,
-                            [effectiveActiveCard.id]: { mode: "origin-raw" },
-                          }))
-                        }
-                        title="一键切换对比最初实拍客片原图"
-                        className={`inline-flex h-[20px] items-center rounded-[2px] border px-1.5 text-[10px] transition-colors ${
-                          resolvedCompareInfo.activeMode === "origin-raw"
-                            ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
-                            : "border-[#262629] bg-[#111113] text-[#8E8E96] hover:text-[#E4E4E8]"
-                        }`}
-                      >
-                        实拍原片
-                      </button>
-                    )}
-                    {effectiveActiveCard.revisions.map((rev, idx) => {
-                      if (idx === activeRevIdx) return null;
-                      const activeThisRev =
-                        resolvedCompareInfo.activeMode === "rev" &&
-                        resolvedCompareInfo.revIndex === idx;
-                      return (
-                        <button
-                          key={rev.revId}
-                          type="button"
-                          onClick={() =>
-                            setCompareSelectionByCard((prev) => ({
-                              ...prev,
-                              [effectiveActiveCard.id]: {
-                                mode: "rev",
-                                revIndex: idx,
-                              },
-                            }))
-                          }
-                          title={`对比版本 v${idx + 1} · ${rev.label}`}
-                          className={`dcc-mono inline-flex h-[20px] items-center rounded-[2px] border px-1.5 text-[10px] transition-colors ${
-                            activeThisRev
-                              ? "border-[#C89352] bg-[#26211B] text-[#F0D0A8]"
-                              : "border-[#262629] bg-[#111113] text-[#8E8E96] hover:text-[#E4E4E8]"
-                          }`}
-                        >
-                          v{idx + 1}
-                        </button>
-                      );
-                    })}
-                    <DccButton
-                      variant={
-                        resolvedCompareInfo.activeMode === "custom"
-                          ? "accent"
-                          : "secondary"
-                      }
-                      size="xs"
-                      onClick={() => compareBaseInputRef.current?.click()}
-                      icon={<Upload className="h-3 w-3" />}
-                    >
-                      指定底图
-                    </DccButton>
-                  </div>
-                </div>
-
-                {/* Compare Viewport */}
-                {!resolvedCompareInfo.url ||
-                resolvedCompareInfo.identicalSingleImport ? (
-                  <div
-                    style={{ backgroundColor: canvasBgHex }}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setContextMenu({
-                        kind: "deliverable",
-                        x: e.clientX,
-                        y: e.clientY,
-                        source: "loupe",
-                        cards: [effectiveActiveCard],
-                        revIndex: activeRevIdx,
-                      });
-                    }}
-                    className="relative flex flex-1 min-h-0 flex-col items-center justify-center gap-3 p-4"
-                  >
-                    <div className="flex max-w-[520px] flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#2E2E34] bg-[#18181A] px-3 py-2 text-[11px]">
-                      <span className="text-[#B4B4BC]">
-                        当前成片暂无不同的原片对比基准，可点选或拖入一张原图进行前后对比
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <DccButton
-                          variant="accent"
-                          size="xs"
-                          onClick={() => compareBaseInputRef.current?.click()}
-                          icon={<Upload className="h-3 w-3" />}
-                        >
-                          选择对比底图
-                        </DccButton>
-                        {rawPool.slice(0, 4).map((raw) => (
-                          <button
-                            key={raw.id}
-                            type="button"
-                            title={`使用客片 ${raw.name} 作为对比底图`}
-                            onClick={() =>
-                              setCompareSelectionByCard((prev) => ({
-                                ...prev,
-                                [effectiveActiveCard.id]: {
-                                  mode: "custom",
-                                  url: raw.dataUrl,
-                                  label: raw.name,
-                                },
-                              }))
-                            }
-                            className="h-6 w-6 overflow-hidden rounded-[2px] border border-[#2C2C32] hover:border-[#C89352]"
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={raw.dataUrl}
-                              alt={raw.name}
-                              className="h-full w-full object-cover"
-                            />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={activeRev.dataUrl}
-                      alt={effectiveActiveCard.title}
-                      draggable={false}
-                      className="max-h-[calc(100%-64px)] max-w-full object-contain shadow-[0_8px_32px_rgba(0,0,0,0.45)] select-none"
-                    />
-                  </div>
-                ) : compareLayout === "split" ? (
-                  <div
-                    style={{ backgroundColor: canvasBgHex }}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setContextMenu({
-                        kind: "deliverable",
-                        x: e.clientX,
-                        y: e.clientY,
-                        source: "loupe",
-                        cards: [effectiveActiveCard],
-                        revIndex: activeRevIdx,
-                      });
-                    }}
-                    className="relative flex flex-1 min-h-0 overflow-auto p-3"
-                  >
-                    <div
-                      ref={splitStageRef}
-                      onPointerDown={(e) => {
-                        if (e.button !== 0) return;
-                        isDraggingSplitRef.current = true;
-                        e.currentTarget.setPointerCapture(e.pointerId);
-                        updateSplitFromClientX(e.clientX);
-                      }}
-                      onPointerMove={(e) => {
-                        if (isDraggingSplitRef.current) {
-                          updateSplitFromClientX(e.clientX);
-                        }
-                      }}
-                      onPointerUp={(e) => {
-                        isDraggingSplitRef.current = false;
-                        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                          e.currentTarget.releasePointerCapture(e.pointerId);
-                        }
-                      }}
-                      onPointerCancel={() => {
-                        isDraggingSplitRef.current = false;
-                      }}
-                      style={
-                        zoom === "fit"
-                          ? { width: "100%", height: "100%" }
-                          : {
-                              width: `${zoom * 100}%`,
-                              height: `${zoom * 100}%`,
-                              minWidth: `${zoom * 100}%`,
-                              minHeight: `${zoom * 100}%`,
-                            }
-                      }
-                      className="relative m-auto cursor-ew-resize select-none touch-none"
-                    >
-                      {/* Right / Full Underlayer: Active Revision (or Base when holding) */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={
-                          holdingCompareBase
-                            ? resolvedCompareInfo.url
-                            : activeRev.dataUrl
-                        }
-                        alt={effectiveActiveCard.title}
-                        draggable={false}
-                        className="h-full w-full object-contain select-none pointer-events-none"
-                      />
-
-                      {/* Left Clipped Layer: Compare Base */}
-                      {!holdingCompareBase && (
-                        <div
-                          style={{
-                            clipPath: `inset(0 ${100 - splitPct}% 0 0)`,
-                          }}
-                          className="pointer-events-none absolute inset-0"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={resolvedCompareInfo.url}
-                            alt="对比底图"
-                            draggable={false}
-                            className="h-full w-full object-contain select-none"
-                          />
-                        </div>
-                      )}
-
-                      {/* Crisp 1px Vertical Divider Line & Square Handle */}
-                      {!holdingCompareBase && (
-                        <div
-                          style={{ left: `${splitPct}%` }}
-                          className="pointer-events-none absolute top-0 bottom-0 w-[1px] -translate-x-1/2 bg-[#C89352] shadow-[0_0_0_1px_rgba(0,0,0,0.5)]"
-                        >
-                          <div className="absolute left-1/2 top-1/2 flex h-6 w-3.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#C89352] bg-[#18181A] text-[#E4E4E8]">
-                            <div className="h-2.5 w-[1px] bg-[#C89352]" />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Corner Rectangular Labels */}
-                      <div className="dcc-mono pointer-events-none absolute left-2 top-2 rounded-[2px] border border-[#262629] bg-[#111113]/85 px-1.5 py-[1px] text-[10px] text-[#B4B4BC]">
-                        {resolvedCompareInfo.label}
-                      </div>
-                      <div className="dcc-mono pointer-events-none absolute right-2 top-2 rounded-[2px] border border-[#C89352]/60 bg-[#111113]/85 px-1.5 py-[1px] text-[10px] text-[#F0D0A8]">
-                        v{activeRevIdx + 1} · {activeRev.label}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  /* Side-by-Side Synchronized Dual Viewport */
-                  <div
-                    style={{ backgroundColor: canvasBgHex }}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setContextMenu({
-                        kind: "deliverable",
-                        x: e.clientX,
-                        y: e.clientY,
-                        source: "loupe",
-                        cards: [effectiveActiveCard],
-                        revIndex: activeRevIdx,
-                      });
-                    }}
-                    className="grid flex-1 min-h-0 grid-cols-2 divide-x divide-[#0B0B0C] overflow-hidden"
-                  >
-                    <div
-                      ref={leftCompareScrollRef}
-                      onScroll={() => syncSideBySideScroll("left")}
-                      className="relative h-full w-full overflow-auto p-3"
-                    >
-                      <div
-                        style={
-                          zoom === "fit"
-                            ? { width: "100%", height: "100%" }
-                            : {
-                                width: `${zoom * 100}%`,
-                                height: `${zoom * 100}%`,
-                              }
-                        }
-                        className="flex items-center justify-center"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={resolvedCompareInfo.url}
-                          alt="对比底图"
-                          draggable={false}
-                          className="h-full w-full object-contain select-none"
-                        />
-                      </div>
-                      <div className="dcc-mono pointer-events-none sticky left-2 top-2 inline-block rounded-[2px] border border-[#262629] bg-[#111113]/85 px-1.5 py-[1px] text-[10px] text-[#B4B4BC]">
-                        {resolvedCompareInfo.label}
-                      </div>
-                    </div>
-
-                    <div
-                      ref={rightCompareScrollRef}
-                      onScroll={() => syncSideBySideScroll("right")}
-                      className="relative h-full w-full overflow-auto p-3"
-                    >
-                      <div
-                        style={
-                          zoom === "fit"
-                            ? { width: "100%", height: "100%" }
-                            : {
-                                width: `${zoom * 100}%`,
-                                height: `${zoom * 100}%`,
-                              }
-                        }
-                        className="flex items-center justify-center"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={
-                            holdingCompareBase
-                              ? resolvedCompareInfo.url
-                              : activeRev.dataUrl
-                          }
-                          alt={effectiveActiveCard.title}
-                          draggable={false}
-                          className="h-full w-full object-contain select-none"
-                        />
-                      </div>
-                      <div className="dcc-mono pointer-events-none sticky left-2 top-2 inline-block rounded-[2px] border border-[#C89352]/60 bg-[#111113]/85 px-1.5 py-[1px] text-[10px] text-[#F0D0A8]">
-                        v{activeRevIdx + 1} · {activeRev.label}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+              /* Tool: Split / Side-by-Side Comparison with Registration & Quick Align */
+              <CompareCanvasTool
+                card={effectiveActiveCard}
+                activeRev={activeRev}
+                activeRevIdx={activeRevIdx}
+                zoom={zoom}
+                canvasBgHex={canvasBgHex}
+                resolvedCompareInfo={resolvedCompareInfo}
+                directInputLabel={directInputCompareInfo.label}
+                originRawUrl={originRawUrlForActiveCard}
+                rawPool={rawPool}
+                onSelectCompareBase={(sel) =>
+                  setCompareSelectionByCard((prev) => ({
+                    ...prev,
+                    [effectiveActiveCard.id]: sel,
+                  }))
+                }
+                onClickUploadCustomBase={() => compareBaseInputRef.current?.click()}
+                onOpenContextMenu={(x, y) =>
+                  setContextMenu({
+                    kind: "deliverable",
+                    x,
+                    y,
+                    source: "loupe",
+                    cards: [effectiveActiveCard],
+                    revIndex: activeRevIdx,
+                  })
+                }
+                onAlignModeChange={setCompareAlignEditing}
+              />
             ) : (
               /* Standard Loupe View (`view`) */
               <div

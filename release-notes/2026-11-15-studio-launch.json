@@ -9,8 +9,376 @@
     "内置 13 张儿童棚拍演示客片、交互式使用说明书（快捷键 ?）与精确生图尺寸控制"
   ],
   "commit": "9fa9c5be029640eaa6f059ebdbaabc3618ce4f09",
-  "costEstimated": true,
   "costDetail": {
-    "note": "早期搭建版本（共 12 次提交），早于本机 AI 计费日志留存周期，按实未计入金额"
-  }
+    "usd": 164.83,
+    "rate": 6.67,
+    "turns": 2475,
+    "inputTokens": 28490341,
+    "cacheReadTokens": 282474266,
+    "outputTokens": 3449955,
+    "models": [
+      {
+        "name": "Gemini 4 Carbon",
+        "cny": 691.01
+      },
+      {
+        "name": "Gemini 4 Hydrogen",
+        "cny": 407.64
+      },
+      {
+        "name": "Gemini 3.8 Flash",
+        "cny": 0.79
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-11-14T12:56:15.000Z",
+    "untilIso": "2026-11-15T07:23:25.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "0b768251-f740-4b8c-932f-33fd3c8869a3",
+        "sinceIso": "2026-11-14T15:42:35.000Z",
+        "untilIso": "2026-11-14T15:44:37.000Z"
+      },
+      {
+        "sessionId": "0f7169c2-78a7-4d77-afea-b5ee83b69284",
+        "sinceIso": "2026-11-14T18:01:17.000Z",
+        "untilIso": "2026-11-14T18:21:35.000Z"
+      },
+      {
+        "sessionId": "13527b53-ed12-4b3e-b63f-84b1a3f9520d",
+        "sinceIso": "2026-11-14T17:17:34.000Z",
+        "untilIso": "2026-11-14T17:55:02.000Z"
+      },
+      {
+        "sessionId": "14c57d11-bc72-41d7-a39b-0c14e958f792",
+        "sinceIso": "2026-11-15T01:14:12.000Z",
+        "untilIso": "2026-11-15T01:15:29.000Z"
+      },
+      {
+        "sessionId": "1559c487-febe-4485-ab40-247635bf2709",
+        "sinceIso": "2026-11-15T01:35:07.000Z",
+        "untilIso": "2026-11-15T04:22:28.000Z"
+      },
+      {
+        "sessionId": "1b00eb85-107d-4b9b-9112-bfcfdf5ac66e",
+        "sinceIso": "2026-11-14T18:39:32.000Z",
+        "untilIso": "2026-11-14T18:44:02.000Z"
+      },
+      {
+        "sessionId": "1c12af77-43f9-40d1-8855-7583175b48fc",
+        "sinceIso": "2026-11-14T15:00:34.000Z",
+        "untilIso": "2026-11-14T15:07:47.000Z"
+      },
+      {
+        "sessionId": "1e9c0ddd-d113-4301-b704-fb392b1b5407",
+        "sinceIso": "2026-11-14T15:42:35.000Z",
+        "untilIso": "2026-11-14T15:44:36.000Z"
+      },
+      {
+        "sessionId": "1ff4fe47-0933-4dc8-b105-5fd49e812c6e",
+        "sinceIso": "2026-11-14T14:31:46.000Z",
+        "untilIso": "2026-11-14T14:34:11.000Z"
+      },
+      {
+        "sessionId": "22cae87b-15b2-4092-b8e4-54be9f5673cb",
+        "sinceIso": "2026-11-14T13:07:15.000Z",
+        "untilIso": "2026-11-14T13:11:14.000Z"
+      },
+      {
+        "sessionId": "270a0fe0-3d0d-45f6-9307-083640ade8fd",
+        "sinceIso": "2026-11-14T12:56:15.000Z",
+        "untilIso": "2026-11-15T02:48:24.000Z"
+      },
+      {
+        "sessionId": "272872c9-074e-49a1-adc2-42bdb646c2ba",
+        "sinceIso": "2026-11-14T18:01:19.000Z",
+        "untilIso": "2026-11-14T18:07:18.000Z"
+      },
+      {
+        "sessionId": "2dcb5db4-0e39-485b-a064-688df36e08d8",
+        "sinceIso": "2026-11-14T14:14:09.000Z",
+        "untilIso": "2026-11-14T14:22:37.000Z"
+      },
+      {
+        "sessionId": "30c593a4-5479-4adb-a1cf-047b2b09ead5",
+        "sinceIso": "2026-11-14T18:23:04.000Z",
+        "untilIso": "2026-11-14T18:24:00.000Z"
+      },
+      {
+        "sessionId": "396f8552-7bb3-45c3-a02d-4f952ce46bae",
+        "sinceIso": "2026-11-14T16:32:18.000Z",
+        "untilIso": "2026-11-14T16:36:44.000Z"
+      },
+      {
+        "sessionId": "3c93412b-26cd-449a-9f4f-61fbe91615b9",
+        "sinceIso": "2026-11-14T13:07:13.000Z",
+        "untilIso": "2026-11-14T13:14:03.000Z"
+      },
+      {
+        "sessionId": "458d9ba0-3fb2-494e-a897-6f9c2bcb3896",
+        "sinceIso": "2026-11-14T13:50:49.000Z",
+        "untilIso": "2026-11-14T13:56:34.000Z"
+      },
+      {
+        "sessionId": "55fc0976-c996-4f25-afec-0ba7f8cb5c2f",
+        "sinceIso": "2026-11-15T01:43:05.000Z",
+        "untilIso": "2026-11-15T01:52:07.000Z"
+      },
+      {
+        "sessionId": "6147d36a-03cf-4b57-85bf-12695479063b",
+        "sinceIso": "2026-11-15T01:06:52.000Z",
+        "untilIso": "2026-11-15T07:23:25.000Z"
+      },
+      {
+        "sessionId": "61511867-e746-49dd-8584-f37692f072fe",
+        "sinceIso": "2026-11-14T14:14:11.000Z",
+        "untilIso": "2026-11-14T14:24:21.000Z"
+      },
+      {
+        "sessionId": "6581cd3d-c8d6-483d-9218-670ed22ecc78",
+        "sinceIso": "2026-11-14T23:06:45.000Z",
+        "untilIso": "2026-11-14T23:10:48.000Z"
+      },
+      {
+        "sessionId": "6a9a1d39-30ae-4331-9bd3-bdd27cc66509",
+        "sinceIso": "2026-11-14T13:07:16.000Z",
+        "untilIso": "2026-11-14T13:11:51.000Z"
+      },
+      {
+        "sessionId": "74e7f09b-86f2-467d-9a44-c5441539c4c2",
+        "sinceIso": "2026-11-14T16:32:17.000Z",
+        "untilIso": "2026-11-14T16:34:48.000Z"
+      },
+      {
+        "sessionId": "782d344b-5710-47bc-b850-2c35b05d1c6c",
+        "sinceIso": "2026-11-14T13:07:17.000Z",
+        "untilIso": "2026-11-14T13:11:36.000Z"
+      },
+      {
+        "sessionId": "7a175b26-ef4a-453f-b532-961fb6063ece",
+        "sinceIso": "2026-11-14T16:51:29.000Z",
+        "untilIso": "2026-11-14T16:55:20.000Z"
+      },
+      {
+        "sessionId": "7bd43828-5def-4686-932e-2b516106584c",
+        "sinceIso": "2026-11-14T15:00:36.000Z",
+        "untilIso": "2026-11-14T15:29:05.000Z"
+      },
+      {
+        "sessionId": "7ccbdc0c-c890-462f-ae8c-c109532798dd",
+        "sinceIso": "2026-11-14T16:51:27.000Z",
+        "untilIso": "2026-11-14T16:56:00.000Z"
+      },
+      {
+        "sessionId": "7fb8f6ac-a8c4-42a4-b803-cd138b2fa9ed",
+        "sinceIso": "2026-11-15T01:03:40.000Z",
+        "untilIso": "2026-11-15T01:04:03.000Z"
+      },
+      {
+        "sessionId": "82107ea9-8afd-4260-8dae-0bbf990d4d5e",
+        "sinceIso": "2026-11-14T16:51:25.000Z",
+        "untilIso": "2026-11-14T17:14:52.000Z"
+      },
+      {
+        "sessionId": "859fccba-700d-4732-9f31-9a47b7ffcb8c",
+        "sinceIso": "2026-11-15T01:21:35.000Z",
+        "untilIso": "2026-11-15T01:24:30.000Z"
+      },
+      {
+        "sessionId": "893989bf-0973-4584-86fb-7fd2b57efc51",
+        "sinceIso": "2026-11-15T03:25:32.000Z",
+        "untilIso": "2026-11-15T03:28:44.000Z"
+      },
+      {
+        "sessionId": "8a13995e-ed1b-498e-987f-72efad0c79f7",
+        "sinceIso": "2026-11-14T16:14:58.000Z",
+        "untilIso": "2026-11-14T16:25:58.000Z"
+      },
+      {
+        "sessionId": "905092d8-c9a6-49c5-957f-4821eb693dfc",
+        "sinceIso": "2026-11-14T14:05:50.000Z",
+        "untilIso": "2026-11-14T14:08:12.000Z"
+      },
+      {
+        "sessionId": "90b3b312-7aaf-4457-83b8-5dcc9602bdc5",
+        "sinceIso": "2026-11-14T15:03:56.000Z",
+        "untilIso": "2026-11-14T15:07:48.000Z"
+      },
+      {
+        "sessionId": "9a967f2f-5d17-4481-be75-20a9371c85ec",
+        "sinceIso": "2026-11-14T18:01:15.000Z",
+        "untilIso": "2026-11-14T18:06:11.000Z"
+      },
+      {
+        "sessionId": "9e392ccb-024f-4003-b458-b93a0900f833",
+        "sinceIso": "2026-11-14T17:17:36.000Z",
+        "untilIso": "2026-11-14T17:19:20.000Z"
+      },
+      {
+        "sessionId": "9f5c6171-7be9-49ce-a442-3cbebbe5937a",
+        "sinceIso": "2026-11-14T16:15:03.000Z",
+        "untilIso": "2026-11-14T16:26:55.000Z"
+      },
+      {
+        "sessionId": "a16a4546-203e-4c34-81ce-9448d4ee9f8e",
+        "sinceIso": "2026-11-14T16:51:22.000Z",
+        "untilIso": "2026-11-14T16:54:23.000Z"
+      },
+      {
+        "sessionId": "a2412ea3-d044-4ed5-8c9d-6d6c7c37250a",
+        "sinceIso": "2026-11-15T02:01:27.000Z",
+        "untilIso": "2026-11-15T02:07:10.000Z"
+      },
+      {
+        "sessionId": "a9d693b3-da76-455f-967b-916f687cc455",
+        "sinceIso": "2026-11-15T01:03:39.000Z",
+        "untilIso": "2026-11-15T01:05:13.000Z"
+      },
+      {
+        "sessionId": "aa432a24-e202-4b4c-be4f-afe2bcaf2ec8",
+        "sinceIso": "2026-11-14T15:56:46.000Z",
+        "untilIso": "2026-11-14T15:59:01.000Z"
+      },
+      {
+        "sessionId": "aad622e5-0c76-4f6d-b7ec-bbe3a68bafeb",
+        "sinceIso": "2026-11-15T02:01:26.000Z",
+        "untilIso": "2026-11-15T02:06:48.000Z"
+      },
+      {
+        "sessionId": "b371a744-a64d-4b77-9090-4b7aeec18705",
+        "sinceIso": "2026-11-15T01:14:13.000Z",
+        "untilIso": "2026-11-15T01:32:00.000Z"
+      },
+      {
+        "sessionId": "b87105e3-0974-4ef1-9829-4a4a217b57aa",
+        "sinceIso": "2026-11-14T18:23:05.000Z",
+        "untilIso": "2026-11-14T18:48:08.000Z"
+      },
+      {
+        "sessionId": "bb57318d-ed1d-4d57-9aa4-5c245741073a",
+        "sinceIso": "2026-11-14T16:15:00.000Z",
+        "untilIso": "2026-11-14T16:26:02.000Z"
+      },
+      {
+        "sessionId": "bb9ce387-92bb-4987-9edb-1e1af556e287",
+        "sinceIso": "2026-11-14T15:03:58.000Z",
+        "untilIso": "2026-11-14T15:08:51.000Z"
+      },
+      {
+        "sessionId": "bef3d169-0f69-4bd7-9462-08bf7fed0c5a",
+        "sinceIso": "2026-11-14T18:01:14.000Z",
+        "untilIso": "2026-11-14T18:14:55.000Z"
+      },
+      {
+        "sessionId": "bf62fa54-45e6-4ab4-9e68-5c8a1b985dd7",
+        "sinceIso": "2026-11-14T16:32:19.000Z",
+        "untilIso": "2026-11-14T16:46:10.000Z"
+      },
+      {
+        "sessionId": "bf78334e-80f1-47b4-8100-2358680a1d99",
+        "sinceIso": "2026-11-14T16:51:21.000Z",
+        "untilIso": "2026-11-14T17:13:39.000Z"
+      },
+      {
+        "sessionId": "cac0af4a-77b8-4928-94f8-ac6a1f1e8540",
+        "sinceIso": "2026-11-15T01:56:16.000Z",
+        "untilIso": "2026-11-15T02:00:03.000Z"
+      },
+      {
+        "sessionId": "cc0daec1-a077-40da-a875-efaee9d1e779",
+        "sinceIso": "2026-11-15T01:14:15.000Z",
+        "untilIso": "2026-11-15T01:28:31.000Z"
+      },
+      {
+        "sessionId": "cf045844-4637-43e0-ae0d-9937ceb42279",
+        "sinceIso": "2026-11-14T16:16:21.000Z",
+        "untilIso": "2026-11-14T23:26:55.000Z"
+      },
+      {
+        "sessionId": "cf4ac8b7-c07b-4988-8c06-1a0cbc6a0253",
+        "sinceIso": "2026-11-14T15:42:35.000Z",
+        "untilIso": "2026-11-14T15:44:27.000Z"
+      },
+      {
+        "sessionId": "d167fd07-f6a9-451d-85f4-8669a5ce649a",
+        "sinceIso": "2026-11-15T01:21:33.000Z",
+        "untilIso": "2026-11-15T01:24:53.000Z"
+      },
+      {
+        "sessionId": "d38e7b90-44db-403e-b6ca-d4fe7d06a222",
+        "sinceIso": "2026-11-14T14:43:06.000Z",
+        "untilIso": "2026-11-14T23:05:03.000Z"
+      },
+      {
+        "sessionId": "db1bd644-d24b-4fe5-9d3c-b0d196a0cf0a",
+        "sinceIso": "2026-11-14T14:14:07.000Z",
+        "untilIso": "2026-11-14T14:24:00.000Z"
+      },
+      {
+        "sessionId": "dfa167ca-8720-4f23-a9d4-b66b2bd9883e",
+        "sinceIso": "2026-11-14T13:50:47.000Z",
+        "untilIso": "2026-11-14T13:56:34.000Z"
+      },
+      {
+        "sessionId": "e27006dc-5e36-4419-b3b1-7d149dc05d7d",
+        "sinceIso": "2026-11-14T15:14:31.000Z",
+        "untilIso": "2026-11-14T15:14:54.000Z"
+      },
+      {
+        "sessionId": "e4880090-1297-4f02-8eb2-5491de7d820d",
+        "sinceIso": "2026-11-15T01:03:38.000Z",
+        "untilIso": "2026-11-15T01:05:14.000Z"
+      },
+      {
+        "sessionId": "e4fb4db0-27e9-499a-9ab4-c455991361aa",
+        "sinceIso": "2026-11-14T14:14:13.000Z",
+        "untilIso": "2026-11-14T14:15:09.000Z"
+      },
+      {
+        "sessionId": "e62ea67a-cc51-4e81-bd60-f5e8ff782ca1",
+        "sinceIso": "2026-11-14T15:56:46.000Z",
+        "untilIso": "2026-11-14T15:58:18.000Z"
+      },
+      {
+        "sessionId": "ea89e4b2-bafa-43e2-87ba-052a71deaabc",
+        "sinceIso": "2026-11-15T02:01:30.000Z",
+        "untilIso": "2026-11-15T02:10:10.000Z"
+      },
+      {
+        "sessionId": "f0734c8a-390e-4d5e-8acc-77a347356247",
+        "sinceIso": "2026-11-14T15:42:35.000Z",
+        "untilIso": "2026-11-14T15:44:18.000Z"
+      },
+      {
+        "sessionId": "f1703b4d-bf08-4b53-9b1a-6fc6edbe3079",
+        "sinceIso": "2026-11-14T16:51:24.000Z",
+        "untilIso": "2026-11-14T16:53:40.000Z"
+      },
+      {
+        "sessionId": "f23fd79d-00d9-4f06-ac7c-aa7a19187b34",
+        "sinceIso": "2026-11-15T01:04:43.000Z",
+        "untilIso": "2026-11-15T01:05:52.000Z"
+      },
+      {
+        "sessionId": "f9116ee9-52a7-4329-94ac-8c9bdaf2b0d8",
+        "sinceIso": "2026-11-14T15:03:55.000Z",
+        "untilIso": "2026-11-14T15:07:09.000Z"
+      },
+      {
+        "sessionId": "fa728307-2251-4d92-9e69-f4cc41399817",
+        "sinceIso": "2026-11-14T14:05:52.000Z",
+        "untilIso": "2026-11-14T14:08:31.000Z"
+      },
+      {
+        "sessionId": "ff1d1e81-0f92-4f80-9ebc-38d1726bede6",
+        "sinceIso": "2026-11-14T14:14:05.000Z",
+        "untilIso": "2026-11-14T14:24:30.000Z"
+      }
+    ],
+    "note": "已归集 2026-11-14~11-15 建仓与首批上线 4 条主会话及 64 个子代理（1A 官方分档口径）；11-15 晚团队账号提交（9fa9c5b）本地无留存日志未计入"
+  },
+  "costCny": 1099.44,
+  "watermarkIso": "2026-11-15T07:23:25.000Z"
 }

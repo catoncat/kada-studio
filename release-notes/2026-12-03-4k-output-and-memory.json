@@ -9,30 +9,44 @@
     "成片墙支持多选与一键批量打包导出"
   ],
   "commit": "0173976ff20469c0b471ba389d5edab865822473",
-  "costCny": 1.77,
+  "costCny": 99.62,
   "costDetail": {
-    "usd": 0.27,
+    "usd": 14.94,
     "rate": 6.67,
-    "turns": 9,
-    "inputTokens": 60684,
-    "cacheReadTokens": 229552,
-    "outputTokens": 3249,
+    "turns": 152,
+    "inputTokens": 1216542,
+    "cacheReadTokens": 22439932,
+    "outputTokens": 127452,
     "models": [
       {
         "name": "Gemini 4 Neon",
-        "cny": 1.77
+        "cny": 78.19
+      },
+      {
+        "name": "Gemini 4 Hydrogen",
+        "cny": 21.44
       }
     ],
     "agents": [
       "agy"
     ],
-    "sinceIso": "2026-12-03T07:14:22.000Z",
+    "sinceIso": "2026-12-02T04:39:06.000Z",
     "untilIso": "2026-12-03T07:16:55.000Z",
     "claimedSessions": [
       {
         "sessionId": "0659aea7-28d5-4732-8b5e-12b27a55110b",
         "sinceIso": "2026-12-03T07:14:22.000Z",
         "untilIso": "2026-12-03T07:16:55.000Z"
+      },
+      {
+        "sessionId": "25fe8b43-8794-419e-ab21-4e2e5c28a384",
+        "sinceIso": "2026-12-02T04:39:06.000Z",
+        "untilIso": "2026-12-02T04:40:20.000Z"
+      },
+      {
+        "sessionId": "3d3c2b40-f787-48ff-b4aa-8d3a049f68ac",
+        "sinceIso": "2026-12-02T04:40:55.000Z",
+        "untilIso": "2026-12-03T05:10:12.000Z"
       }
     ]
   },

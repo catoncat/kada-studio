@@ -14,6 +14,15 @@
     "excludeWorkspaces": [
       "/catoncat/shipbox",
       "/lanli-hub"
+    ],
+    "includeSessions": [
+      "270a0fe0",
+      "d38e7b90",
+      "6147d36a",
+      "1559c487",
+      "25fe8b43",
+      "3d3c2b40",
+      "6cd0c024"
     ]
   },
   "releaseNotes": {

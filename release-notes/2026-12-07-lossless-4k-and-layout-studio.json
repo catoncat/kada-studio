@@ -9,32 +9,37 @@
     "全链路升级为无损 4K PNG 管线，修复大尺寸成片压缩损耗问题"
   ],
   "commit": "f9e0f3493952351d1b93b69710e90c55138932eb",
-  "costCny": 31.11,
+  "costCny": 218.31,
   "costDetail": {
-    "usd": 4.66,
+    "usd": 32.73,
     "rate": 6.67,
-    "turns": 46,
-    "inputTokens": 451727,
-    "cacheReadTokens": 12630459,
-    "outputTokens": 94245,
+    "turns": 113,
+    "inputTokens": 1671494,
+    "cacheReadTokens": 31788918,
+    "outputTokens": 263303,
     "models": [
       {
         "name": "Gemini 4 Neon",
-        "cny": 31.11
+        "cny": 218.31
       }
     ],
     "agents": [
       "agy"
     ],
     "sinceIso": "2026-12-07T09:05:38.000Z",
-    "untilIso": "2026-12-07T09:33:16.000Z",
+    "untilIso": "2026-12-07T11:05:12.000Z",
     "claimedSessions": [
       {
         "sessionId": "15d83dc6-9ff6-48c1-b7a5-a97904865603",
         "sinceIso": "2026-12-07T09:05:38.000Z",
         "untilIso": "2026-12-07T09:33:16.000Z"
+      },
+      {
+        "sessionId": "6cd0c024-cb59-4eac-a1db-4202a85d4190",
+        "sinceIso": "2026-12-07T09:13:43.000Z",
+        "untilIso": "2026-12-07T11:05:12.000Z"
       }
     ]
   },
-  "watermarkIso": "2026-12-07T09:33:16.000Z"
+  "watermarkIso": "2026-12-07T11:05:12.000Z"
 }

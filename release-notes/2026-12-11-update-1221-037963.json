@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-11",
+  "time": "12:21",
+  "title": "提升特色排版生图稳定性与失败原因提示",
+  "items": [
+    "优化特色排版多图提交体积，并在上游服务短暂波动时自动重试一次，降低生成中断概率",
+    "生图失败时在任务队列中清晰展示具体原因与追踪编号，便于快速定位处理"
+  ],
+  "nav": "layout-studio",
+  "costCny": 14.62,
+  "costDetail": {
+    "usd": 2.19,
+    "rate": 6.67,
+    "turns": 31,
+    "inputTokens": 177596,
+    "cacheReadTokens": 3219520,
+    "outputTokens": 46168,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 14.62
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-11T04:14:07.000Z",
+    "untilIso": "2026-12-11T04:21:25.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "6a98436b-b352-49a5-8ad6-5476fefc4790",
+        "sinceIso": "2026-12-11T04:14:07.000Z",
+        "untilIso": "2026-12-11T04:21:25.000Z"
+      }
+    ]
+  },
+  "commit": "bff62fffcc3b18d4f37eca13d6af690211779737",
+  "watermarkIso": "2026-12-11T04:21:32.433Z"
+}

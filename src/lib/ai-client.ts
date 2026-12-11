@@ -178,11 +178,15 @@ export async function loadManagedModels(): Promise<ManagedModelOption[]> {
   return data.models;
 }
 
-async function prepareReferences(images: string[], signal?: AbortSignal) {
+async function prepareReferences(
+  images: string[],
+  signal?: AbortSignal,
+  options?: { maxSide?: number; maxBytes?: number; quality?: number }
+) {
   const refs: string[] = [];
   for (const image of images.slice(0, 6)) {
     signal?.throwIfAborted();
-    const portable = await ensurePortableImageDataUrl(image, { signal });
+    const portable = await ensurePortableImageDataUrl(image, { ...options, signal });
     if (portable) refs.push(portable);
   }
   return refs;
@@ -202,12 +206,23 @@ export async function executeKadaGenerate(
   const defaults = { routeUsed: "proxy" as const, model: modelId, finalPrompt: input.prompt || "" };
   try {
     signal?.throwIfAborted();
-    const sourceDataUrl = await ensurePortableImageDataUrl(input.sourceDataUrl, { signal });
+    const isSpecialLayout = input.mode === "special-layout";
+    const isLayoutFollowupEdit =
+      input.mode === "layout-copy-edit" || input.mode === "layout-palette-edit";
+    const sourceOptions = isSpecialLayout
+      ? { maxSide: 1920, maxBytes: 1.5 * 1024 * 1024, quality: 0.92, signal }
+      : { signal };
+    const refOptions =
+      isSpecialLayout || isLayoutFollowupEdit
+        ? { maxSide: 1600, maxBytes: 1.0 * 1024 * 1024, quality: 0.9 }
+        : undefined;
+    const sourceDataUrl = await ensurePortableImageDataUrl(input.sourceDataUrl, sourceOptions);
     const referenceDataUrls = await prepareReferences(
       input.referenceDataUrls?.length
         ? input.referenceDataUrls
         : input.referenceDataUrl ? [input.referenceDataUrl] : [],
       signal,
+      refOptions,
     );
     const response = await sessionFetch("/api/proxy/generate", {
       method: "POST",
@@ -227,9 +242,18 @@ export async function executeKadaGenerate(
         model: data.model || modelId, finalPrompt: data.finalPrompt || defaults.finalPrompt,
       };
     }
+    const requestId =
+      (typeof data?.requestId === "string" && data.requestId.trim()) ||
+      response.headers.get("x-request-id")?.trim() ||
+      "";
+    const baseError = data?.error || `生图请求失败（HTTP ${response.status}）`;
+    const fullError =
+      requestId && !baseError.includes(requestId)
+        ? `${baseError}（追踪号：${requestId}）`
+        : baseError;
     return {
       ...defaults, success: false, elapsedMs, resultUrl: "",
-      code: data?.code, error: data?.error || `生图请求失败（HTTP ${response.status}）`,
+      code: data?.code, error: fullError,
     };
   } catch (error) {
     const aborted = isAbortError(error, signal);

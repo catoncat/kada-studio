@@ -22,7 +22,7 @@ export type UpstreamAttemptResult =
 const RETRYABLE_UPSTREAM_STATUSES = new Set([429, 500, 502, 503, 504, 520, 522, 524]);
 
 const CONTENT_POLICY_RE =
-  /safety|content[_\s-]?policy|moderation|policy[_\s-]?violation|prohibited|blocked|nsfw|sensitive|违规|敏感|安全审核|内容安全/i;
+  /safety|content[_\s-]?policy|moderation|policy[_\s-]?violation|prohibited|blocked|nsfw|sensitive|违规|敏感|安全审核|内容安全|防护限制|内容政策|违反了?(?:关于|我们)?.*(?:限制|政策|规范)/i;
 
 const PAYLOAD_TOO_LARGE_RE =
   /payload\s+too\s+large|request\s+entity\s+too\s+large|body\s+size|too\s+large|exceeds?\s+.*limit|文件过大|体积过大/i;
@@ -90,7 +90,9 @@ export function formatUpstreamFailureResponse(input: {
 
   if (CONTENT_POLICY_RE.test(detail)) {
     httpStatus = 422;
-    userMessage = "触发上游内容安全审核，请调整文案或更换参考图后重试";
+    userMessage = detail
+      ? `触发上游内容安全审核：${detail}`
+      : "触发上游内容安全审核，请调整文案或更换参考图后重试";
   } else if (upstreamStatus === 413 || PAYLOAD_TOO_LARGE_RE.test(detail)) {
     httpStatus = 413;
     userMessage = "传入图片总体积超出上游限制，请减少参考图数量或稍后重试";

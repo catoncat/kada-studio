@@ -511,8 +511,6 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
         toast.success(
           "特色版已生成！可在画布顶栏点「改文案」「调配色」或按 F 擦回真脸"
         );
-      } else {
-        toast.error("特色版未生成有效成片，请查看右上角任务队列详情");
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "特色版生成异常");

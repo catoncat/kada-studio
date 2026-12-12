@@ -55,6 +55,23 @@ interface ImageCall {
   reqSignal: AbortSignal;
 }
 
+function resolveEffectiveGenerationMode(
+  requestedMode: unknown,
+  hasSource: boolean,
+  refCount: number,
+): string {
+  const rawMode = typeof requestedMode === "string" ? requestedMode.trim() : "";
+  let effectiveMode =
+    rawMode || (hasSource ? (refCount > 0 ? "image" : "text-edit") : "text-to-image");
+  if (hasSource && effectiveMode === "text-to-image") {
+    effectiveMode = refCount > 0 ? "image" : "text-edit";
+  }
+  if (effectiveMode === "text-edit" && !hasSource) {
+    throw new RequestInputError("文字改图模式缺少待改底图，请先上传或选择原图");
+  }
+  return effectiveMode;
+}
+
 function validateOutput(resultUrl: string, requestedSize?: string) {
   const data = /^data:image\/[a-zA-Z0-9+.-]+;base64,([\s\S]+)$/.exec(resultUrl)?.[1];
   if (!data) throw new ImageOutputError("上游没有返回可读取的图片");
@@ -348,10 +365,19 @@ export async function POST(req: NextRequest) {
       const resolved = await resolveStaticAssetToDataUrl(ref);
       if (resolved) resolvedRefs.push(resolved);
     }
-    const output = resolveOutput(input, model, resolvedSource || resolvedRefs[0]);
+    const effectiveMode = resolveEffectiveGenerationMode(
+      input.mode,
+      Boolean(resolvedSource),
+      resolvedRefs.length,
+    );
+    const normalizedInput: CompileGenerationRequest = {
+      ...input,
+      mode: effectiveMode,
+    };
+    const output = resolveOutput(normalizedInput, model, resolvedSource || resolvedRefs[0]);
     req.signal.throwIfAborted();
     const compileInput = {
-      ...input,
+      ...normalizedInput,
       ...output,
       modelId: model.modelId,
       sourceDataUrl: resolvedSource || undefined,

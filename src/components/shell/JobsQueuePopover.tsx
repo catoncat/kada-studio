@@ -242,7 +242,7 @@ export function JobsQueuePopover() {
                       )}
                     </div>
                     {job.status === "failed" && job.error && (
-                      <div className="line-clamp-2 break-words text-[10px] leading-snug text-[#E08084]" title={job.error}>
+                      <div className="break-words text-[10px] leading-snug text-[#E08084]" title={job.error}>
                         {job.error}
                       </div>
                     )}

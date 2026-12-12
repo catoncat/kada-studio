@@ -653,10 +653,8 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
 
       try {
         const produced = await enqueueGenerationBatch(tasks);
-        if (produced.length > 0) {
+        if (produced.length === tasks.length) {
           toast.success(`锁脸复刻完成 ${produced.length}/${tasks.length} 张`);
-        } else {
-          toast.error("锁脸复刻未生成有效成片，请检查网关设置或任务队列");
         }
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "锁脸复刻执行异常");

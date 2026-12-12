@@ -154,16 +154,11 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
             value={settings.outputFormat}
             onChange={(outputFormat) => updateSettings({ outputFormat })}
             options={[
+              { value: "jpg", label: "JPG 高清" },
               { value: "png", label: "PNG 无损" },
-              { value: "jpg", label: "JPG" },
               { value: "webp", label: "WebP" },
             ]}
           />
-          {settings.outputFormat !== "png" && (
-            <p className="text-[10px] leading-relaxed text-[#E8BA7E]">
-              当前为有损压缩格式，文件较小但放大细节会受损，4K 精修建议选 PNG 无损。
-            </p>
-          )}
         </div>
       )}
     </div>

@@ -42,6 +42,7 @@ import {
   type EngineImageMime,
 } from "@/lib/engines";
 import {
+  LOSSY_EXPORT_QUALITY,
   createKadaId,
   fileToRawPhotoItem,
   resolveAutoSaveSubdirs,
@@ -831,7 +832,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
               {
                 maxDim: 4096,
                 outputMime: mime,
-                outputQuality: 0.98,
+                outputQuality: LOSSY_EXPORT_QUALITY,
               }
             );
             const saveRes = await saveDataUrlToDirectory(
@@ -872,7 +873,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
             {
               maxDim: 4096,
               outputMime: mime,
-              outputQuality: 0.98,
+              outputQuality: LOSSY_EXPORT_QUALITY,
             }
           );
           const safeBase = entry.title.replace(/[\\/:*?"<>|]+/g, "_") || `photo_${i + 1}`;

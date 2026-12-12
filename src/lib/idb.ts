@@ -541,7 +541,7 @@ export async function clearDirHandle(accountId: string, slot: DirHandleSlot): Pr
   });
 }
 
-const CURRENT_SETTINGS_VERSION = 3;
+const CURRENT_SETTINGS_VERSION = 4;
 const CURRENT_TOOL_PREFS_VERSION = 2;
 export const LOSSY_EXPORT_QUALITY = 1.0;
 
@@ -563,13 +563,13 @@ export function loadKadaSettings(accountId: string): KadaSettings {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<KadaSettings>;
     const version = typeof parsed.settingsVersion === "number" ? parsed.settingsVersion : 1;
-    const needsV3Upgrade = version < CURRENT_SETTINGS_VERSION;
+    const needsV3Upgrade = version < 3;
+    const needsV4Upgrade = version < CURRENT_SETTINGS_VERSION;
     const parsedSize = typeof parsed.imageOutputSize === "string" ? parsed.imageOutputSize : undefined;
     const parsedSizeTier = resolutionTierForSize(parsedSize);
 
-    // v3 migration: ensure all legacy users (including accounts previously stamped v2
-    // while still pinned to a pre-4K 2K/1K imageOutputSize or lossy JPG export format)
-    // move cleanly onto lossless 4K PNG defaults. Subsequent user choices persist in v3.
+    // v3 upgraded legacy accounts to 4K defaults; v4 switches default export format
+    // to max-quality JPG (1.0) while keeping the internal retouch pipeline lossless PNG.
     const ratio =
       version < 2 && !parsedSize && parsed.ratio === "3:4"
         ? fallback.ratio
@@ -581,7 +581,7 @@ export function loadKadaSettings(accountId: string): KadaSettings {
     const resolution = needsV3Upgrade
       ? "4K"
       : parsed.resolution ?? fallback.resolution;
-    const outputFormat: OutputFormatOption = needsV3Upgrade
+    const outputFormat: OutputFormatOption = needsV4Upgrade
       ? fallback.outputFormat
       : parsed.outputFormat === "png" ||
           parsed.outputFormat === "jpg" ||
@@ -609,7 +609,7 @@ export function loadKadaSettings(accountId: string): KadaSettings {
       autoSaveSubfolderMode: subfolderMode,
       settingsVersion: CURRENT_SETTINGS_VERSION,
     };
-    if (needsV3Upgrade) {
+    if (needsV4Upgrade) {
       saveKadaSettings(accountId, loaded);
     }
     return loaded;
@@ -991,7 +991,7 @@ export async function saveDataUrlToDirectory(
   dirHandle: FileSystemDirectoryHandle,
   dataUrl: string,
   filename: string,
-  format: OutputFormatOption = "png",
+  format: OutputFormatOption = "jpg",
   options?: SaveToDirectoryOptions
 ): Promise<SaveToDirectoryResult> {
   try {

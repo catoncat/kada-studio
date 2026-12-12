@@ -210,11 +210,11 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   ratio: "auto",
   resolution: "4K",
   concurrency: 3,
-  outputFormat: "png",
+  outputFormat: "jpg",
   canvasBg: "dark",
   autoSaveToDisk: true,
   autoSaveSubfolderMode: "order-workspace",
-  settingsVersion: 3,
+  settingsVersion: 4,
 };
 
 export interface PinnedThemeAssignment {

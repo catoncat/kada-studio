@@ -435,14 +435,14 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                     value={settings.outputFormat}
                     onChange={(outputFormat) => updateSettings({ outputFormat })}
                     options={[
+                      { value: "jpg", label: "JPG 高清" },
                       { value: "png", label: "PNG 无损" },
-                      { value: "jpg", label: "JPG" },
                       { value: "webp", label: "WebP" },
                     ]}
                   />
                 </div>
                 <p className="text-[10px] leading-relaxed text-[#7E7E86]">
-                  PNG 保留无损原图画质（4K 约 8–15 MB）；JPG / WebP 为有损压缩，文件体积更小。
+                  默认按最高画质（100%）导出 JPG，内部精修链路保持无损 PNG 避免反复压缩；需要无损交付时可切换 PNG。
                 </p>
               </div>
 

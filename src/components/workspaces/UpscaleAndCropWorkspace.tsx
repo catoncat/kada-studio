@@ -257,7 +257,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
   const [keepFaceFidelity, setKeepFaceFidelity] = useState(true);
   const [enhanceTexture, setEnhanceTexture] = useState(true);
   const [upscaleFormat, setUpscaleFormat] = useState<ExportFormatChoice>(
-    settings.outputFormat === "jpg" ? "jpg" : "png"
+    settings.outputFormat === "png" ? "png" : "jpg"
   );
 
   // Viewport inspection state
@@ -760,7 +760,9 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
   const [sensitivity, setSensitivity] = useState<number>(56);
   const [trimPx, setTrimPx] = useState<number>(1);
   const [trimOuterBorder, setTrimOuterBorder] = useState<boolean>(true);
-  const [cropFormat, setCropFormat] = useState<ExportFormatChoice>("png");
+  const [cropFormat, setCropFormat] = useState<ExportFormatChoice>(
+    settings.outputFormat === "png" ? "png" : "jpg"
+  );
   const [doubleClickAxis, setDoubleClickAxis] =
     useState<DoubleClickAxis>("horizontal");
 
@@ -1999,8 +2001,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                     value={upscaleFormat}
                     onChange={setUpscaleFormat}
                     options={[
+                      { value: "jpg", label: "JPG 高清" },
                       { value: "png", label: "PNG 无损" },
-                      { value: "jpg", label: "JPG 95%" },
                     ]}
                   />
                 </div>
@@ -2599,8 +2601,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                     value={cropFormat}
                     onChange={handleChangeCropFormat}
                     options={[
+                      { value: "jpg", label: "JPG 高清" },
                       { value: "png", label: "PNG 无损" },
-                      { value: "jpg", label: "JPG 96%" },
                     ]}
                   />
                 </div>

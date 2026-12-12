@@ -26,9 +26,11 @@ export function KadaStatusBar() {
     ? formatImageSizeLabel(settings.imageOutputSize)
     : `${settings.resolution} 自动比例`;
   const formatLabel =
-    settings.outputFormat === "png"
-      ? "PNG 无损"
-      : settings.outputFormat.toUpperCase();
+    settings.outputFormat === "jpg"
+      ? "JPG 高清"
+      : settings.outputFormat === "png"
+        ? "PNG 无损"
+        : settings.outputFormat.toUpperCase();
 
   const isAutoSaveActive =
     Boolean(outputDirHandle) &&

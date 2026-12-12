@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-12",
+  "time": "23:12",
+  "title": "默认导出格式统一调整为最高画质 JPG",
+  "items": [
+    "将全局导出、自动落盘、超清重绘、九宫格切图与批量调色的默认格式统一调整为「JPG 高清」，老账号自动平滑迁移",
+    "全链路 JPG 导出质量拉升至 100% 并开启高质量重采样，同时保持工作台内部生图与二次精修全流程无损，避免反复压缩劣化"
+  ],
+  "costCny": 18.24,
+  "costDetail": {
+    "usd": 2.73,
+    "rate": 6.67,
+    "turns": 29,
+    "inputTokens": 227772,
+    "cacheReadTokens": 4617539,
+    "outputTokens": 29864,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 18.24
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-12T14:58:55.000Z",
+    "untilIso": "2026-12-12T15:11:45.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "f9d3eb59-8e89-4e74-9312-8b811f739a71",
+        "sinceIso": "2026-12-12T14:58:55.000Z",
+        "untilIso": "2026-12-12T15:11:45.000Z"
+      }
+    ]
+  },
+  "commit": "81d1509f0f53f58120d1d31eacf91529d0c06716",
+  "watermarkIso": "2026-12-12T15:12:11.136Z"
+}

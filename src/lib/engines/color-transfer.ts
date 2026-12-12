@@ -581,7 +581,7 @@ export async function applyColorTransfer(
   params: ColorTransferParams,
   maxDimOrOptions: number | ApplyColorTransferOptions = 4096,
   outputMimeArg: EngineImageMime = "image/png",
-  outputQualityArg = 0.95
+  outputQualityArg = 1.0
 ): Promise<{ dataUrl: string; width: number; height: number; elapsedMs: number }> {
   const t0 = performance.now();
 
@@ -596,7 +596,7 @@ export async function applyColorTransfer(
   const outputQuality =
     typeof maxDimOrOptions === "number"
       ? outputQualityArg
-      : (maxDimOrOptions?.outputQuality ?? 0.95);
+      : (maxDimOrOptions?.outputQuality ?? 1.0);
 
   const [{ img: srcImg, analysis: srcAnalysis }, refAnalysis] =
     await Promise.all([
@@ -619,6 +619,8 @@ export async function applyColorTransfer(
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, w, h);
   }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(srcImg, 0, 0, w, h);
 
   const srcImageData = ctx.getImageData(0, 0, w, h);

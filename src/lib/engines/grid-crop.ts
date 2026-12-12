@@ -613,6 +613,8 @@ export async function sliceImageByGrid(
       } else {
         ctx.clearRect(0, 0, outW, outH);
       }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
 
       generated.push({
@@ -621,7 +623,7 @@ export async function sliceImageByGrid(
         col: c + 1,
         width: outW,
         height: outH,
-        dataUrl: canvasToSafeDataUrl(canvas, outputMime, 0.98),
+        dataUrl: canvasToSafeDataUrl(canvas, outputMime, 1.0),
       });
     }
   }
@@ -660,10 +662,12 @@ export async function cropImageByRect(
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, outW, outH);
   }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
 
   return {
-    dataUrl: canvasToSafeDataUrl(canvas, outputMime, 0.98),
+    dataUrl: canvasToSafeDataUrl(canvas, outputMime, 1.0),
     width: outW,
     height: outH,
   };

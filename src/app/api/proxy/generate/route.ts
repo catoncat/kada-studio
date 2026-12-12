@@ -4,6 +4,7 @@ import {
   parseImageSize,
   pickAutoSizeForDimensions,
   pickSizeForTier,
+  resolutionTierForSize,
   sizesForRatio,
 } from "@/lib/image-output";
 import { NextRequest, NextResponse } from "next/server";
@@ -125,58 +126,109 @@ function resolveOutput(
   return { ratio: exactRatio, size };
 }
 
-async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAttemptResult> {
-  const { account, model, resolvedSource, resolvedRefs, compiled, compileInput, reqSignal } = options;
-  const { modelId, baseUrl, apiKey } = model;
+const UNSUPPORTED_QUALITY_PARAM_RE =
+  /(?:input_fidelity|quality).*(?:unknown|unrecognized|unsupported|not\s+supported|invalid|unexpected|extra\s+inputs)|(?:unknown|unrecognized|unsupported|invalid|unexpected)\s+(?:parameter|field|argument)[^.\n]*(?:input_fidelity|quality)/i;
+
+function resolveGptImageQuality(compileInput: CompileGenerationRequest): "high" | "medium" {
+  const tier = resolutionTierForSize(compileInput.size) ?? compileInput.resolution;
+  return tier === "1K" ? "medium" : "high";
+}
+
+function buildOpenAiImagesRequest(
+  options: ImageCall,
+  includeQualityControls: boolean,
+): { endpoint: string; headers: Record<string, string>; body: FormData | string } {
+  const { model, resolvedSource, resolvedRefs, compiled, compileInput } = options;
+  const { modelId, apiKey } = model;
   const inputs = [resolvedSource, ...resolvedRefs].filter(Boolean);
+  const isGptImageModel = /(?:^|\/)gpt-image-/i.test(modelId);
+  const requestedQuality = resolveGptImageQuality(compileInput);
+  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
+
+  if (inputs.length > 0) {
+    const fd = new FormData();
+    fd.append("model", modelId);
+    fd.append("n", "1");
+    if (compileInput.mode === "region-crop-edit") {
+      fd.set("background", "opaque");
+      fd.set("output_format", "png");
+    }
+    if (compileInput.size) fd.append("size", compileInput.size);
+    if (isGptImageModel) {
+      fd.set("output_format", "png");
+      if (includeQualityControls) {
+        fd.set("quality", requestedQuality);
+        fd.set("input_fidelity", "high");
+      }
+    }
+    fd.append("prompt", buildOpenAiImagesEditPrompt({
+      finalPrompt: compiled.finalPrompt,
+      hasSource: Boolean(resolvedSource),
+      refCount: resolvedRefs.length,
+      mode: compileInput.mode,
+      isLocalEdit: compileInput.isLocalEdit,
+    }));
+    // OpenAI-compatible gateways distinguish single-image and multi-image fields.
+    const fieldName = inputs.length === 1 ? "image" : "image[]";
+    for (let idx = 0; idx < inputs.length; idx++) {
+      const { blob, ext } = imageInputToBlob(inputs[idx]);
+      fd.append(fieldName, blob, `input_${idx}.${ext}`);
+    }
+    return { endpoint: "/images/edits", headers, body: fd };
+  }
+
+  headers["Content-Type"] = "application/json";
+  const body = JSON.stringify({
+    model: modelId,
+    prompt: compiled.finalPrompt,
+    size: compileInput.size,
+    ...(isGptImageModel
+      ? {
+          output_format: "png",
+          ...(includeQualityControls ? { quality: requestedQuality } : {}),
+        }
+      : {}),
+    n: 1,
+  });
+  return { endpoint: "/images/generations", headers, body };
+}
+
+async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAttemptResult> {
+  const { account, model, compileInput, reqSignal } = options;
+  const { modelId, baseUrl } = model;
   const timeoutMs = compileInput.mode === "special-layout" ? 300_000 : 180_000;
   const { signal, cleanup, didTimeout } = createCombinedSignal(reqSignal, timeoutMs);
+  const isGptImageModel = /(?:^|\/)gpt-image-/i.test(modelId);
 
   try {
-    let endpoint = "/images/generations";
-    const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
-    let body: FormData | string;
-    const requestLosslessPng = /(?:^|\/)gpt-image-/i.test(modelId);
-    if (inputs.length > 0) {
-      endpoint = "/images/edits";
-      const fd = new FormData();
-      fd.append("model", modelId);
-      fd.append("n", "1");
-      if (compileInput.mode === "region-crop-edit") {
-        fd.set("background", "opaque");
-        fd.set("output_format", "png");
-      }
-      if (compileInput.size) fd.append("size", compileInput.size);
-      if (requestLosslessPng) fd.set("output_format", "png");
-      fd.append("prompt", buildOpenAiImagesEditPrompt({
-        finalPrompt: compiled.finalPrompt,
-        hasSource: Boolean(resolvedSource),
-        refCount: resolvedRefs.length,
-        mode: compileInput.mode,
-        isLocalEdit: compileInput.isLocalEdit,
-      }));
-      // OpenAI-compatible gateways distinguish single-image and multi-image fields.
-      const fieldName = inputs.length === 1 ? "image" : "image[]";
-      for (let idx = 0; idx < inputs.length; idx++) {
-        const { blob, ext } = imageInputToBlob(inputs[idx]);
-        fd.append(fieldName, blob, `input_${idx}.${ext}`);
-      }
-      body = fd;
-    } else {
-      headers["Content-Type"] = "application/json";
-      body = JSON.stringify({
-        model: modelId,
-        prompt: compiled.finalPrompt,
-        size: compileInput.size,
-        ...(requestLosslessPng ? { output_format: "png" } : {}),
-        n: 1,
-      });
-    }
     return await withUsage<UpstreamAttemptResult>(account, model, async (meter) => {
-      const upstreamRes = await fetch(`${baseUrl}${endpoint}`, {
-        method: "POST", headers, body, signal, redirect: "error",
+      let request = buildOpenAiImagesRequest(options, isGptImageModel);
+      let upstreamRes = await fetch(`${baseUrl}${request.endpoint}`, {
+        method: "POST",
+        headers: request.headers,
+        body: request.body,
+        signal,
+        redirect: "error",
       });
-      const { rawText, data } = await readUpstreamResponse(upstreamRes, meter);
+      let { rawText, data } = await readUpstreamResponse(upstreamRes, meter);
+
+      if (
+        !upstreamRes.ok &&
+        isGptImageModel &&
+        (upstreamRes.status === 400 || upstreamRes.status === 422) &&
+        UNSUPPORTED_QUALITY_PARAM_RE.test(rawText)
+      ) {
+        request = buildOpenAiImagesRequest(options, false);
+        upstreamRes = await fetch(`${baseUrl}${request.endpoint}`, {
+          method: "POST",
+          headers: request.headers,
+          body: request.body,
+          signal,
+          redirect: "error",
+        });
+        ({ rawText, data } = await readUpstreamResponse(upstreamRes, meter));
+      }
+
       if (!upstreamRes.ok) return upstreamFailure(upstreamRes, rawText, "images");
 
       const extracted = extractImageFromOpenAiImagesResponse(data);

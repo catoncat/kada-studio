@@ -511,10 +511,11 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                   </DccButton>
                 </div>
 
-                <StepBlock step="1" title="选「有原图创作」或「纯文生图研发」">
+                <StepBlock step="1" title="选「文字改图」「多图生图」或「文生图」">
                   <p>
-                    • 左栏放进 <BtnTag>原图队列</BtnTag> 即可基于客片改图；如果左栏不放原图，可直接点下方的 <BtnTag>文生图商业灵感模板</BtnTag> 抽卡出新样片。<br />
-                    • 拖入参考样片后，点击参考图上的反推按钮，多模态 AI 会自动帮你写出光影与色调描述词。
+                    • <BtnTag>文字改图</BtnTag>（无需参考图）：左栏上传底图后，右侧直接输入文字修改指令（如「加星光特效」「雪景特效」），或点选左侧常用特效卡片即可一键出片，默认保留原图人物五官与主体。<br />
+                    • <BtnTag>多图生图</BtnTag>：放入原图并挂载参考样片，点击参考图上的反推按钮即可提取光影与色调描述词。<br />
+                    • <BtnTag>文生图</BtnTag>：不传原图，点选 <BtnTag>文生图商业灵感模板</BtnTag> 抽卡研发新样片。
                   </p>
                 </StepBlock>
 

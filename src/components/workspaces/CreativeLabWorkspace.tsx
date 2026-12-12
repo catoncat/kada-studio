@@ -30,8 +30,13 @@ import {
   SAMPLE_STUDIO_ASSETS,
   getActiveRevision,
   getDeliveryRevision,
-  type AspectRatioOption,
 } from "@/types/kada";
+import {
+  T2I_STUDIO_TEMPLATES,
+  TEXT_EDIT_QUICK_EFFECTS,
+  joinPromptClauses,
+  togglePromptSnippet,
+} from "@/data/creative-presets";
 import { GLOBAL_PRESETS } from "@/data/presets";
 import {
   DEFAULT_CAMERA_OPTICAL_PARAMS,
@@ -86,7 +91,7 @@ import {
 } from "@/components/conditioners/StylePresetPopover";
 import { AgentDirectorDrawer } from "@/components/conditioners/AgentDirectorDrawer";
 
-type CreativeSubMode = "multi-image" | "text-to-image";
+type CreativeSubMode = "text-edit" | "multi-image" | "text-to-image";
 type RefTopologyMode = "single" | "pair" | "one-to-many" | "multiple";
 type DrawCountOption = "1" | "2" | "4";
 
@@ -112,76 +117,10 @@ interface CreativeReferenceSlot {
   variantPrompt: string;
 }
 
-interface T2IInspirationTemplate {
-  id: string;
-  title: string;
-  badge: string;
-  ratio: AspectRatioOption;
-  prompt: string;
-}
-
 const MAX_REFERENCE_SLOTS = 6;
-
-const T2I_STUDIO_TEMPLATES: readonly T2IInspirationTemplate[] = [
-  {
-    id: "backdrop-plate",
-    title: "商业空镜底板",
-    badge: "置景底板",
-    ratio: "3:4",
-    prompt:
-      "极简高级灰法式拱门商业影棚空镜底板，无人物，柔和侧窗漫射主光配合细腻空间景深层次，微水泥肌理墙面与温润木质地板过渡自然，供影楼商业人像溶图合成使用",
-  },
-  {
-    id: "nine-grid-sheet",
-    title: "九宫格分镜样片",
-    badge: "3×3 分镜",
-    ratio: "3:4",
-    prompt:
-      "3×3 九宫格商业摄影样片联系表（Contact Sheet），同一青年东方女性模特与米白羊绒穿搭在九个独立画格中呈现特写、半身、侧颜回眸、行走与全景等不同景别姿态，全片统一暖金胶片光影与色调",
-  },
-  {
-    id: "bokeh-light-plate",
-    title: "光斑背景板",
-    badge: "光学气氛",
-    ratio: "3:4",
-    prompt:
-      "商业摄影焦外光学背景底板，无人物，日落黄金时刻穿透木质百叶窗的丁达尔体积光束与柔和暖金散景圆斑，85mm f/1.4 奶油虚化层次，空气感通透细腻",
-  },
-  {
-    id: "couture-bridal",
-    title: "高定婚纱样片",
-    badge: "样片研发",
-    ratio: "2:3",
-    prompt:
-      "高定极简重工缎面婚纱商业杂志样片，东方新娘优雅侧身回眸，八角柔光箱主光勾勒细腻通透肌肤纹理，暖金发丝轮廓逆光立体剥离深灰暗房背景，85mm 人像镜头浅景深",
-  },
-  {
-    id: "neo-chinese-set",
-    title: "新中式美学空镜",
-    badge: "东方置景",
-    ratio: "4:3",
-    prompt:
-      "新中式东方美学影棚置景空镜，无人物，素雅宣纸屏风、疏影翠竹与青瓷茶席，柔和天光漫射投下斑驳竹影，克制低饱和青灰与胡桃木影调，空间透视端正",
-  },
-  {
-    id: "kids-sunroom",
-    title: "阳光房纪实置景",
-    badge: "儿童置景",
-    ratio: "3:4",
-    prompt:
-      "原木奶油风自然光影棚空镜底板，无人物，通透大落地格子窗洒入清晨暖白阳光，亚麻软垫、藤编座椅与绿植前景虚化，干净治愈商业儿童摄影置景",
-  },
-];
 
 function stripExt(filename: string): string {
   return filename.replace(/\.[a-zA-Z0-9]+$/, "").trim() || "未命名";
-}
-
-function joinPromptClauses(parts: Array<string | undefined | null>): string {
-  const cleaned = parts
-    .map((p) => (p ?? "").trim().replace(/[；;，,\s]+$/, ""))
-    .filter(Boolean);
-  return cleaned.join("；");
 }
 
 function remapRefMentionsOnRemove(text: string, removedNum: number): string {
@@ -216,7 +155,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
   } = useKadaStore();
 
   const [creativeMode, setCreativeMode] =
-    useState<CreativeSubMode>("multi-image");
+    useState<CreativeSubMode>("text-edit");
   const [originals, setOriginals] = useState<CreativeOriginalItem[]>([]);
   const [selectedOrigId, setSelectedOrigId] = useState<string | null>(null);
   const [refSlots, setRefSlots] = useState<CreativeReferenceSlot[]>([]);
@@ -308,7 +247,9 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           });
         }
         if (items.length > 0) {
-          setCreativeMode("multi-image");
+          setCreativeMode((prev) =>
+            prev === "text-to-image" ? "text-edit" : prev
+          );
           setOriginals((prev) => {
             const byDelivId = new Map(items.map((it) => [it.targetDeliverableId, it]));
             const retained = prev.filter(
@@ -343,7 +284,9 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           });
         }
         if (items.length > 0) {
-          setCreativeMode("multi-image");
+          setCreativeMode((prev) =>
+            prev === "text-to-image" ? "text-edit" : prev
+          );
           setOriginals((prev) => {
             const existingRawIds = new Set(
               prev.map((o) => o.rawPoolId).filter(Boolean)
@@ -371,6 +314,9 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             }))
           );
           if (!isMountedRef.current) return;
+          setCreativeMode((prev) =>
+            prev === "text-edit" ? "multi-image" : prev
+          );
           let addedCount = 0;
           let wasFull = false;
           setRefSlots((prev) => {
@@ -485,6 +431,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
   // @Mention tokens available for 1-click insertion at cursor
   const mentionTokens = useMemo(() => {
+    if (creativeMode === "text-edit") return [];
     const tokens: string[] = [];
     if (creativeMode === "multi-image" && originals.length > 0) {
       tokens.push("@原图");
@@ -509,6 +456,19 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     }
 
     const m = originals.length;
+    if (creativeMode === "text-edit") {
+      if (m === 0) {
+        return {
+          taskCount: 0,
+          summary: "请先上传底图，或从客片池/成片引入照片",
+        };
+      }
+      return {
+        taskCount: m,
+        summary: `${m} 张底图 · 纯文字改图（无需参考图）= ${m} 张成片`,
+      };
+    }
+
     const n = refSlots.length;
     if (m === 0) {
       return {
@@ -519,7 +479,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     if (n === 0) {
       return {
         taskCount: m,
-        summary: `${m} 张原图（未挂载参考图）= ${m} 张成片`,
+        summary: `${m} 张原图 · 纯文字改图（未挂载参考图）= ${m} 张成片`,
       };
     }
 
@@ -627,7 +587,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
   const handleLoadTestOriginals = useCallback(async () => {
     setLoadingSampleOrigs(true);
     try {
-      const [p1, p2, p3, p4, refSample] = await Promise.all([
+      const [p1, p2, p3, p4] = await Promise.all([
         urlToRawPhotoItem(
           SAMPLE_STUDIO_ASSETS.girlPrincess.url,
           SAMPLE_STUDIO_ASSETS.girlPrincess.name
@@ -644,11 +604,14 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           SAMPLE_STUDIO_ASSETS.childSeated.url,
           SAMPLE_STUDIO_ASSETS.childSeated.name
         ),
-        urlToRawPhotoItem(
-          SAMPLE_STUDIO_ASSETS.warmCinemaSample.url,
-          SAMPLE_STUDIO_ASSETS.warmCinemaSample.name
-        ),
       ]);
+      const refSample =
+        creativeMode === "text-edit"
+          ? null
+          : await urlToRawPhotoItem(
+              SAMPLE_STUDIO_ASSETS.warmCinemaSample.url,
+              SAMPLE_STUDIO_ASSETS.warmCinemaSample.name
+            );
       const loadedItems: CreativeOriginalItem[] = [p1, p2, p3, p4].map((p) => ({
         id: createKadaId("c-orig"),
         name: p.name,
@@ -676,21 +639,25 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         setSelectedOrigId(firstTargetId);
       }
       setStageSourceMode("preview");
-      const demoSlot: CreativeReferenceSlot = {
-        id: createKadaId("c-ref"),
-        name: refSample.name,
-        dataUrl: refSample.dataUrl,
-        kind: "image",
-        variantPrompt: "",
-      };
-      setRefSlots((prev) => (prev.length > 0 ? prev : [demoSlot]));
-      toast.success("已载入 4 张儿童摄影测试原图与 1 张暖阳参考样片");
+      if (creativeMode === "text-edit" || !refSample) {
+        toast.success("已载入 4 张儿童摄影测试原图，右侧输入文字指令即可改图");
+      } else {
+        const demoSlot: CreativeReferenceSlot = {
+          id: createKadaId("c-ref"),
+          name: refSample.name,
+          dataUrl: refSample.dataUrl,
+          kind: "image",
+          variantPrompt: "",
+        };
+        setRefSlots((prev) => (prev.length > 0 ? prev : [demoSlot]));
+        toast.success("已载入 4 张儿童摄影测试原图与 1 张暖阳参考样片");
+      }
     } catch {
       toast.error("载入测试素材失败");
     } finally {
       setLoadingSampleOrigs(false);
     }
-  }, [setStageSourceMode]);
+  }, [creativeMode, setStageSourceMode]);
 
   // Handlers: Reference Slots (0..6)
   const handleAddReferenceFiles = useCallback(
@@ -752,7 +719,9 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         customPrompt: "",
         expanded: false,
       }));
-      setCreativeMode("multi-image");
+      setCreativeMode((prev) =>
+        prev === "text-to-image" ? "text-edit" : prev
+      );
       setOriginals((prev) => {
         const byDelivId = new Map(
           items.map((it) => [it.targetDeliverableId, it])
@@ -1113,36 +1082,49 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                 targetDeliverableId: orig.targetDeliverableId,
                 parentRevId: orig.parentRevId,
                 stage: "e1-gen" as const,
-                revisionLabel: "自由创作精修",
+                revisionLabel:
+                  creativeMode === "text-edit" ? "文字改图" : "自由创作精修",
               }
             : {}),
         };
       };
 
-      if (refSlots.length === 0) {
+      if (creativeMode === "text-edit" || refSlots.length === 0) {
+        if (
+          creativeMode === "text-edit" &&
+          !combinedBasePrompt &&
+          originals.some((o) => !o.customPrompt.trim())
+        ) {
+          toast.warning(
+            "请输入文字修改指令（如：加星光特效、雪景特效），或点选左侧常用特效"
+          );
+          return;
+        }
         for (const orig of originals) {
           const itemPrompt =
             joinPromptClauses([combinedBasePrompt, orig.customPrompt]) ||
             "保留人物五官与主体构图，执行商业级光影色彩精修";
           tasks.push({
-            title: `${stripExt(orig.name)}_自由创作`,
+            title: `${stripExt(orig.name)}_${
+              creativeMode === "text-edit" ? "文字改图" : "自由创作"
+            }`,
             sourceName: orig.name,
             workspace: "creative",
-            mode: "image",
+            mode: "text-edit",
             ...buildOrigLineage(orig, true),
             recipe: {
               workspace: "creative",
-              mode: "image",
+              mode: "text-edit",
               modelId: settings.imageModelId,
               prompt: itemPrompt,
               ratio: settings.ratio,
               resolution: settings.resolution,
             },
             payload: {
-              mode: "image",
+              mode: "text-edit",
               prompt: itemPrompt,
               sourceDataUrl: orig.dataUrl,
-              sourceLabel: `原图主体（${stripExt(orig.name)}）`,
+              sourceLabel: `待改原图（${stripExt(orig.name)}）`,
               ratio: settings.ratio,
               resolution: settings.resolution,
               modelId: settings.imageModelId,
@@ -1305,7 +1287,11 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
     if (tasks.length === 0) return;
 
-    toast.info(`已提交 ${tasks.length} 张自由创作任务至并发队列`);
+    toast.info(
+      creativeMode === "text-edit"
+        ? `已提交 ${tasks.length} 张文字改图任务至并发队列`
+        : `已提交 ${tasks.length} 张自由创作任务至并发队列`
+    );
     void enqueueGenerationBatch(tasks);
   }, [
     creativeMode,
@@ -1344,10 +1330,37 @@ export function CreativeLabWorkspace(): React.JSX.Element {
   );
 
   const previewImageForOptical =
-    activeOriginal?.dataUrl ??
-    refSlots[0]?.dataUrl ??
-    activeDeliverableUrl ??
-    null;
+    creativeMode === "text-to-image"
+      ? (refSlots[0]?.dataUrl ?? activeDeliverableUrl ?? null)
+      : (activeOriginal?.dataUrl ??
+         (creativeMode === "multi-image" ? refSlots[0]?.dataUrl : null) ??
+         activeDeliverableUrl ??
+         null);
+
+  const hasValidTextEditPrompt = useMemo(
+    () =>
+      Boolean(combinedBasePrompt) ||
+      (originals.length > 0 &&
+        originals.every((o) => Boolean(o.customPrompt.trim()))),
+    [combinedBasePrompt, originals]
+  );
+
+  const canStartGenerate = useMemo(() => {
+    if (topologyStats.taskCount === 0) return false;
+    if (creativeMode === "text-to-image") {
+      return Boolean(combinedBasePrompt) || refSlots.length > 0;
+    }
+    if (creativeMode === "text-edit") {
+      return hasValidTextEditPrompt;
+    }
+    return true;
+  }, [
+    topologyStats.taskCount,
+    creativeMode,
+    combinedBasePrompt,
+    refSlots.length,
+    hasValidTextEditPrompt,
+  ]);
 
   return (
     <div
@@ -1366,6 +1379,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             value={creativeMode}
             onChange={setCreativeMode}
             options={[
+              { value: "text-edit", label: "文字改图" },
               { value: "multi-image", label: "多图生图" },
               { value: "text-to-image", label: "文生图" },
             ]}
@@ -1374,9 +1388,9 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
         {/* Scrollable Left Body */}
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {creativeMode === "multi-image" ? (
+          {creativeMode !== "text-to-image" ? (
             <PanelSection
-              title="原图队列"
+              title={creativeMode === "text-edit" ? "待改底图" : "原图队列"}
               badge={originals.length}
               rightAction={
                 originals.length > 0 ? (
@@ -1431,7 +1445,11 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                   className="col-span-2"
                   loading={loadingSampleOrigs}
                   onClick={() => void handleLoadTestOriginals()}
-                  title="一键载入内置影楼实测原图与暖阳样片"
+                  title={
+                    creativeMode === "text-edit"
+                      ? "一键载入内置影楼实测底图用于文字改图"
+                      : "一键载入内置影楼实测原图与暖阳样片"
+                  }
                 >
                   载入测试原图
                 </DccButton>
@@ -1441,8 +1459,16 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                 <EmptyDropZone
                   compact
                   onFiles={(files) => void handleAddOriginalFiles(files)}
-                  title="拖入待创作原图或文件夹"
-                  subtitle="点击选择本地 JPG / PNG / WebP"
+                  title={
+                    creativeMode === "text-edit"
+                      ? "拖入待改底图或文件夹"
+                      : "拖入待创作原图或文件夹"
+                  }
+                  subtitle={
+                    creativeMode === "text-edit"
+                      ? "无需参考图 · 点击选择本地 JPG / PNG / WebP"
+                      : "点击选择本地 JPG / PNG / WebP"
+                  }
                 />
               ) : (
                 <div
@@ -1644,11 +1670,56 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             </PanelSection>
           )}
 
-          {/* Reference & Control Slots (0..6) — Shared across Multi-Image & Optional in T2I */}
+          {creativeMode === "text-edit" ? (
+            /* 文字改图常用特效快捷卡片（无需参考图） */
+            <PanelSection
+              title="常用改图特效（点击叠加）"
+              badge={TEXT_EDIT_QUICK_EFFECTS.length}
+            >
+              <div className="grid grid-cols-2 gap-1.5">
+                {TEXT_EDIT_QUICK_EFFECTS.map((fx) => {
+                  const active = prompt.includes(fx.prompt);
+                  return (
+                    <button
+                      key={fx.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        const result = togglePromptSnippet(prompt, fx.prompt);
+                        setPrompt(result.next);
+                        toast.success(
+                          result.added
+                            ? `已叠加「${fx.title}」指令`
+                            : `已移除「${fx.title}」指令`
+                        );
+                      }}
+                      title={fx.prompt}
+                      className={`flex flex-col items-start gap-0.5 rounded-[2px] border p-2 text-left transition-colors ${
+                        active
+                          ? "border-[#C89352] bg-[#C89352]/14 text-[#F0F0F4]"
+                          : "border-[#262629] bg-[#141416] text-[#DCDCE0] hover:border-[#3A3A40] hover:bg-[#1E1E22]"
+                      }`}
+                    >
+                      <span className="truncate text-[11px] font-medium">
+                        {fx.title}
+                      </span>
+                      <span className="dcc-mono text-[10px] text-[#8E8E96]">
+                        {fx.badge}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] leading-[15px] text-[#7E7E86]">
+                无需找参考图：点击上方特效或在右侧直接输入文字修改要求，自动保留原图人物五官与主体。
+              </p>
+            </PanelSection>
+          ) : (
+          /* Reference & Control Slots (0..6) — Shared across Multi-Image & Optional in T2I */
           <PanelSection
             title={
               creativeMode === "multi-image"
-                ? "参考与控制槽 (0..6)"
+                ? "参考与控制槽 · 可选 (0..6)"
                 : "可选风格与结构参考 (0..6)"
             }
             badge={`${refSlots.length}/${MAX_REFERENCE_SLOTS}`}
@@ -1919,6 +1990,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               </div>
             )}
           </PanelSection>
+          )}
         </div>
       </aside>
 
@@ -1928,17 +2000,20 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <StudioReviewStage
           emptyHint={
-            creativeMode === "multi-image"
-              ? "左侧导入原图与参考控制槽，右侧叠加光学机位或风格词库后开始生成"
-              : "左侧点选灵感模板，右侧叠加光学机位与风格词抽卡试片"
+            creativeMode === "text-edit"
+              ? "左侧上传底图，右侧输入文字修改指令（如「加星光特效」「雪景特效」）即可生成，无需参考图"
+              : creativeMode === "multi-image"
+                ? "左侧导入原图与参考控制槽，右侧叠加光学机位或风格词库后开始生成"
+                : "左侧点选灵感模板，右侧叠加光学机位与风格词抽卡试片"
           }
           stagePreviewOverride={
-            creativeMode === "multi-image" && activeOriginal
+            creativeMode !== "text-to-image" && activeOriginal
               ? {
                   url: activeOriginal.dataUrl,
                   title: activeOriginal.name,
-                  badge: "当前原图",
-                  tabLabel: "当前原图",
+                  badge: creativeMode === "text-edit" ? "待改底图" : "当前原图",
+                  tabLabel:
+                    creativeMode === "text-edit" ? "待改底图" : "当前原图",
                   relatedDeliverableId: activeOrigDeliverables[0]?.id ?? null,
                   relatedDeliverableCount: activeOrigDeliverables.length,
                 }
@@ -2040,10 +2115,15 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
           {/* Prompt Director Composer Section */}
           <PanelSection
-            title="结构化提示词导演台"
+            title={
+              creativeMode === "text-edit"
+                ? "文字改图指令"
+                : "结构化提示词导演台"
+            }
             rightAction={
               <div className="flex items-center gap-1.5">
-                {(combinedBasePrompt || refSlots.length > 0) && (
+                {(combinedBasePrompt ||
+                  (creativeMode !== "text-edit" && refSlots.length > 0)) && (
                   <button
                     type="button"
                     onClick={() => setSaveThemeOpen(true)}
@@ -2158,16 +2238,30 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               rows={6}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canStartGenerate) {
+                  e.preventDefault();
+                  void handleStartGenerate();
+                }
+              }}
               placeholder={
-                creativeMode === "multi-image"
-                  ? "输入创作指令（如：保持 @原图 人物五官与穿搭不变，融入 @参考图1 的法式窗景暖阳氛围）..."
-                  : "描述想要生成的商业空镜底板、九宫格分镜样片或光影置景..."
+                creativeMode === "text-edit"
+                  ? "直接描述想改的效果，无需参考图（如：加点星光特效、加上浪漫雪景飘雪氛围、把背景换成法式花园、去除杂物）..."
+                  : creativeMode === "multi-image"
+                    ? "输入创作指令（如：保持 @原图 人物五官与穿搭不变，融入 @参考图1 的法式窗景暖阳氛围）..."
+                    : "描述想要生成的商业空镜底板、九宫格分镜样片或光影置景..."
               }
               className="w-full resize-y rounded-[2px] border border-[#262629] bg-[#111113] p-2 text-[11px] leading-[16px] text-[#E4E4E8] placeholder:text-[#686870] focus:border-[#C89352] focus:outline-none"
             />
 
-            <div className="flex items-center justify-end text-[10px] text-[#787880]">
-              <span className="dcc-mono">{combinedBasePrompt.length} 字</span>
+            <div className="flex items-center justify-between gap-2 text-[10px] text-[#787880]">
+              <span className="truncate">
+                {creativeMode === "text-edit"
+                  ? "无需参考图 · 默认保留原图主体"
+                  : ""}
+              </span>
+              <span className="dcc-mono shrink-0">{combinedBasePrompt.length} 字</span>
             </div>
           </PanelSection>
 
@@ -2264,20 +2358,25 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             </div>
           )}
 
+          {creativeMode === "text-edit" &&
+            originals.length > 0 &&
+            !hasValidTextEditPrompt && (
+              <div className="text-[10px] text-[#9E9EA6]">
+                请输入文字改图指令或点选左侧常用特效
+              </div>
+            )}
+
           <DccButton
             variant="primary"
             size="md"
-            disabled={
-              topologyStats.taskCount === 0 ||
-              (creativeMode === "text-to-image" &&
-                !combinedBasePrompt &&
-                refSlots.length === 0)
-            }
+            disabled={!canStartGenerate}
             icon={<Play className="h-3.5 w-3.5 fill-current" />}
             onClick={() => void handleStartGenerate()}
             className="w-full"
           >
-            开始生成 ({topologyStats.taskCount} 张)
+            {creativeMode === "text-edit"
+              ? `开始文字改图 (${topologyStats.taskCount} 张)`
+              : `开始生成 (${topologyStats.taskCount} 张)`}
           </DccButton>
         </div>
       </aside>
@@ -2315,8 +2414,14 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       <SaveAsThemeDialog
         open={saveThemeOpen}
         onClose={() => setSaveThemeOpen(false)}
-        defaultCoverUrl={activeDeliverableUrl || refSlots[0]?.dataUrl}
-        defaultReferenceUrl={refSlots[0]?.dataUrl || activeDeliverableUrl}
+        defaultCoverUrl={
+          activeDeliverableUrl ||
+          (creativeMode === "text-edit" ? undefined : refSlots[0]?.dataUrl)
+        }
+        defaultReferenceUrl={
+          (creativeMode === "text-edit" ? undefined : refSlots[0]?.dataUrl) ||
+          activeDeliverableUrl
+        }
         defaultPrompt={combinedBasePrompt}
         defaultIntentMode="one-click"
       />

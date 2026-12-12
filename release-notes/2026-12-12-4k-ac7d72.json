@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-12",
+  "time": "22:58",
+  "title": "优化 4K 文字改图画质清晰度与无损导出体验",
+  "items": [
+    "大幅提升 4K 规格改图的模型生图质量与底图细节保真度，并放宽上传底图清晰度上限，减少放大发虚",
+    "优化雪景、星光与柔光光斑等常用特效指令，仅虚化前景氛围元素，保持人物五官与衣物纹理清晰锐利",
+    "在右侧「输出规格」面板直接开放「导出格式」（PNG 无损 / JPG / WebP）快速切换，同时将 JPG 导出画质提升至最高档并给出有损压缩提示"
+  ],
+  "nav": "creative",
+  "costCny": 13.86,
+  "costDetail": {
+    "usd": 2.08,
+    "rate": 6.67,
+    "turns": 32,
+    "inputTokens": 261282,
+    "cacheReadTokens": 2711072,
+    "outputTokens": 32082,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 13.86
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-12T14:52:16.000Z",
+    "untilIso": "2026-12-12T14:58:45.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "f9d3eb59-8e89-4e74-9312-8b811f739a71",
+        "sinceIso": "2026-12-12T14:52:16.000Z",
+        "untilIso": "2026-12-12T14:58:45.000Z"
+      }
+    ]
+  },
+  "commit": "e96a7c59b5a0484c4e6e369ada33fb2327a7b585",
+  "watermarkIso": "2026-12-12T14:58:54.420Z"
+}

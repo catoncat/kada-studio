@@ -543,7 +543,7 @@ export async function clearDirHandle(accountId: string, slot: DirHandleSlot): Pr
 
 const CURRENT_SETTINGS_VERSION = 3;
 const CURRENT_TOOL_PREFS_VERSION = 2;
-export const LOSSY_EXPORT_QUALITY = 0.98;
+export const LOSSY_EXPORT_QUALITY = 1.0;
 
 export function saveKadaSettings(accountId: string, settings: KadaSettings): void {
   try {
@@ -868,6 +868,8 @@ export async function convertImageUrlToFormatBlob(
         ctx.fillStyle = "#FFFFFF";
         ctx.fillRect(0, 0, w, h);
       }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.drawImage(img, 0, 0, w, h);
       canvas.toBlob(
         (blob) => {

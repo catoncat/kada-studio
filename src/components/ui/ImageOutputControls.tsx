@@ -9,7 +9,11 @@ import {
   sizesForRatio,
 } from "@/lib/image-output";
 import { useKadaStore } from "@/store/kada-store";
-import type { AspectRatioOption, ResolutionOption } from "@/types/kada";
+import type {
+  AspectRatioOption,
+  OutputFormatOption,
+  ResolutionOption,
+} from "@/types/kada";
 import { DccSelect, SegmentedControl } from "./dcc-primitives";
 
 export interface ImageOutputValue {
@@ -140,6 +144,27 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
       )}
       {model && !sizes.length && (
         <p className="text-[11px] text-[var(--kada-text-secondary)]">网关未提供此模型的尺寸列表。</p>
+      )}
+      {!onChange && (
+        <div className="space-y-1 pt-0.5">
+          <span className="block text-[11px] text-[#B4B4BC]">导出格式</span>
+          <SegmentedControl<OutputFormatOption>
+            fullWidth
+            size="xs"
+            value={settings.outputFormat}
+            onChange={(outputFormat) => updateSettings({ outputFormat })}
+            options={[
+              { value: "png", label: "PNG 无损" },
+              { value: "jpg", label: "JPG" },
+              { value: "webp", label: "WebP" },
+            ]}
+          />
+          {settings.outputFormat !== "png" && (
+            <p className="text-[10px] leading-relaxed text-[#E8BA7E]">
+              当前为有损压缩格式，文件较小但放大细节会受损，4K 精修建议选 PNG 无损。
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

@@ -11,6 +11,7 @@ import React, {
 } from "react";
 import {
   Activity,
+  AlertCircle,
   BookmarkPlus,
   BookOpen,
   Bot,
@@ -196,6 +197,9 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
   // Text-to-image draw count (1 | 2 | 4)
   const [drawCount, setDrawCount] = useState<DrawCountOption>("2");
+  const [dismissedFailedJobId, setDismissedFailedJobId] = useState<
+    string | null
+  >(null);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const origInputRef = useRef<HTMLInputElement | null>(null);
@@ -518,6 +522,14 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       ).length,
     [jobs]
   );
+
+  const latestFailedCreativeJob = useMemo(() => {
+    const failed = jobs.find(
+      (j) => j.workspace === "creative" && j.status === "failed" && j.error
+    );
+    if (!failed || failed.id === dismissedFailedJobId) return null;
+    return failed;
+  }, [jobs, dismissedFailedJobId]);
 
   // Handlers: Originals Queue
   const handleAddOriginalFiles = useCallback(
@@ -1287,12 +1299,13 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
     if (tasks.length === 0) return;
 
+    setDismissedFailedJobId(null);
     toast.info(
       creativeMode === "text-edit"
         ? `已提交 ${tasks.length} 张文字改图任务至并发队列`
         : `已提交 ${tasks.length} 张自由创作任务至并发队列`
     );
-    void enqueueGenerationBatch(tasks);
+    await enqueueGenerationBatch(tasks);
   }, [
     creativeMode,
     combinedBasePrompt,
@@ -1636,6 +1649,20 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               title="文生图商业灵感模板"
               badge={T2I_STUDIO_TEMPLATES.length}
             >
+              {originals.length > 0 && (
+                <div className="mb-1.5 flex items-center justify-between gap-1.5 rounded-[2px] border border-[#C89352]/40 bg-[#C89352]/10 px-2 py-1.5 text-[10px] leading-[14px] text-[#E4D2B8]">
+                  <span>
+                    当前为无底图纯文生图（不会使用已上传的 {originals.length} 张原图）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCreativeMode("text-edit")}
+                    className="shrink-0 rounded-[2px] border border-[#C89352]/60 bg-[#1B1B1D] px-1.5 py-0.5 text-[10px] font-medium text-[#F4CE98] hover:bg-[#C89352]/20"
+                  >
+                    切至文字改图
+                  </button>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-1.5">
                 {T2I_STUDIO_TEMPLATES.map((tpl) => {
                   const active = prompt.trim() === tpl.prompt;
@@ -2355,6 +2382,26 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             <div className="dcc-mono flex items-center justify-between text-[10px] text-[#C89352]">
               <span>自由创作队列并发执行中</span>
               <span>运行中 {runningCreativeJobs} 项</span>
+            </div>
+          )}
+
+          {latestFailedCreativeJob && (
+            <div
+              role="alert"
+              className="flex items-start gap-1.5 rounded-[2px] border border-[#E08084]/40 bg-[#E08084]/10 px-2 py-1.5 text-[10px] leading-[14px] text-[#F2B2B5]"
+            >
+              <AlertCircle className="mt-[1px] h-3 w-3 shrink-0 text-[#E08084]" />
+              <div className="min-w-0 flex-1 break-words">
+                {latestFailedCreativeJob.error}
+              </div>
+              <button
+                type="button"
+                aria-label="关闭失败提示"
+                onClick={() => setDismissedFailedJobId(latestFailedCreativeJob.id)}
+                className="shrink-0 text-[#E08084]/80 hover:text-[#F8D0D2]"
+              >
+                <X className="h-3 w-3" />
+              </button>
             </div>
           )}
 

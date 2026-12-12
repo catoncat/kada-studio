@@ -1036,12 +1036,6 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             ? `成片完成：${produced[0].title}`
             : `已选 ${produced.length} 张成片完成`
         );
-      } else if (produced.length > 0) {
-        toast.warning(
-          `完成 ${produced.length}/${tasks.length} 张，失败项可在右上角任务队列查看`
-        );
-      } else {
-        toast.error("生成未成功，请点击右上角任务队列查看详情");
       }
     } finally {
       setIsDispatching(false);
@@ -1072,12 +1066,6 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       const produced = await enqueueGenerationBatch(tasks);
       if (produced.length === tasks.length) {
         toast.success(`全部成片完成：${produced.length} 张已入审片台`);
-      } else if (produced.length > 0) {
-        toast.warning(
-          `本批完成 ${produced.length}/${tasks.length} 张，失败项可在任务队列查看`
-        );
-      } else {
-        toast.error("本批生成失败，请点击右上角任务队列查看原因");
       }
     } finally {
       setIsDispatching(false);
@@ -1250,12 +1238,6 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         toast.success(
           `批量处理完成：${produced.length} 张成片已各自追加新版本`
         );
-      } else if (produced.length > 0) {
-        toast.warning(
-          `完成 ${produced.length}/${tasks.length} 张，失败项可在右上角任务队列查看`
-        );
-      } else {
-        toast.error("批量处理未成功，请点击右上角任务队列查看详情");
       }
     } finally {
       setIsDispatching(false);
@@ -1365,8 +1347,6 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
               ? `已追加新版本：${produced[0].title}`
               : `已生成新成片：${produced[0].title}`
           );
-        } else {
-          toast.error("生成未成功，请点击右上角任务队列查看详情");
         }
       } finally {
         setIsDispatching(false);

@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-12",
+  "time": "22:33",
+  "title": "修复自由创作文字改图路由与失败原因提示",
+  "items": [
+    "自由创作上传原图后不再误走纯文生图路径；切换至文生图时若已上传原图，会提示并支持一键切回「文字改图」。",
+    "生成失败时在弹窗、自由创作按钮上方与任务队列中完整展示上游具体拦截或失败原因及追踪编号，不再笼统只显示失败。"
+  ],
+  "nav": "creative",
+  "costCny": 17.78,
+  "costDetail": {
+    "usd": 2.67,
+    "rate": 6.67,
+    "turns": 39,
+    "inputTokens": 217712,
+    "cacheReadTokens": 4985968,
+    "outputTokens": 34431,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 17.78
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-12T14:25:10.000Z",
+    "untilIso": "2026-12-12T14:33:11.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "98a261b2-cedd-4034-bc8f-97e5d64d421f",
+        "sinceIso": "2026-12-12T14:25:10.000Z",
+        "untilIso": "2026-12-12T14:33:11.000Z"
+      }
+    ]
+  },
+  "commit": "557024d994ce8f9e3ee68fd951a7dab68506b5f8",
+  "watermarkIso": "2026-12-12T14:33:23.587Z"
+}

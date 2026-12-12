@@ -2212,6 +2212,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       ]);
 
       const producedCards: DeliverableCard[] = [];
+      const failedErrors: string[] = [];
       const batchAutoSaves: Array<{
         card: DeliverableCard;
         promise: Promise<SaveToDirectoryResult | null>;
@@ -2429,6 +2430,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           }
           const message =
             err instanceof Error ? err.message : "任务执行失败";
+          failedErrors.push(message);
           setJobs((prev) =>
             prev.map((j) =>
               j.id === jobId
@@ -2494,6 +2496,23 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
               }
             );
           }
+        }
+      }
+
+      if (!isCancelledOrStale() && failedErrors.length > 0) {
+        const firstError = failedErrors[0];
+        if (producedCards.length === 0) {
+          toast.error(
+            failedErrors.length === 1
+              ? firstError
+              : `本批 ${failedErrors.length} 张均生成失败：${firstError}`,
+            { duration: 8000 }
+          );
+        } else {
+          toast.warning(
+            `已完成 ${producedCards.length}/${taskEntries.length} 张，另有 ${failedErrors.length} 张失败：${firstError}`,
+            { duration: 8000 }
+          );
         }
       }
 

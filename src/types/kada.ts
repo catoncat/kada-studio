@@ -103,7 +103,7 @@ export const WORKSPACE_ITEMS: WorkspaceDescriptor[] = [
   {
     id: "creative",
     label: "自由创作",
-    shortDesc: "多图生图、文生图、光学机位与门店主题研发",
+    shortDesc: "文字改图、多图生图、文生图、光学机位与门店主题研发",
     shortcut: "3",
   },
   {

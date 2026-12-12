@@ -38,7 +38,7 @@ export interface AgentDirectorDrawerProps {
   onClose: () => void;
   settings: KadaSettings;
   currentPrompt: string;
-  creativeMode: "multi-image" | "text-to-image";
+  creativeMode: "text-edit" | "multi-image" | "text-to-image";
   originalUrls: string[];
   referenceUrls: string[];
   onApplyPrompt: (prompt: string, mode?: "replace" | "append") => void;
@@ -66,6 +66,12 @@ const STYLE_HINTS: Record<AgentPromptStyle, string> = {
   instruction: "不使用编号占位符，明确列出锁定不变项与修改执行项",
   description: "输出纯粹终稿画面描写，不含修图动词（适合文生图）",
 };
+
+const QUICK_PROMPTS_TEXT_EDIT = [
+  "给画面加一点梦幻星光特效，保留原图人物和衣服不变",
+  "叠加唯美冬日雪景飘雪氛围，前景雪花自然虚化",
+  "把光线调成日落暖金逆光，增强发丝轮廓与空气感",
+];
 
 const QUICK_PROMPTS_MULTI = [
   "分析参考图的光线方向与影调，保留原图人物五官生成融合词",
@@ -113,6 +119,9 @@ export function AgentDirectorDrawer({
 
   const effectiveStyle: AgentPromptStyle = useMemo(() => {
     if (styleOverride) return styleOverride;
+    if (creativeMode === "text-edit") {
+      return "instruction";
+    }
     if (creativeMode === "text-to-image" && referenceUrls.length === 0) {
       return "description";
     }
@@ -125,11 +134,14 @@ export function AgentDirectorDrawer({
   const attachmentPlan = useMemo(() => {
     const tempUrls = tempImages.map((t) => t.dataUrl).filter(Boolean);
     const workspaceOriginals =
-      includeOriginals && creativeMode === "multi-image"
+      includeOriginals && creativeMode !== "text-to-image"
         ? originalUrls.filter(Boolean)
         : [];
     const rawOriginals = [...tempUrls, ...workspaceOriginals];
-    const rawRefs = (includeReferences ? referenceUrls : []).filter(Boolean);
+    const rawRefs =
+      creativeMode === "text-edit"
+        ? []
+        : (includeReferences ? referenceUrls : []).filter(Boolean);
 
     const origQuota =
       rawRefs.length > 0
@@ -255,12 +267,14 @@ export function AgentDirectorDrawer({
 
     const workspaceSummary: AgentWorkspaceSummary = {
       activeTool:
-        creativeMode === "multi-image"
-          ? "自由创作 · 多图生图"
-          : "自由创作 · 文生图",
+        creativeMode === "text-edit"
+          ? "自由创作 · 文字改图"
+          : creativeMode === "multi-image"
+            ? "自由创作 · 多图生图"
+            : "自由创作 · 文生图",
       originalCount:
-        creativeMode === "multi-image" ? originalUrls.length : 0,
-      referenceCount: referenceUrls.length,
+        creativeMode !== "text-to-image" ? originalUrls.length : 0,
+      referenceCount: creativeMode === "text-edit" ? 0 : referenceUrls.length,
       modelId: settings.imageModelId,
       ratio: settings.ratio,
       resolution: settings.resolution,
@@ -324,7 +338,11 @@ export function AgentDirectorDrawer({
   if (!open) return null;
 
   const quickPrompts =
-    creativeMode === "multi-image" ? QUICK_PROMPTS_MULTI : QUICK_PROMPTS_T2I;
+    creativeMode === "text-edit"
+      ? QUICK_PROMPTS_TEXT_EDIT
+      : creativeMode === "multi-image"
+        ? QUICK_PROMPTS_MULTI
+        : QUICK_PROMPTS_T2I;
 
   return (
     <aside
@@ -401,7 +419,7 @@ export function AgentDirectorDrawer({
       <div className="shrink-0 space-y-1.5 border-b border-[#0B0B0C] bg-[#141416] px-2.5 py-1.5">
         <div className="flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-2.5">
-            {creativeMode === "multi-image" && (
+            {creativeMode !== "text-to-image" && (
               <DccCheckbox
                 checked={includeOriginals}
                 onChange={setIncludeOriginals}
@@ -412,15 +430,17 @@ export function AgentDirectorDrawer({
                 }
               />
             )}
-            <DccCheckbox
-              checked={includeReferences}
-              onChange={setIncludeReferences}
-              label={
-                <span className="text-[11px]">
-                  读参考 ({referenceUrls.length})
-                </span>
-              }
-            />
+            {creativeMode !== "text-edit" && (
+              <DccCheckbox
+                checked={includeReferences}
+                onChange={setIncludeReferences}
+                label={
+                  <span className="text-[11px]">
+                    读参考 ({referenceUrls.length})
+                  </span>
+                }
+              />
+            )}
           </div>
 
           <input

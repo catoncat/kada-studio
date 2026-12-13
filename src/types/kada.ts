@@ -225,6 +225,7 @@ export interface PinnedThemeAssignment {
   variantName: string;
   referenceUrl: string;
   prompt: string;
+  flipHorizontal?: boolean;
 }
 
 export interface RawPhotoItem {

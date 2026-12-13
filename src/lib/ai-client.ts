@@ -173,6 +173,155 @@ export async function ensurePortableImageDataUrl(
   return trimmed;
 }
 
+const MAX_FLIPPED_URL_CACHE = 64;
+const flippedHorizontalUrlCache = new Map<string, Promise<string>>();
+
+/**
+ * 在浏览器端通过离屏 Canvas 对图片执行像素级水平镜像翻转，返回可直接提交给生图接口的 DataURL。
+ */
+export async function flipImageHorizontalDataUrl(
+  urlOrData?: string,
+  options?: {
+    maxSide?: number;
+    maxBytes?: number;
+    quality?: number;
+    signal?: AbortSignal;
+  }
+): Promise<string> {
+  const trimmed = (urlOrData || "").trim();
+  if (!trimmed) return "";
+
+  if (typeof document === "undefined" || typeof Image === "undefined") {
+    return trimmed;
+  }
+
+  const maxSide = options?.maxSide ?? 3840;
+  const maxBytes = options?.maxBytes ?? 6 * 1024 * 1024;
+  const quality = options?.quality ?? 0.96;
+
+  options?.signal?.throwIfAborted();
+  const portableDataUrl = await ensurePortableImageDataUrl(trimmed, {
+    maxSide,
+    maxBytes,
+    quality,
+    signal: options?.signal,
+  });
+  options?.signal?.throwIfAborted();
+
+  if (!portableDataUrl) return "";
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.crossOrigin = "anonymous";
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("参考图加载失败，无法执行水平翻转"));
+    el.src = portableDataUrl;
+  });
+
+  options?.signal?.throwIfAborted();
+
+  const nw = img.naturalWidth || img.width;
+  const nh = img.naturalHeight || img.height;
+  if (!nw || !nh) {
+    throw new Error("参考图尺寸异常，无法执行水平翻转");
+  }
+
+  const scale = Math.min(1, maxSide / Math.max(nw, nh));
+  const targetW = Math.max(1, Math.round(nw * scale));
+  const targetH = Math.max(1, Math.round(nh * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    releaseCanvas(canvas);
+    throw new Error("浏览器画布不可用，无法执行参考图水平翻转");
+  }
+
+  try {
+    const isPng = portableDataUrl.startsWith("data:image/png");
+    if (!isPng) {
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, targetW, targetH);
+    }
+    ctx.save();
+    ctx.translate(targetW, 0);
+    ctx.scale(-1, 1);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+    ctx.restore();
+
+    let flipped = isPng
+      ? canvas.toDataURL("image/png")
+      : canvas.toDataURL("image/jpeg", quality);
+
+    if (
+      isPng &&
+      flipped.startsWith("data:image/") &&
+      Math.floor((flipped.length * 3) / 4) > maxBytes
+    ) {
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-over";
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.restore();
+      flipped = canvas.toDataURL("image/jpeg", quality);
+    }
+
+    if (!flipped || flipped === "data:,") {
+      throw new Error("参考图水平翻转导出失败");
+    }
+    return flipped;
+  } finally {
+    releaseCanvas(canvas);
+  }
+}
+
+/**
+ * 水平翻转参考图并缓存为轻量托管 ObjectURL（供批量生图与配方记录复用，避免重复绘制与大 Base64 驻留）。
+ */
+export async function flipImageHorizontalToObjectUrl(
+  urlOrData?: string,
+  options?: {
+    maxSide?: number;
+    maxBytes?: number;
+    quality?: number;
+    signal?: AbortSignal;
+  }
+): Promise<string> {
+  const trimmed = (urlOrData || "").trim();
+  if (!trimmed) return "";
+
+  options?.signal?.throwIfAborted();
+
+  let pending = flippedHorizontalUrlCache.get(trimmed);
+  if (!pending) {
+    if (flippedHorizontalUrlCache.size >= MAX_FLIPPED_URL_CACHE) {
+      const oldestKey = flippedHorizontalUrlCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        flippedHorizontalUrlCache.delete(oldestKey);
+      }
+    }
+    pending = flipImageHorizontalDataUrl(trimmed, {
+      maxSide: options?.maxSide,
+      maxBytes: options?.maxBytes,
+      quality: options?.quality,
+    })
+      .then((flippedDataUrl) => promoteImageUrlToObjectUrl(flippedDataUrl))
+      .catch((err) => {
+        flippedHorizontalUrlCache.delete(trimmed);
+        throw err;
+      });
+    flippedHorizontalUrlCache.set(trimmed, pending);
+  }
+
+  const resolved = await pending;
+  options?.signal?.throwIfAborted();
+  return resolved;
+}
+
 export async function loadManagedModels(): Promise<ManagedModelOption[]> {
   const response = await sessionFetch("/api/models", { cache: "no-store" });
   if (!response.ok) throw new Error("读取模型列表失败");

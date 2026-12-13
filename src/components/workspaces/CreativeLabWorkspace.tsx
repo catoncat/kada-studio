@@ -45,6 +45,7 @@ import {
   DEFAULT_LIGHTING_OPTICAL_PARAMS,
   compileCameraPrompt,
   compileLightingPrompt,
+  stabilizeTextEditColorDrift,
   type CameraOpticalParams,
   type LightingOpticalParams,
 } from "@/lib/engines";
@@ -58,6 +59,7 @@ import {
   CREATIVE_GUARDRAIL_MAP,
   DEFAULT_MULTI_IMAGE_GUARDRAILS,
   DEFAULT_TEXT_EDIT_GUARDRAILS,
+  promptExplicitlyRequestsColorShift,
   releaseConflictingGuardrails,
   toggleCreativeGuardrail,
   type CreativeGuardrailId,
@@ -65,6 +67,7 @@ import {
 import {
   ensurePortableImageDataUrl,
   executeKadaAgent,
+  executeKadaGenerate,
   type KadaGenerateParams,
 } from "@/lib/ai-client";
 import {
@@ -394,6 +397,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
   }, [activeWorkspace]);
 
   const keepFaceFidelity = activeGuardrails.includes("lock-face");
+  const lockColor = activeGuardrails.includes("lock-color");
 
   const handleToggleGuardrail = useCallback(
     (targetId: CreativeGuardrailId) => {
@@ -1403,7 +1407,52 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         ? `已提交 ${tasks.length} 张文字改图任务至并发队列`
         : `已提交 ${tasks.length} 张自由创作任务至并发队列`
     );
-    await enqueueGenerationBatch(tasks);
+
+    const shouldGuardColorDrift =
+      lockColor &&
+      (creativeMode === "text-edit" ||
+        (creativeMode === "multi-image" && refSlots.length === 0));
+
+    if (shouldGuardColorDrift) {
+      await enqueueGenerationBatch(tasks, async (task, ctx) => {
+        const genParams = task.payload;
+        const genRes = await executeKadaGenerate(
+          { ...genParams, signal: ctx.signal },
+          ctx.settings
+        );
+        if (!genRes.success || !genRes.resultUrl) {
+          throw new Error(genRes.error || "生成未返回图像");
+        }
+
+        let finalDataUrl = genRes.resultUrl;
+        if (
+          genParams.sourceDataUrl &&
+          !promptExplicitlyRequestsColorShift(genParams.prompt)
+        ) {
+          try {
+            const guarded = await stabilizeTextEditColorDrift(
+              genParams.sourceDataUrl,
+              genRes.resultUrl
+            );
+            finalDataUrl = guarded.dataUrl;
+          } catch {
+            // Fallback safely to original AI output if browser color analysis fails
+          }
+        }
+
+        return {
+          dataUrl: finalDataUrl,
+          modelId: genRes.model,
+          prompt: genRes.finalPrompt,
+          ratio: genParams.ratio || ctx.settings.ratio,
+          resolution: genParams.resolution || ctx.settings.resolution,
+          referenceUrl:
+            genParams.referenceDataUrls?.[0] || genParams.referenceDataUrl,
+        };
+      });
+    } else {
+      await enqueueGenerationBatch(tasks);
+    }
   }, [
     creativeMode,
     combinedBasePrompt,
@@ -1414,6 +1463,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     refTopology,
     activeGuardrails,
     keepFaceFidelity,
+    lockColor,
     enqueueGenerationBatch,
   ]);
 
@@ -2468,9 +2518,13 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                 </div>
 
                 <p className="text-[10px] leading-[14px] text-[#8E8E96]">
-                  {keepFaceFidelity
-                    ? "五官默认锁定（含远景/全身小脸防变形）；与迁移标签或布光冲突时自动协调。"
-                    : "已解除五官锁定，允许按文字指令修改人物表情、眼神或妆容。"}
+                  {keepFaceFidelity && lockColor
+                    ? "默认锁定五官与原色温（防小脸变形、防同组批量偏黄偏暖）；与特效或迁移冲突时自动协调。"
+                    : keepFaceFidelity
+                      ? "五官默认锁定（含远景/全身小脸防变形）；已解除原色温锁定，允许自由调整全图色调。"
+                      : lockColor
+                        ? "已解除五官锁定，允许按文字修改表情妆容；原色温锁定仍开启，防止整体偏色。"
+                        : "已解除五官与原色温锁定，允许按文字指令自由调整人物表情、妆容与全图色调。"}
                 </p>
               </div>
             )}

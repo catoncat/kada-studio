@@ -1,4 +1,5 @@
 import { imageSize } from "image-size";
+import { promptExplicitlyRequestsColorShift } from "@/lib/creative-guardrails";
 import {
   imageRatio,
   parseImageSize,
@@ -176,6 +177,12 @@ function buildOpenAiImagesRequest(
         fd.set("input_fidelity", "high");
       }
     }
+    const hasExplicitGuardrails = Array.isArray(compileInput.creativeGuardrails);
+    const lockColor =
+      !promptExplicitlyRequestsColorShift(compileInput.prompt) &&
+      (hasExplicitGuardrails
+        ? compileInput.creativeGuardrails!.includes("lock-color")
+        : compileInput.mode === "text-edit");
     fd.append("prompt", buildOpenAiImagesEditPrompt({
       finalPrompt: compiled.finalPrompt,
       hasSource: Boolean(resolvedSource),
@@ -183,6 +190,7 @@ function buildOpenAiImagesRequest(
       mode: compileInput.mode,
       isLocalEdit: compileInput.isLocalEdit,
       keepFaceFidelity: compileInput.keepFaceFidelity,
+      lockColor,
     }));
     // OpenAI-compatible gateways distinguish single-image and multi-image fields.
     const fieldName = inputs.length === 1 ? "image" : "image[]";

@@ -97,4 +97,15 @@ export {
   estimateCompareAlignment,
 } from "./compare-align";
 
+export {
+  type WeightedLabChromaStats,
+  type ColorDriftCorrectionPlan,
+  type ColorDriftGuardOptions,
+  type ColorDriftGuardResult,
+  computeWeightedLabChromaStats,
+  computeColorDriftCorrection,
+  applyLabChromaShiftToPixels,
+  stabilizeTextEditColorDrift,
+} from "./color-drift-guard";
+
 export type { EngineImageMime } from "./_shared";

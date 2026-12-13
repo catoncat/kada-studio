@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-13",
+  "time": "20:54",
+  "title": "修复自由创作文字改图五官漂移与擅自加露齿表情问题",
+  "items": [
+    "修复自由创作「文字改图」默认开启五官锁定时人物五官仍易重绘、嘴部擅自新增露齿微笑的问题，现在会更精准地原位锁定每位人物的面部五官与原始唇部闭合神态，仅在面部以外空间叠加雪景、星光等氛围特效"
+  ],
+  "nav": "creative",
+  "costCny": 7.8,
+  "costDetail": {
+    "usd": 1.17,
+    "rate": 6.67,
+    "turns": 18,
+    "inputTokens": 125291,
+    "cacheReadTokens": 1734831,
+    "outputTokens": 18238,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 7.8
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-13T12:50:32.000Z",
+    "untilIso": "2026-12-13T12:54:20.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "87733aac-0259-4521-a98a-acda9e78b65b",
+        "sinceIso": "2026-12-13T12:50:32.000Z",
+        "untilIso": "2026-12-13T12:54:20.000Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 4 分钟"
+  },
+  "commit": "163d8496aa7568e373650ceee64bce5b92e7af64",
+  "watermarkIso": "2026-12-13T12:54:30.403Z"
+}

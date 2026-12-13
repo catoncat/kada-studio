@@ -26,9 +26,9 @@ export const CREATIVE_GUARDRAILS: readonly CreativeGuardrailSpec[] = [
     label: "锁定五官",
     shortLabel: "五官防变形",
     description:
-      "基础默认开启：1:1 锁定人物骨相、眉眼眼神、鼻唇牙齿、表情与妆容贴饰（含远景/全身小脸防重绘变形）；仅在主动改表情或妆容时关闭",
+      "基础默认开启：1:1 锁定每位人物的面部原像素、眉眼眼神、唇部闭合与原始神态（含亲子多人与远景小脸防重绘变形、防擅自改嘴型表情）；仅在主动改表情或妆容时关闭",
     promptClause:
-      "【锁定五官】以第1张原图为人物面部唯一像素基准，严格 1:1 锁定骨相脸型、眉眼形状与瞳孔眼神、鼻梁鼻翼、唇形牙齿、表情神态、面部妆容贴饰与发际线不变；尤其针对远景/中全景/全身照中小尺寸人脸，严禁重绘、美颜磨皮、五官微调、错位或糊化，特效不得遮挡面部",
+      "【锁定五官与原始嘴型】将第1张原图中每位人物（含单人、亲子/多人合影中的成人与儿童、远景/全身小脸）的头部与面部区域视为严格冻结的不可编辑像素区，1:1 保留原图骨相脸型、眉眼形状与视线方向、鼻梁鼻翼、唇部轮廓、嘴唇闭合状态、嘴角弧度、原始微表情、面部妆容贴饰与发际线完全不变；严禁重绘人脸、改变嘴型开合或擅自改写神态，特效严禁遮挡面部",
     conflictsWithTraits: [],
     conflictsWithQuickEffects: [],
   },
@@ -110,6 +110,16 @@ export const DEFAULT_MULTI_IMAGE_GUARDRAILS: readonly CreativeGuardrailId[] = [
 const VALID_GUARDRAIL_IDS = new Set<string>(
   CREATIVE_GUARDRAILS.map((item) => item.id)
 );
+
+export function isCreativeFaceLockEnabled(
+  guardrails?: readonly string[],
+  keepFaceFidelity?: boolean
+): boolean {
+  if (Array.isArray(guardrails)) {
+    return normalizeCreativeGuardrails(guardrails).includes("lock-face");
+  }
+  return keepFaceFidelity !== false;
+}
 
 export function normalizeCreativeGuardrails(
   ids?: readonly string[]

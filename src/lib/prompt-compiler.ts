@@ -9,6 +9,7 @@ import {
 } from "@/types/kada";
 import {
   compileCreativeGuardrailBlock,
+  isCreativeFaceLockEnabled,
   normalizeCreativeGuardrails,
   promptExplicitlyRequestsColorShift,
   type CreativeGuardrailId,
@@ -97,14 +98,14 @@ export const MODE_SYSTEM_PROMPTS: Record<string, string> = {
   "high-definition-redraw":
     "【输入角色】第1张图为待高清重绘的原图。\n【核心要求】严格锁定原图的构图裁切、人物身份骨相、五官比例与神态（严禁放大眼睛、垫高鼻梁、瘦脸或任何整容式五官变形）、发型轮廓、服饰款型、原始光影方向与色彩基调完全不变。在此基础上执行商业精修级超清纹理重建：彻底消除低清模糊、马赛克、噪点与压缩伪影，高保真还原真实人类皮肤毛孔与细微肌理（禁止磨皮塑料感、蜡像感与过度锐化白边）、根根分明的自然发丝与碎发边缘、清澈眼神光以及织物金属皮革等真实物理材质细节。",
   "text-edit":
-    "【输入角色】第1张图为待修改的高清原图底片（无需参考图，仅依据下方文字指令直接改图）。\n【核心要求】以第1张原图为主体、人物身份、构图景别、动作姿势与光学清晰度的唯一基准：严格锁定原图人物的骨相脸型、眉眼形状与眼神方向、鼻梁鼻翼、唇形牙齿、表情神态、面部妆容贴饰（贴纸/亮片/配饰）、发型发际线、服饰材质及未提及区域的背景结构完全不变。请精准理解并自然执行用户的文字修改指令——无论是叠加氛围特效（如星光光斑、雪景积雪与飘雪、丁达尔光束、花瓣飘落、散景光晕）、调整光影色调、替换背景环境还是局部元素增删，都必须匹配原图的主光方向、立体透视与景深层次；除用户文字明确要求改色调或滤镜外，严禁改变原图整体白平衡、冷暖色温与人物肤色基准，杜绝整体偏黄、偏暖或同组色偏。\n【五官保真与锐度红线】严禁对人物面部进行任何重绘、美颜磨皮、五官微调、脸型偏移或表情改写；尤其针对远景、中全景与全身照中占比偏小的人物面部，必须 1:1 精确锁死原图五官比例与清晰度，杜绝双眼错位、嘴型牙齿变形、妆容贴饰消失或糊化涂抹。新增的雪花、星光、光斑、花瓣、光束等氛围特效仅作用于环境道具与前后景空间，严禁遮挡、覆盖或糊化人物面部五官；仅让焦外氛围元素自然虚化，完整保留原片商业摄影级光学锐度、真实皮肤肌理、根根分明发丝与织物纹理。",
+    "【输入角色】第1张图为待修改的高清原图底片（无参考图，仅按下方文字指令执行原位无损编辑）。\n【原位像素锁定】将第1张原图中每位人物（含单人、亲子/多人合影中的成人与儿童、远景/全身小脸）的头部与面部视为严格冻结的不可编辑像素区：1:1 逐像素保持原图骨相脸型、眉眼形状与视线方向、鼻部轮廓、唇部轮廓、嘴唇闭合状态、嘴角弧度、原始微表情、面部妆容贴饰与发际线完全不变，严禁重绘人脸、改变嘴型开合或擅自改写神态。\n【编辑边界】仅在面部以外的环境道具、前后景空间或用户明确指定的局部执行文字指令，匹配原图主光方向、立体透视与景深层次；新增雪花、星光、光斑、花瓣等氛围元素仅位于面部之外的前后景空间，严禁遮挡或覆盖人脸，完整保留原片商业摄影级光学锐度与真实肌理；除文字明确要求改色调外，保持原图整体白平衡、冷暖色温与人物肤色基准一致。",
 };
 
 const TEXT_EDIT_UNLOCKED_SYSTEM_PROMPT =
   "【输入角色】第1张图为待修改的高清原图底片（无需参考图，仅依据下方文字指令直接改图）。\n【核心要求】以第1张原图为构图景别、主体比例与光学清晰度的基准，精准执行下方用户文字修改指令（允许按指令调整人物表情、妆容、光影色调、氛围特效、背景环境或指定局部），同时保持未提及区域的服饰材质、动作姿态与背景细节自然一致，严禁施加全局柔焦或涂抹模糊，保留商业摄影级光学锐度与真实质感。";
 
 export function buildPortraitFaceFidelityGuardrail(): string {
-  return "【人像五官保真终审红线】生成前逐一核对第1张原图人物面部：严格 1:1 保持原图脸型骨相、眉眼瞳孔眼神、鼻唇牙齿、表情神态、面部妆容贴饰与发际线完全不变（远景/全身照小尺寸人脸同样严禁重绘、变形、错位或糊化）；所有特效与背景改动仅作用于环境与前后景，严禁遮挡或模糊人脸。";
+  return "【人像五官与原始嘴型锁定】生成前逐一核对第1张原图中每位人物（含多人/亲子合影与远景全身小脸）的面部区域：1:1 保持原图骨相脸型、眉眼瞳孔视线、鼻部轮廓、唇部闭合状态、嘴角弧度、原始微表情与妆容贴饰完全不变，严禁重绘人脸或改变嘴型开合与神态；所有特效与改动仅作用于面部之外的环境与前后景。";
 }
 
 export function buildColorConsistencyGuardrail(): string {
@@ -181,14 +182,14 @@ export function buildOpenAiImagesEditPrompt(options: {
 
   if (mode === "text-edit" && hasSource && refCount === 0) {
     const colorClause = colorLockEnabled
-      ? "，同时严格锁定原图白平衡、冷暖色温与人物肤色基准，严禁整体偏黄或偏暖色偏"
+      ? "，保持原图白平衡、冷暖色温与人物肤色基准一致"
       : "";
     if (!faceLockEnabled) {
       return colorLockEnabled
-        ? `第1张图为高清商业人像底片（严格锁定原图整体白平衡与冷暖色温基准，严禁整体偏黄或异常色偏）；${finalPrompt}`
+        ? `第1张图为高清商业人像底片（保持原图整体白平衡与冷暖色温基准不变）；${finalPrompt}`
         : finalPrompt;
     }
-    return `第1张图为高清商业人像底片（唯一人物五官身份、表情神态、面部妆容与光学锐度基准；含远景/全身照小尺寸人脸，严禁重绘、变形、错位或糊化人物面部${colorClause}，仅按下方文字指令修改环境、特效或指定局部）；${finalPrompt}`;
+    return `第1张图为原位无损编辑底片（每位人物含远景小脸的头部与面部区域严格逐像素冻结：1:1 保持原图五官、眼神、唇部闭合状态、嘴角弧度与原始微表情完全不变，严禁重绘人脸或改变嘴型开合${colorClause}，仅按指令编辑面部以外的环境或局部）；${finalPrompt}`;
   }
 
   if (mode === "sample-replication" && hasSource && refCount > 0) {
@@ -489,9 +490,10 @@ export function compileGenerationMessages(
   const normalizedGuardrails = hasExplicitGuardrails
     ? normalizeCreativeGuardrails(creativeGuardrails)
     : [];
-  const faceLockEnabled = hasExplicitGuardrails
-    ? normalizedGuardrails.includes("lock-face")
-    : keepFaceFidelity !== false;
+  const faceLockEnabled = isCreativeFaceLockEnabled(
+    creativeGuardrails,
+    keepFaceFidelity
+  );
   const instructionParts: string[] = [];
 
   const modePrompt =
@@ -596,12 +598,6 @@ export function compileGenerationMessages(
       });
       if (guardrailBlock) {
         instructionParts.push(guardrailBlock);
-      }
-      if (faceLockEnabled) {
-        instructionParts.push(buildPortraitFaceFidelityGuardrail());
-      }
-      if (colorLockEnabled) {
-        instructionParts.push(buildColorConsistencyGuardrail());
       }
     } else {
       if (faceLockEnabled) {

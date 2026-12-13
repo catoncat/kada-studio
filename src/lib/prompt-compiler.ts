@@ -7,6 +7,11 @@ import {
   type LocalEditMarkItem,
   type RedrawStrengthTier,
 } from "@/types/kada";
+import {
+  compileCreativeGuardrailBlock,
+  normalizeCreativeGuardrails,
+  type CreativeGuardrailId,
+} from "@/lib/creative-guardrails";
 
 export type ChatContentPart =
   | { type: "text"; text: string }
@@ -29,6 +34,7 @@ export interface CompileGenerationRequest {
   scale?: string;
   redrawStrength?: RedrawStrengthTier;
   keepFaceFidelity?: boolean;
+  creativeGuardrails?: CreativeGuardrailId[];
   enhanceTexture?: boolean;
   isLocalEdit?: boolean;
   localEditMarks?: LocalEditMarkItem[];
@@ -90,8 +96,15 @@ export const MODE_SYSTEM_PROMPTS: Record<string, string> = {
   "high-definition-redraw":
     "【输入角色】第1张图为待高清重绘的原图。\n【核心要求】严格锁定原图的构图裁切、人物身份骨相、五官比例与神态（严禁放大眼睛、垫高鼻梁、瘦脸或任何整容式五官变形）、发型轮廓、服饰款型、原始光影方向与色彩基调完全不变。在此基础上执行商业精修级超清纹理重建：彻底消除低清模糊、马赛克、噪点与压缩伪影，高保真还原真实人类皮肤毛孔与细微肌理（禁止磨皮塑料感、蜡像感与过度锐化白边）、根根分明的自然发丝与碎发边缘、清澈眼神光以及织物金属皮革等真实物理材质细节。",
   "text-edit":
-    "【输入角色】第1张图为待修改的原图底片（无需参考图，仅依据下方文字指令直接改图）。\n【核心要求】以第1张原图为唯一主体与构图基准：严格保留原图人物身份、骨相脸型、五官比例、表情神态、发型、服饰材质、动作姿势、构图景别及未提及区域的背景细节不变（除非下方文字指令明确要求修改对应部位）。请精准理解并自然执行用户的文字修改指令——无论是叠加氛围特效（如星光光斑、雪景飘雪、丁达尔光束、花瓣飘落、散景光晕）、调整光影色调、替换背景环境还是局部元素增删，都必须匹配原图的主光方向、立体透视与景深层次，仅让前景/背景氛围元素自然虚化，严禁对人物主体与焦内细节施加全局柔焦或涂抹模糊；完整保留原片商业摄影级光学锐度、真实皮肤肌理、根根分明发丝与织物纹理，杜绝生硬贴图感、人物五官漂移、边缘白边或画质劣化。",
+    "【输入角色】第1张图为待修改的高清原图底片（无需参考图，仅依据下方文字指令直接改图）。\n【核心要求】以第1张原图为主体、人物身份、构图景别、动作姿势与光学清晰度的唯一基准：严格锁定原图人物的骨相脸型、眉眼形状与眼神方向、鼻梁鼻翼、唇形牙齿、表情神态、面部妆容贴饰（贴纸/亮片/配饰）、发型发际线、服饰材质及未提及区域的背景结构完全不变。请精准理解并自然执行用户的文字修改指令——无论是叠加氛围特效（如星光光斑、雪景积雪与飘雪、丁达尔光束、花瓣飘落、散景光晕）、调整光影色调、替换背景环境还是局部元素增删，都必须匹配原图的主光方向、立体透视与景深层次。\n【五官保真与锐度红线】严禁对人物面部进行任何重绘、美颜磨皮、五官微调、脸型偏移或表情改写；尤其针对远景、中全景与全身照中占比偏小的人物面部，必须 1:1 精确锁死原图五官比例与清晰度，杜绝双眼错位、嘴型牙齿变形、妆容贴饰消失或糊化涂抹。新增的雪花、星光、光斑、花瓣、光束等氛围特效仅作用于环境道具与前后景空间，严禁遮挡、覆盖或糊化人物面部五官；仅让焦外氛围元素自然虚化，完整保留原片商业摄影级光学锐度、真实皮肤肌理、根根分明发丝与织物纹理。",
 };
+
+const TEXT_EDIT_UNLOCKED_SYSTEM_PROMPT =
+  "【输入角色】第1张图为待修改的高清原图底片（无需参考图，仅依据下方文字指令直接改图）。\n【核心要求】以第1张原图为构图景别、主体比例与光学清晰度的基准，精准执行下方用户文字修改指令（允许按指令调整人物表情、妆容、光影色调、氛围特效、背景环境或指定局部），同时保持未提及区域的服饰材质、动作姿态与背景细节自然一致，严禁施加全局柔焦或涂抹模糊，保留商业摄影级光学锐度与真实质感。";
+
+export function buildPortraitFaceFidelityGuardrail(): string {
+  return "【人像五官保真终审红线】生成前逐一核对第1张原图人物面部：严格 1:1 保持原图脸型骨相、眉眼瞳孔眼神、鼻唇牙齿、表情神态、面部妆容贴饰与发际线完全不变（远景/全身照小尺寸人脸同样严禁重绘、变形、错位或糊化）；所有特效与背景改动仅作用于环境与前后景，严禁遮挡或模糊人脸。";
+}
 
 export function resolveModelId(modelId?: string): string {
   const cleaned = (modelId || "").trim() || "gpt-image-1";
@@ -134,19 +147,33 @@ export function buildOpenAiImagesEditPrompt(options: {
   refCount: number;
   mode?: string;
   isLocalEdit?: boolean;
+  keepFaceFidelity?: boolean;
 }): string {
-  const { finalPrompt, hasSource, refCount, mode, isLocalEdit } = options;
+  const {
+    finalPrompt,
+    hasSource,
+    refCount,
+    mode,
+    isLocalEdit,
+    keepFaceFidelity,
+  } = options;
   const total = (hasSource ? 1 : 0) + refCount;
   if (total === 0) return finalPrompt;
+
+  const faceLockEnabled = keepFaceFidelity !== false;
 
   if (
     mode === "special-layout" ||
     mode === "layout-copy-edit" ||
     mode === "layout-palette-edit" ||
-    mode === "region-crop-edit" ||
-    (mode === "text-edit" && hasSource && refCount === 0)
+    mode === "region-crop-edit"
   ) {
     return finalPrompt;
+  }
+
+  if (mode === "text-edit" && hasSource && refCount === 0) {
+    if (!faceLockEnabled) return finalPrompt;
+    return `第1张图为高清商业人像底片（唯一人物五官身份、表情神态、面部妆容与光学锐度基准；含远景/全身照小尺寸人脸，严禁重绘、变形、错位或糊化人物面部，仅按下方文字指令修改环境、特效或指定局部）；${finalPrompt}`;
   }
 
   if (mode === "sample-replication" && hasSource && refCount > 0) {
@@ -172,11 +199,15 @@ export function buildOpenAiImagesEditPrompt(options: {
 
   if (hasSource && refCount > 0) {
     const refRange = refCount === 1 ? "第2张图" : `第2..${1 + refCount}张图`;
-    return `第1张图为高清原始人物底片（严格锁定五官身份、神态动作、主体细节与商业摄影级光学锐度），${refRange}为风格/光影/样片参考图（严禁继承参考图的低清模糊或柔焦发虚）；${finalPrompt}`;
+    if (!faceLockEnabled) {
+      return `第1张图为高清原始底片（保持构图基准与商业摄影级光学锐度），${refRange}为风格/光影/样片参考图（严禁继承参考图的低清模糊或柔焦发虚）；${finalPrompt}`;
+    }
+    return `第1张图为高清原始人物底片（严格 1:1 锁定五官身份、表情神态、远景小脸清晰度、主体细节与商业摄影级光学锐度，严禁重绘变形人脸），${refRange}为风格/光影/样片参考图（严禁继承参考图的低清模糊或柔焦发虚）；${finalPrompt}`;
   }
 
   if (hasSource && refCount === 0) {
-    return `基于第1张原图（严格保持人物五官骨相与主体构图一致性）执行：${finalPrompt}`;
+    if (!faceLockEnabled) return finalPrompt;
+    return `基于第1张原图（严格 1:1 保持人物五官骨相、表情神态与主体构图一致性，严禁重绘变形人脸）执行：${finalPrompt}`;
   }
 
   const onlyRefRange =
@@ -357,6 +388,7 @@ export function buildHighDefRedrawDirectives(options: {
   scale?: string;
   redrawStrength?: RedrawStrengthTier;
   keepFaceFidelity?: boolean;
+  creativeGuardrails?: CreativeGuardrailId[];
   enhanceTexture?: boolean;
 }): string[] {
   const { scale, redrawStrength, keepFaceFidelity, enhanceTexture } = options;
@@ -414,6 +446,7 @@ export function compileGenerationMessages(
     scale,
     redrawStrength,
     keepFaceFidelity,
+    creativeGuardrails,
     enhanceTexture,
     isLocalEdit = false,
     localEditMarks,
@@ -437,12 +470,21 @@ export function compileGenerationMessages(
     .slice(0, 6);
 
   const hasSource = Boolean(cleanSource);
+  const hasExplicitGuardrails = Array.isArray(creativeGuardrails);
+  const normalizedGuardrails = hasExplicitGuardrails
+    ? normalizeCreativeGuardrails(creativeGuardrails)
+    : [];
+  const faceLockEnabled = hasExplicitGuardrails
+    ? normalizedGuardrails.includes("lock-face")
+    : keepFaceFidelity !== false;
   const instructionParts: string[] = [];
 
   const modePrompt =
     mode === "sample-replication"
       ? buildSampleReplicationPrompt(hasSource, cleanRefs.length, referenceLabels)
-      : MODE_SYSTEM_PROMPTS[mode];
+      : mode === "text-edit" && !faceLockEnabled
+        ? TEXT_EDIT_UNLOCKED_SYSTEM_PROMPT
+        : MODE_SYSTEM_PROMPTS[mode];
 
   const isSelfContainedStructuredMode =
     mode === "special-layout" ||
@@ -468,7 +510,11 @@ export function compileGenerationMessages(
     if (legend) instructionParts.push(legend);
   } else {
     if (hasSource) {
-      instructionParts.push("请以第1张原图为主体与编辑基准进行图像生成。");
+      instructionParts.push(
+        faceLockEnabled
+          ? "请以第1张原图为主体、人物五官身份与编辑基准进行图像生成：严格 1:1 锁定原图人物骨相脸型、眉眼鼻唇、表情神态与远景/全身小脸清晰度不变，严禁重绘或变形人脸。"
+          : "请以第1张原图为主体与编辑基准进行图像生成。"
+      );
     }
     const legend = buildImageIndexLegend({
       hasSource,
@@ -516,6 +562,23 @@ export function compileGenerationMessages(
       enhanceTexture,
     });
     instructionParts.push(...hdClauses);
+  } else if (
+    hasSource &&
+    !isLocalEdit &&
+    !isSelfContainedStructuredMode &&
+    (mode === "text-edit" || mode === "image")
+  ) {
+    if (hasExplicitGuardrails) {
+      const guardrailBlock = compileCreativeGuardrailBlock(normalizedGuardrails);
+      if (guardrailBlock) {
+        instructionParts.push(guardrailBlock);
+      }
+      if (faceLockEnabled) {
+        instructionParts.push(buildPortraitFaceFidelityGuardrail());
+      }
+    } else if (faceLockEnabled) {
+      instructionParts.push(buildPortraitFaceFidelityGuardrail());
+    }
   }
 
   if (mode !== "region-crop-edit") {
@@ -565,7 +628,7 @@ function getAgentPromptStyleInstruction(style: AgentPromptStyle): string {
       return [
         "【出词格式契约：自然语言指令 (instruction)】",
         "- 在 `optimizedPrompt` 中使用清晰、精准的自然语言编辑指令，不要出现 `@原图` / `@参考图N` 等编号占位符。",
-        "- 明确列出【锁定不变边界】（如人物五官身份、表情神态、身体比例或既有构图）与【执行修改项】（如光影方向、色温反差、镜头景别、背景替换或局部元素增删）。",
+        "- 明确列出【锁定不变边界】（如人物五官身份、表情神态、远景/全身小脸严禁重绘变形、身体比例或既有构图）与【执行修改项】（如光影方向、色温反差、镜头景别、背景替换或局部元素增删）。",
       ].join("\n");
     case "description":
       return [

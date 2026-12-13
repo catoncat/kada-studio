@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
   Sun,
   Trash2,
+  UserCheck,
   Wand2,
   X,
 } from "lucide-react";
@@ -52,6 +53,15 @@ import {
   buildCreativeTransferClause,
   type CreativeTransferKind,
 } from "@/lib/layout-studio-prompts";
+import {
+  CREATIVE_GUARDRAILS,
+  CREATIVE_GUARDRAIL_MAP,
+  DEFAULT_MULTI_IMAGE_GUARDRAILS,
+  DEFAULT_TEXT_EDIT_GUARDRAILS,
+  releaseConflictingGuardrails,
+  toggleCreativeGuardrail,
+  type CreativeGuardrailId,
+} from "@/lib/creative-guardrails";
 import {
   ensurePortableImageDataUrl,
   executeKadaAgent,
@@ -164,6 +174,9 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
   // Main prompt + transparent optical conditioner state
   const [prompt, setPrompt] = useState<string>("");
+  const [activeGuardrails, setActiveGuardrails] = useState<CreativeGuardrailId[]>(
+    () => [...DEFAULT_TEXT_EDIT_GUARDRAILS]
+  );
   const [transferTraits, setTransferTraits] = useState<CreativeTransferKind[]>(
     []
   );
@@ -379,6 +392,66 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [activeWorkspace]);
+
+  const keepFaceFidelity = activeGuardrails.includes("lock-face");
+
+  const handleToggleGuardrail = useCallback(
+    (targetId: CreativeGuardrailId) => {
+      const result = toggleCreativeGuardrail(activeGuardrails, targetId, {
+        transferTraits,
+        cameraOpticalEnabled,
+        lightingOpticalEnabled,
+      });
+      setActiveGuardrails(result.nextGuardrails);
+      if (result.removedTraits.length > 0) {
+        setTransferTraits((prev) =>
+          prev.filter((t) => !result.removedTraits.includes(t))
+        );
+      }
+      if (result.disableCameraOptical) {
+        setCameraOpticalEnabled(false);
+      }
+      if (result.disableLightingOptical) {
+        setLightingOpticalEnabled(false);
+      }
+      const releasedNotes: string[] = [];
+      if (result.removedTraits.length > 0) {
+        const labels = result.removedTraits
+          .map(
+            (id) =>
+              CREATIVE_TRANSFER_OPTIONS.find((opt) => opt.id === id)?.label ?? id
+          )
+          .join("、");
+        releasedNotes.push(`已自动取消冲突迁移「${labels}」`);
+      }
+      if (result.disableCameraOptical) releasedNotes.push("已关闭光学镜头覆盖");
+      if (result.disableLightingOptical) releasedNotes.push("已关闭光学布光覆盖");
+      if (releasedNotes.length > 0) {
+        toast.info(
+          `已开启「${CREATIVE_GUARDRAIL_MAP[targetId].label}」（${releasedNotes.join("，")}）`
+        );
+      }
+    },
+    [
+      activeGuardrails,
+      transferTraits,
+      cameraOpticalEnabled,
+      lightingOpticalEnabled,
+    ]
+  );
+
+  // Keep guardrails reconciled when switching between text-edit and multi-image
+  const prevCreativeModeRef = useRef<CreativeSubMode>(creativeMode);
+  useEffect(() => {
+    const prevMode = prevCreativeModeRef.current;
+    prevCreativeModeRef.current = creativeMode;
+    if (prevMode === creativeMode) return;
+    if (creativeMode === "text-edit" && prevMode === "text-to-image") {
+      setActiveGuardrails([...DEFAULT_TEXT_EDIT_GUARDRAILS]);
+    } else if (creativeMode === "multi-image" && prevMode === "text-to-image") {
+      setActiveGuardrails([...DEFAULT_MULTI_IMAGE_GUARDRAILS]);
+    }
+  }, [creativeMode]);
 
   // Compiled optical prompt chips (100% transparent & editable)
   const compiledCameraChip = useMemo(
@@ -1000,7 +1073,24 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     setCameraOpticalEnabled(payload.cameraEnabled);
     setLightingOpticalEnabled(payload.lightingEnabled);
     if (payload.cameraEnabled || payload.lightingEnabled) {
-      toast.success(`已挂载光学指令胶囊：${payload.compiled.chipLabel}`);
+      let releasedLabels = "";
+      setActiveGuardrails((prev) => {
+        const reconciled = releaseConflictingGuardrails(prev, {
+          enablingCameraOptical: payload.cameraEnabled,
+          enablingLightingOptical: payload.lightingEnabled,
+        });
+        if (reconciled.released.length > 0) {
+          releasedLabels = reconciled.released
+            .map((id) => CREATIVE_GUARDRAIL_MAP[id].label)
+            .join("、");
+        }
+        return reconciled.nextGuardrails;
+      });
+      toast.success(
+        releasedLabels
+          ? `已挂载光学指令胶囊：${payload.compiled.chipLabel}（已自动释放冲突项「${releasedLabels}」）`
+          : `已挂载光学指令胶囊：${payload.compiled.chipLabel}`
+      );
     } else {
       toast.info("已移除光学指令胶囊");
     }
@@ -1137,6 +1227,8 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               prompt: itemPrompt,
               sourceDataUrl: orig.dataUrl,
               sourceLabel: `待改原图（${stripExt(orig.name)}）`,
+              keepFaceFidelity,
+              creativeGuardrails: activeGuardrails,
               ratio: settings.ratio,
               resolution: settings.resolution,
               modelId: settings.imageModelId,
@@ -1185,6 +1277,8 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                 referenceDataUrls: [ref.dataUrl],
                 referenceLabels: [buildRefLabel(ref, 0)],
                 referenceMode: "one-to-many",
+                keepFaceFidelity,
+                creativeGuardrails: activeGuardrails,
                 ratio: settings.ratio,
                 resolution: settings.resolution,
                 modelId: settings.imageModelId,
@@ -1233,6 +1327,8 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               referenceDataUrls: [pairedRef.dataUrl],
               referenceLabels: [buildRefLabel(pairedRef, 0)],
               referenceMode: "pair",
+              keepFaceFidelity,
+              creativeGuardrails: activeGuardrails,
               ratio: settings.ratio,
               resolution: settings.resolution,
               modelId: settings.imageModelId,
@@ -1288,6 +1384,8 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               referenceDataUrls: allRefUrls,
               referenceLabels: allRefLabels,
               referenceMode: refTopology,
+              keepFaceFidelity,
+              creativeGuardrails: activeGuardrails,
               ratio: settings.ratio,
               resolution: settings.resolution,
               modelId: settings.imageModelId,
@@ -1314,6 +1412,8 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     settings,
     originals,
     refTopology,
+    activeGuardrails,
+    keepFaceFidelity,
     enqueueGenerationBatch,
   ]);
 
@@ -1714,6 +1814,22 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                       onClick={() => {
                         const result = togglePromptSnippet(prompt, fx.prompt);
                         setPrompt(result.next);
+                        if (result.added) {
+                          const reconciled = releaseConflictingGuardrails(
+                            activeGuardrails,
+                            { addedQuickEffectId: fx.id }
+                          );
+                          if (reconciled.released.length > 0) {
+                            setActiveGuardrails(reconciled.nextGuardrails);
+                            const releasedLabels = reconciled.released
+                              .map((id) => CREATIVE_GUARDRAIL_MAP[id].label)
+                              .join("、");
+                            toast.success(
+                              `已叠加「${fx.title}」，并自动释放冲突项「${releasedLabels}」`
+                            );
+                            return;
+                          }
+                        }
                         toast.success(
                           result.added
                             ? `已叠加「${fx.title}」指令`
@@ -2285,11 +2401,79 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             <div className="flex items-center justify-between gap-2 text-[10px] text-[#787880]">
               <span className="truncate">
                 {creativeMode === "text-edit"
-                  ? "无需参考图 · 默认保留原图主体"
+                  ? "无需参考图 · 仅按文字修改画面"
                   : ""}
               </span>
               <span className="dcc-mono shrink-0">{combinedBasePrompt.length} 字</span>
             </div>
+
+            {/* Studio Protection Guardrails (Default ON face-lock + sharpness, conflict-aware) */}
+            {creativeMode !== "text-to-image" && (
+              <div className="space-y-1.5 rounded-[2px] border border-[#262629] bg-[#131315] p-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#E4E4E8]">
+                    <UserCheck
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        keepFaceFidelity ? "text-[#C89352]" : "text-[#787880]"
+                      }`}
+                    />
+                    <span>保护锁定</span>
+                    <span className="text-[10px] font-normal text-[#8E8E96]">
+                      {activeGuardrails.length}/{CREATIVE_GUARDRAILS.length}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveGuardrails(
+                        creativeMode === "text-edit"
+                          ? [...DEFAULT_TEXT_EDIT_GUARDRAILS]
+                          : [...DEFAULT_MULTI_IMAGE_GUARDRAILS]
+                      )
+                    }
+                    className="text-[10px] text-[#7E7E86] hover:text-[#C89352] transition-colors"
+                    title="恢复当前模式推荐的默认保护锁定"
+                  >
+                    恢复默认
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1">
+                  {CREATIVE_GUARDRAILS.map((spec) => {
+                    const active = activeGuardrails.includes(spec.id);
+                    return (
+                      <button
+                        key={spec.id}
+                        type="button"
+                        role="switch"
+                        aria-checked={active}
+                        title={spec.description}
+                        onClick={() => handleToggleGuardrail(spec.id)}
+                        className={`inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-1 text-[10px] transition-colors ${
+                          active
+                            ? "border-[#C89352] bg-[#C89352]/16 font-medium text-[#F4CE98]"
+                            : "border-[#262629] bg-[#17171A] text-[#9E9EA6] hover:border-[#3E3E46] hover:text-[#E4E4E8]"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            active ? "bg-[#C89352]" : "bg-[#4A4A52]"
+                          }`}
+                        />
+                        <span>{spec.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <p className="text-[10px] leading-[14px] text-[#8E8E96]">
+                  {keepFaceFidelity
+                    ? "五官默认锁定（含远景/全身小脸防变形）；与迁移标签或布光冲突时自动协调。"
+                    : "已解除五官锁定，允许按文字指令修改人物表情、眼神或妆容。"}
+                </p>
+              </div>
+            )}
           </PanelSection>
 
           {/* Beginner-friendly 9-trait visual transfer shortcuts */}
@@ -2323,13 +2507,29 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                       type="button"
                       aria-pressed={active}
                       title={item.hint}
-                      onClick={() =>
+                      onClick={() => {
+                        const adding = !transferTraits.includes(item.id);
                         setTransferTraits((prev) =>
-                          prev.includes(item.id)
-                            ? prev.filter((k) => k !== item.id)
-                            : [...prev, item.id]
-                        )
-                      }
+                          adding
+                            ? [...prev, item.id]
+                            : prev.filter((k) => k !== item.id)
+                        );
+                        if (adding) {
+                          const reconciled = releaseConflictingGuardrails(
+                            activeGuardrails,
+                            { addedTrait: item.id }
+                          );
+                          if (reconciled.released.length > 0) {
+                            setActiveGuardrails(reconciled.nextGuardrails);
+                            const releasedLabels = reconciled.released
+                              .map((id) => CREATIVE_GUARDRAIL_MAP[id].label)
+                              .join("、");
+                            toast.info(
+                              `已自动释放「${releasedLabels}」，以便迁移「${item.label}」`
+                            );
+                          }
+                        }
+                      }}
                       className={`rounded-[2px] border px-1.5 py-1 text-[10px] transition-colors ${
                         active
                           ? "border-[#C89352] bg-[#C89352]/16 font-medium text-[#F4CE98]"

@@ -137,6 +137,12 @@ interface GptImageQualityFlags {
 }
 
 function resolveGptImageQuality(compileInput: CompileGenerationRequest): "high" | "medium" {
+  if (
+    compileInput.mode === "text-edit" ||
+    (Boolean(compileInput.sourceDataUrl) && compileInput.keepFaceFidelity !== false)
+  ) {
+    return "high";
+  }
   const tier = resolutionTierForSize(compileInput.size) ?? compileInput.resolution;
   return tier === "1K" ? "medium" : "high";
 }
@@ -176,6 +182,7 @@ function buildOpenAiImagesRequest(
       refCount: resolvedRefs.length,
       mode: compileInput.mode,
       isLocalEdit: compileInput.isLocalEdit,
+      keepFaceFidelity: compileInput.keepFaceFidelity,
     }));
     // OpenAI-compatible gateways distinguish single-image and multi-image fields.
     const fieldName = inputs.length === 1 ? "image" : "image[]";

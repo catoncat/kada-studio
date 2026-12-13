@@ -4,6 +4,7 @@ export type CreativeGuardrailId =
   | "lock-face"
   | "hd-sharpness"
   | "lock-subject"
+  | "lock-color"
   | "lock-scene"
   | "lock-lighting";
 
@@ -54,6 +55,17 @@ export const CREATIVE_GUARDRAILS: readonly CreativeGuardrailSpec[] = [
     conflictsWithQuickEffects: [],
   },
   {
+    id: "lock-color",
+    label: "锁定原色温",
+    shortLabel: "防偏色",
+    description:
+      "基础默认开启：锁定原图整体白平衡、冷暖色温与人物肤色基准，同组批量改图不出现单张偏黄/偏暖漂移；如需主动改色调可手动关闭（与「暖阳逆光」「电影蓝调」及迁移「色调」互斥）",
+    promptClause:
+      "【锁定原色温】严格以第1张原图的白平衡、冷暖色温与人物肤色为全局色彩基准，仅在局部自然叠加所需氛围元素，严禁拉偏画面整体白平衡，杜绝整体泛黄、异常偏暖、偏洋红或肤色发脏，确保同组照片成片色调高度一致",
+    conflictsWithTraits: ["palette", "style"],
+    conflictsWithQuickEffects: ["golden-backlight", "blue-hour-film"],
+  },
+  {
     id: "lock-scene",
     label: "锁定原景构图",
     shortLabel: "原景构图",
@@ -87,6 +99,7 @@ export const DEFAULT_TEXT_EDIT_GUARDRAILS: readonly CreativeGuardrailId[] = [
   "lock-face",
   "hd-sharpness",
   "lock-subject",
+  "lock-color",
 ];
 
 export const DEFAULT_MULTI_IMAGE_GUARDRAILS: readonly CreativeGuardrailId[] = [
@@ -199,12 +212,32 @@ export function releaseConflictingGuardrails(
 }
 
 /**
+ * 判断用户手动输入的改图指令是否明确要求改变全图色调/色温/滤镜风格。
+ * 命中时自动跳过防偏色白平衡拉回，避免与用户主动调色意图冲突。
+ */
+const EXPLICIT_COLOR_SHIFT_RE =
+  /(?:调色|改色|换色调|改变色调|调整色调|色调改为|调成.{0,6}(?:色|调)|偏暖|偏冷|暖色调|暖调|暖黄|暖金|金黄|冷色调|冷调|蓝调|蓝紫色|日落|夕阳|黄昏|黄金时刻|黑白|单色|胶片色调|复古色调|复古暖|港风|赛博|霓虹|粉调|青橙|莫兰迪|油画色调|拉高色温|降低色温|色温调|warm\s*tone|cool\s*tone|golden\s*hour|sepia|monochrome|black\s*and\s*white|color\s*grade|blue\s*hour)/i;
+
+const NEGATIVE_CLAUSE_RE =
+  /(?:严禁|禁止|不要|不得|避免|杜绝|切勿|勿|不改变|不拉偏|不偏移|不偏)[^，,；;。.\n]*/g;
+
+export function promptExplicitlyRequestsColorShift(prompt?: string): boolean {
+  const cleaned = (prompt || "").trim();
+  if (!cleaned) return false;
+  const affirmative = cleaned.replace(NEGATIVE_CLAUSE_RE, " ");
+  return EXPLICIT_COLOR_SHIFT_RE.test(affirmative);
+}
+
+/**
  * 将已启用的保护锁定项编译为结构化、无冗余的中文约束段落，供 prompt-compiler 注入。
  */
 export function compileCreativeGuardrailBlock(
-  guardrails: readonly CreativeGuardrailId[]
+  guardrails: readonly CreativeGuardrailId[],
+  options?: { skipColorLock?: boolean }
 ): string {
-  const normalized = normalizeCreativeGuardrails(guardrails);
+  const normalized = normalizeCreativeGuardrails(guardrails).filter(
+    (id) => !(options?.skipColorLock && id === "lock-color")
+  );
   if (normalized.length === 0) return "";
   const lines = normalized.map(
     (id) => `- ${CREATIVE_GUARDRAIL_MAP[id].promptClause}`

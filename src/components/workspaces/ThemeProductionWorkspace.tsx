@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Download,
   Eye,
+  FlipHorizontal2,
   FolderUp,
   Layers,
   MoreHorizontal,
@@ -62,6 +63,7 @@ import {
   type DccContextMenuEntry,
 } from "@/components/ui/dcc-primitives";
 import { StudioReviewStage } from "@/components/canvas/StudioReviewStage";
+import { flipImageHorizontalToObjectUrl } from "@/lib/ai-client";
 import {
   hasOpenOverlay,
   isEditableEventTarget,
@@ -128,6 +130,7 @@ interface ThemeLibraryContextState {
   selectedThemeId: string;
   selectedVariantId: string;
   drilledThemeId: string | null;
+  flippedRefKey: string | null;
 }
 
 const DEFAULT_THEME_LIB_STATE: ThemeLibraryContextState = {
@@ -137,7 +140,20 @@ const DEFAULT_THEME_LIB_STATE: ThemeLibraryContextState = {
   selectedThemeId: "",
   selectedVariantId: "",
   drilledThemeId: null,
+  flippedRefKey: null,
 };
+
+function makeThemeRefKey(themeId: string, variantId: string): string {
+  return `${themeId}:${variantId}`;
+}
+
+async function resolveReferenceImageForGeneration(
+  referenceUrl: string,
+  flipHorizontal: boolean
+): Promise<string> {
+  if (!referenceUrl || !flipHorizontal) return referenceUrl;
+  return flipImageHorizontalToObjectUrl(referenceUrl);
+}
 
 type UpstreamInfo =
   | {
@@ -178,7 +194,8 @@ function formatVariantShortLabel(variantName: string, index: number): string {
 function formatPinBadgeText(assignment: PinnedThemeAssignment): string {
   const numMatch = assignment.variantName.match(/(\d+)/);
   const suffix = numMatch ? `#${numMatch[1]}` : "";
-  return `${assignment.themeName}${suffix}`;
+  const flipMark = assignment.flipHorizontal ? " ⇄" : "";
+  return `${assignment.themeName}${suffix}${flipMark}`;
 }
 
 function matchesPoseFilter(
@@ -291,6 +308,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     selectedThemeId,
     selectedVariantId,
     drilledThemeId,
+    flippedRefKey,
   } = activeLib;
 
   // Right Inspector State
@@ -448,6 +466,18 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     );
   }, [selectedTheme, selectedVariantId]);
 
+  const currentRefKey = useMemo(
+    () =>
+      selectedTheme && selectedVariant
+        ? makeThemeRefKey(selectedTheme.id, selectedVariant.id)
+        : null,
+    [selectedTheme, selectedVariant]
+  );
+
+  const isActiveLibRefFlipped = Boolean(
+    currentRefKey && flippedRefKey === currentRefKey
+  );
+
   const drilledTheme = useMemo<UnifiedThemeItem | null>(() => {
     if (!drilledThemeId) return null;
     const found =
@@ -498,6 +528,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
           drilledThemeId: null,
           selectedThemeId: "",
           selectedVariantId: "",
+          flippedRefKey: null,
         }));
       }
 
@@ -560,6 +591,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
               drilledThemeId: null,
               selectedThemeId: "",
               selectedVariantId: "",
+              flippedRefKey: null,
             }
       );
     }, 0);
@@ -696,6 +728,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         drilledThemeId: null,
         selectedThemeId: "",
         selectedVariantId: "",
+        flippedRefKey: null,
       }));
     },
     [setActiveLib]
@@ -707,14 +740,22 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         const keepExistingVariant =
           prev.selectedThemeId === theme.id &&
           theme.variants.some((v) => v.id === prev.selectedVariantId);
+        const nextVariantId = keepExistingVariant
+          ? prev.selectedVariantId
+          : (theme.variants[0]?.id ?? "");
+        const nextRefKey = nextVariantId
+          ? makeThemeRefKey(theme.id, nextVariantId)
+          : null;
         return {
           ...prev,
           intentMode: theme.intentMode,
           selectedThemeId: theme.id,
-          selectedVariantId: keepExistingVariant
-            ? prev.selectedVariantId
-            : (theme.variants[0]?.id ?? ""),
+          selectedVariantId: nextVariantId,
           drilledThemeId: theme.variants.length > 1 ? theme.id : null,
+          flippedRefKey:
+            nextRefKey && prev.flippedRefKey === nextRefKey
+              ? prev.flippedRefKey
+              : null,
         };
       });
     },
@@ -723,11 +764,14 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
 
   const handleSelectVariant = useCallback(
     (theme: UnifiedThemeItem, variant: UnifiedVariantItem) => {
+      const nextRefKey = makeThemeRefKey(theme.id, variant.id);
       setActiveLib((prev) => ({
         ...prev,
         intentMode: theme.intentMode,
         selectedThemeId: theme.id,
         selectedVariantId: variant.id,
+        flippedRefKey:
+          prev.flippedRefKey === nextRefKey ? prev.flippedRefKey : null,
       }));
     },
     [setActiveLib]
@@ -747,6 +791,8 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         theme.variants.length > 1 &&
         targetIds.length > 1
       ) {
+        const shouldFlipRoundRobin =
+          selectedTheme?.id === theme.id && isActiveLibRefFlipped;
         targetIds.forEach((rawId, idx) => {
           const v = theme.variants[idx % theme.variants.length];
           pinThemeToPhotos([rawId], {
@@ -757,6 +803,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             variantName: v.name,
             referenceUrl: v.imageUrl,
             prompt: v.prompt,
+            flipHorizontal: shouldFlipRoundRobin || undefined,
           });
         });
         toast.success(
@@ -771,6 +818,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         theme.variants[0];
       if (!targetVariant) return;
 
+      const shouldFlipTarget =
+        flippedRefKey === makeThemeRefKey(theme.id, targetVariant.id);
+
       pinThemeToPhotos(targetIds, {
         intentMode: theme.intentMode,
         themeId: theme.id,
@@ -779,12 +829,20 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         variantName: targetVariant.name,
         referenceUrl: targetVariant.imageUrl,
         prompt: targetVariant.prompt,
+        flipHorizontal: shouldFlipTarget || undefined,
       });
       toast.success(
         `已为 ${targetIds.length} 张客片锁定方案「${theme.name} · ${targetVariant.name}」`
       );
     },
-    [pinThemeToPhotos, roundRobinVariants, selectedTheme, selectedVariant]
+    [
+      flippedRefKey,
+      isActiveLibRefFlipped,
+      pinThemeToPhotos,
+      roundRobinVariants,
+      selectedTheme,
+      selectedVariant,
+    ]
   );
 
   const handlePinThemeOrVariantToSelected = useCallback(
@@ -899,15 +957,19 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
   );
 
   const buildTasksForPhotos = useCallback(
-    (photos: RawPhotoItem[]): GenerationBatchTask[] => {
+    async (photos: RawPhotoItem[]): Promise<GenerationBatchTask[]> => {
       const fallbackTheme = selectedTheme;
       const fallbackVariant = selectedVariant;
 
-      return photos
-        .map((photo, idx): GenerationBatchTask | null => {
+      const resolved = await Promise.all(
+        photos.map(async (photo, idx): Promise<GenerationBatchTask | null> => {
           const pinned = photo.pinnedAssignment;
           if (pinned) {
             const finalPrompt = buildFinalPrompt(pinned.prompt, extraInstruction);
+            const resolvedRefUrl = await resolveReferenceImageForGeneration(
+              pinned.referenceUrl,
+              Boolean(pinned.flipHorizontal)
+            );
             return {
               title: `${stripFileExtension(photo.name)}_${pinned.themeName}`,
               sourceName: photo.name,
@@ -921,7 +983,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                 mode: pinned.intentMode,
                 prompt: finalPrompt,
                 sourceDataUrl: photo.dataUrl,
-                referenceDataUrls: pinned.referenceUrl ? [pinned.referenceUrl] : [],
+                referenceDataUrls: resolvedRefUrl ? [resolvedRefUrl] : [],
                 ratio: settings.ratio,
                 resolution: settings.resolution,
                 modelId: settings.imageModelId,
@@ -933,7 +995,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                 prompt: finalPrompt,
                 ratio: settings.ratio,
                 resolution: settings.resolution,
-                referenceUrl: pinned.referenceUrl,
+                referenceUrl: resolvedRefUrl,
               },
             };
           }
@@ -946,6 +1008,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
           const finalPrompt = buildFinalPrompt(
             chosenVariant.prompt,
             extraInstruction
+          );
+          const resolvedRefUrl = await resolveReferenceImageForGeneration(
+            chosenVariant.imageUrl,
+            isActiveLibRefFlipped
           );
 
           return {
@@ -961,9 +1027,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
               mode: fallbackTheme.intentMode,
               prompt: finalPrompt,
               sourceDataUrl: photo.dataUrl,
-              referenceDataUrls: chosenVariant.imageUrl
-                ? [chosenVariant.imageUrl]
-                : [],
+              referenceDataUrls: resolvedRefUrl ? [resolvedRefUrl] : [],
               ratio: settings.ratio,
               resolution: settings.resolution,
               modelId: settings.imageModelId,
@@ -975,14 +1039,17 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
               prompt: finalPrompt,
               ratio: settings.ratio,
               resolution: settings.resolution,
-              referenceUrl: chosenVariant.imageUrl,
+              referenceUrl: resolvedRefUrl,
             },
           };
         })
-        .filter((t): t is GenerationBatchTask => t !== null);
+      );
+
+      return resolved.filter((t): t is GenerationBatchTask => t !== null);
     },
     [
       extraInstruction,
+      isActiveLibRefFlipped,
       roundRobinVariants,
       selectedTheme,
       selectedVariant,
@@ -1004,6 +1071,40 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     [selectedPhotosForRun]
   );
 
+  const effectiveSinglePin = useMemo(
+    () =>
+      !isViewingDeliverable && selectedPhotosForRun.length === 1
+        ? sampleTargetPhoto?.pinnedAssignment
+        : undefined,
+    [isViewingDeliverable, sampleTargetPhoto, selectedPhotosForRun.length]
+  );
+
+  const isEffectivePairRefFlipped = effectiveSinglePin
+    ? Boolean(effectiveSinglePin.flipHorizontal)
+    : isActiveLibRefFlipped;
+
+  const handleToggleReferenceFlip = useCallback(() => {
+    if (effectiveSinglePin && sampleTargetPhoto) {
+      pinThemeToPhotos([sampleTargetPhoto.id], {
+        ...effectiveSinglePin,
+        flipHorizontal: !effectiveSinglePin.flipHorizontal,
+      });
+      return;
+    }
+    if (!currentRefKey) return;
+    setActiveLib((prev) => ({
+      ...prev,
+      flippedRefKey:
+        prev.flippedRefKey === currentRefKey ? null : currentRefKey,
+    }));
+  }, [
+    currentRefKey,
+    effectiveSinglePin,
+    pinThemeToPhotos,
+    sampleTargetPhoto,
+    setActiveLib,
+  ]);
+
   const relatedDeliverablesForSample = useMemo(() => {
     if (!sampleTargetPhoto) return [];
     return deliverables.filter((d) => d.originRawId === sampleTargetPhoto.id);
@@ -1014,21 +1115,29 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       toast.error("请先添加客片原图或载入演示客单");
       return;
     }
-    const tasks = buildTasksForPhotos(selectedPhotosForRun);
-    if (tasks.length === 0) {
+    if (
+      (!selectedTheme || !selectedVariant) &&
+      selectedPhotosForRun.some((p) => !p.pinnedAssignment)
+    ) {
       toast.error("请先在左侧选定一个商业或门店方案");
       return;
     }
 
     setIsDispatching(true);
-    if (tasks.length === 1) {
-      toast.info(`正在生成：${selectedPhotosForRun[0].name}`);
-    } else {
-      toast.info(
-        `已提交已选 ${tasks.length} 张成片任务（${settings.concurrency} 路并发）`
-      );
-    }
     try {
+      const tasks = await buildTasksForPhotos(selectedPhotosForRun);
+      if (tasks.length === 0) {
+        toast.error("请先在左侧选定一个商业或门店方案");
+        return;
+      }
+
+      if (tasks.length === 1) {
+        toast.info(`正在生成：${selectedPhotosForRun[0].name}`);
+      } else {
+        toast.info(
+          `已提交已选 ${tasks.length} 张成片任务（${settings.concurrency} 路并发）`
+        );
+      }
       const produced = await enqueueGenerationBatch(tasks);
       if (produced.length === tasks.length) {
         toast.success(
@@ -1037,6 +1146,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             : `已选 ${produced.length} 张成片完成`
         );
       }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "准备参考图失败，请重试"
+      );
     } finally {
       setIsDispatching(false);
     }
@@ -1044,6 +1157,8 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     buildTasksForPhotos,
     enqueueGenerationBatch,
     selectedPhotosForRun,
+    selectedTheme,
+    selectedVariant,
     settings.concurrency,
   ]);
 
@@ -1052,21 +1167,33 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       toast.error("请先添加客片原图或载入演示客单");
       return;
     }
-    const tasks = buildTasksForPhotos(rawPool);
-    if (tasks.length === 0) {
+    if (
+      (!selectedTheme || !selectedVariant) &&
+      rawPool.some((p) => !p.pinnedAssignment)
+    ) {
       toast.error("请先在左侧选定一个商业或门店方案");
       return;
     }
 
     setIsDispatching(true);
-    toast.info(
-      `已提交全部 ${tasks.length} 张成片任务（${settings.concurrency} 路并发）`
-    );
     try {
+      const tasks = await buildTasksForPhotos(rawPool);
+      if (tasks.length === 0) {
+        toast.error("请先在左侧选定一个商业或门店方案");
+        return;
+      }
+
+      toast.info(
+        `已提交全部 ${tasks.length} 张成片任务（${settings.concurrency} 路并发）`
+      );
       const produced = await enqueueGenerationBatch(tasks);
       if (produced.length === tasks.length) {
         toast.success(`全部成片完成：${produced.length} 张已入审片台`);
       }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "准备参考图失败，请重试"
+      );
     } finally {
       setIsDispatching(false);
     }
@@ -1074,6 +1201,8 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     buildTasksForPhotos,
     enqueueGenerationBatch,
     rawPool,
+    selectedTheme,
+    selectedVariant,
     settings.concurrency,
   ]);
 
@@ -1177,68 +1306,80 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       return;
     }
 
-    const tasks: GenerationBatchTask[] = [];
-    batchContinueCards.forEach((card, idx) => {
-      const rev = getDeliveryRevision(card);
-      if (!rev) return;
-      const chosenVariant =
-        roundRobinVariants && selectedTheme.variants.length > 1
-          ? selectedTheme.variants[idx % selectedTheme.variants.length]
-          : selectedVariant;
-      const finalPrompt = buildFinalPrompt(
-        chosenVariant.prompt,
-        extraInstruction
+    setIsDispatching(true);
+    try {
+      const resolvedTasks = await Promise.all(
+        batchContinueCards.map(
+          async (card, idx): Promise<GenerationBatchTask | null> => {
+            const rev = getDeliveryRevision(card);
+            if (!rev) return null;
+            const chosenVariant =
+              roundRobinVariants && selectedTheme.variants.length > 1
+                ? selectedTheme.variants[idx % selectedTheme.variants.length]
+                : selectedVariant;
+            const finalPrompt = buildFinalPrompt(
+              chosenVariant.prompt,
+              extraInstruction
+            );
+            const resolvedRefUrl = await resolveReferenceImageForGeneration(
+              chosenVariant.imageUrl,
+              isActiveLibRefFlipped
+            );
+
+            return {
+              title: card.title,
+              sourceName: card.sourceName,
+              workspace: "theme",
+              mode: selectedTheme.intentMode,
+              originRawId: card.originRawId,
+              originFaceUrl: resolveOriginFaceUrl(card),
+              compareBaseUrl: card.compareBaseUrl,
+              targetDeliverableId: card.id,
+              stage: "e1-gen",
+              revisionLabel: `${INTENT_SHORT_LABELS[selectedTheme.intentMode]} · ${chosenVariant.name}`,
+              inputDataUrl: rev.dataUrl,
+              parentRevId: rev.revId,
+              payload: {
+                mode: selectedTheme.intentMode,
+                prompt: finalPrompt,
+                sourceDataUrl: rev.dataUrl,
+                referenceDataUrls: resolvedRefUrl ? [resolvedRefUrl] : [],
+                ratio: settings.ratio,
+                resolution: settings.resolution,
+                modelId: settings.imageModelId,
+              },
+              recipe: {
+                workspace: "theme",
+                mode: selectedTheme.intentMode,
+                modelId: settings.imageModelId,
+                prompt: finalPrompt,
+                ratio: settings.ratio,
+                resolution: settings.resolution,
+                referenceUrl: resolvedRefUrl,
+              },
+            };
+          }
+        )
       );
 
-      tasks.push({
-        title: card.title,
-        sourceName: card.sourceName,
-        workspace: "theme",
-        mode: selectedTheme.intentMode,
-        originRawId: card.originRawId,
-        originFaceUrl: resolveOriginFaceUrl(card),
-        compareBaseUrl: card.compareBaseUrl,
-        targetDeliverableId: card.id,
-        stage: "e1-gen",
-        revisionLabel: `${INTENT_SHORT_LABELS[selectedTheme.intentMode]} · ${chosenVariant.name}`,
-        inputDataUrl: rev.dataUrl,
-        parentRevId: rev.revId,
-        payload: {
-          mode: selectedTheme.intentMode,
-          prompt: finalPrompt,
-          sourceDataUrl: rev.dataUrl,
-          referenceDataUrls: chosenVariant.imageUrl
-            ? [chosenVariant.imageUrl]
-            : [],
-          ratio: settings.ratio,
-          resolution: settings.resolution,
-          modelId: settings.imageModelId,
-        },
-        recipe: {
-          workspace: "theme",
-          mode: selectedTheme.intentMode,
-          modelId: settings.imageModelId,
-          prompt: finalPrompt,
-          ratio: settings.ratio,
-          resolution: settings.resolution,
-          referenceUrl: chosenVariant.imageUrl,
-        },
-      });
-    });
+      const tasks = resolvedTasks.filter(
+        (t): t is GenerationBatchTask => t !== null
+      );
+      if (tasks.length === 0) return;
 
-    if (tasks.length === 0) return;
-
-    setIsDispatching(true);
-    toast.info(
-      `已提交 ${tasks.length} 张成片批量处理任务（${settings.concurrency} 路并发）`
-    );
-    try {
+      toast.info(
+        `已提交 ${tasks.length} 张成片批量处理任务（${settings.concurrency} 路并发）`
+      );
       const produced = await enqueueGenerationBatch(tasks);
       if (produced.length === tasks.length) {
         toast.success(
           `批量处理完成：${produced.length} 张成片已各自追加新版本`
         );
       }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "准备参考图失败，请重试"
+      );
     } finally {
       setIsDispatching(false);
     }
@@ -1246,6 +1387,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     batchContinueCards,
     enqueueGenerationBatch,
     extraInstruction,
+    isActiveLibRefFlipped,
     resolveOriginFaceUrl,
     roundRobinVariants,
     selectedTheme,
@@ -1302,44 +1444,47 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         }
       }
 
-      const task: GenerationBatchTask = {
-        title,
-        sourceName: targetDeliverableCard.sourceName,
-        workspace: "theme",
-        mode: selectedTheme.intentMode,
-        originRawId: targetDeliverableCard.originRawId,
-        originFaceUrl: originFace,
-        compareBaseUrl,
-        targetDeliverableId,
-        stage: "e1-gen",
-        revisionLabel: revLabel,
-        inputDataUrl: sourceUrl,
-        parentRevId,
-        payload: {
-          mode: selectedTheme.intentMode,
-          prompt: finalPrompt,
-          sourceDataUrl: sourceUrl,
-          referenceDataUrls: selectedVariant.imageUrl
-            ? [selectedVariant.imageUrl]
-            : [],
-          ratio: settings.ratio,
-          resolution: settings.resolution,
-          modelId: settings.imageModelId,
-        },
-        recipe: {
+      setIsDispatching(true);
+      try {
+        const resolvedRefUrl = await resolveReferenceImageForGeneration(
+          selectedVariant.imageUrl,
+          isActiveLibRefFlipped
+        );
+
+        const task: GenerationBatchTask = {
+          title,
+          sourceName: targetDeliverableCard.sourceName,
           workspace: "theme",
           mode: selectedTheme.intentMode,
-          modelId: settings.imageModelId,
-          prompt: finalPrompt,
-          ratio: settings.ratio,
-          resolution: settings.resolution,
-          referenceUrl: selectedVariant.imageUrl,
-        },
-      };
+          originRawId: targetDeliverableCard.originRawId,
+          originFaceUrl: originFace,
+          compareBaseUrl,
+          targetDeliverableId,
+          stage: "e1-gen",
+          revisionLabel: revLabel,
+          inputDataUrl: sourceUrl,
+          parentRevId,
+          payload: {
+            mode: selectedTheme.intentMode,
+            prompt: finalPrompt,
+            sourceDataUrl: sourceUrl,
+            referenceDataUrls: resolvedRefUrl ? [resolvedRefUrl] : [],
+            ratio: settings.ratio,
+            resolution: settings.resolution,
+            modelId: settings.imageModelId,
+          },
+          recipe: {
+            workspace: "theme",
+            mode: selectedTheme.intentMode,
+            modelId: settings.imageModelId,
+            prompt: finalPrompt,
+            ratio: settings.ratio,
+            resolution: settings.resolution,
+            referenceUrl: resolvedRefUrl,
+          },
+        };
 
-      setIsDispatching(true);
-      toast.info(`正在生成：${revLabel}`);
-      try {
+        toast.info(`正在生成：${revLabel}`);
         const produced = await enqueueGenerationBatch([task]);
         if (produced.length > 0) {
           toast.success(
@@ -1348,6 +1493,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
               : `已生成新成片：${produced[0].title}`
           );
         }
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "准备参考图失败，请重试"
+        );
       } finally {
         setIsDispatching(false);
       }
@@ -1356,6 +1505,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       effectivePairMode,
       enqueueGenerationBatch,
       extraInstruction,
+      isActiveLibRefFlipped,
       resolveOriginFaceUrl,
       selectedTheme,
       selectedVariant,
@@ -1563,6 +1713,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       theme.variants[0];
     if (!targetVariant) return null;
 
+    const targetRefKey = makeThemeRefKey(theme.id, targetVariant.id);
+    const isTargetFlipped = flippedRefKey === targetRefKey;
+
     const items: DccContextMenuEntry[] = [
       {
         id: "preview-pair",
@@ -1570,6 +1723,21 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         icon: <Eye className="h-3 w-3 text-[#C89352]" />,
         onSelect: () => {
           handleSelectVariant(theme, targetVariant);
+        },
+      },
+      {
+        id: "toggle-flip-ref",
+        label: isTargetFlipped ? "取消参考图水平翻转" : "水平翻转此参考图",
+        icon: <FlipHorizontal2 className="h-3 w-3 text-[#C89352]" />,
+        onSelect: () => {
+          setActiveLib((prev) => ({
+            ...prev,
+            intentMode: theme.intentMode,
+            selectedThemeId: theme.id,
+            selectedVariantId: targetVariant.id,
+            flippedRefKey:
+              prev.flippedRefKey === targetRefKey ? null : targetRefKey,
+          }));
         },
       },
       {
@@ -1590,10 +1758,21 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         label: "设为无损调色参考色标",
         icon: <Palette className="h-3 w-3 text-[#C89352]" />,
         onSelect: () => {
-          setLosslessColorReference({
-            name: `${theme.name} · ${targetVariant.name}`,
-            dataUrl: targetVariant.imageUrl,
-          });
+          void resolveReferenceImageForGeneration(
+            targetVariant.imageUrl,
+            isTargetFlipped
+          )
+            .then((resolvedUrl) => {
+              setLosslessColorReference({
+                name: `${theme.name} · ${targetVariant.name}`,
+                dataUrl: resolvedUrl,
+              });
+            })
+            .catch((err) => {
+              toast.error(
+                err instanceof Error ? err.message : "准备参考图失败"
+              );
+            });
         },
       },
       {
@@ -1601,15 +1780,26 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         label: "送自由创作作为参考图",
         icon: <Sparkles className="h-3 w-3 text-[#C89352]" />,
         onSelect: () => {
-          sendToCreativeLab({
-            role: "reference",
-            items: [
-              {
-                name: `${theme.name}_${targetVariant.name}`,
-                dataUrl: targetVariant.imageUrl,
-              },
-            ],
-          });
+          void resolveReferenceImageForGeneration(
+            targetVariant.imageUrl,
+            isTargetFlipped
+          )
+            .then((resolvedUrl) => {
+              sendToCreativeLab({
+                role: "reference",
+                items: [
+                  {
+                    name: `${theme.name}_${targetVariant.name}`,
+                    dataUrl: resolvedUrl,
+                  },
+                ],
+              });
+            })
+            .catch((err) => {
+              toast.error(
+                err instanceof Error ? err.message : "准备参考图失败"
+              );
+            });
         },
       },
     ];
@@ -1641,6 +1831,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     allCustomUnifiedThemes,
     contextMenu,
     deliverables,
+    flippedRefKey,
     handleAssignIdentitySlot,
     handleSelectVariant,
     identityCard.face?.id,
@@ -1658,6 +1849,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     selectedVariant,
     sendToCreativeLab,
     setActiveDeliverableId,
+    setActiveLib,
     setCanvasViewMode,
     setLosslessColorReference,
     setStageSourceMode,
@@ -1893,7 +2085,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                   });
                 }}
                 title={`${photo.name}${
-                  pin ? ` · 已锁定: ${pin.themeName} (${pin.variantName})` : ""
+                  pin
+                    ? ` · 已锁定: ${pin.themeName} (${pin.variantName}${pin.flipHorizontal ? " · 已水平翻转" : ""})`
+                    : ""
                 } · Shift 连选 / ${modLabels.primaryClick}多选`}
                 className={cx(
                   "group relative h-[64px] w-[68px] shrink-0 cursor-pointer overflow-hidden rounded-[2px] border bg-[#111113] transition-colors",
@@ -2020,6 +2214,102 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     </div>
   );
 
+  const renderReferencePairCard = (opts: {
+    imageUrl: string;
+    themeName: string;
+    variantName: string;
+    showVariantName: boolean;
+    canSwitchVariant: boolean;
+    isFlipped: boolean;
+  }) => (
+    <button
+      type="button"
+      onClick={() => {
+        if (opts.canSwitchVariant && selectedTheme) {
+          setActiveLib((prev) => ({
+            ...prev,
+            drilledThemeId: selectedTheme.id,
+          }));
+        }
+      }}
+      title={
+        opts.canSwitchVariant
+          ? "点击在左栏切换子方案"
+          : opts.themeName
+      }
+      className="group flex flex-1 min-w-0 flex-col overflow-hidden rounded-[2px] border border-[#C89352]/65 bg-[#141416] text-left hover:border-[#C89352] transition-colors"
+    >
+      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#111113]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={opts.imageUrl}
+          alt={opts.variantName}
+          data-testid="pair-reference-img"
+          data-flipped={opts.isFlipped ? "true" : "false"}
+          style={opts.isFlipped ? { transform: "scaleX(-1)" } : undefined}
+          className="h-full w-full object-cover transition-transform duration-150"
+        />
+        {opts.isFlipped && (
+          <span
+            data-testid="pair-reference-flipped-badge"
+            className="dcc-mono pointer-events-none absolute left-1 top-1 rounded-[2px] border border-[#C89352]/75 bg-[#111113]/90 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]"
+          >
+            已翻转
+          </span>
+        )}
+        {opts.canSwitchVariant && (
+          <span className="dcc-mono absolute right-1 top-1 rounded-[2px] bg-[#111113]/85 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]">
+            换款 ›
+          </span>
+        )}
+      </div>
+      <div className="truncate border-t border-[#202024] px-1.5 py-1 text-[10px] font-medium text-[#E8C088]">
+        {opts.themeName}
+        {opts.showVariantName ? ` · ${opts.variantName}` : ""}
+      </div>
+    </button>
+  );
+
+  const renderReferenceFlipToggle = (isFlipped: boolean) => (
+    <button
+      type="button"
+      data-testid="toggle-reference-flip"
+      aria-pressed={isFlipped}
+      onClick={handleToggleReferenceFlip}
+      title={
+        isFlipped
+          ? "当前参考图已水平镜像，点击恢复原方向"
+          : "水平翻转参考图，使光影与构图方向匹配原片"
+      }
+      className={cx(
+        "flex h-[26px] w-full items-center justify-between rounded-[2px] border px-2 text-[11px] transition-colors",
+        isFlipped
+          ? "border-[#C89352] bg-[#C89352]/16 text-[#E8C088] hover:bg-[#C89352]/24"
+          : "border-[#2A2A30] bg-[#141416] text-[#B8B8C0] hover:border-[#C89352]/70 hover:text-[#F0F0F4]"
+      )}
+    >
+      <span className="inline-flex items-center gap-1.5 font-medium">
+        <FlipHorizontal2
+          className={cx(
+            "h-3.5 w-3.5 shrink-0",
+            isFlipped ? "text-[#E8C088]" : "text-[#C89352]"
+          )}
+        />
+        <span>参考图水平翻转</span>
+      </span>
+      <span
+        className={cx(
+          "dcc-mono rounded-[2px] px-1.5 py-[1px] text-[10px] leading-none",
+          isFlipped
+            ? "bg-[#C89352] font-medium text-[#111113]"
+            : "border border-[#2C2C32] bg-[#1B1B1D] text-[#8E8E96]"
+        )}
+      >
+        {isFlipped ? "已开启" : "原方向"}
+      </span>
+    </button>
+  );
+
   /* ------------------------------------------------------------------------ */
   /* Render 3-Column Darkroom Workspace                                       */
   /* ------------------------------------------------------------------------ */
@@ -2095,6 +2385,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                   const isVarActive =
                     selectedTheme?.id === drilledTheme.id &&
                     selectedVariant?.id === variant.id;
+                  const isVarFlipped = isVarActive && isActiveLibRefFlipped;
                   return (
                     <button
                       key={variant.id}
@@ -2111,7 +2402,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                           y: e.clientY,
                         });
                       }}
-                      title={variant.name}
+                      title={
+                        isVarFlipped ? `${variant.name}（已水平翻转）` : variant.name
+                      }
                       className={cx(
                         "group relative aspect-[3/4] overflow-hidden rounded-[2px] border bg-[#111113] text-left transition-colors",
                         isVarActive
@@ -2124,6 +2417,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                         src={variant.imageUrl}
                         alt={variant.name}
                         loading="lazy"
+                        data-flipped={isVarFlipped ? "true" : "false"}
+                        style={
+                          isVarFlipped ? { transform: "scaleX(-1)" } : undefined
+                        }
                         className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.03]"
                       />
                       <span
@@ -2136,6 +2433,11 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                       >
                         {formatVariantShortLabel(variant.name, vIdx)}
                       </span>
+                      {isVarFlipped && (
+                        <span className="dcc-mono pointer-events-none absolute bottom-1 left-1 rounded-[2px] border border-[#C89352]/75 bg-[#111113]/90 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]">
+                          已翻转
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -2272,6 +2574,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                 <div className="grid grid-cols-2 gap-[6px]">
                   {filteredThemes.map((theme) => {
                     const isSelected = selectedTheme?.id === theme.id;
+                    const isCardFlipped = isSelected && isActiveLibRefFlipped;
                     const displayCoverUrl =
                       isSelected && selectedVariant?.imageUrl
                         ? selectedVariant.imageUrl
@@ -2309,9 +2612,21 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                               src={displayCoverUrl}
                               alt={theme.name}
                               loading="lazy"
+                              data-flipped={isCardFlipped ? "true" : "false"}
+                              style={
+                                isCardFlipped
+                                  ? { transform: "scaleX(-1)" }
+                                  : undefined
+                              }
                               className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                             />
                           ) : null}
+
+                          {isCardFlipped && (
+                            <span className="dcc-mono pointer-events-none absolute bottom-1 left-1 rounded-[2px] border border-[#C89352]/75 bg-[#111113]/90 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]">
+                              已翻转
+                            </span>
+                          )}
 
                           <div className="absolute left-1 top-1 flex items-center gap-1">
                             {theme.isCustom && (
@@ -2516,44 +2831,17 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                     </div>
 
                     {/* Right: Active Theme / Variant */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (selectedTheme.variants.length > 1) {
-                          setActiveLib((prev) => ({
-                            ...prev,
-                            drilledThemeId: selectedTheme.id,
-                          }));
-                        }
-                      }}
-                      title={
-                        selectedTheme.variants.length > 1
-                          ? "点击在左栏切换子方案"
-                          : selectedTheme.name
-                      }
-                      className="group flex flex-1 min-w-0 flex-col overflow-hidden rounded-[2px] border border-[#C89352]/65 bg-[#141416] text-left hover:border-[#C89352] transition-colors"
-                    >
-                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#111113]">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={selectedVariant.imageUrl}
-                          alt={selectedVariant.name}
-                          className="h-full w-full object-cover"
-                        />
-                        {selectedTheme.variants.length > 1 && (
-                          <span className="dcc-mono absolute right-1 top-1 rounded-[2px] bg-[#111113]/85 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]">
-                            换款 ›
-                          </span>
-                        )}
-                      </div>
-                      <div className="truncate border-t border-[#202024] px-1.5 py-1 text-[10px] font-medium text-[#E8C088]">
-                        {selectedTheme.name}
-                        {selectedTheme.variants.length > 1
-                          ? ` · ${selectedVariant.name}`
-                          : ""}
-                      </div>
-                    </button>
+                    {renderReferencePairCard({
+                      imageUrl: selectedVariant.imageUrl,
+                      themeName: selectedTheme.name,
+                      variantName: selectedVariant.name,
+                      showVariantName: selectedTheme.variants.length > 1,
+                      canSwitchVariant: selectedTheme.variants.length > 1,
+                      isFlipped: isActiveLibRefFlipped,
+                    })}
                   </div>
+
+                  {renderReferenceFlipToggle(isActiveLibRefFlipped)}
 
                   {selectedTheme.variants.length > 1 && (
                     <div className="rounded-[2px] border border-[#242428] bg-[#141416] p-2">
@@ -2646,44 +2934,17 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                     </div>
 
                     {/* Right: Active Theme / Variant */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (selectedTheme.variants.length > 1) {
-                          setActiveLib((prev) => ({
-                            ...prev,
-                            drilledThemeId: selectedTheme.id,
-                          }));
-                        }
-                      }}
-                      title={
-                        selectedTheme.variants.length > 1
-                          ? "点击在左栏切换子方案"
-                          : selectedTheme.name
-                      }
-                      className="group flex flex-1 min-w-0 flex-col overflow-hidden rounded-[2px] border border-[#C89352]/65 bg-[#141416] text-left hover:border-[#C89352] transition-colors"
-                    >
-                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#111113]">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={selectedVariant.imageUrl}
-                          alt={selectedVariant.name}
-                          className="h-full w-full object-cover"
-                        />
-                        {selectedTheme.variants.length > 1 && (
-                          <span className="dcc-mono absolute right-1 top-1 rounded-[2px] bg-[#111113]/85 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]">
-                            换款 ›
-                          </span>
-                        )}
-                      </div>
-                      <div className="truncate border-t border-[#202024] px-1.5 py-1 text-[10px] font-medium text-[#E8C088]">
-                        {selectedTheme.name}
-                        {selectedTheme.variants.length > 1
-                          ? ` · ${selectedVariant.name}`
-                          : ""}
-                      </div>
-                    </button>
+                    {renderReferencePairCard({
+                      imageUrl: selectedVariant.imageUrl,
+                      themeName: selectedTheme.name,
+                      variantName: selectedVariant.name,
+                      showVariantName: selectedTheme.variants.length > 1,
+                      canSwitchVariant: selectedTheme.variants.length > 1,
+                      isFlipped: isActiveLibRefFlipped,
+                    })}
                   </div>
+
+                  {renderReferenceFlipToggle(isActiveLibRefFlipped)}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -2740,59 +3001,25 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                     </div>
 
                     {/* Right: Active Theme / Variant */}
-                    {(() => {
-                      const effectivePin =
-                        selectedPhotosForRun.length === 1
-                          ? sampleTargetPhoto?.pinnedAssignment
-                          : undefined;
-                      const refImg =
-                        effectivePin?.referenceUrl || selectedVariant.imageUrl;
-                      const refThemeName =
-                        effectivePin?.themeName || selectedTheme.name;
-                      const refVariantName =
-                        effectivePin?.variantName || selectedVariant.name;
-
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (selectedTheme.variants.length > 1) {
-                              setActiveLib((prev) => ({
-                                ...prev,
-                                drilledThemeId: selectedTheme.id,
-                              }));
-                            }
-                          }}
-                          title={
-                            selectedTheme.variants.length > 1
-                              ? "点击在左栏切换子方案"
-                              : refThemeName
-                          }
-                          className="group flex flex-1 min-w-0 flex-col overflow-hidden rounded-[2px] border border-[#C89352]/65 bg-[#141416] text-left hover:border-[#C89352] transition-colors"
-                        >
-                          <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#111113]">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={refImg}
-                              alt={refVariantName}
-                              className="h-full w-full object-cover"
-                            />
-                            {selectedTheme.variants.length > 1 && !effectivePin && (
-                              <span className="dcc-mono absolute right-1 top-1 rounded-[2px] bg-[#111113]/85 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]">
-                                换款 ›
-                              </span>
-                            )}
-                          </div>
-                          <div className="truncate border-t border-[#202024] px-1.5 py-1 text-[10px] font-medium text-[#E8C088]">
-                            {refThemeName}
-                            {selectedTheme.variants.length > 1 || effectivePin
-                              ? ` · ${refVariantName}`
-                              : ""}
-                          </div>
-                        </button>
-                      );
-                    })()}
+                    {renderReferencePairCard({
+                      imageUrl:
+                        effectiveSinglePin?.referenceUrl ||
+                        selectedVariant.imageUrl,
+                      themeName:
+                        effectiveSinglePin?.themeName || selectedTheme.name,
+                      variantName:
+                        effectiveSinglePin?.variantName || selectedVariant.name,
+                      showVariantName:
+                        selectedTheme.variants.length > 1 ||
+                        Boolean(effectiveSinglePin),
+                      canSwitchVariant:
+                        selectedTheme.variants.length > 1 &&
+                        !effectiveSinglePin,
+                      isFlipped: isEffectivePairRefFlipped,
+                    })}
                   </div>
+
+                  {renderReferenceFlipToggle(isEffectivePairRefFlipped)}
 
                   {/* Multi-photo controls: ONLY shown when multi-selecting (>1) photos */}
                   {selectedPhotosForRun.length > 1 && (

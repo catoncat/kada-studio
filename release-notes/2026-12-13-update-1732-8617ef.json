@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-13",
+  "time": "17:32",
+  "title": "修复单张精修画布偶发暗色拖拽蒙版残留",
+  "items": [
+    "修复自由创作等模块在单张精修及对比模式下，打开或查看图片时无故常驻「松开鼠标：设为当前对比底图」暗色遮罩的问题；仅在真实拖入图片文件时显示提示，松手、移出画布或按 Esc 后立即消失"
+  ],
+  "nav": "creative",
+  "costCny": 7.61,
+  "costDetail": {
+    "usd": 1.14,
+    "rate": 6.67,
+    "turns": 30,
+    "inputTokens": 151927,
+    "cacheReadTokens": 1337913,
+    "outputTokens": 18907,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 7.61
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-13T09:26:57.000Z",
+    "untilIso": "2026-12-13T09:31:53.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "22ab8a0d-495c-4688-a4c6-5a1f0c4b3006",
+        "sinceIso": "2026-12-13T09:26:57.000Z",
+        "untilIso": "2026-12-13T09:31:53.000Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 5 分钟"
+  },
+  "commit": "391ee52421b5ffd077179ee30dc51f7965d77edb",
+  "watermarkIso": "2026-12-13T09:32:01.215Z"
+}

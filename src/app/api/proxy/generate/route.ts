@@ -1,5 +1,8 @@
 import { imageSize } from "image-size";
-import { promptExplicitlyRequestsColorShift } from "@/lib/creative-guardrails";
+import {
+  isCreativeFaceLockEnabled,
+  promptExplicitlyRequestsColorShift,
+} from "@/lib/creative-guardrails";
 import {
   imageRatio,
   parseImageSize,
@@ -138,9 +141,13 @@ interface GptImageQualityFlags {
 }
 
 function resolveGptImageQuality(compileInput: CompileGenerationRequest): "high" | "medium" {
+  const faceLockEnabled = isCreativeFaceLockEnabled(
+    compileInput.creativeGuardrails,
+    compileInput.keepFaceFidelity,
+  );
   if (
     compileInput.mode === "text-edit" ||
-    (Boolean(compileInput.sourceDataUrl) && compileInput.keepFaceFidelity !== false)
+    (Boolean(compileInput.sourceDataUrl) && faceLockEnabled)
   ) {
     return "high";
   }
@@ -178,6 +185,10 @@ function buildOpenAiImagesRequest(
       }
     }
     const hasExplicitGuardrails = Array.isArray(compileInput.creativeGuardrails);
+    const faceLockEnabled = isCreativeFaceLockEnabled(
+      compileInput.creativeGuardrails,
+      compileInput.keepFaceFidelity,
+    );
     const lockColor =
       !promptExplicitlyRequestsColorShift(compileInput.prompt) &&
       (hasExplicitGuardrails
@@ -189,7 +200,7 @@ function buildOpenAiImagesRequest(
       refCount: resolvedRefs.length,
       mode: compileInput.mode,
       isLocalEdit: compileInput.isLocalEdit,
-      keepFaceFidelity: compileInput.keepFaceFidelity,
+      keepFaceFidelity: faceLockEnabled,
       lockColor,
     }));
     // OpenAI-compatible gateways distinguish single-image and multi-image fields.

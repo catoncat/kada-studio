@@ -126,8 +126,15 @@ function resolveOutput(
   return { ratio: exactRatio, size };
 }
 
-const UNSUPPORTED_QUALITY_PARAM_RE =
-  /(?:input_fidelity|quality).*(?:unknown|unrecognized|unsupported|not\s+supported|invalid|unexpected|extra\s+inputs)|(?:unknown|unrecognized|unsupported|invalid|unexpected)\s+(?:parameter|field|argument)[^.\n]*(?:input_fidelity|quality)/i;
+const UNSUPPORTED_INPUT_FIDELITY_RE =
+  /input_fidelity.*(?:unknown|unrecognized|unsupported|not\s+supported|invalid|unexpected|extra\s+inputs)|(?:unknown|unrecognized|unsupported|invalid|unexpected)\s+(?:parameter|field|argument)[^.\n]*input_fidelity/i;
+const UNSUPPORTED_QUALITY_RE =
+  /quality.*(?:unknown|unrecognized|unsupported|not\s+supported|invalid|unexpected|extra\s+inputs)|(?:unknown|unrecognized|unsupported|invalid|unexpected)\s+(?:parameter|field|argument)[^.\n]*quality/i;
+
+interface GptImageQualityFlags {
+  quality: boolean;
+  inputFidelity: boolean;
+}
 
 function resolveGptImageQuality(compileInput: CompileGenerationRequest): "high" | "medium" {
   const tier = resolutionTierForSize(compileInput.size) ?? compileInput.resolution;
@@ -136,7 +143,7 @@ function resolveGptImageQuality(compileInput: CompileGenerationRequest): "high" 
 
 function buildOpenAiImagesRequest(
   options: ImageCall,
-  includeQualityControls: boolean,
+  qualityFlags: GptImageQualityFlags,
 ): { endpoint: string; headers: Record<string, string>; body: FormData | string } {
   const { model, resolvedSource, resolvedRefs, compiled, compileInput } = options;
   const { modelId, apiKey } = model;
@@ -156,8 +163,10 @@ function buildOpenAiImagesRequest(
     if (compileInput.size) fd.append("size", compileInput.size);
     if (isGptImageModel) {
       fd.set("output_format", "png");
-      if (includeQualityControls) {
+      if (qualityFlags.quality) {
         fd.set("quality", requestedQuality);
+      }
+      if (qualityFlags.inputFidelity) {
         fd.set("input_fidelity", "high");
       }
     }
@@ -185,7 +194,7 @@ function buildOpenAiImagesRequest(
     ...(isGptImageModel
       ? {
           output_format: "png",
-          ...(includeQualityControls ? { quality: requestedQuality } : {}),
+          ...(qualityFlags.quality ? { quality: requestedQuality } : {}),
         }
       : {}),
     n: 1,
@@ -202,7 +211,11 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
 
   try {
     return await withUsage<UpstreamAttemptResult>(account, model, async (meter) => {
-      let request = buildOpenAiImagesRequest(options, isGptImageModel);
+      let qualityFlags: GptImageQualityFlags = {
+        quality: isGptImageModel,
+        inputFidelity: isGptImageModel,
+      };
+      let request = buildOpenAiImagesRequest(options, qualityFlags);
       let upstreamRes = await fetch(`${baseUrl}${request.endpoint}`, {
         method: "POST",
         headers: request.headers,
@@ -212,13 +225,22 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
       });
       let { rawText, data } = await readUpstreamResponse(upstreamRes, meter);
 
-      if (
+      while (
         !upstreamRes.ok &&
         isGptImageModel &&
         (upstreamRes.status === 400 || upstreamRes.status === 422) &&
-        UNSUPPORTED_QUALITY_PARAM_RE.test(rawText)
+        (qualityFlags.quality || qualityFlags.inputFidelity)
       ) {
-        request = buildOpenAiImagesRequest(options, false);
+        const dropInputFidelity =
+          qualityFlags.inputFidelity && UNSUPPORTED_INPUT_FIDELITY_RE.test(rawText);
+        const dropQuality =
+          qualityFlags.quality && UNSUPPORTED_QUALITY_RE.test(rawText);
+        if (!dropInputFidelity && !dropQuality) break;
+        qualityFlags = {
+          quality: qualityFlags.quality && !dropQuality,
+          inputFidelity: qualityFlags.inputFidelity && !dropInputFidelity,
+        };
+        request = buildOpenAiImagesRequest(options, qualityFlags);
         upstreamRes = await fetch(`${baseUrl}${request.endpoint}`, {
           method: "POST",
           headers: request.headers,

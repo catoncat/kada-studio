@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-13",
+  "time": "09:58",
+  "title": "主题成片 AI 追光 4K 锐度与清晰度优化",
+  "items": [
+    "优化「主题成片」中 AI 追光、AI 影调、智能溶图与一键同款的画质保护策略，仅提取参考图的光影、光斑与色调，避免把柔光样片的柔焦雾化或低清发虚带入原片主体，放大查看人物五官、肤质与发丝更锐利扎实。",
+    "提升大图底片上传前的保真度并优化生图高画质参数回退逻辑，同时在「导出格式」下方补充 4K JPG 与 PNG 无损的选用提示。"
+  ],
+  "nav": "theme",
+  "costCny": 11.76,
+  "costDetail": {
+    "usd": 1.76,
+    "rate": 6.67,
+    "turns": 28,
+    "inputTokens": 151826,
+    "cacheReadTokens": 2503588,
+    "outputTokens": 37145,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 11.76
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-13T01:47:28.000Z",
+    "untilIso": "2026-12-13T01:58:24.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "266e5c1e-9bd6-4d29-9cdb-eb56e6b931dd",
+        "sinceIso": "2026-12-13T01:47:28.000Z",
+        "untilIso": "2026-12-13T01:58:24.000Z"
+      }
+    ]
+  },
+  "commit": "513900a52926f7113c72ac958cc19c6353e79ad5",
+  "watermarkIso": "2026-12-13T01:58:32.545Z"
+}

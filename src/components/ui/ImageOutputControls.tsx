@@ -159,6 +159,11 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
               { value: "webp", label: "WebP" },
             ]}
           />
+          {settings.outputFormat === "jpg" && (
+            <p className="text-[11px] leading-relaxed text-[var(--kada-text-secondary)]">
+              最高画质 JPG 导出（纯色背景成片体积较小属正常）；需零压缩放大精修可选 PNG 无损。
+            </p>
+          )}
         </div>
       )}
     </div>

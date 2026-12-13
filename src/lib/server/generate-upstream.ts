@@ -8,7 +8,14 @@ export class UpstreamTimeoutError extends Error {
 export type UpstreamEndpointKind = "images" | "chat";
 
 export type UpstreamAttemptResult =
-  | { ok: true; resultUrl: string; attempts?: number; endpoint?: UpstreamEndpointKind }
+  | {
+      ok: true;
+      resultUrl: string;
+      imageBuffer?: Buffer;
+      imageMime?: string;
+      attempts?: number;
+      endpoint?: UpstreamEndpointKind;
+    }
   | {
       ok: false;
       status: number;

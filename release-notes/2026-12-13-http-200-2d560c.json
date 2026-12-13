@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-13",
+  "time": "21:10",
+  "title": "修复自由创作文字改图批量生成报 HTTP 200 失败问题",
+  "items": [
+    "优化 4K 超清批量生图的结果传输方式，大幅降低大图回传时的解析与中断风险，避免正常出片被误判为「生图请求失败（HTTP 200）」",
+    "遇到网络波动、响应截断或页面需要刷新时，展示明确可读的真实原因，方便直接重试处理"
+  ],
+  "nav": "creative",
+  "costCny": 13.78,
+  "costDetail": {
+    "usd": 2.07,
+    "rate": 6.67,
+    "turns": 35,
+    "inputTokens": 147152,
+    "cacheReadTokens": 3351299,
+    "outputTokens": 41319,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 13.78
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-13T13:01:59.000Z",
+    "untilIso": "2026-12-13T13:10:04.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "a23df26f-aa99-4746-8477-b98488b2b0fc",
+        "sinceIso": "2026-12-13T13:01:59.000Z",
+        "untilIso": "2026-12-13T13:10:04.000Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 8 分钟 · 打包 2 项更新"
+  },
+  "commit": "d97a4965fb6f9c4cd631da41dd7e5b358434aa17",
+  "watermarkIso": "2026-12-13T13:10:13.576Z"
+}

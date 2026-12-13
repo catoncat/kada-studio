@@ -749,6 +749,25 @@ async function traverseEntry(entry: FileSystemEntry, out: File[]): Promise<void>
 }
 
 /**
+ * 判断 DragEvent 的 DataTransfer 是否包含外部文件拖拽（过滤页面内图片、文本或控件误拖）。
+ */
+export function isFileDragTransfer(
+  dataTransfer: DataTransfer | null | undefined
+): boolean {
+  if (!dataTransfer) return false;
+  if (dataTransfer.types && Array.from(dataTransfer.types).includes("Files")) {
+    return true;
+  }
+  if (
+    dataTransfer.items &&
+    Array.from(dataTransfer.items).some((item) => item.kind === "file")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * 从浏览器 Drag & Drop DataTransfer 中提取图片文件，支持多图与文件夹递归读取。
  */
 export async function collectImageFilesFromDataTransfer(
@@ -827,7 +846,7 @@ export function EmptyDropZone({
   };
 
   const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
-    if (disabled) return;
+    if (disabled || !isFileDragTransfer(e.dataTransfer)) return;
     e.preventDefault();
     e.stopPropagation();
     dragDepthRef.current += 1;
@@ -835,7 +854,7 @@ export function EmptyDropZone({
   };
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-    if (disabled) return;
+    if (disabled || !isFileDragTransfer(e.dataTransfer)) return;
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = "copy";
@@ -845,6 +864,12 @@ export function EmptyDropZone({
     if (disabled) return;
     e.preventDefault();
     e.stopPropagation();
+    const nextTarget = e.relatedTarget as Node | null;
+    if (!nextTarget || !e.currentTarget.contains(nextTarget)) {
+      dragDepthRef.current = 0;
+      setIsDragOver(false);
+      return;
+    }
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
     if (dragDepthRef.current === 0) {
       setIsDragOver(false);

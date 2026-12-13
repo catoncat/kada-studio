@@ -1216,6 +1216,7 @@ export function CompareCanvasTool({
                   <img
                     src={raw.dataUrl}
                     alt={raw.name}
+                    draggable={false}
                     className="h-full w-full object-cover"
                   />
                 </button>

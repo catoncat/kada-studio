@@ -55,6 +55,7 @@ import {
   EmptyDropZone,
   SegmentedControl,
   collectImageFilesFromDataTransfer,
+  isFileDragTransfer,
   type DccContextMenuEntry,
 } from "@/components/ui/dcc-primitives";
 import {
@@ -228,8 +229,41 @@ export function StudioReviewStage(
   const [savingToDir, setSavingToDir] = useState<boolean>(false);
   const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(null);
   const [stageDragOver, setStageDragOver] = useState<boolean>(false);
+  const stageDragDepthRef = useRef<number>(0);
   const stageRootRef = useRef<HTMLDivElement>(null);
   const modLabels = useModifierLabels();
+
+  const stageDropDisabled =
+    canvasToolMode === "face-restore" ||
+    canvasToolMode === "inpaint" ||
+    canvasToolMode === "crop";
+
+  const clearStageDragOver = useCallback(() => {
+    stageDragDepthRef.current = 0;
+    setStageDragOver(false);
+  }, []);
+
+  useEffect(() => {
+    if (!stageDragOver) return;
+    const handleReset = () => clearStageDragOver();
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        clearStageDragOver();
+      }
+    };
+    window.addEventListener("drop", handleReset, true);
+    window.addEventListener("dragend", handleReset, true);
+    window.addEventListener("blur", handleReset);
+    window.addEventListener("pointerdown", handleReset, true);
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      window.removeEventListener("drop", handleReset, true);
+      window.removeEventListener("dragend", handleReset, true);
+      window.removeEventListener("blur", handleReset);
+      window.removeEventListener("pointerdown", handleReset, true);
+      window.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [stageDragOver, clearStageDragOver]);
 
   const importInputRef = useRef<HTMLInputElement>(null);
   const compareBaseInputRef = useRef<HTMLInputElement>(null);
@@ -1588,42 +1622,42 @@ export function StudioReviewStage(
       {/* 2. Main Stage Body */}
       <div
         onDragEnter={(e) => {
-          if (
-            canvasToolMode === "face-restore" ||
-            canvasToolMode === "inpaint" ||
-            canvasToolMode === "crop"
-          ) {
+          if (stageDropDisabled || !isFileDragTransfer(e.dataTransfer)) {
             return;
           }
           e.preventDefault();
-          setStageDragOver(true);
+          stageDragDepthRef.current += 1;
+          if (deliverables.length > 0) {
+            setStageDragOver(true);
+          }
         }}
         onDragOver={(e) => {
-          if (
-            canvasToolMode === "face-restore" ||
-            canvasToolMode === "inpaint" ||
-            canvasToolMode === "crop"
-          ) {
+          if (stageDropDisabled || !isFileDragTransfer(e.dataTransfer)) {
             return;
           }
           e.preventDefault();
           e.dataTransfer.dropEffect = "copy";
-        }}
-        onDragLeave={(e) => {
-          if (e.currentTarget === e.target) {
-            setStageDragOver(false);
+          if (deliverables.length > 0 && !stageDragOver) {
+            setStageDragOver(true);
           }
         }}
+        onDragLeave={(e) => {
+          const nextTarget = e.relatedTarget as Node | null;
+          if (nextTarget && e.currentTarget.contains(nextTarget)) {
+            stageDragDepthRef.current = Math.max(
+              0,
+              stageDragDepthRef.current - 1
+            );
+            return;
+          }
+          clearStageDragOver();
+        }}
         onDrop={async (e) => {
-          if (
-            canvasToolMode === "face-restore" ||
-            canvasToolMode === "inpaint" ||
-            canvasToolMode === "crop"
-          ) {
+          clearStageDragOver();
+          if (stageDropDisabled || !isFileDragTransfer(e.dataTransfer)) {
             return;
           }
           e.preventDefault();
-          setStageDragOver(false);
           const files = await collectImageFilesFromDataTransfer(e.dataTransfer);
           if (files.length > 0) {
             if (
@@ -1639,7 +1673,7 @@ export function StudioReviewStage(
         }}
         className="relative flex flex-1 min-h-0 flex-col overflow-hidden"
       >
-        {stageDragOver && deliverables.length > 0 && (
+        {stageDragOver && !stageDropDisabled && deliverables.length > 0 && (
           <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-[2px] border border-dashed border-[#C89352] bg-[#131315]/80 text-[12px] font-medium text-[#F0D0A8]">
             {canvasViewMode === "loupe" && canvasToolMode === "compare"
               ? "松开鼠标：设为当前对比底图"

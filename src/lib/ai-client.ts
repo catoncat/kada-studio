@@ -1,6 +1,10 @@
 import { type KadaSettings, type ManagedModelOption } from "@/types/kada";
 import { sessionFetch } from "@/lib/authenticated-fetch";
-import { promoteImageUrlToObjectUrl, releaseCanvas } from "@/lib/image-memory";
+import {
+  promoteImageUrlToObjectUrl,
+  registerManagedBlob,
+  releaseCanvas,
+} from "@/lib/image-memory";
 import {
   buildAgentLocalFallback,
   type CompileAgentRequest,
@@ -343,6 +347,29 @@ async function prepareReferences(
   return refs;
 }
 
+function decodeSafeHeaderValue(raw: string | null): string {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(raw).trim();
+  } catch {
+    return raw.trim();
+  }
+}
+
+function extractReadablePayloadError(data: unknown): string {
+  if (!data || typeof data !== "object") return "";
+  const rec = data as Record<string, unknown>;
+  for (const key of ["error", "message", "detail"] as const) {
+    const val = rec[key];
+    if (typeof val === "string" && val.trim()) return val.trim();
+    if (val && typeof val === "object" && typeof (val as { message?: unknown }).message === "string") {
+      const nested = (val as { message: string }).message.trim();
+      if (nested) return nested;
+    }
+  }
+  return "";
+}
+
 export async function executeKadaGenerate(
   params: KadaGenerateParams,
   settings: KadaSettings
@@ -377,34 +404,144 @@ export async function executeKadaGenerate(
     );
     const response = await sessionFetch("/api/proxy/generate", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "image/*, application/json",
+      },
       signal,
       body: JSON.stringify({
         ...input, sourceDataUrl, referenceDataUrl: undefined, referenceDataUrls,
         modelId, ratio, size, resolution: input.resolution || settings.resolution,
       }),
     });
-    const data = await response.json().catch(() => null);
+    const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+
+    if (response.ok && contentType.startsWith("image/")) {
+      let blob: Blob;
+      try {
+        blob = await response.blob();
+      } catch (readErr) {
+        if (isAbortError(readErr, signal)) throw readErr;
+        return {
+          ...defaults,
+          success: false,
+          elapsedMs: Date.now() - startedAt,
+          resultUrl: "",
+          error: "生图结果接收中断（网络波动或服务刚更新），请重试",
+        };
+      }
+      const hasContentEncoding = Boolean(response.headers.get("content-encoding")?.trim());
+      const declaredImageBytes = Number(response.headers.get("x-kada-image-bytes") || "0");
+      const contentLengthBytes = !hasContentEncoding
+        ? Number(response.headers.get("content-length") || "0")
+        : 0;
+      const expectedLength =
+        Number.isFinite(declaredImageBytes) && declaredImageBytes > 0
+          ? declaredImageBytes
+          : Number.isFinite(contentLengthBytes) && contentLengthBytes > 0
+            ? contentLengthBytes
+            : 0;
+      if (expectedLength > 0 && blob.size !== expectedLength) {
+        return {
+          ...defaults,
+          success: false,
+          elapsedMs: Date.now() - startedAt,
+          resultUrl: "",
+          error: "生图结果下载不完整，请重试",
+        };
+      }
+      if (blob.size === 0) {
+        return {
+          ...defaults,
+          success: false,
+          elapsedMs: Date.now() - startedAt,
+          resultUrl: "",
+          error: "生图服务返回空图片数据，请重试",
+        };
+      }
+      const typedBlob = blob.type ? blob : new Blob([blob], { type: contentType });
+      const managedResultUrl = registerManagedBlob(typedBlob) || (await blobToDataUrl(typedBlob));
+      const responseModel = decodeSafeHeaderValue(response.headers.get("x-kada-model")) || modelId;
+      const responsePrompt =
+        decodeSafeHeaderValue(response.headers.get("x-kada-final-prompt")) || defaults.finalPrompt;
+      return {
+        ...defaults,
+        success: true,
+        elapsedMs: Date.now() - startedAt,
+        resultUrl: managedResultUrl,
+        model: responseModel,
+        finalPrompt: responsePrompt,
+      };
+    }
+
+    let rawText = "";
+    try {
+      rawText = await response.text();
+    } catch (readErr) {
+      if (isAbortError(readErr, signal)) throw readErr;
+      return {
+        ...defaults,
+        success: false,
+        elapsedMs: Date.now() - startedAt,
+        resultUrl: "",
+        error: "生图响应接收中断（网络波动或服务刚更新），请重试",
+      };
+    }
+    let data: Record<string, unknown> | null = null;
+    if (rawText.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(rawText);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          data = parsed as Record<string, unknown>;
+        }
+      } catch {
+        data = null;
+      }
+    }
     const elapsedMs = Date.now() - startedAt;
-    if (response.ok && data?.success && data.resultUrl) {
+    if (
+      response.ok &&
+      data?.success === true &&
+      typeof data.resultUrl === "string" &&
+      data.resultUrl.trim()
+    ) {
       const managedResultUrl = promoteImageUrlToObjectUrl(data.resultUrl);
       return {
         ...defaults, success: true, elapsedMs, resultUrl: managedResultUrl,
-        model: data.model || modelId, finalPrompt: data.finalPrompt || defaults.finalPrompt,
+        model: (typeof data.model === "string" && data.model) || modelId,
+        finalPrompt: (typeof data.finalPrompt === "string" && data.finalPrompt) || defaults.finalPrompt,
       };
     }
     const requestId =
       (typeof data?.requestId === "string" && data.requestId.trim()) ||
       response.headers.get("x-request-id")?.trim() ||
       "";
-    const baseError = data?.error || `生图请求失败（HTTP ${response.status}）`;
+    const payloadError = extractReadablePayloadError(data);
+    let baseError = payloadError;
+    if (!baseError) {
+      if (response.ok) {
+        if (!rawText.trim()) {
+          baseError = "生图服务返回空响应，请稍后重试";
+        } else if (!data) {
+          baseError =
+            contentType.includes("text/html") || /<!doctype|<html|<head|<body/i.test(rawText)
+              ? "生图接口返回了异常页面内容，请刷新页面后重试"
+              : "生图响应内容不完整或解析失败（可能因网络中断或服务更新），请重试";
+        } else {
+          baseError = "生图响应缺少成片数据，请重试";
+        }
+      } else {
+        baseError = `生图请求失败（HTTP ${response.status}）`;
+      }
+    }
     const fullError =
       requestId && !baseError.includes(requestId)
         ? `${baseError}（追踪号：${requestId}）`
         : baseError;
     return {
       ...defaults, success: false, elapsedMs, resultUrl: "",
-      code: data?.code, error: fullError,
+      code: typeof data?.code === "string" ? data.code : undefined,
+      error: fullError,
     };
   } catch (error) {
     const aborted = isAbortError(error, signal);

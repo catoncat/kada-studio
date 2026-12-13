@@ -77,18 +77,36 @@ function resolveEffectiveGenerationMode(
   return effectiveMode;
 }
 
-function validateOutput(resultUrl: string, requestedSize?: string) {
-  const data = /^data:image\/[a-zA-Z0-9+.-]+;base64,([\s\S]+)$/.exec(resultUrl)?.[1];
-  if (!data) throw new ImageOutputError("上游没有返回可读取的图片");
+function validateOutput(resultUrl: string, requestedSize?: string): { buffer: Buffer; mime: string } {
+  const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([\s\S]+)$/.exec(resultUrl);
+  if (!match) throw new ImageOutputError("上游没有返回可读取的图片");
+  const rawMime = match[1].toLowerCase();
+  const mime = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
+  const buffer = Buffer.from(match[2], "base64");
   let dimensions: ReturnType<typeof imageSize>;
   try {
-    dimensions = imageSize(Buffer.from(data, "base64"));
+    dimensions = imageSize(buffer);
   } catch {
     throw new ImageOutputError("无法读取上游图片的像素尺寸");
   }
   if (requestedSize && `${dimensions.width}x${dimensions.height}` !== requestedSize) {
     throw new ImageOutputError(`所选尺寸为 ${requestedSize}，上游实际返回 ${dimensions.width}x${dimensions.height}，未将该图存为成片。`);
   }
+  return { buffer, mime };
+}
+
+function encodeSafeHeaderValue(value: string, maxEncodedBytes = 4096): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  const encoded = encodeURIComponent(trimmed);
+  if (encoded.length <= maxEncodedBytes) return encoded;
+  let cut = Math.min(trimmed.length, Math.floor(maxEncodedBytes / 3));
+  let result = encodeURIComponent(trimmed.slice(0, cut));
+  while (result.length > maxEncodedBytes && cut > 0) {
+    cut = Math.max(0, cut - 64);
+    result = encodeURIComponent(trimmed.slice(0, cut));
+  }
+  return result;
 }
 
 function resolveOutput(
@@ -291,9 +309,15 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
         };
       }
       const resultUrl = await inlineRemoteImageAsDataUrl(extracted, signal);
-      validateOutput(resultUrl, compileInput.size);
+      const validated = validateOutput(resultUrl, compileInput.size);
       meter.complete(1);
-      return { ok: true, resultUrl, endpoint: "images" };
+      return {
+        ok: true,
+        resultUrl,
+        imageBuffer: validated.buffer,
+        imageMime: validated.mime,
+        endpoint: "images",
+      };
     });
   } catch (error) {
     if (didTimeout() && !reqSignal.aborted) {
@@ -368,9 +392,15 @@ async function callChatCompletionsUpstream(options: ImageCall): Promise<Upstream
         };
       }
       const resultUrl = await inlineRemoteImageAsDataUrl(extracted, signal);
-      validateOutput(resultUrl, compileInput.size);
+      const validated = validateOutput(resultUrl, compileInput.size);
       meter.complete(1);
-      return { ok: true, resultUrl, endpoint: "chat" };
+      return {
+        ok: true,
+        resultUrl,
+        imageBuffer: validated.buffer,
+        imageMime: validated.mime,
+        endpoint: "chat",
+      };
     });
   } catch (error) {
     if (didTimeout() && !reqSignal.aborted) {
@@ -512,12 +542,34 @@ export async function POST(req: NextRequest) {
       return apiError(formatted.userMessage, formatted.httpStatus, requestId);
     }
 
-    return NextResponse.json({
-      success: true,
-      resultUrl: attempt.resultUrl,
-      model: model.modelId,
-      finalPrompt: compiled.finalPrompt,
-    });
+    const acceptsBinaryImage = (req.headers.get("accept") || "").toLowerCase().includes("image/*");
+    if (acceptsBinaryImage && attempt.imageBuffer && attempt.imageMime) {
+      const headers = new Headers({
+        "Content-Type": attempt.imageMime,
+        "Content-Length": String(attempt.imageBuffer.byteLength),
+        "Cache-Control": "no-store",
+        "X-Kada-Image-Bytes": String(attempt.imageBuffer.byteLength),
+        "X-Kada-Model": encodeSafeHeaderValue(model.modelId, 512),
+      });
+      const encodedPrompt = encodeSafeHeaderValue(compiled.finalPrompt, 4096);
+      if (encodedPrompt) {
+        headers.set("X-Kada-Final-Prompt", encodedPrompt);
+      }
+      return new NextResponse(new Uint8Array(attempt.imageBuffer), {
+        status: 200,
+        headers,
+      });
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        resultUrl: attempt.resultUrl,
+        model: model.modelId,
+        finalPrompt: compiled.finalPrompt,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     if (req.signal.aborted) {
       return NextResponse.json({ success: false, code: "ABORTED", error: "生图请求已取消" }, { status: 499 });

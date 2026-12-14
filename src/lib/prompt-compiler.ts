@@ -1,5 +1,7 @@
 import {
   MODEL_ALIAS_MAP,
+  type AgentBatchStrategy,
+  type AgentConflictRule,
   type AgentHistoryMessage,
   type AgentPromptStyle,
   type AgentWorkspaceSummary,
@@ -64,6 +66,8 @@ export interface CompileAgentRequest {
   currentPrompt?: string;
   history?: AgentHistoryMessage[];
   promptStyle?: AgentPromptStyle;
+  batchStrategy?: AgentBatchStrategy;
+  conflictRule?: AgentConflictRule;
   workspaceSummary?: AgentWorkspaceSummary;
 }
 
@@ -769,15 +773,70 @@ function buildAgentWorkspaceContextBlock(
   return lines.join("\n");
 }
 
+const AGENT_BATCH_STRATEGY_TEXT: Record<AgentBatchStrategy, string> = {
+  unified:
+    "【批量策略：整组统一】以第一张原图建立统一的光影、色调与修图规则，整批保持一致的视觉风格。",
+  grouped:
+    "【批量策略：按组统一】先按景别、动作、机位与构图把原图分组；同组保持一致，组间按各自画面补充必要差异。",
+  "per-image":
+    "【批量策略：逐张适配】逐张识别每张原图的景别、姿势与构图差异，提示词要写成能适配每张原图的通用描述，不要写死某一张的细节。",
+};
+
+const AGENT_CONFLICT_RULE_TEXT: Record<AgentConflictRule, string> = {
+  "protect-original":
+    "【冲突规则：原图优先】原图与参考图要求冲突时，以原图的人物身份、构图与姿势为准，参考图只提供光影、色调与氛围。",
+  "reference-first":
+    "【冲突规则：参考图优先】原图与参考图要求冲突时，除人物身份与五官外，其余以参考图为准。",
+  blend:
+    "【冲突规则：融合】原图与参考图要求冲突时，人物身份以原图为准，其余做折中融合，并在 response 里说明取舍。",
+};
+
+export function buildAgentBatchAndConflictBlock(options: {
+  batchStrategy?: string;
+  conflictRule?: string;
+  origCount: number;
+  refCount: number;
+}): string {
+  const { batchStrategy, conflictRule, origCount, refCount } = options;
+  const parts: string[] = [];
+
+  if (
+    origCount > 1 &&
+    batchStrategy &&
+    Object.prototype.hasOwnProperty.call(AGENT_BATCH_STRATEGY_TEXT, batchStrategy)
+  ) {
+    parts.push(AGENT_BATCH_STRATEGY_TEXT[batchStrategy as AgentBatchStrategy]);
+  }
+
+  if (
+    refCount > 0 &&
+    conflictRule &&
+    Object.prototype.hasOwnProperty.call(AGENT_CONFLICT_RULE_TEXT, conflictRule)
+  ) {
+    parts.push(AGENT_CONFLICT_RULE_TEXT[conflictRule as AgentConflictRule]);
+  }
+
+  return parts.join("\n");
+}
+
 function buildAgentSystemPrompt(options: {
   isBatchRefAnalyze: boolean;
   promptStyle: AgentPromptStyle;
+  batchStrategy?: AgentBatchStrategy;
+  conflictRule?: AgentConflictRule;
   workspaceSummary?: AgentWorkspaceSummary;
   origCount: number;
   refCount: number;
 }): string {
-  const { isBatchRefAnalyze, promptStyle, workspaceSummary, origCount, refCount } =
-    options;
+  const {
+    isBatchRefAnalyze,
+    promptStyle,
+    batchStrategy,
+    conflictRule,
+    workspaceSummary,
+    origCount,
+    refCount,
+  } = options;
 
   if (isBatchRefAnalyze) {
     return [
@@ -792,9 +851,17 @@ function buildAgentSystemPrompt(options: {
     "你是 KADA Studio 资深商业摄影导演与多轮视觉提示词编译器（PromptCompiler Agent）。",
     buildAgentWorkspaceContextBlock(workspaceSummary, origCount, refCount),
     getAgentPromptStyleInstruction(promptStyle),
+    buildAgentBatchAndConflictBlock({
+      batchStrategy,
+      conflictRule,
+      origCount,
+      refCount,
+    }),
     "【多轮上下文记忆要求】若上方包含历史对话（history）或当前工作区提示词（currentPrompt），请准确承接已确定的画面主体、风格设定与既有约束，针对用户本轮的追问做精确增量修改，保留前序有效约束，不要丢失上下文。",
     '严格只返回一个合法 JSON 对象（不要输出额外闲聊文本）：{"response": "简明中文建议与本轮修改说明（1~3句）", "optimizedPrompt": "严格符合上述出词格式契约的完整中文生图提示词"}',
-  ].join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /**
@@ -811,6 +878,8 @@ export function compileAgentMessages(
     currentPrompt = "",
     history = [],
     promptStyle,
+    batchStrategy,
+    conflictRule,
     workspaceSummary,
   } = req;
 
@@ -865,6 +934,8 @@ export function compileAgentMessages(
   const systemPrompt = buildAgentSystemPrompt({
     isBatchRefAnalyze,
     promptStyle: effectivePromptStyle,
+    batchStrategy,
+    conflictRule,
     workspaceSummary,
     origCount: attachedOriginals.length,
     refCount: attachedRefs.length,

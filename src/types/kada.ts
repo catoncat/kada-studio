@@ -80,6 +80,9 @@ export type ReferenceMode =
 
 export type AgentPromptStyle = "multi-image" | "instruction" | "description";
 
+export type AgentBatchStrategy = "unified" | "grouped" | "per-image";
+export type AgentConflictRule = "protect-original" | "reference-first" | "blend";
+
 export interface WorkspaceDescriptor {
   id: WorkspaceId;
   label: string;

@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type {
+  AgentBatchStrategy,
+  AgentConflictRule,
   AgentHistoryMessage,
   AgentPromptStyle,
   AgentWorkspaceSummary,
@@ -102,6 +104,11 @@ export function AgentDirectorDrawer({
   onApplyPrompt,
 }: AgentDirectorDrawerProps): React.JSX.Element | null {
   const [styleOverride, setStyleOverride] = useState<AgentPromptStyle | null>(
+    null
+  );
+  const [batchStrategy, setBatchStrategy] =
+    useState<AgentBatchStrategy | null>(null);
+  const [conflictRule, setConflictRule] = useState<AgentConflictRule | null>(
     null
   );
   const [includeOriginals, setIncludeOriginals] = useState<boolean>(true);
@@ -300,6 +307,8 @@ export function AgentDirectorDrawer({
           currentPrompt,
           history: historyPayload,
           promptStyle: effectiveStyle,
+          ...(batchStrategy ? { batchStrategy } : {}),
+          ...(conflictRule ? { conflictRule } : {}),
           workspaceSummary,
           signal: controller.signal,
         }
@@ -413,6 +422,44 @@ export function AgentDirectorDrawer({
         <div className="truncate text-[10px] text-[#7E7E86]">
           {STYLE_HINTS[effectiveStyle]}
         </div>
+        {attachmentPlan.attachedOriginals.length > 1 && (
+          <div className="space-y-1 pt-1">
+            <div className="text-[10px] text-[#8E8E96]">批量策略</div>
+            <SegmentedControl<"auto" | AgentBatchStrategy>
+              size="xs"
+              fullWidth
+              value={batchStrategy ?? "auto"}
+              onChange={(val) =>
+                setBatchStrategy(val === "auto" ? null : val)
+              }
+              options={[
+                { value: "auto", label: "自动" },
+                { value: "unified", label: "整组统一" },
+                { value: "grouped", label: "按组统一" },
+                { value: "per-image", label: "逐张适配" },
+              ]}
+            />
+          </div>
+        )}
+        {attachmentPlan.attachedRefs.length > 0 && (
+          <div className="space-y-1 pt-1">
+            <div className="text-[10px] text-[#8E8E96]">冲突时</div>
+            <SegmentedControl<"auto" | AgentConflictRule>
+              size="xs"
+              fullWidth
+              value={conflictRule ?? "auto"}
+              onChange={(val) =>
+                setConflictRule(val === "auto" ? null : val)
+              }
+              options={[
+                { value: "auto", label: "自动" },
+                { value: "protect-original", label: "原图优先" },
+                { value: "reference-first", label: "参考图优先" },
+                { value: "blend", label: "融合" },
+              ]}
+            />
+          </div>
+        )}
       </div>
 
       {/* Context Image Attachment Bar */}

@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-14",
+  "time": "16:48",
+  "title": "AI 导演台支持批量策略与冲突规则",
+  "items": [
+    "AI 导演台推演多张原图时，可以选择整组统一、按组统一或逐张适配；原图和参考图要求冲突时，可以指定原图优先、参考图优先或融合"
+  ],
+  "nav": "creative",
+  "costDetail": {
+    "claimedSessions": []
+  },
+  "commit": "559fa6ac695cdea59430ddbdffa6fa62237f696a",
+  "watermarkIso": "2026-12-14T08:48:06.125Z"
+}

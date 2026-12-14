@@ -293,6 +293,7 @@ export function compileCameraPrompt(
     `专业商业摄影机位：${az.full}，${el.full}`,
     `${framingMeta.promptDesc}，采用${focalMeta.promptDesc}`,
     "真实光学镜头景深与自然高动态范围影调",
+    "保持原图人物身份、五官、服装与动作不变，只调整机位、透视、景别和镜头语言；人物比例准确、透视自然，避免肢体变形、脸部变化、背景错位和过度广角畸变",
   ].join("；") + "。";
 
   return { chipLabel, promptClause };

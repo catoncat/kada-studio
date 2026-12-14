@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-14",
+  "time": "16:43",
+  "title": "3D 机位调整时保持人物不变形",
+  "items": [
+    "用 3D 光学机位器换角度、换焦段时，会同时要求保持人物五官与身材比例不变，减少换机位后脸变样、广角拉伸变形的情况"
+  ],
+  "nav": "creative",
+  "costDetail": {
+    "claimedSessions": []
+  },
+  "commit": "b8f4c5bb18151bb1bd8992271b8ca6fc917f8a94",
+  "watermarkIso": "2026-12-14T08:43:38.365Z"
+}

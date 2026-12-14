@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-14",
+  "time": "14:46",
+  "title": "多模型提示词写法自动适配（Nano Banana 预备）",
+  "items": [
+    "管理员在「模型接入」中添加 Gemini 系（Nano Banana）生图模型后，系统会自动改用「第1张图/第2张图」逐图分工的提示词写法，人物身份与场景职责更清晰；GPT 系模型保持原有的自然语言编辑指令，出图行为不变"
+  ],
+  "nav": "creative",
+  "costDetail": {
+    "claimedSessions": []
+  },
+  "commit": "50d4dfa294021322816552deecd47d9c906123c0",
+  "watermarkIso": "2026-12-14T06:46:43.444Z"
+}

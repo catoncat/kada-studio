@@ -130,6 +130,35 @@ export function isOpenAiImagesModel(modelId?: string): boolean {
   );
 }
 
+export type ImagePromptFamily = "gpt-image" | "nano-banana" | "midjourney";
+
+/**
+ * 按目标生图模型解析提示词写法家族。
+ *
+ * 上游「图镜」把「自然语言编辑指令」与「编号式多图分工」分开写，我们沿用同一分层：
+ * - gpt-image / dall-e：自然语言编辑指令 + 明确修改边界（现有条款已满足，不额外追加）
+ * - nano-banana / gemini：保留图片编号并逐图写明分工（预备分支，接入 Gemini 系模型即生效）
+ * - midjourney：只输出紧凑的最终画面描述，不写修图步骤词
+ */
+export function resolveImagePromptFamily(modelId?: string): ImagePromptFamily {
+  const id = (modelId || "").trim().toLowerCase();
+  if (/midjourney|(?:^|[-_/])mj(?:[-_/]|$)/.test(id)) return "midjourney";
+  if (/nano-?banana|gemini|imagen/.test(id)) return "nano-banana";
+  return "gpt-image";
+}
+
+export function buildImagePromptFamilyDirective(modelId?: string): string {
+  switch (resolveImagePromptFamily(modelId)) {
+    case "nano-banana":
+      return "【多图编号分工】用「第1张图」「第2张图」逐图指代，并写明每张图各自承担的角色与分工（哪张提供人物身份、哪张提供场景/光线/风格/元素），全程保留编号引用，不要使用 @ 占位符。";
+    case "midjourney":
+      return "【紧凑画面描述】只输出最终画面的紧凑描述，不出现「保持原图不变」「参考图中的」「替换为」等修图步骤词，也不使用图片编号指代。";
+    case "gpt-image":
+    default:
+      return "";
+  }
+}
+
 export function shouldRerouteChatErrorToImagesApi(
   status: number,
   errorText: string
@@ -607,6 +636,11 @@ export function compileGenerationMessages(
         instructionParts.push(buildColorConsistencyGuardrail());
       }
     }
+  }
+
+  const promptFamilyDirective = buildImagePromptFamilyDirective(model);
+  if (promptFamilyDirective) {
+    instructionParts.push(promptFamilyDirective);
   }
 
   if (mode !== "region-crop-edit") {

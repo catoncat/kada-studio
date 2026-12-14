@@ -17,7 +17,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
@@ -144,6 +144,7 @@ async function diffSnapshots(before, after) {
   if (!added.length && !removed.length) {
     console.log(`\n提示词模板没有变化（bundle hash 未变，或只改了非提示词代码）。`);
   }
+  return { added, removed };
 }
 
 async function latestSnapshots(n) {
@@ -155,6 +156,7 @@ async function latestSnapshots(n) {
 
 async function main() {
   const args = process.argv.slice(2);
+  const pruneUnchanged = args.includes("--prune-unchanged");
 
   if (args[0] === "--diff") {
     const paths = args.slice(1).filter((a) => !a.startsWith("--"));
@@ -180,6 +182,22 @@ async function main() {
       `${snapshot.promptCount} 条提示词模板`,
   );
   console.log(`快照：${path.relative(process.cwd(), file)}`);
+
+  if (pruneUnchanged) {
+    const targets = await latestSnapshots(2);
+    if (targets.length >= 2) {
+      const before = JSON.parse(await readFile(targets.at(-2), "utf8"));
+      const { added, removed } = await diffSnapshots(before, snapshot);
+      if (added.length === 0 && removed.length === 0) {
+        await unlink(file);
+        console.log("无变化，已删除本次快照");
+        process.exit(0);
+      }
+      process.exit(10);
+    }
+    process.exit(0);
+  }
+
   console.log(`下次对比：node scripts/tujing-snapshot.mjs --diff`);
 }
 

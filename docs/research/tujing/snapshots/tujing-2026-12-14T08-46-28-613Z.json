@@ -1,0 +1,1534 @@
+{
+  "capturedAt": "2026-12-14T08:46:28.613Z",
+  "base": "https://www.xzbfs.top",
+  "chunkCount": 49,
+  "failedChunks": 0,
+  "promptCount": 305,
+  "prompts": [
+    {
+      "hash": "005acbc4b1c5",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只优化环境、空间层次、人物与地面的接触关系，其他内容保持不变。"
+    },
+    {
+      "hash": "00ac966b1234",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ");return ev(eb({},e),{tasks:e.tasks.filter(e=>!r.has(e.id)),sources:a})}),R.oR.success(`已将 ${t.length} 张重新放回待生成队列，点击“统一生成”即可重跑`)},rX=(e,t)=>{!rP&&(rB(r=>ev(eb({},r),{sources:(0,eg.hD)(r.sources,e,t)})),eL(t=>new Set([...t].filter(t=>!e.has(t)))),t&&e5([]))},rQ=(e,t)=>{if(rP)return;let r=V.current.sources.filter(r=>r.themes.length>0&&("
+    },
+    {
+      "hash": "03323b734d4d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只取消选中照片里这个主题的此项方案，其他主题和方案保留。"
+    },
+    {
+      "hash": "08fbd0205f50",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",t.name),await xv(t);let r=await xL(t);return 0===r&&q.oR.success(`已创建本地工作区: ${t.name}，图片会自动同步并保留在电脑中`,{duration:5e3}),!0}catch(e){return(null==e?void 0:e.name)!=="
+    },
+    {
+      "hash": "0949c316ee5d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只参考参考图的色彩、影调、光线和整体氛围，不改变主体人物身份、服装、姿势和构图。让最终画面拥有统一的色温、明暗层次、主光方向、光质和空气感。"
+    },
+    {
+      "hash": "09b1ae8af6ad",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "分别指定每张参考图负责的服装、姿势、场景或光线。"
+    },
+    {
+      "hash": "0b68c7e2dd8d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "生成一个创意候选版本：保留人物保护边界和参考图核心审美，但允许场景布局、镜头距离与叙事细节有更明显变化。"
+    },
+    {
+      "hash": "0bbe84aee6fe",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",rC>0&&`其中 ${rC} 张已锁定照片会同时解锁。`,"
+    },
+    {
+      "hash": "0c4c88483798",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "生成时间会受模型排队和网络状况影响。提交后可在“我的生成”查看进度，请勿重复提交；图片生成后，请核对结果区的保存状态。"
+    },
+    {
+      "hash": "0c5c33ba84ac",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "助手会根据目标模型调整图片编号、编辑指令和提示词表达方式。"
+    },
+    {
+      "hash": "10bca37b84ad",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "主题生成使用各方案的隐藏提示词；基础提示词继续用于原有参考图生成流程。"
+    },
+    {
+      "hash": "11eb7b76d19a",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": ":iI?`选择原图 ${t+1}`:`查看原图 ${t+1} 对应的生成结果`,className:"
+    },
+    {
+      "hash": "149d6c85c558",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",onClick:()=>{X.length&&window.confirm(`确定清空当前 ${X.length} 张原图和结果吗？`)&&(X.forEach(e=>URL.revokeObjectURL(e.preview)),c.current=[],Q([]))},disabled:eo,className:"
+    },
+    {
+      "hash": "15d65b070fed",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "避免身份漂移、双人脸、参考图人物残留、五官错位、侧脸崩坏、肢体扭曲、多余手指、服装错配、边缘光晕、文字、水印、拼贴感、对比图、步骤图、九宫格和边框。"
+    },
+    {
+      "hash": "1642c0e9b709",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "人物来源只保留身份和儿童比例；画面模板负责最终妆造与构图。"
+    },
+    {
+      "hash": "1696c0e97fda",
+      "chunk": "2031-1f121a7b4dca6a14.js",
+      "text": "任务已完成，图片结果暂未回填，请到“我的生成”查看，请勿重复提交"
+    },
+    {
+      "hash": "17339bfbb9eb",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "多张参考图负责同一属性且内容冲突时，按参考图编号从小到大决定优先级。"
+    },
+    {
+      "hash": "17748ad12036",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "当前支持多张原图共用方案；开启后改为按拍摄顺序逐张配对场景。"
+    },
+    {
+      "hash": "17cac55cc0a5",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "(?<!避免)(?<!不要)(?<!禁止)(?<!防止)(?<!严禁)换脸|替换.*(?:脸|五官|身份)|参考.*(?:脸|五官|身份)"
+    },
+    {
+      "hash": "18408592d617",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "!==u||/使用参考图中的环境|参考图.*(?:唯一场景底板|唯一.*场景)|直接沿用参考图.*(?:环境|场景)/.test(a)||l({id:"
+    },
+    {
+      "hash": "1ecce1f0dad2",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "复刻图B的服装款式、颜色、材质与配饰，以及主光方向、光质、色温、亮度、光比、接触阴影、反射光和轮廓光；不得继承图B人物的脸部身份、五官结构、肤色或其他个人身份特征。"
+    },
+    {
+      "hash": "1ece76f8b9df",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "用人物来源中的同一个人物，完整替换画面模板中的人物；保留人物身份、年龄和儿童身体比例，最终妆造、服装、姿势、构图、光线与色彩严格跟随模板。"
+    },
+    {
+      "hash": "1f294ccf2722",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "预设图片上传频率受限，请稍后再点保存；当前编辑内容仍保留"
+    },
+    {
+      "hash": "2180b17871da",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只进行真实皮肤精修：严格保留人物身份、脸型、五官比例、表情和年龄特征；清理临时性痘印、局部泛红、明显油光和脏点，均匀但不抹平肤色，保留毛孔、细纹、绒毛、皮肤起伏和自然红润。统一面部、颈部、肩部和手部肤色，避免塑料皮、蜡像感、过度磨皮、假白和锐化光晕。"
+    },
+    {
+      "hash": "21e32e32a015",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": ":`查看参考样片 ${t+1} 对应的生成结果`,className:"
+    },
+    {
+      "hash": "2291f8b95f81",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "告诉AI如何优化当前提示词，例如：“面部使用图2，其他属性不变”“光线更柔和”“负面约束只保留一句”"
+    },
+    {
+      "hash": "235f956dc967",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",fixInstruction:`重新识别参考图${n}的用途，并同步更新图片执行计划。`});if(r.includes("
+    },
+    {
+      "hash": "24bbf9915922",
+      "chunk": "94-e3559409a0d26c1b.js",
+      "text": "还没有本轮指定模型成功生成的图片，请等待完成或重试失败任务"
+    },
+    {
+      "hash": "24d764289dba",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "张图片。可以全部保留继续生成，或点选不需要的图片后删除；每组会至少保留一张。"
+    },
+    {
+      "hash": "2656099b4fdc",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "保持原图人物面部特征不变，应用参考图的皮肤质感、光线布置、色彩校正、整体氛围"
+    },
+    {
+      "hash": "26730d8ea4fb",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "生成一个平衡候选版本：保留当前核心仿图特征，同时提高人物与场景融合的自然度。"
+    },
+    {
+      "hash": "2721e15a507f",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",expectedCount:e.length,promptSnapshot:q,startedAt:new Date().toISOString()}),(0,L.Xo)(s,e.map((e,t)=>({idempotencyKey:`${s}:${t}`,position:t,file:e.file,fileName:e.file.name})));let l=0,n=0;try{let r=Array.from({length:Math.min(3,e.length)},async()=>{for(;l<e.length&&!a.signal.aborted;){let t=l;l+=1,await eS(e[t],s,a.signal)&&(n+=1)}});await Promise.all(r),t||k.oR.success(`高清重绘完成：成功 ${n} 张，失败 ${e.length-n} 张`),await ej()}finally{M.current=null,ed(!1),(0,_.xZ)(s)}},e$=async e=>{if(!e.result)return;let t=(0,O.Qb)("
+    },
+    {
+      "hash": "274b16f145e1",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===e).length,l=[`本轮 ${r} 个任务生成成功`,...a?[`${a} 个失败`]:[],...s?[`${s} 个仍在等待或核实结果`]:[],...e.skipped?[`${e.skipped} 个积分不足未提交`]:[],`耗时 ${e.elapsedSeconds} 秒`];return{id:`batch-image-run-${e.runId}`,tone:a||e.skipped?"
+    },
+    {
+      "hash": "2806fc248395",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "旗舰多模态能力，适合复杂多图理解和专业提示词编排"
+    },
+    {
+      "hash": "281a02e40492",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "Seedream 5 Pro 单次只生成 1 张图片，支持最多 10 张参考图"
+    },
+    {
+      "hash": "2a4de3034f20",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",a.some(e=>e.annotation)&&r?`当前主图是没有任何标注的干净原图；输入中的参考图${r}只是位置导航图。导航图中的彩色框、箭头、线条和圆形数字仅用于指出修改区域或目标位置，严禁复制到结果中。`:a.some(e=>e.annotation)?"
+    },
+    {
+      "hash": "2a84f546e130",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ";let s=t,n=a.map((e,t)=>{let r=e.referenceFile?` 仅参考输入中的参考图${++s}完成这个修改，不得把该参考图的其他内容带入画面。`:"
+    },
+    {
+      "hash": "2b0c4535835a",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只修改以上编号指向的对象或局部，其余人物、物体、背景、构图和光影保持不变。最终图片不得保留任何圆点、数字或标注痕迹。"
+    },
+    {
+      "hash": "2cfc9de23167",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "生成一次草稿后，会自动保存当时的图片、对话和设置。"
+    },
+    {
+      "hash": "2e7922a3f89a",
+      "chunk": "4627-863d488d61ccbdf1.js",
+      "text": "只描述这张图中核心主体的稳定外观特征，方便在视频中复现。包括外形、颜色、服饰或材质，忽略背景和动作。只输出一段不超过100字的中文描述，不要生成拍摄方案或负面提示词。"
+    },
+    {
+      "hash": "2f47223b04e0",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "AI 生成具有随机性，新结果可能与当前结果不同。"
+    },
+    {
+      "hash": "2fca3e0e4f00",
+      "chunk": "error-fa63a15f05f017b9.js",
+      "text": "网络连接中断或页面已更新，部分页面代码未能下载。请重新加载；本机草稿会保留。"
+    },
+    {
+      "hash": "30aa54b5bdc9",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===t?e:e.length>0?[e[0]]:[]}function n(e,t){let r=t.trim();return r?e.map(e=>({originalId:e.id,prompt:r})):[]}function i(e,t){if(e.length>a.maxOriginals)return`图境ai提示词助手一次最多分析 ${a.maxOriginals} 张原图，请分批处理。`;if(t.length>a.maxReferences)return`图境ai提示词助手一次最多使用 ${a.maxReferences} 张参考图。`;if(e.length+t.length>a.maxTotal)return`原图和参考图合计不能超过 ${a.maxTotal} 张，请减少图片后重试。`;let r=[...e,...t],s=r.find(e=>e.size>a.maxFileBytes);if(s)return`图片“${s.name||"
+    },
+    {
+      "hash": "3113f2185825",
+      "chunk": "layout-412f8ed9640ff124.js",
+      "text": "实际创作时点击“一键批量生成”，再确认报价；这里仅复习，不会提交生成。"
+    },
+    {
+      "hash": "33144752e7b9",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "单主题：每张照片只保留 1 个方案，分配后自动清空勾选"
+    },
+    {
+      "hash": "359de85172a0",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只优化色温、色相、饱和度和明暗层次，其他内容保持不变。"
+    },
+    {
+      "hash": "35fbc286d293",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "当前为仅预览模式，生成结果不会自动保存到本地文件夹。"
+    },
+    {
+      "hash": "361c733f1c79",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "已生成的图片可以正常使用。其余任务会继续核对，请勿重复提交。"
+    },
+    {
+      "hash": "36df036cd237",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "本机草稿保存失败，请保存预设或复制提示词后再离开"
+    },
+    {
+      "hash": "370f2ed3df31",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "原图会以半透明显示。直接拖动脸部对位置，滚轮调整人物大小。"
+    },
+    {
+      "hash": "3867a4845aa2",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ":`${il.length} 张参考图 → ${ta.length} 张原图（按顺序配对）`,"
+    },
+    {
+      "hash": "39835869a395",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "在不改变人物身份的前提下精修面部：严格锁定脸型、五官大小与间距、眼睛形状、鼻子结构、嘴唇轮廓、下颌线、眼神和表情；只改善局部肤色、黑眼圈、泪沟阴影和杂乱高光，不放大眼睛、不垫高鼻梁、不缩脸、不改变骨相，不生成陌生人脸。"
+    },
+    {
+      "hash": "399d0ae4ec71",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "}})[e],void(tm(e),th(!0),tr(t.tone),ts(t.light),tn(t.color),to(t.detail),tc(t.edge),e7(t.opacity),eH(`已应用“${t.label}”：只协调低频色彩与光影，保留原脸身份细节。`))},disabled:!eW||!t8,className:(0,B.cn)("
+    },
+    {
+      "hash": "39c1906a9c95",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "图片已写入刚才选择的文件夹。现在可以保留当前任务，或清理已保存的结果后继续处理剩余图片。"
+    },
+    {
+      "hash": "3e4664da6101",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic?`将并发分析 ${im.length} 组“原图＋参考图”，再写入每张参考图下方`:"
+    },
+    {
+      "hash": "3e498eb2fd51",
+      "chunk": "414-b91cc1d81d347f93.js",
+      "text": "===e.status?`生成失败，${(0,n.i)(e.points)} 积分已退回`:`本次实际扣除 ${(0,n.i)(e.points)} 积分`}function d(e,t){if(null===e||!(0,n.jD)(e)||!Number.isSafeInteger(t)||t<1)return null;let r=e*t;return(0,n.jD)(r)?(0,n.kO)(r):null}function f(e){window.dispatchEvent(new CustomEvent(a,{detail:e}))}async function p(e){if((e.headers.get("
+    },
+    {
+      "hash": "3f440f1b2e62",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只优化服装款式、材质、版型和配饰描述，其他内容保持不变。"
+    },
+    {
+      "hash": "3f6235193304",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "当前提示词表达方式与实际准备使用的出图模型不一致，部分图片编号或编辑指令可能失效。"
+    },
+    {
+      "hash": "41af5766db47",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "额度不足或任务异常时，联系管理员处理。刷新会保留学习进度。"
+    },
+    {
+      "hash": "42ebdd36a785",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "以图A人物为唯一主体，稳定保留其脸型、五官、发型、服装、配饰和人物辨识度；允许为适应新场景做轻微的光影与肢体细节调整，但不得改变人物身份。"
+    },
+    {
+      "hash": "43262ad2d16e",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "先选主题和参考方案；上传原图或联机接收，迁移光线与色彩，保留原图人物、构图和内容。"
+    },
+    {
+      "hash": "45d556c2f38e",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "参考图按当前顺序与原图 1 对 1 对应，可拖拽调整顺序"
+    },
+    {
+      "hash": "469c6cd86558",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic?im:al?[al]:[],n=await eO(t,e);if(r!==tg.current)return!1;if(n.length>0)return q.oR.error(`⚠️ 检测到${n.length}张图片已在参考图列表中，请勿重复上传！`),!1;q.oR.loading(`正在处理 ${t.length} 张原图，请勿重复拖入…`,{id:a,duration:1/0});let i=[];for(let e of t){try{let t=await pJ(e);(e.size/1024/1024).toFixed(2),(t.size/1024/1024).toFixed(2),i.push({id:`${Date.now()}-${Math.random()}`,file:t,preview:URL.createObjectURL(t),status:"
+    },
+    {
+      "hash": "47080e538824",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "当前由AI按你的描述自由判断。需要锁定原图、设置参考图权重或画笔选区时，请先选择上面的严格方式。"
+    },
+    {
+      "hash": "47268f1dfcbe",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "提示词允许迁移参考图人物身份或面部，但用户没有提出换脸、参考面部或改变五官。"
+    },
+    {
+      "hash": "473b6d04576e",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "使用图片或已有 MJ 任务生成视频，并控制运动强度与任务模式。"
+    },
+    {
+      "hash": "48cdc2429e11",
+      "chunk": "2031-1f121a7b4dca6a14.js",
+      "text": "===i){let e=(0,a.Z6)(t.transportCode);return[`系统返回：服务器连接生成服务${"
+    },
+    {
+      "hash": "49497ede8300",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "参考多张参考图中的服装、色彩、影调和光线氛围。服装图只参考款式、材质和搭配关系；色彩图只影响整体色彩体系；影调图决定明暗层次；光线图决定主光方向、光质和氛围。冲突处按真实摄影逻辑自然适配。"
+    },
+    {
+      "hash": "4a4b07c1f3b3",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "这些参考图分别负责服装、姿势、场景、光线中的哪些部分？"
+    },
+    {
+      "hash": "4aa23d601ca8",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "});if(!s.ok)throw Error(`可灵原图下载失败（HTTP ${s.status}），请打开原图检查链接是否有效`);let l=await s.blob(),n=l.type.split("
+    },
+    {
+      "hash": "4b4c3fdcc302",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "画面采用超写实商业摄影和电影级视觉效果；皮肤必须具有自然皮肤纹理、可见毛孔和微观质感，眼睛清晰并有真实眼神光，保留柔和自然电影颗粒，避免塑料皮肤、过度磨皮和通用AI脸。"
+    },
+    {
+      "hash": "4d5c63a1723b",
+      "chunk": "5001-53c3522a2ddc508b.js",
+      "text": "))return a+u(p);let m=/^(?:处理失败：服务没有返回|图片生成失败：服务没有返回明确原因)/.test(p);if(!m&&/^(提示词或图片违规|余额不足|卡密有问题|权限或模型不可用|生成服务配置不可用|结果保存失败|任务提交失败|API 端点不正确|请求超时|图片或请求体太大|请求过于频繁|重复提交|生成服务暂时不可用|图片生成未成功|模型没有返回图片|请求参数不被支持|处理失败)：/.test(p))return p.split("
+    },
+    {
+      "hash": "4e05ba2afcae",
+      "chunk": "error-d107770a123205eb.js",
+      "text": "网络连接中断或页面已更新，部分工作台代码未能下载。请重新加载；本机草稿会保留。"
+    },
+    {
+      "hash": "4e29ddc31266",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "生成一个商业摄影候选版本：保持用户目标不变，强化可执行的机位、光线、材质和品牌画面完成度。"
+    },
+    {
+      "hash": "503b880c1eb1",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "保持原图主体内容不变，只迁移参考图的色彩体系、影调结构、光线氛围、光感质感"
+    },
+    {
+      "hash": "5046991ab8ed",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "在已有任务基础上，通过遮罩和新提示词进行局部编辑。"
+    },
+    {
+      "hash": "508f64614450",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "未稳定识别人脸，请先用半透明原图手动对齐脸部轮廓"
+    },
+    {
+      "hash": "513e3b6817de",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "响应时间较长，任务已转入“我的生成”继续等待，请勿重复提交"
+    },
+    {
+      "hash": "5345ccd67b98",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "原图上的圆形数字是临时编辑标注，只用于指出修改位置，不属于原图内容。"
+    },
+    {
+      "hash": "5361de184bc8",
+      "chunk": "layout-412f8ed9640ff124.js",
+      "text": "示意图用于选材说明，不代表实际生成效果；不会自动判断你的照片好坏。"
+    },
+    {
+      "hash": "568f11555b35",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "参考多张图中的皮肤质感、影棚光线、色彩校正和整体影调，保持原图人物面部特征、服装和辨识度不变。皮肤真实自然，保留毛孔和细节，不要塑料皮肤或过度磨皮。"
+    },
+    {
+      "hash": "57f65b056ef2",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===r4){q.oR.success(`已拍满 ${r2} 张，正在打开生成确认`),window.setTimeout(()=>fk.current(!1),0);return}let e=!1,t=window.setTimeout(()=>{e||fk.current(!1)},5e3);return q.oR.info(`已拍满 ${r2} 张，5秒后打开生成确认`,{duration:5e3,action:{label:"
+    },
+    {
+      "hash": "583e3bc082b4",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "图片分工与发送顺序会随新版本同步更新；未返回有效计划时将清空旧计划，避免按旧规则出图。"
+    },
+    {
+      "hash": "587362bb3bc8",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "上传参考图，提取骨架后可拖动节点微调并保存姿势引导图。"
+    },
+    {
+      "hash": "5b048bf40a13",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic?1:t.length);try{let e=ta.map(e=>e.file),a=await eO(t,e);if(a.length>0)return void q.oR.error(`⚠️ 检测到${a.length}张图片已在待处理图片列表中，请勿重复上传为参考图！`);if("
+    },
+    {
+      "hash": "5be1eff549c5",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "返回主题库选择主题，已上传的原图和生成结果会保留"
+    },
+    {
+      "hash": "5ce5f6aed275",
+      "chunk": "4627-863d488d61ccbdf1.js",
+      "text": "使用多张图片生成连贯的多镜头视频，每个镜头独立配置"
+    },
+    {
+      "hash": "5ee3939411c8",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ");if(t0.current!==f){if(tQ.current)return;tQ.current=!0,t4(!0);try{let a=await eR(ta);if(t0.current=0===a.length?f:null,a.length>0){t1.current={forceReprocess:e,promptOverride:t,retryFailedOnly:r},rF(a.map(e=>e.map(e=>({id:e.id,fileName:e.file.name,preview:e.preview,sourceIndex:ta.findIndex(t=>t.id===e.id)})))),q.oR.warning(`检测到 ${a.length} 组重复原图，请确认是否保留`,{id:"
+    },
+    {
+      "hash": "5fa5688ef5f9",
+      "chunk": "4627-863d488d61ccbdf1.js",
+      "text": "暂时无法确认任务状态；任务可能仍在生成，请用任务 ID 手动刷新。无需重新创建。"
+    },
+    {
+      "hash": "6023a43e64e8",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "本轮使用自由生成。根据用户自然语言和图片内容自行判断原图、参考图及各自用途，只描述用户这次真正要求的修改和完成画面所需的关键细节。"
+    },
+    {
+      "hash": "60f86e1c2d3a",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "取消方案后原图保留在这里。拖到空配对卡片，或点击“重新配对”；已有结果可在结果区下载。"
+    },
+    {
+      "hash": "61a83db5b8be",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "执行人物迁移重绘。图A是唯一的人物主体原图，图B是唯一的目标场景参考图。"
+    },
+    {
+      "hash": "6255b7832e0e",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===V.current.mode,i=n&&r.every(e=>e.themes.some(e=>(0,eg.qz)(e)===l));rB(e=>ev(eb({},e),{sources:i?(0,eg.yC)(e.sources,s,l):(0,eg.cr)(e.sources,s,t,e.mode)})),rG(t.kind,t.preset),e5(i?[]:r.map(e=>e.id)),n||eL(new Set);let o=i?`已从 ${r.length} 张照片移除方案「${t.variant.name}」`:n?`已为 ${r.length} 张照片添加方案「${t.variant.name}」（保留勾选，可继续叠加）`:`已为 ${r.length} 张照片安排「${t.variant.name}」`;R.oR.success(o,{action:{label:"
+    },
+    {
+      "hash": "630ec60fe932",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "三张照片共同确定人物；更换后保留上方样片，旧结果会重置。"
+    },
+    {
+      "hash": "63376cc80499",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "把参考图画面内容区作为唯一场景底板，并忽略截图中的手机界面、文字和水印。"
+    },
+    {
+      "hash": "634ce7b608df",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "先选择主题，点击使用后进入工作台；参考图和隐藏提示词由主题提供。"
+    },
+    {
+      "hash": "63ae7082bd18",
+      "chunk": "7829-baeef62e90632cb4.js",
+      "text": "确认左侧分割线没有压住主体，然后点击“生成切片”。"
+    },
+    {
+      "hash": "6474081ac342",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "),r0(`已拍满 ${r2} 张，新照片保留在联机助手队列中`);else{rH("
+    },
+    {
+      "hash": "671fd89550e8",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "));let i=0,o=0;for(let t=0;t<sN.length;t+=tc.DG){let d=await Promise.all(sN.slice(t,t+tc.DG).map((i,o)=>da(i,e,l.get(r[t+o].id)||null,r[t+o],{id:n,signal:a.signal,usageBatchId:s})));if(i+=d.filter(Boolean).length,o+=d.filter(e=>null===e).length,a.signal.aborted)return}i===sN.length?ex.oR.success(`生成完成，共 ${i} 张`):o?ex.oR.warning(`成功 ${i} 张，失败 ${sN.length-i-o} 张，待确认 ${o} 张`):ex.oR.warning(`成功 ${i} 张，失败 ${sN.length-i} 张`)}finally{(0,to.xZ)(s),ik.current===n&&(ij.current=null,sC(!1),sM(!1))}},dl=async(e=!1)=>{if(ro&&3!==rd)return void ex.oR.info("
+    },
+    {
+      "hash": "672fdf7c7277",
+      "chunk": "2031-1f121a7b4dca6a14.js",
+      "text": "重复提交：该生成请求已经提交，请等待原任务完成。"
+    },
+    {
+      "hash": "69e3841a84c3",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "上传素材并填写提示词后，点击“开始生成”即可查看结果。"
+    },
+    {
+      "hash": "6a09cb2350a1",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "多张参考图负责同一属性时，按各自用途权重融合；不得简单平均或引入未授权属性。"
+    },
+    {
+      "hash": "6c3cb0d88bca",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "按管理员配置的倍数使用 Max 版批量增强原图画质。"
+    },
+    {
+      "hash": "6cbfcb9267e4",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "!=typeof e.content||!e.content.trim()||e.content.length>1e5)throw Error(`第 ${r+1} 条预设缺少有效的名称或提示词`);return{id:`preset-${crypto.randomUUID()}`,name:e.name.trim(),description:"
+    },
+    {
+      "hash": "6e58658c2501",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只优化主光方向、光质、光比、阴影和环境光，其他内容保持不变。"
+    },
+    {
+      "hash": "6ec49ce4a67f",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "))}}})})({kind:e9,preset:t4.preset,variant:t}):ru.length>0?R.oR.info(`已预览方案「${t.name}」，请先勾选下方原图再点击分配`,{action:{label:`勾选 ${ru.length} 张未安排`,onClick:()=>{eV("
+    },
+    {
+      "hash": "71293af3af37",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "自动对齐结果超出安全范围，已等比放置原图，请手动微调"
+    },
+    {
+      "hash": "7229af8ed951",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "请先让半透明原图的人脸外轮廓与生成图重合，再完成对齐。"
+    },
+    {
+      "hash": "722f9378aedb",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "单条提示词重复使用多个“不要”，容易挤占有效画面描述。"
+    },
+    {
+      "hash": "724e437b49bc",
+      "chunk": "layout-412f8ed9640ff124.js",
+      "text": "教学进度会保留。请重新读取，若仍失败可联系管理员排查。"
+    },
+    {
+      "hash": "7292ae768be3",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "参考多张参考图中的姿势、构图和环境空间关系。人物姿势需要符合环境中的地面、座椅、道具和支撑点，构图需要统一机位、画幅、人物占比、透视和景深。"
+    },
+    {
+      "hash": "7512f6e123e2",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只精修服装：严格保留原服装款式、版型、颜色、图案、材质、纽扣、拉链、刺绣、配饰和搭配关系；清理脏点、摩尔纹和不合理褶皱，恢复真实面料纹理、缝线、压边和受力褶皱，让衣服与身体动作自然贴合。不得换衣、改色、改变领口袖型或删除设计细节。"
+    },
+    {
+      "hash": "75f6b2e1dfba",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "以模板图为最终画面，只迁移人物身份、年龄与身体比例。"
+    },
+    {
+      "hash": "79d14a73fc9f",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "))return`参考图${l}（${e}）：不会作为视觉输入发送。`;if(null==n?void 0:n.strictScene)return`参考图${l}（${e}）：作为严格场景底板优先发送。`;let i=t.roles.map(e=>`${Z([e])[0]}${em(t,e)}%`).join("
+    },
+    {
+      "hash": "7a6795a6118e",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只优化动作、身体重心、手脚位置和支撑关系，其他内容保持不变。"
+    },
+    {
+      "hash": "7b876b663803",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "选原图或勾选整组后点击方案；支持拖动换组、Shift 按序号连选。"
+    },
+    {
+      "hash": "7ee1dcfd400a",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "用户要求高保真复刻，但提示词仍可能让模型重新生成一个相似环境。"
+    },
+    {
+      "hash": "7f485da01f51",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "候选版本只改变所选方向；“对比最新出图”会锁定已经做对的部分，并生成下一轮纠偏提示词。"
+    },
+    {
+      "hash": "7f6b340f1ba7",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "),e3(null),e7(null),R.oR.success(`已取消 ${rN} 张照片的 ${rS} 个主题安排，原图和已有结果保留`))},children:(null==e8?void 0:e8.includeLocked)?"
+    },
+    {
+      "hash": "7ffa2885cdd3",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "点击左侧任意风格或场景卡片（或右侧「＋」按钮），即可按顺序组合提示词。"
+    },
+    {
+      "hash": "80598afba7b0",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "人物身份、年龄和儿童比例看人物来源；妆造、服装、姿势、构图、光线与色彩看画面模板。"
+    },
+    {
+      "hash": "80cfa5d68d32",
+      "chunk": "4627-863d488d61ccbdf1.js",
+      "text": "任务已提交，正在查询第三方 API 生成状态。实际生成速度取决于第三方接口负载、模型排队情况和网络状态。"
+    },
+    {
+      "hash": "8100e7a5c3d0",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",`姿势骨架描述：${g}，${p}，${f}，${b}，${v}，${y}。如果提示词只想参考动作，建议写“参考图片中的身体重心、肩线、手臂角度、腿部站位和头部朝向”，不要写“保持原图人物完全不变”。`):"
+    },
+    {
+      "hash": "8172941c2efa",
+      "chunk": "4627-863d488d61ccbdf1.js",
+      "text": "任务仍可能在生成，但连续查询失败。请稍后手动查询，无需重新创建。"
+    },
+    {
+      "hash": "81760895cc06",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "执行电影级人物身份克隆与场景重绘。严格按照两张输入图的角色分工生成一张完整成片。"
+    },
+    {
+      "hash": "833a9a2253e4",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "从本工作台移除这张原图及其安排和结果？电脑上的原始文件不会删除。"
+    },
+    {
+      "hash": "83d08e88c38b",
+      "chunk": "94-e3559409a0d26c1b.js",
+      "text": "所选主题提供参考图和提示词，你上传要修改的原图即可。"
+    },
+    {
+      "hash": "8423c52a439f",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "补充一句简洁负面约束，最多覆盖3类与当前任务最相关的风险，优先使用“避免……”集中表达。"
+    },
+    {
+      "hash": "8431d4a4684a",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "任务已提交，请等待结果，也可在“我的生成”查看进度"
+    },
+    {
+      "hash": "843a31d69e11",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "每个板块只需成功生成并保存一张，全部学完后解锁。"
+    },
+    {
+      "hash": "853c8ca4bb36",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "提取脸型、五官、肤质、发型和显著特征，不沿用服装、姿势与背景。"
+    },
+    {
+      "hash": "8548a6f06a77",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "删除参考图面部、人物身份、脸型和五官迁移要求；明确保留原图人物身份与面部，只执行用户点名的场景、姿势、色彩或其他修改。"
+    },
+    {
+      "hash": "854d40d14f96",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "图层拆分使用下方独立尺寸设置，并保持输入图片及各图层的原始宽高比"
+    },
+    {
+      "hash": "85c4fd137f86",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic?`原图与参考图按上传顺序逐张配对，数量必须相同。每对生成 ${ad} 次。`:"
+    },
+    {
+      "hash": "86180ec6192d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "参考图与原图保护项冲突时，以原图保护项为最高优先级。"
+    },
+    {
+      "hash": "863c99ada31f",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "AI 会一次读取整批，按景别、动作和构图识别同类图片，并为每张图保留必要差异"
+    },
+    {
+      "hash": "86e6e19e3c82",
+      "chunk": "5001-53c3522a2ddc508b.js",
+      "text": "生成的图片似乎不安全。请尝试修改提示词或随机种子。"
+    },
+    {
+      "hash": "87d977e2f846",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "作为最终画面模板；迁移妆容但不得迁移模板人物五官和成年身体比例"
+    },
+    {
+      "hash": "8809f590dead",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "最高优先级锁定图A人物身份：严格保留脸型、五官比例、眼鼻嘴特征、发型、发色、服装款式、配饰、年龄感、神态与身体比例，不得替换人物，不得套用图B人物的脸、服装或身体特征。"
+    },
+    {
+      "hash": "888ca867dd4b",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "生成完成后尝试保存到文件夹；失败时改用浏览器下载"
+    },
+    {
+      "hash": "88e4a771b081",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",conflicts:r,clarifyingQuestion:l?`${l.title}。你希望优先保留原图，还是优先采用参考图？`:e.userRequest.trim().length<12?"
+    },
+    {
+      "hash": "890187e13045",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "先把参考场景反推成文字并重新设计布局；出图时不再把场景参考图作为视觉底板，因此重复生成会有更明显的场景变化。"
+    },
+    {
+      "hash": "8948c87b8cce",
+      "chunk": "2031-1f121a7b4dca6a14.js",
+      "text": "任务结果暂时无法确认，已转入“我的生成”继续核对，请勿重复提交"
+    },
+    {
+      "hash": "8c2ae4b2debd",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "追加后提示词超过 12000 字，请缩短内容后重试"
+    },
+    {
+      "hash": "8c696da3122b",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic?`可不传参考图；传 1 张后，所有原图都参考它。每张原图生成 ${ad} 次。`:"
+    },
+    {
+      "hash": "8dd72e16e34f",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "})}),sC(!1),sM(!1),ex.oR.info(`已终止本轮任务，保留 ${iW} 张成功结果`)},className:"
+    },
+    {
+      "hash": "8de287be298a",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ");return}(0,te.Xo)(R,A.flatMap((e,t)=>{let r=ta[m[Math.floor(t/Math.max(1,P))]];return(null==r?void 0:r.file)?[{idempotencyKey:e,position:t,file:r.file,fileName:r.file.name}]:[]}));let I=0;try{let e=await (0,e9.VN)({batchId:R,model:ob&&og?og:oh,resolution:ow,idempotencyKeys:A});o=new Set(e.admittedKeys),I=e.skippedCount,uc({completed:0,total:e.admittedCount}),e.skippedCount>0&&q.oR.warning(`积分已按顺序锁定前 ${e.admittedCount} 张；后 ${e.skippedCount} 张积分不足，未提交`,{duration:8e3})}catch(e){uo(!1),xQ.current=null,q.oR.error(e instanceof Error?e.message:"
+    },
+    {
+      "hash": "8de399c72d1a",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "分别参考多张参考图中的服装、姿势、环境、色彩和影调。严格保留主体人物身份和辨识度，不照搬参考图人物，冲突处以主体真实感、空间合理性和商业摄影完成度优先。"
+    },
+    {
+      "hash": "8f8142420896",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",expectedCount:1,promptSnapshot:s,startedAt:new Date().toISOString()});try{var n;let e=!!a||0===tl.length||ri||/重新看图|重读图片|参考图|原图细节|图片细节|诊断结果/.test(s),i=e&&ar.length>0?await Promise.all(ar.map(async e=>{var t,r;return{label:e.label,roles:e.roles,dataUrl:await t0(await r4(null!=(t=null==(r=rk[e.id])?void 0:r.analysisFile)?t:e.file))}})):[];a&&i.push(a);let o=e&&ai.length>0?await Promise.all(ai.map(async e=>({label:e.label,dataUrl:await t0(await r4(e.file))}))):[],d=null==(n=o[0])?void 0:n.dataUrl,c=crypto.randomUUID();(0,e4.XU)(l,[{idempotencyKey:c}]);let u={messages:[...tl,{role:"
+    },
+    {
+      "hash": "8fbe1ab459f3",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "允许人物姿势和取景自然适配图B的空间、机位与构图，但必须保持真实人体结构、身体比例和人物辨识度。"
+    },
+    {
+      "hash": "903a5f3dc798",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "基于原图做同一套衣服的多种风格变化，先识别原图里的基础服装、内搭、外套、鞋袜、配饰和人物气质，再设计一服三变或一服六变方案。请按“第一套、第二套、第三套……”分段输出，每一套都必须是一条可以单独复制去出一张图的完整提示词，不要把多套风格写进同一个出图提示词里。每套都保持同一个人物身份和基础服装逻辑，可以通过脱掉外套、换外套、调整领带/帽子/眼镜/包、改变姿势、道具、背景、光线和色彩衍生不同风格；不要把人物换脸，不要让服装变成完全无关的新套装。"
+    },
+    {
+      "hash": "9064b0a4f3ea",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "将每条提示词压缩到500字以内，删除重复保护项和同义反复，保留明确的修改项、参考图分工、关键画面细节及少量核心负面约束。"
+    },
+    {
+      "hash": "915df72dd35c",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",change:/(?:修改|替换|参考|改变).*(?:发型|头发|刘海|发际线)/,protect:/保持.*(?:发型|发际线).*不变/},{name:"
+    },
+    {
+      "hash": "93646a9b2034",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "已提交的任务会在“我的生成”继续运行，成功后结算积分，明确失败后自动退还；未提交任务不会调用模型，也不会扣积分。"
+    },
+    {
+      "hash": "9569f5280cda",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "}));if(413===s.status)throw Error(`${a}超过网站上传大小限制（HTTP 413）；当前编辑内容仍保留`);let l=await (0,ev.W)(s,`${a}上传失败（HTTP ${s.status}）`);if(!s.ok||"
+    },
+    {
+      "hash": "9582a9b0f3d7",
+      "chunk": "2031-1f121a7b4dca6a14.js",
+      "text": "任务状态暂时无法确认，请到“我的生成”查看，请勿重复提交"
+    },
+    {
+      "hash": "9667d602b3ae",
+      "chunk": "7829-baeef62e90632cb4.js",
+      "text": "自动识别分隔带；拖动紫色分割线可校准位置，再生成高清切片。"
+    },
+    {
+      "hash": "969f9d21fd89",
+      "chunk": "6844-421a5461d88c0a12.js",
+      "text": "=== 明细（可直接把「未成功」文件夹里的原图拖回工作台重跑）==="
+    },
+    {
+      "hash": "98136b37eb8e",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",error:a.message,processTime:(Date.now()-j)/1e3}):t)),q.oR.info(`任务 ${a.taskId.slice(0,8)} 响应较慢，已转入“我的生成”继续等待`,{duration:6e3});return}let t=sF(a),r=((Date.now()-j)/1e3).toFixed(1);x8.current.delete(e),f=t,h||ts(a=>a.map(a=>a.id===e?aR(a$({},a),{status:"
+    },
+    {
+      "hash": "9888f72e6dfc",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "还不能选择模板，请至少准备一张原图和一张参考图。"
+    },
+    {
+      "hash": "99160aef215c",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "}),console.warn(`1对1模式数量不匹配: 待处理${ta.length}张, 参考图${il.length}张`));let _={successCount:0,partialCount:0,failCount:0,delayedCount:0,skippedCount:0,failureToastShown:!1},L={runId:R,ownerKey:O,outcomes:Object.fromEntries([...o].map(e=>[e,"
+    },
+    {
+      "hash": "9a1f74973512",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",expectedCount:eo.length,promptSnapshot:e_,startedAt:new Date().toISOString()}),(0,W.Xo)(e,eo.map((t,r)=>({idempotencyKey:`${e}:${r}`,position:r,file:t.file,fileName:t.file.name}))),ek(!0);try{let t=await eF(),r=0;for(let a=0;a<eo.length;a+=2){let s=await Promise.all(eo.slice(a,a+2).map((r,s)=>eB(r,t,{batchId:e,position:a+s})));r+=s.filter(Boolean).length}r===eo.length?S.oR.success(`迁移重绘完成，共 ${r} 张`):r>0?S.oR.warning(`完成 ${r} 张，${eo.length-r} 张失败`):S.oR.error("
+    },
+    {
+      "hash": "9a5c60b0d148",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===xe?xh.current&&!xi?`原图、参考图和生成结果会同步到“${xh.current.name}/图境AI工作区”${xR?`，已恢复 ${xR} 张历史图片`:"
+    },
+    {
+      "hash": "9b2c07d8c9e8",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "},tP?{}:{sceneVariantId:null==iS?void 0:iS.id}))].slice(0,i$);l6.current=e,sO(e)}let e=d>0?`已添加 ${o.length} 张${n}，其中 ${d} 张已完成高质量预处理`:`已添加 ${o.length} 张${n}，图片均已保留原始细节`;if(iI){c&&a.push(`${c} 张无法读取，请检查图片是否损坏或格式不受支持`);let e=`${o.length?`已上传 ${o.length} 张原图`:"
+    },
+    {
+      "hash": "9b6329c53586",
+      "chunk": "4627-863d488d61ccbdf1.js",
+      "text": "本网站仅作为第三方 AI API 的调用工具，不直接负责模型生成与算力处理。出图速度、排队时间、任务成功率、返回延迟等均取决于第三方 API 端点、服务器负载及网络状态，与本网站自身无直接关系。"
+    },
+    {
+      "hash": "9ba3b068efab",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "提示词已生成，但拼图自动保存失败，请在历史记录中手动下载"
+    },
+    {
+      "hash": "9bb104b22fb0",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": ";sN.length&&window.confirm(`确定清空当前 ${sN.length} 张${e}吗？对应的生成结果也会一并清除。`)&&(tC&&(nJ(!1),n5.current="
+    },
+    {
+      "hash": "9d3150e3f1a5",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "统计本次页面操作，恢复的历史结果请先核对文件。已确认保存表示文件已写入；浏览器下载请检查下载列表。保存失败可重新下载，无需重新生成。"
+    },
+    {
+      "hash": "9d7c39888953",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",change:/(?:更换|替换|参考|融合|进入).*(?:环境|场景|背景|空间)/,protect:/保持.*(?:环境|场景|背景).*不变/},{name:"
+    },
+    {
+      "hash": "9e42f9a28405",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "看看人物是否保留、效果是否满意，再点击“保存这张图”。"
+    },
+    {
+      "hash": "9f3c5f5c5909",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "在下方上传原图、左侧勾选主题方案后点击“统一生成”；点击结果图即可弹出滑块对比原图。"
+    },
+    {
+      "hash": "a024aabbf264",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "右侧批量提示词尚未应用，请先应用到全部或已选方案，或恢复输入内容后再保存"
+    },
+    {
+      "hash": "a06eaf6e5284",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",fixInstruction:`把参考图${n}在图片执行计划中标记为ignore，并删除提示词中对它的引用。`});if(r.includes("
+    },
+    {
+      "hash": "a0a733ee151f",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "包含原图、参考图、专业提示词和简短需求的拼图预览"
+    },
+    {
+      "hash": "a0b1e8558abf",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "本轮目标是多图元素混搭。严格按每张参考图的分工组合属性，不得把某张图未授权的人物身份、面部、服装或场景带入结果。"
+    },
+    {
+      "hash": "a149efdb1fde",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "多张参考图存在不可兼容的属性时，分别输出独立版本，不把互斥要求塞进同一张图。"
+    },
+    {
+      "hash": "a5305562948f",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "协调层只匹配生成图的明暗与冷暖，眼睛、毛孔和五官纹理仍取自原图。"
+    },
+    {
+      "hash": "a555f208ddc2",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "),t1.current=null,rF([]),e&&gF(e.forceReprocess,e.promptOverride,e.retryFailedOnly)},onDeleteSelected:e=>{let t=new Set(e);ts(e=>(e.forEach(e=>{t.has(e.id)&&URL.revokeObjectURL(e.preview)}),e.filter(e=>!t.has(e.id)))),t0.current=null,t1.current=null,rF([]),q.oR.success(`已删除 ${e.length} 张重复原图，请确认素材后重新点击生成`)}})}),("
+    },
+    {
+      "hash": "a6aa8a58b769",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "锁定场景结构、构图和机位，只替换明确指定的主体。"
+    },
+    {
+      "hash": "a7d6bde96b9e",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "本轮目标是模板换人。画面模板决定最终构图、姿势、妆造、服装、场景、光线与色彩；人物来源只决定身份、脸型五官、年龄和身体比例。不得退回人物来源图的背景、服装、姿势或构图。"
+    },
+    {
+      "hash": "a8335c18990b",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ":l.message,processTime:(Date.now()-K)/1e3}):e))),c.stopped||q.oR.info(`任务 ${l.taskId.slice(0,8)} 响应较慢，已转入“我的生成”继续等待`,{duration:6e3});return}let r=l instanceof Error?l.message:String(l),a=sF(l);l instanceof DOMException&&"
+    },
+    {
+      "hash": "aa2d488e4921",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "把负面约束合并成一句，最多保留3类核心风险，优先使用一次“避免……”表达并删除重复的“不要”。"
+    },
+    {
+      "hash": "ab10acf3cecb",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "多主题：每张照片可叠加多个方案，分配后保留勾选方便连续点选"
+    },
+    {
+      "hash": "ab94b862b27f",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "本轮目标是精确复刻。优先锁定参考图的有效场景结构、构图、机位、透视、人物落点和空间关系，只替换用户明确指定的主体属性。"
+    },
+    {
+      "hash": "ac86436eb807",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": ",body:n})),e=>ex.oR.info(`图片上传需要等 ${e} 秒，随后自动继续，请保留窗口`,{id:"
+    },
+    {
+      "hash": "ac8bb367e3d6",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "先选主题，再选择场景；上传原图或联机接收，即可使用主题生成。"
+    },
+    {
+      "hash": "acd132f1c330",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "本轮目标是仿结构换内容。保留参考图的景别、画面骨架、机位、透视和人物占比，但重新组织具体场景物件与细节，不做像素级照搬。"
+    },
+    {
+      "hash": "ae39852ce2d5",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "AI会直接理解图片关系，不会自动添加无关保护条款；提示词使用自然语言并控制在500字以内。"
+    },
+    {
+      "hash": "ae5ba96a5821",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic?`${m.length} 张失败原图沿用各自配对的参考图`:w[ic]},{label:"
+    },
+    {
+      "hash": "ae834998c48c",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "图A = 人物身份参考：只提取并锁定图A人物的脸型、五官几何比例、眼鼻嘴特征、肤色、皮肤纹理、年龄感、发色、发质、发型、身体比例与痣、疤痕等显著身份特征。不得继承图A的服装、姿势和背景。"
+    },
+    {
+      "hash": "aea9a53b86da",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "}));ev(t=>[...t,...e].slice(0,40)),k.oR.success(`已添加 ${e.length} 张原图，文件保持原始尺寸`),s>0&&k.oR.warning(`${s} 张图片因格式、大小或数量限制被跳过`)}catch(e){k.oR.error(e instanceof Error?e.message:"
+    },
+    {
+      "hash": "aec21c8f213a",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": ");let n=await (0,T._)({apiBase:ry,userIds:aI,presetIds:[e.id],publishedIds:a,request:P.tm,progress:()=>{}});if(aD(n.map(e=>e.userId)),n.length)throw Error(`${n.length} 个账号授权失败，已保留失败账号供重试`)}}catch(e){throw Error(`主题内容已保存，开放范围未保存：${e instanceof Error?e.message:"
+    },
+    {
+      "hash": "af07aeef89b9",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "提取完成后可直接拖动画布上的骨架节点；按住 Shift 拖动画布空白处可整体移动骨架。下载“骨架引导图”可以作为额外参考图使用。"
+    },
+    {
+      "hash": "b0479b663868",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "建议使用构图完整、光线明确且人物位置合理的参考图"
+    },
+    {
+      "hash": "b1e9df953a2d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic){let e=null==(l=ta[0])?void 0:l.customPrompt,t=im.filter((t,r)=>{var a;return!nB.length&&!di&&!th(tx(t),iv,e,d)&&!(0,tT.zY)(null==(a=ta[0])?void 0:a.localEdits).length&&!(0,tT.zY)(ig[r]).length}).length;if(t>0)return void q.oR.error(`还有 ${t} 张参考图没有可用提示词，请先批量分析或手动填写`)}let w={unified:al?"
+    },
+    {
+      "hash": "b2316c9d93a2",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "移除这条已结束的待核实记录？（“我的生成”中的记录保留；如需重新生成请手动点击“统一生成”）"
+    },
+    {
+      "hash": "b2a0858a11dc",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只优化人物光影塑形：保持原场景光源逻辑、人物身份、服装和动作不变；控制面部高光、眼窝和鼻侧阴影，适度提亮眼神光，统一脸部、颈部、手部与服装受光，恢复自然立体感。避免无依据轮廓光、阴阳脸、死黑阴影、局部过曝和棚拍贴图感。"
+    },
+    {
+      "hash": "b3575c586e4a",
+      "chunk": "94-e3559409a0d26c1b.js",
+      "text": "原图、参考图、预设和画幅保持一致，只换模型才能更容易比较差异。"
+    },
+    {
+      "hash": "b426a7fff0ba",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "下方暂时保留的是上一次结果，新结果完成后会自动更新。"
+    },
+    {
+      "hash": "b438b0acf240",
+      "chunk": "5305-07aba8502f4b4ef6.js",
+      "text": "===e.status?`生成失败，${(0,n.i)(e.points)} 积分已退回`:`本次实际扣除 ${(0,n.i)(e.points)} 积分`}function u(e,t){if(null===e||!(0,n.jD)(e)||!Number.isSafeInteger(t)||t<1)return null;let r=e*t;return(0,n.jD)(r)?(0,n.kO)(r):null}function m(e){window.dispatchEvent(new CustomEvent(a,{detail:e}))}async function p(e){if((e.headers.get("
+    },
+    {
+      "hash": "b4708307df4d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ":`1 张原图 → ${im.length} 张参考图`,multiple:`${im.length} 张参考图 → 每一张原图（共同参考）`},k=[];if(r&&k.push("
+    },
+    {
+      "hash": "b47ae047af96",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "管理员发布的提示词正文已隐藏，选择后将在生成时由服务端自动应用。"
+    },
+    {
+      "hash": "b49011850f5b",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "停止前台等待并转入后台，已提交的任务继续生成且结果会自动同步"
+    },
+    {
+      "hash": "b5e3700d2106",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ";return}if(n.length>0){q.oR.error(`⚠️ 检测到${n.length}张图片已在参考图列表中，请勿重复上传！`),e.target.value="
+    },
+    {
+      "hash": "b5f188bd1e0c",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "保留图A的动作姿势、身体朝向、景别和人物比例，只为匹配图B空间关系进行必要的位置与透视校正。"
+    },
+    {
+      "hash": "b7d71d139025",
+      "chunk": "5305-07aba8502f4b4ef6.js",
+      "text": "24mm广角镜头，空间感更强，注意保持主体比例自然不过度拉伸"
+    },
+    {
+      "hash": "b808fc1422f4",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "原图是要修改的照片；参考效果由刚才选择的主题提供，无需再上传参考图。"
+    },
+    {
+      "hash": "b86671bbc245",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "当前选择文字重建，但隐藏执行计划仍把参考图作为严格场景底板。"
+    },
+    {
+      "hash": "b8da1de96973",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "请根据当前图片和用户需求生成一条完整、可执行的中文提示词。"
+    },
+    {
+      "hash": "b8db206d2c90",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "我会上传多张原图和一张参考图。请逐张分析每张原图的人物身份、服装、动作姿势、景别、机位、构图、透视、人物占比和身体重心；同时分析参考图的场景空间、色彩体系、影调、主光方向、环境光、光质、阴影方向、景深和氛围。请为每张原图分别生成一条可单独复制使用的中文提示词：严格保留该原图人物身份、脸部辨识度、原有服装、动作姿势、身体重心、景别、构图和机位，只把参考图的场景环境、色彩、影调、光线和空间氛围合理融合进来；人物身上的光线要重新适配参考图环境光，避免贴图感、光向冲突、人物悬浮、比例错误和透视不一致。输出格式必须按“原图1：”“原图2：”“原图3：”逐条分段。"
+    },
+    {
+      "hash": "b8e07d2ba6c1",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "。下方只展示对应的默认预设，点击预设右侧“＋”，再点击右下角“应用到图生图提示词”。"
+    },
+    {
+      "hash": "b90ab13182ec",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ";return}q.oR.loading(`正在处理 ${t.length} 张原图，请勿重复上传…`,{id:a,duration:1/0});let i=[];for(let e of t){try{let t=await pJ(e);(e.size/1024/1024).toFixed(2),(t.size/1024/1024).toFixed(2),i.push({id:`${Date.now()}-${Math.random()}`,file:t,preview:URL.createObjectURL(t),status:"
+    },
+    {
+      "hash": "b9642714b871",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "人物身份与造型模板就绪后，这里会展示电影级重绘成片"
+    },
+    {
+      "hash": "b9eb5c03715c",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "批量时先按景别、动作、机位和构图识别同类图片；保持同组审美统一，同时为每张原图补充必要差异。"
+    },
+    {
+      "hash": "badbe26cfc79",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "图片按原文件名称加编号下载；没有上传原图时使用文生图加编号"
+    },
+    {
+      "hash": "bbb1ca2dc5b7",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "支持 2K / 4K / 原生 8K 输出及最多 10 张参考图，比例 auto 会自动适配输入画幅"
+    },
+    {
+      "hash": "bbeaa39edd66",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "}}if(iI){let t=e.length-r-n;t&&a.push(l6.current.length>=i$?`${t} 张超出 ${i$} 张上限`:`${t} 张未添加，请重试`),n&&a.push(`${n} 张读取失败：${s}`);let l=`${r?`已上传 ${r} 张原图`:"
+    },
+    {
+      "hash": "bbf8e2d4adba",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "自动判断（“复刻参考图/百分百还原”等需求自动严格锁定）"
+    },
+    {
+      "hash": "bd08e6cea88b",
+      "chunk": "5305-07aba8502f4b4ef6.js",
+      "text": "右前方约28度机位，保留正面信息，同时呈现右侧轮廓和空间体积"
+    },
+    {
+      "hash": "bea34cd50472",
+      "chunk": "5001-53c3522a2ddc508b.js",
+      "text": "抱歉，生成的图片可能违反了我们关于与第三方内容相似性的防护限制。如果您认为判断有误，请重试或修改提示词。"
+    },
+    {
+      "hash": "bfb2588dbff3",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "图片已生成，保存和积分状态待管理员核实，请勿重复提交"
+    },
+    {
+      "hash": "c0a270ace430",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "AI 生成具有随机性，相同配置也可能得到不同结果"
+    },
+    {
+      "hash": "c0fd9496d493",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "在原图区上传照片，选择方案后开始生成；这里支持并排和拉线对比"
+    },
+    {
+      "hash": "c1243303c933",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ");d+=i.length,lN([...t]),lC([...r]),lR([...l]),lP([...a]),lI([...s]),q.oR.success(i.length>1?`本次组图生成完成，共 ${i.length} 张`:`第 ${e+1}/${lj} 张生成完成`)}else{let e=m.error||"
+    },
+    {
+      "hash": "c1e2699909a5",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic&&il.length!==ta.length)return void q.oR.error(`1 对 1 模式要求数量完全一致：当前原图 ${ta.length} 张，参考图 ${il.length} 张。请补齐或删除多余图片后再生成。`,{duration:8e3});if("
+    },
+    {
+      "hash": "c302cce84119",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "删除对复杂环境的逐项重述，明确写“使用参考图中的环境，以参考图有效画面内容区作为唯一场景底板”，并禁止重新设计、重绘或替换场景结构。"
+    },
+    {
+      "hash": "c38c8da071d3",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "张可以先写入；失败图片保持原有单图提示词不变。"
+    },
+    {
+      "hash": "c443be1165f8",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",change:/(?:更换|替换|参考|修改).*(?:动作|姿势|手势|站姿|坐姿)/,protect:/保持.*(?:动作|姿势|手势).*不变/},{name:"
+    },
+    {
+      "hash": "c545d213fb52",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===r?m&&!x?`原图、参考图和生成结果会同步到“${m.name}/图境AI工作区”${f?`，已恢复 ${f} 张历史图片`:"
+    },
+    {
+      "hash": "c5a7be262107",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",detail:`上传了${c}张原图，但识别到${e.length}条独立提示词。`,fixInstruction:`严格按“原图1：”到“原图${c}：”输出${c}条独立提示词，不得漏图、合并或串图。`})}let u=eU((null==t?void 0:t.userRequest)||"
+    },
+    {
+      "hash": "c69ba5b86f16",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "任务已提交，正在等待生成结果。可在“我的生成”查看进度，请勿重复提交。"
+    },
+    {
+      "hash": "c7c1741d74b3",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic?`✅ 已形成 ${im.length} 组独立配对，将生成 ${im.length*ad} 张结果`:`✅ 已添加 ${im.length} 张参考图，将全部应用到每张待处理图片`})}),(0,a.jsxs)(P.$,{size:"
+    },
+    {
+      "hash": "c83fca5b1c0e",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": ",/保留背景|keep.{0,15}background/i,/去除背景|移除背景|remove.{0,15}background/i]].flatMap(([e,r,n])=>r.test(t)&&n.test(t)?[`“${e}”相关要求可能冲突，请检查组合内容`]:[])}function s(e,t){let r=Array.isArray(e)?e:null==e?void 0:e.presets;if(!Array.isArray(r)||r.length>500)throw Error("
+    },
+    {
+      "hash": "c8ddf4b8ab9a",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "每张样片生成一张同构图画面，稍后统一应用当前人物。"
+    },
+    {
+      "hash": "c91c0f75b6c0",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic&&ii(e=>e.filter((e,t)=>!r.has(t)||(URL.revokeObjectURL(e.preview),!1))),m1(null),q.oR.success(`已移除 ${t.size} 张已下载原图及其结果`),e&&a.length>0&&m2(!0)},g3=async()=>{let e=ta.filter(e=>"
+    },
+    {
+      "hash": "ca8dff791d2c",
+      "chunk": "layout-412f8ed9640ff124.js",
+      "text": "打开预设库，选择对应效果，再应用到图生图提示词。"
+    },
+    {
+      "hash": "cb7175d64e2d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "已经提交给第三方的任务会转入“我的生成”继续等待并按最终结果结算；尚未提交的图片不会再发送，也不会产生费用。"
+    },
+    {
+      "hash": "cc21bad7dd1c",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic){if(1!==ta.length)return void q.oR.error(`1对多模式需要且只能保留 1 张原图，当前有 ${ta.length} 张`);if(0===im.length)return void q.oR.error("
+    },
+    {
+      "hash": "cd14ca5af921",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic?`🚀 最多同时处理 ${si} 组配对（共 ${fo.calls} 个生成任务）`:`🚀 最多同时处理 ${si} 张图片（已上传 ${ta.length} 张，自动匹配）`})]})]}),(0,a.jsxs)("
+    },
+    {
+      "hash": "ce581c7fa7f1",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "在这里预览、对比和下载复刻结果；生成失败的图片可单独重试"
+    },
+    {
+      "hash": "ce6fe0a76104",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只进行色彩校正：保持人物、服装、动作、构图和场景内容不变；校正白平衡、肤色偏黄偏红偏灰、局部色污染和高光色偏，统一面部、身体与手部肤色，同时保持服装原色准确。整体色彩克制通透，保留层次，避免高饱和、青灰肤色、假白、脏黄和滤镜覆盖感。"
+    },
+    {
+      "hash": "ce787239dc1e",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "严格保留主体人物身份、服装、配饰，将人物融合到参考图场景，继承场景的色彩、光线、透视、景深"
+    },
+    {
+      "hash": "d03a535c5110",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "),ex.oR.success(`已清空${e}和生成结果`))},title:`清空全部${tP?"
+    },
+    {
+      "hash": "d0cb3c909c8d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "))return n+o(x);let p=/^(?:处理失败：服务没有返回|图片生成失败：服务没有返回明确原因)/.test(x);if(!p&&/^(提示词或图片违规|余额不足|卡密有问题|权限或模型不可用|生成服务配置不可用|结果保存失败|任务提交失败|API 端点不正确|请求超时|图片或请求体太大|请求过于频繁|重复提交|生成服务暂时不可用|图片生成未成功|模型没有返回图片|请求参数不被支持|处理失败)：/.test(x))return x.split("
+    },
+    {
+      "hash": "d1b3573f292a",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",model:r,resolution:ow}):t)),g&&gb(g,r,`${t+1}`,N,void 0,j,w,`${T.id}:0`,void 0,h,void 0,I||ec),e?1===m.length&&q.oR.success(`生成完成（耗时 ${ev}秒）`,{id:`batch-image-run-${R}`}):q.oR.error(`第 ${t+1}/${ta.length} 张处理失败（耗时 ${ev}秒）`,{id:`batch-image-run-${R}`})}};try{let e=new Set;for(let t of m){if(c.stopped)break;let r=U(t).catch(e=>{if(c.stopped||xQ.current!==c||e instanceof DOMException&&"
+    },
+    {
+      "hash": "d21839eac114",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ")}正在影响${t.label}，与原图保护项冲突。`})}for(let[t,s]of a)s.length<2||r.push({id:`shared:${t}`,severity:"
+    },
+    {
+      "hash": "d24e2507515a",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "复刻参考样片的构图、光影和氛围，并保持人物身份特征。"
+    },
+    {
+      "hash": "d2f12301f447",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "根据提示词生成图片，可添加最多 5 张垫图并使用 Midjourney 原生参数。"
+    },
+    {
+      "hash": "d35403459e78",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "当前主图是没有任何标注的干净场景，也是最终构图底板；必须完整保持主图干净，禁止自行添加数字、圆点、标签或界面元素。"
+    },
+    {
+      "hash": "d3e7c2d4d3ae",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "请先上传原图；如果需要借鉴风格、姿势或场景，也可以再上传参考图片。"
+    },
+    {
+      "hash": "d484ffad4844",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只优化景别、机位、画幅、人物占比和透视，其他内容保持不变。"
+    },
+    {
+      "hash": "d4a5759a5914",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "张图片会继续保留；处理中和等待中的图片将标记为“已终止”，之后可以单张重试。已经提交产生的消费不会返还。"
+    },
+    {
+      "hash": "d4bc313bc13e",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "供货商卡密制：图片生成使用当前账号启用的供货商卡密，不扣平台积分"
+    },
+    {
+      "hash": "d69c2eb5ebd6",
+      "chunk": "layout-412f8ed9640ff124.js",
+      "text": "看人物是否保留、效果是否满意。保存后到所选文件夹或浏览器下载记录找图。"
+    },
+    {
+      "hash": "d7d85ff56f68",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "可逐张查看原因；只重试失败项不会重新提交已完成的原图。"
+    },
+    {
+      "hash": "d8081c04fe49",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "在左侧确认图片和处理需求，生成后可以直接编辑、体检并继续精修提示词。"
+    },
+    {
+      "hash": "d9586ca73e96",
+      "chunk": "layout-412f8ed9640ff124.js",
+      "text": "实际创作会消耗额度。生成中等待结果，不要重复提交。"
+    },
+    {
+      "hash": "da4447698642",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "补充原图中未被用户点名修改的人物、服装、动作、构图或环境保护边界。"
+    },
+    {
+      "hash": "dc07f2cec3e7",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "默认让 AI 根据你的自然语言判断，同时保留人物身份、服装、构图和真实质感等底层护栏。"
+    },
+    {
+      "hash": "dc35ff48431d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "同一张原图存在多个生成结果时，只有全部结果均已下载，才会清理该原图。"
+    },
+    {
+      "hash": "de9ec0ac729c",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "清除所有strictScene标记，并把仅用于场景或构图的参考图设为ignore。"
+    },
+    {
+      "hash": "def9b88316a3",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "自动保存原图、参考图、需求文字、短对话和高级设置；云端记录仅作为登录后的文字备份。"
+    },
+    {
+      "hash": "df4cbb1687d2",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "按顺序点击场景，编号即接收照片的配对顺序。每张场景使用对应的隐藏提示词。"
+    },
+    {
+      "hash": "dfdd4fbcd20c",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "重新配对会清除这张原图的旧生成结果，请先到结果区下载保存。是否继续？"
+    },
+    {
+      "hash": "e02e9aa696f6",
+      "chunk": "5001-53c3522a2ddc508b.js",
+      "text": "抱歉，提示词可能违反了我们关于裸露、性或色情内容的防护限制。请重试或修改提示词。"
+    },
+    {
+      "hash": "e050e7413bbf",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "}`)}c&&ex.oR.success(tC?`已添加 ${c} 个方案，共用公共提示词；需要时可单独修改`:`已添加 ${c} 个方案，可分别修改提示词`)}finally{d()&&(il.current=!1,nc(!1))}},oW=async(e,t)=>{let r=new URLSearchParams({presetId:e,content:"
+    },
+    {
+      "hash": "e22862970fe3",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",title:`${e.name}约束冲突`,detail:`同一提示词同时要求修改并保持${e.name}不变。`,fixInstruction:`检查${e.name}边界：保留用户明确要求修改的一侧，删除与之冲突的“保持不变”描述，其他属性不要改。`})});let i=(null==t?void 0:t.userRequest)||"
+    },
+    {
+      "hash": "e388364e5d47",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "批量时以代表样片建立统一规则，并保持整批视觉一致。"
+    },
+    {
+      "hash": "e3d1f1fe24da",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "}”的参考图、提示词和公开预览图`);if(iC.serverManaged||window.confirm("
+    },
+    {
+      "hash": "e42bfc48b209",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "按机位或景别选择一张，系统会自动使用它对应的提示词。"
+    },
+    {
+      "hash": "e60b843b5cbc",
+      "chunk": "error-d107770a123205eb.js",
+      "text": "当前操作和后台生成任务不会因此重复提交。请尝试重新加载工作台。"
+    },
+    {
+      "hash": "e676a9732a98",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "系统会把当前三张人物原图应用到全部参考样片；更换人物后可保留样片重新批量复刻。"
+    },
+    {
+      "hash": "e76b81cb9f8f",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只清理背景和主体边缘：保持人物身份、服装、动作、构图、机位及主要场景结构不变；移除背景脏点、穿帮、杂乱小物、明显色块和压迫主体的干扰元素，修复头发、衣服和皮肤边缘，使景深与虚化连续自然。不得更换场景、移动人物、改变背景主体结构或制造明显抠图痕迹。"
+    },
+    {
+      "hash": "e84e566d4678",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "作为高优先级硬约束，除非与人物保护项冲突，否则尽可能严格保持"
+    },
+    {
+      "hash": "e872a7a31c4f",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "上传参考样片和人物原图后，批量复刻结果会显示在这里"
+    },
+    {
+      "hash": "e8cf6ff54cb6",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "结果图和对比图分别保存。已存好的图片会保留，只继续未完成的部分。"
+    },
+    {
+      "hash": "e9636990826d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic?`只保留 1 张原图，分别搭配每张参考图。每张参考图生成 ${ad} 次。`:`多张参考图一起用于每张原图。每张原图生成 ${ad} 次。`,"
+    },
+    {
+      "hash": "e9c20d732acd",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "按当前工作区的出图模型重新编译提示词，同时保持用户需求和图片分工不变。"
+    },
+    {
+      "hash": "ea8f989dafca",
+      "chunk": "5305-07aba8502f4b4ef6.js",
+      "text": "中景构图，主体与环境比例均衡，保留动作和空间关系"
+    },
+    {
+      "hash": "ebd1d08f1b06",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",onChange:e=>{let t=e.target.value;iy(e=>aR(a$({},e),{[l]:t})),iw(e=>{let t=a$({},e);return delete t[l],t})},disabled:ui,placeholder:`参考图 ${r+1} 的独立提示词；可用图境ai提示词助手批量写入`,className:"
+    },
+    {
+      "hash": "ec7bfb8969f0",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "最终只输出一张身份一致、服装姿势匹配、光影统一、完成度高的摄影级成片。"
+    },
+    {
+      "hash": "ec800558ff38",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "分析图片并生成四条可用于 Imagine 的文字描述。"
+    },
+    {
+      "hash": "ed14b949e32f",
+      "chunk": "layout-412f8ed9640ff124.js",
+      "text": "上传要修改的照片。主题已经提供参考图和提示词，无需重新填写。"
+    },
+    {
+      "hash": "ed5a98f17c89",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "图片超过 64MB，请下载原图后在 Photoshop 打开"
+    },
+    {
+      "hash": "f2e681432ebe",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",change:/(?:更换|替换|参考|修改).*(?:服装|衣服|穿搭|造型)/,protect:/保持.*(?:服装|衣服|穿搭).*不变/},{name:"
+    },
+    {
+      "hash": "f320cae05170",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": ":r,title:iI?iD.length?`将已选 ${iD.length} 张原图分配到「${e.name}」`:`新上传原图使用「${e.name}」`:void 0,className:"
+    },
+    {
+      "hash": "f342cc32a1f1",
+      "chunk": "layout-412f8ed9640ff124.js",
+      "text": "对比人物保留、光色和背景融合；对比时保持相同素材与预设，只换模型。"
+    },
+    {
+      "hash": "f34bd00fdc01",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===t.status){let a=x8.current.get(t.id);if(void 0!==a&&e-a>3e5)return console.warn(`[延迟检测] 图片 ${t.id} 处理超过 5 分钟，转入“我的生成”继续等待`),x8.current.delete(t.id),r=!0,aR(a$({},t),{status:"
+    },
+    {
+      "hash": "f6e09d853b5d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "若自然语言需求与本方案冲突，以用户最新、最具体的表达为准，并在最终提示词中消除冲突。"
+    },
+    {
+      "hash": "f7098ffd49ff",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "保留原有打光调色效果；生成时与所选参考方案的提示词一起使用。"
+    },
+    {
+      "hash": "f7728f14fca2",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只精修头发和边缘细节：保持原发型、发际线、头发长度、卷度、分缝和发色不变；修复穿帮、断裂、粘连和脏边，补充符合原发型走向的细碎发丝，保留真实蓬松度和发丝层次。边缘应自然融入背景光线，避免头盔感、硬抠图白边和成片假发丝。"
+    },
+    {
+      "hash": "f85087981597",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",fixInstruction:`按用户为参考图${n}选择的用途重建图片执行计划，不得扩大分工。`})})}return(null==t?void 0:t.workspaceImageModel)&&t.targetImageModel&&(0,eT.S7)(t.workspaceImageModel)!==t.targetImageModel&&l({id:"
+    },
+    {
+      "hash": "f86166dcace6",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",o=eB(a,/(?:允许|使用|采用|按照|依据|参考|复刻|迁移|替换).{0,18}(?:面部身份|人物身份|脸型|脸部|面部|五官|长相)|(?:面部身份|人物身份|脸型|脸部|面部|五官|长相).{0,18}(?:允许|按参考图|参考|复刻|迁移|替换)/),d=eB(i,/换脸|(?:使用|采用|按照|依据|参考|复刻|迁移|替换|用).{0,18}(?:参考图[^，。；！？]{0,8})?(?:面部身份|人物身份|脸型|脸部|面部|五官|长相)|(?:面部身份|人物身份|脸型|脸部|面部|五官|长相).{0,18}(?:换成|改成|参考|复刻|迁移|替换|使用)/);(null==t?void 0:t.hasOriginal)&&i&&o&&!d&&l({id:"
+    },
+    {
+      "hash": "f9199615208f",
+      "chunk": "4627-863d488d61ccbdf1.js",
+      "text": "任务仍可能在生成，但连续查询失败。请稍后手动查询，无需重新创建任务。"
+    },
+    {
+      "hash": "f9be94ba63f8",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===tx?'告诉AI您想要什么样的提示词效果，例如："
+    },
+    {
+      "hash": "f9d13fec0874",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "已生成的图片可以正常使用。请在“我的生成”查看失败任务的原因，只重试明确失败的任务。"
+    },
+    {
+      "hash": "fa3bab4011fd",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ":`放大填写原图 ${t+1} 的独立提示词`,children:"
+    },
+    {
+      "hash": "fb0f1c997eaf",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "草稿已保留在本机，同一账号可继续编辑（保留 3 天）"
+    },
+    {
+      "hash": "fbaaa24371d4",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "===ic&&il.length>0&&il.length!==ta.length&&(q.oR.warning(`⚠️ 1对1模式警告：待处理图片(${ta.length}张)和参考图(${il.length}张)数量不一致！`,{duration:8e3,description:"
+    },
+    {
+      "hash": "fbbeb63ee98e",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "将图A人物身份自然重建到图B人物的位置和造型中，保持真实人体结构、合理关节与自然手部，使人物看起来是在图B场景中真实拍摄，而不是换脸贴图或简单抠图。"
+    },
+    {
+      "hash": "fbde4b9f5c6f",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": ",e)}),xI(!1),q.oR.success(e.length>0?`浏览器历史已清空，本地工作区的 ${e.length} 张图片已保留`:"
+    },
+    {
+      "hash": "fc8d4d776499",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "只检查并优化人物身份、脸型五官和发型边界，其他内容保持不变。"
+    },
+    {
+      "hash": "fd3559371dff",
+      "chunk": "5172-9ef0b83d843cf942.js",
+      "text": "脸部与手部必须清晰自然，皮肤保留真实纹理；避免五官漂移、侧脸崩坏、肢体扭曲、多余手指、服装变形、边缘光晕、穿帮、文字、水印和拼贴感。"
+    },
+    {
+      "hash": "fde739de7dea",
+      "chunk": "7895-7e40099f684e1d20.js",
+      "text": "先按拍摄顺序选择场景；接收后可在配对区拖动原图互换，或使用“移动到”。"
+    },
+    {
+      "hash": "feea2db3cd2d",
+      "chunk": "page-5cb624aa67dd4335.js",
+      "text": "输出前必须检查并移除所有圆点、圆圈、数字、箭头、框线和标注痕迹；不得生成拼图、对比图或并排画面。最终结果只能是无标记的自然照片。"
+    }
+  ]
+}

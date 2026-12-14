@@ -207,3 +207,17 @@ bundle 里明确按模型家族分流（`nano-banana` / `gpt-image` / `midjourne
 5. **别花钱**：线 C 行为对比每次都要在 §6 记账；单次成本按它的报价口径估（2.6 精绘版 4K 一次约 2.8 点量级，以实际报价为准）。
 
 触发时机：用户提到「上游又更新了」、或每季度例行跑一次 `--diff`。
+
+### 定时巡检
+
+```bash
+rex-schedule add tujing-weekly \
+  --label "上游巡检" \
+  --cwd /Users/luna/src/catoncat/kada \
+  --session scheduled \
+  --runner cmd \
+  --weekly mon@10:00 \
+  --cmd "scripts/tujing-weekly.sh"
+```
+
+有变化时新快照留在 `docs/research/tujing/snapshots/`，需要人工按 §7 第 3 步更新文档并提交。

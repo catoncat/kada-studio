@@ -8,6 +8,7 @@ import {
   type RedrawStrengthTier,
 } from "@/types/kada";
 import {
+  ANTI_BEAUTY_FACE_CLAUSE,
   compileCreativeGuardrailBlock,
   isCreativeFaceLockEnabled,
   normalizeCreativeGuardrails,
@@ -105,7 +106,11 @@ const TEXT_EDIT_UNLOCKED_SYSTEM_PROMPT =
   "【输入角色】第1张图为待修改的高清原图底片（无需参考图，仅依据下方文字指令直接改图）。\n【核心要求】以第1张原图为构图景别、主体比例与光学清晰度的基准，精准执行下方用户文字修改指令（允许按指令调整人物表情、妆容、光影色调、氛围特效、背景环境或指定局部），同时保持未提及区域的服饰材质、动作姿态与背景细节自然一致，严禁施加全局柔焦或涂抹模糊，保留商业摄影级光学锐度与真实质感。";
 
 export function buildPortraitFaceFidelityGuardrail(): string {
-  return "【人像五官与原始嘴型锁定】生成前逐一核对第1张原图中每位人物（含多人/亲子合影与远景全身小脸）的面部区域：1:1 保持原图骨相脸型、眉眼瞳孔视线、鼻部轮廓、唇部闭合状态、嘴角弧度、原始微表情与妆容贴饰完全不变，严禁重绘人脸或改变嘴型开合与神态；所有特效与改动仅作用于面部之外的环境与前后景。";
+  return (
+    "【人像五官与原始嘴型锁定】生成前逐一核对第1张原图中每位人物（含多人/亲子合影与远景全身小脸）的面部区域：1:1 保持原图骨相脸型、眉眼瞳孔视线、鼻部轮廓、唇部闭合状态、嘴角弧度、原始微表情与妆容贴饰完全不变，严禁重绘人脸或改变嘴型开合与神态；所有特效与改动仅作用于面部之外的环境与前后景；" +
+    ANTI_BEAUTY_FACE_CLAUSE +
+    "。"
+  );
 }
 
 export function buildColorConsistencyGuardrail(): string {

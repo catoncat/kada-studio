@@ -1,5 +1,8 @@
 import type { CreativeTransferKind } from "@/lib/layout-studio-prompts";
 
+export const ANTI_BEAUTY_FACE_CLAUSE =
+  "严禁任何美颜式改写：不放大眼睛、不垫高鼻梁、不瘦脸缩脸、不收窄下颌线，不改变五官大小与间距和面部骨相，不生成陌生人脸";
+
 export type CreativeGuardrailId =
   | "lock-face"
   | "hd-sharpness"
@@ -28,7 +31,8 @@ export const CREATIVE_GUARDRAILS: readonly CreativeGuardrailSpec[] = [
     description:
       "基础默认开启：1:1 锁定每位人物的面部原像素、眉眼眼神、唇部闭合与原始神态（含亲子多人与远景小脸防重绘变形、防擅自改嘴型表情）；仅在主动改表情或妆容时关闭",
     promptClause:
-      "【锁定五官与原始嘴型】将第1张原图中每位人物（含单人、亲子/多人合影中的成人与儿童、远景/全身小脸）的头部与面部区域视为严格冻结的不可编辑像素区，1:1 保留原图骨相脸型、眉眼形状与视线方向、鼻梁鼻翼、唇部轮廓、嘴唇闭合状态、嘴角弧度、原始微表情、面部妆容贴饰与发际线完全不变；严禁重绘人脸、改变嘴型开合或擅自改写神态，特效严禁遮挡面部",
+      "【锁定五官与原始嘴型】将第1张原图中每位人物（含单人、亲子/多人合影中的成人与儿童、远景/全身小脸）的头部与面部区域视为严格冻结的不可编辑像素区，1:1 保留原图骨相脸型、眉眼形状与视线方向、鼻梁鼻翼、唇部轮廓、嘴唇闭合状态、嘴角弧度、原始微表情、面部妆容贴饰与发际线完全不变；严禁重绘人脸、改变嘴型开合或擅自改写神态，特效严禁遮挡面部；" +
+      ANTI_BEAUTY_FACE_CLAUSE,
     conflictsWithTraits: [],
     conflictsWithQuickEffects: [],
   },

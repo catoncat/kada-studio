@@ -47,6 +47,26 @@ import {
 import { StudioReviewStage } from "@/components/canvas/StudioReviewStage";
 
 const MAX_TARGET_SAMPLES = 30;
+const IDENTITY_LOCK_STORAGE_KEY = "kada.replicate.identityLock";
+
+type IdentityLockMode = "balanced" | "strict";
+
+const IDENTITY_LOCK_OPTIONS: readonly {
+  id: IdentityLockMode;
+  label: string;
+  desc: string;
+}[] = [
+  {
+    id: "balanced",
+    label: "标准",
+    desc: "换装换景更自然，人物身份保持一致",
+  },
+  {
+    id: "strict",
+    label: "严格锁脸",
+    desc: "脸型、发型、年龄感优先贴近本人，样片造型可能减弱",
+  },
+];
 
 interface TargetSampleItem {
   id: string;
@@ -170,6 +190,8 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
   const [targetSamples, setTargetSamples] = useState<TargetSampleItem[]>([]);
   const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
   const [extraPrompt, setExtraPrompt] = useState<string>("");
+  const [identityLock, setIdentityLock] =
+    useState<IdentityLockMode>("balanced");
 
   // 槽位交互状态
   const [pickerSlot, setPickerSlot] = useState<IdentitySlotKey | null>(null);
@@ -191,6 +213,29 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
     return () => {
       isMountedRef.current = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(IDENTITY_LOCK_STORAGE_KEY);
+        if (saved === "strict") {
+          setIdentityLock("strict");
+        }
+      } catch {
+        // Ignore storage access errors
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const handleIdentityLockChange = useCallback((next: IdentityLockMode) => {
+    setIdentityLock(next);
+    try {
+      window.localStorage.setItem(IDENTITY_LOCK_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage access errors
+    }
   }, []);
 
   // 消费跨模块接力 pendingReplicateSamples（严禁写入 useState 初始值）
@@ -644,6 +689,7 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
           sourceDataUrl: sample.dataUrl,
           referenceDataUrls,
           referenceLabels,
+          identityLock,
           prompt: trimmedPrompt,
           ratio: settings.ratio,
           resolution: settings.resolution,
@@ -670,6 +716,7 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
       buildIdentityRefs,
       enqueueGenerationBatch,
       extraPrompt,
+      identityLock,
       identityCard.face?.dataUrl,
       identityCard.face?.id,
       identityCard.full?.dataUrl,
@@ -1272,6 +1319,41 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
               placeholder="补充眼镜、神态、妆面或细节保留指令，将直接拼入生成 prompt..."
               className="w-full rounded-[2px] border border-[#262629] bg-[#111113] p-2 text-[11px] leading-[1.45] text-[#E4E4E8] placeholder:text-[#5E5E66] focus:border-[#C89352] focus:outline-none resize-none"
             />
+
+            <div className="space-y-1.5 pt-0.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] text-[#8E8E96]">身份锁强度</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                {IDENTITY_LOCK_OPTIONS.map((opt) => {
+                  const active = identityLock === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => handleIdentityLockChange(opt.id)}
+                      className={`h-[24px] px-2 rounded-[2px] border text-[10px] transition-colors ${
+                        active
+                          ? "border-[#C89352] bg-[#2A2A2F] text-[#C89352] font-medium"
+                          : "border-[#262629] bg-[#151517] text-[#B4B4BC] hover:border-[#C89352] hover:bg-[#222226] hover:text-[#E4E4E8]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] leading-[1.4] text-[#7E7E86]">
+                {
+                  (
+                    IDENTITY_LOCK_OPTIONS.find(
+                      (opt) => opt.id === identityLock
+                    ) ?? IDENTITY_LOCK_OPTIONS[0]
+                  ).desc
+                }
+              </p>
+            </div>
 
             <div className="flex flex-wrap gap-1">
               {QUICK_DETAIL_CHIPS.map((phrase) => (

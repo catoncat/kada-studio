@@ -37,6 +37,7 @@ export interface CompileGenerationRequest {
   scale?: string;
   redrawStrength?: RedrawStrengthTier;
   keepFaceFidelity?: boolean;
+  identityLock?: "balanced" | "strict";
   creativeGuardrails?: CreativeGuardrailId[];
   enhanceTexture?: boolean;
   isLocalEdit?: boolean;
@@ -268,7 +269,8 @@ export function buildOpenAiImagesEditPrompt(options: {
 export function buildSampleReplicationPrompt(
   hasSource: boolean,
   refCount: number,
-  referenceLabels?: string[]
+  referenceLabels?: string[],
+  identityLock?: string
 ): string {
   const lines: string[] = ["【输入图片角色锁定】"];
   if (hasSource) {
@@ -289,6 +291,11 @@ export function buildSampleReplicationPrompt(
       slotDefaults[i] ||
       "当前人物补充参考照（共同约束保持同一人身份一致性）";
     lines.push(`- 第${offset + i}张图【当前人物原图${i + 1}】：${desc}。`);
+  }
+  if (identityLock === "strict") {
+    lines.push(
+      "【身份锁定：严格档】人物原图中的脸型骨相、五官大小与间距、眼鼻嘴特征、发际线、发型发色、年龄感与头身比为最高优先级，必须与人物原图保持一致；样片只提供构图、机位、姿势、服装、场景与光影。两者冲突时以人物原图为准，宁可减弱样片的造型效果，也不得改变人物身份。严禁任何美颜式改写：不放大眼睛、不垫高鼻梁、不瘦脸缩脸、不收窄下颌线，不生成陌生人脸。"
+    );
   }
   lines.push(
     "【样片复刻生成准则】",
@@ -496,6 +503,7 @@ export function compileGenerationMessages(
     scale,
     redrawStrength,
     keepFaceFidelity,
+    identityLock,
     creativeGuardrails,
     enhanceTexture,
     isLocalEdit = false,
@@ -532,7 +540,12 @@ export function compileGenerationMessages(
 
   const modePrompt =
     mode === "sample-replication"
-      ? buildSampleReplicationPrompt(hasSource, cleanRefs.length, referenceLabels)
+      ? buildSampleReplicationPrompt(
+          hasSource,
+          cleanRefs.length,
+          referenceLabels,
+          identityLock
+        )
       : mode === "text-edit" && !faceLockEnabled
         ? TEXT_EDIT_UNLOCKED_SYSTEM_PROMPT
         : MODE_SYSTEM_PROMPTS[mode];

@@ -2277,7 +2277,9 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           task: entry.task as GenerationBatchTask<unknown>,
           executor: executor as GenerationBatchExecutor<unknown> | undefined,
         });
-        void saveKadaRetryTask(accountId, entry.jobId, entry.task);
+        if (!executor) {
+          void saveKadaRetryTask(accountId, entry.jobId, entry.task);
+        }
       });
 
       setJobs((prev) => [

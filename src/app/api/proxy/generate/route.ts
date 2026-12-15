@@ -123,8 +123,10 @@ function resolveOutput(
     input.resolution === "1K" || input.resolution === "2K" || input.resolution === "4K"
       ? input.resolution
       : "4K";
+  if (!input.size && !allowed.length) {
+    return { ratio, size: undefined };
+  }
   if (!input.size && ratio === "auto") {
-    if (!allowed.length) return { ratio, size: undefined };
     const refDims = readDataUrlDimensions(referenceImageDataUrl);
     const autoSize = refDims
       ? pickAutoSizeForDimensions(allowed, refDims.width, refDims.height, tier)

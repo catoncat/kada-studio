@@ -222,3 +222,13 @@ rex-schedule add tujing-weekly \
 ```
 
 有变化时新快照留在 `docs/research/tujing/snapshots/`，需要人工按 §7 第 3 步更新文档并提交。
+
+---
+
+## 8. 已脚本化（2026-12-16）
+
+- 可复用 skill：`.agents/skills/tujing-sync/SKILL.md`
+- Cookie：`python3 scripts/tujing-cookie.py > /tmp/xz_cookie.txt`
+- 主题库同步：`python3 scripts/tujing-sync-themes.py --cookie-file /tmp/xz_cookie.txt`（支持 `--dry-run`）
+- 提示词快照：`node scripts/tujing-snapshot.mjs` / `--diff`
+- 主题接口：`GET /api/{one-click,smart-blend,light-color-match,color-match}-presets?page=N&pageSize=50`

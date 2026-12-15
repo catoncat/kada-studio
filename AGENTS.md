@@ -22,3 +22,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - 本项目是对上游「图镜」（`https://www.xzbfs.top`，图境 AI Studio）做过 API 与功能调查后的复刻版，**不是 fork**。
 - 任何「上游又更新了 / 他们的提示词改了 / 对比一下他们新功能」类任务，先读 `docs/research/UPSTREAM-TUJING.md`（调查方法、模型矩阵、功能对照、观察日志都在里面）。
 - 提示词基线用 `node scripts/tujing-snapshot.mjs` 抓、`--diff` 比对，快照落 `docs/research/tujing/snapshots/` 并随提交入库；查完必须回写该文档的现行条款与观察日志。
+- 同步/调查操作已脚本化，先读项目 skill：`.agents/skills/tujing-sync/SKILL.md`（Cookie 提取、主题库同步、模型/功能查询、部署体积红线）。

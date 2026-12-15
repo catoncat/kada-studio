@@ -9,9 +9,14 @@ export async function jsonObject(request: Request): Promise<Record<string, unkno
   return value as Record<string, unknown>;
 }
 
-export function apiError(error: string, status: number, requestId?: string) {
+export function apiError(
+  error: string,
+  status: number,
+  requestId?: string,
+  extra?: Record<string, unknown>,
+) {
   return Response.json(
-    { success: false, error, ...(requestId ? { requestId } : {}) },
+    { success: false, error, ...(requestId ? { requestId } : {}), ...extra },
     {
       status,
       ...(requestId ? { headers: { "X-Request-Id": requestId } } : {}),

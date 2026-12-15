@@ -539,7 +539,13 @@ export async function executeKadaGenerate(
         ? `${baseError}（追踪号：${requestId}）`
         : baseError;
     return {
-      ...defaults, success: false, elapsedMs, resultUrl: "",
+      ...defaults,
+      success: false,
+      elapsedMs,
+      resultUrl: "",
+      finalPrompt:
+        (typeof data?.finalPrompt === "string" && data.finalPrompt) ||
+        defaults.finalPrompt,
       code: typeof data?.code === "string" ? data.code : undefined,
       error: fullError,
     };

@@ -6,14 +6,17 @@ import {
   Check,
   Clock,
   ExternalLink,
+  FileText,
   Layers,
   Loader2,
+  RotateCcw,
   Trash2,
   XCircle,
 } from "lucide-react";
 import { useKadaStore } from "@/store/kada-store";
 import { WORKSPACE_ITEMS, type GenerationJob, type WorkspaceId } from "@/types/kada";
 import { DccButton } from "@/components/ui/dcc-primitives";
+import { ActualPromptDialog } from "@/components/shell/ActualPromptDialog";
 
 const WORKSPACE_LABEL_MAP: Record<WorkspaceId, string> = WORKSPACE_ITEMS.reduce(
   (acc, item) => {
@@ -53,13 +56,19 @@ export function JobsQueuePopover() {
     jobs,
     clearCompletedJobs,
     cancelBatchJobs,
+    retryJob,
     setActiveDeliverableId,
     setCanvasViewMode,
     setActiveWorkspace,
   } = useKadaStore();
 
   const [open, setOpen] = useState(false);
+  const [promptJobId, setPromptJobId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const promptJob = useMemo(
+    () => (promptJobId ? jobs.find((j) => j.id === promptJobId) ?? null : null),
+    [jobs, promptJobId]
+  );
 
   const stats = useMemo(() => {
     let running = 0;
@@ -227,22 +236,49 @@ export function JobsQueuePopover() {
                       <span className="text-[10px] text-[#8E8E96]">
                         {WORKSPACE_LABEL_MAP[job.workspace] || job.workspace}
                         {job.status === "queued" && " · 排队中"}
-                        {job.status === "processing" && " · 处理中"}
+                        {job.status === "processing" && (job.error ? " · 自动重试中" : " · 处理中")}
                         {job.status === "completed" && " · 已完成"}
                       </span>
-                      {job.status === "completed" && job.deliverableId && (
-                        <button
-                          type="button"
-                          onClick={() => handleInspectDeliverable(job)}
-                          className="inline-flex items-center gap-0.5 rounded-[2px] px-1 py-[1px] text-[10px] text-[#C89352] hover:bg-[#2A2A2F] hover:text-[#D4A162]"
-                        >
-                          <span>定位成片</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </button>
-                      )}
+                      <span className="flex items-center gap-1.5">
+                        {job.actualPrompt && (
+                          <button
+                            type="button"
+                            onClick={() => setPromptJobId(job.id)}
+                            title="查看本次实际发送给模型的提示词"
+                            className="inline-flex items-center gap-0.5 rounded-[2px] px-1 py-[1px] text-[10px] text-[#A4A4AC] hover:bg-[#2A2A2F] hover:text-[#E4E4E8]"
+                          >
+                            <FileText className="h-2.5 w-2.5" />
+                            <span>提示词</span>
+                          </button>
+                        )}
+                        {job.status === "failed" && (
+                          <button
+                            type="button"
+                            onClick={() => void retryJob(job.id)}
+                            title="用同一套参数重新执行该任务"
+                            className="inline-flex items-center gap-0.5 rounded-[2px] px-1 py-[1px] text-[10px] text-[#C89352] hover:bg-[#2A2A2F] hover:text-[#D4A162]"
+                          >
+                            <RotateCcw className="h-2.5 w-2.5" />
+                            <span>重试</span>
+                          </button>
+                        )}
+                        {job.status === "completed" && job.deliverableId && (
+                          <button
+                            type="button"
+                            onClick={() => handleInspectDeliverable(job)}
+                            className="inline-flex items-center gap-0.5 rounded-[2px] px-1 py-[1px] text-[10px] text-[#C89352] hover:bg-[#2A2A2F] hover:text-[#D4A162]"
+                          >
+                            <span>定位成片</span>
+                            <ExternalLink className="h-2.5 w-2.5" />
+                          </button>
+                        )}
+                      </span>
                     </div>
-                    {job.status === "failed" && job.error && (
-                      <div className="break-words text-[10px] leading-snug text-[#E08084]" title={job.error}>
+                    {job.error && (job.status === "failed" || job.status === "processing") && (
+                      <div
+                        className={`break-words text-[10px] leading-snug ${job.status === "failed" ? "text-[#E08084]" : "text-[#C89352]"}`}
+                        title={job.error}
+                      >
                         {job.error}
                       </div>
                     )}
@@ -253,6 +289,10 @@ export function JobsQueuePopover() {
           </div>
         </div>
       )}
+      <ActualPromptDialog
+        job={promptJob}
+        onClose={() => setPromptJobId(null)}
+      />
     </div>
   );
 }

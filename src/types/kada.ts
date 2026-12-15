@@ -424,6 +424,10 @@ export interface GenerationJob {
   status: GenerationJobStatus;
   error?: string;
   deliverableId?: string;
+  /** 实际发送给上游生图模型的最终提示词（编译后原文，含失败请求） */
+  actualPrompt?: string;
+  /** 本次请求实际使用的模型 ID */
+  modelId?: string;
   createdAt: number;
   updatedAt: number;
 }

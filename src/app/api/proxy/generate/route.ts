@@ -474,6 +474,7 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
 
 export async function POST(req: NextRequest) {
   let accountRole: string | undefined;
+  let compiledFinalPrompt = "";
   try {
     const account = await getAccount();
     if (!account) return apiError("请先登录", 401);
@@ -515,6 +516,7 @@ export async function POST(req: NextRequest) {
       referenceDataUrls: resolvedRefs,
     };
     const compiled = compileGenerationMessages(compileInput);
+    compiledFinalPrompt = compiled.finalPrompt;
     const attempt = await executeWithDualProtocol({
       account, model, resolvedSource, resolvedRefs, compiled, compileInput, reqSignal: req.signal,
     });
@@ -539,7 +541,9 @@ export async function POST(req: NextRequest) {
         requestId,
         actorRole: account.role,
       });
-      return apiError(formatted.userMessage, formatted.httpStatus, requestId);
+      return apiError(formatted.userMessage, formatted.httpStatus, requestId, {
+        finalPrompt: compiled.finalPrompt,
+      });
     }
 
     const acceptsBinaryImage = (req.headers.get("accept") || "").toLowerCase().includes("image/*");
@@ -588,7 +592,9 @@ export async function POST(req: NextRequest) {
         requestId,
         actorRole: accountRole,
       });
-      return apiError("上游生图超时，请稍后重试或适当降低输出清晰度", 504, requestId);
+      return apiError("上游生图超时，请稍后重试或适当降低输出清晰度", 504, requestId, {
+        ...(compiledFinalPrompt ? { finalPrompt: compiledFinalPrompt } : {}),
+      });
     }
     if (error instanceof ImageOutputError) {
       const requestId = createRequestId();
@@ -600,7 +606,9 @@ export async function POST(req: NextRequest) {
         requestId,
         actorRole: accountRole,
       });
-      return apiError(error.message, 502, requestId);
+      return apiError(error.message, 502, requestId, {
+        ...(compiledFinalPrompt ? { finalPrompt: compiledFinalPrompt } : {}),
+      });
     }
     const requestId = createRequestId();
     const detail = error instanceof Error ? sanitizeUpstreamDetail(error.message, 200) : "unknown";
@@ -613,6 +621,8 @@ export async function POST(req: NextRequest) {
       requestId,
       actorRole: accountRole,
     });
-    return apiError("生图请求失败，请检查模型配置或稍后重试", 502, requestId);
+    return apiError("生图请求失败，请检查模型配置或稍后重试", 502, requestId, {
+      ...(compiledFinalPrompt ? { finalPrompt: compiledFinalPrompt } : {}),
+    });
   }
 }

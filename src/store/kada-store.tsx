@@ -352,6 +352,8 @@ export interface KadaStoreContextValue {
   ) => Promise<DeliverableCard[]>;
   clearCompletedJobs: () => void;
   cancelBatchJobs: () => void;
+  retryJob: (jobId: string) => Promise<void>;
+  regenerateDeliverable: (cardId: string) => Promise<void>;
 
   // 1 秒一键载入影楼演示客单
   isLoadingSampleOrder: boolean;
@@ -566,6 +568,15 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
   const watchedFileKeysRef = useRef<Set<string>>(new Set());
   const batchAbortControllersRef = useRef<Set<AbortController>>(new Set());
+  const jobRetryEntriesRef = useRef<
+    Map<
+      string,
+      {
+        task: GenerationBatchTask<unknown>;
+        executor?: GenerationBatchExecutor<unknown>;
+      }
+    >
+  >(new Map());
 
   // Global semaphore queue so overlapping batches strictly respect settings.concurrency
   const activeWorkersCountRef = useRef(0);
@@ -2206,9 +2217,16 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
         return { task, jobId, job };
       });
 
+      taskEntries.forEach((entry) => {
+        jobRetryEntriesRef.current.set(entry.jobId, {
+          task: entry.task as GenerationBatchTask<unknown>,
+          executor: executor as GenerationBatchExecutor<unknown> | undefined,
+        });
+      });
+
       setJobs((prev) => [
         ...taskEntries.map((e) => e.job),
-        ...prev,
+        ...prev.filter((j) => !taskEntries.some((e) => e.jobId === j.id)),
       ]);
 
       const producedCards: DeliverableCard[] = [];
@@ -2218,26 +2236,10 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
         promise: Promise<SaveToDirectoryResult | null>;
       }> = [];
 
-      const runOne = async (entry: (typeof taskEntries)[number]) => {
+      const runAttempt = async (entry: (typeof taskEntries)[number]) => {
         const { task, jobId } = entry;
-        await acquireWorkerSlot();
-
-        try {
-          if (isCancelledOrStale()) {
-            markCancelledIfSameEpoch(jobId);
-            return;
-          }
-
-          setJobs((prev) =>
-            prev.map((j) =>
-              j.id === jobId
-                ? { ...j, status: "processing", updatedAt: Date.now() }
-                : j
-            )
-          );
-
-          const currentSettings = settingsRef.current;
-          let output: GenerationBatchOutput;
+        const currentSettings = settingsRef.current;
+        let output: GenerationBatchOutput;
 
           if (executor) {
             const rawRes = await executor(task, {
@@ -2260,6 +2262,19 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
               markCancelledIfSameEpoch(jobId);
               return;
             }
+            if (genRes.finalPrompt || genRes.model) {
+              setJobs((prev) =>
+                prev.map((j) =>
+                  j.id === jobId
+                    ? {
+                        ...j,
+                        actualPrompt: genRes.finalPrompt || j.actualPrompt,
+                        modelId: genRes.model || j.modelId,
+                      }
+                    : j
+                )
+              );
+            }
             if (!genRes.success || !genRes.resultUrl) {
               throw new Error(genRes.error || "生成未返回图像");
             }
@@ -2272,6 +2287,14 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
               referenceUrl:
                 genParams.referenceDataUrls?.[0] || genParams.referenceDataUrl,
             };
+          }
+
+          if (output.prompt) {
+            setJobs((prev) =>
+              prev.map((j) =>
+                j.id === jobId ? { ...j, actualPrompt: output.prompt } : j
+              )
+            );
           }
 
           if (!output.dataUrl) {
@@ -2418,31 +2441,64 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
                     ...j,
                     status: "completed",
                     deliverableId: finalDeliverableId,
+                    error: undefined,
                     updatedAt: Date.now(),
                   }
                 : j
             )
           );
-        } catch (err) {
+      };
+
+      const runOne = async (entry: (typeof taskEntries)[number]) => {
+        const { jobId } = entry;
+        await acquireWorkerSlot();
+        try {
           if (isCancelledOrStale()) {
             markCancelledIfSameEpoch(jobId);
             return;
           }
-          const message =
-            err instanceof Error ? err.message : "任务执行失败";
-          failedErrors.push(message);
           setJobs((prev) =>
             prev.map((j) =>
               j.id === jobId
-                ? {
-                    ...j,
-                    status: "failed",
-                    error: message,
-                    updatedAt: Date.now(),
-                  }
+                ? { ...j, status: "processing", error: undefined, updatedAt: Date.now() }
                 : j
             )
           );
+          for (let attempt = 1; attempt <= 2; attempt += 1) {
+            try {
+              await runAttempt(entry);
+              return;
+            } catch (err) {
+              if (isCancelledOrStale()) {
+                markCancelledIfSameEpoch(jobId);
+                return;
+              }
+              if (attempt === 1) {
+                setJobs((prev) =>
+                  prev.map((j) =>
+                    j.id === jobId
+                      ? { ...j, error: "首次失败，正在自动重试…", updatedAt: Date.now() }
+                      : j
+                  )
+                );
+                await new Promise((resolve) => setTimeout(resolve, 800));
+                if (isCancelledOrStale()) {
+                  markCancelledIfSameEpoch(jobId);
+                  return;
+                }
+                continue;
+              }
+              const message = err instanceof Error ? err.message : "任务执行失败";
+              failedErrors.push(message);
+              setJobs((prev) =>
+                prev.map((j) =>
+                  j.id === jobId
+                    ? { ...j, status: "failed", error: message, updatedAt: Date.now() }
+                    : j
+                )
+              );
+            }
+          }
         } finally {
           releaseWorkerSlot();
         }
@@ -2530,10 +2586,96 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
   );
 
   const clearCompletedJobs = useCallback(() => {
-    setJobs((prev) =>
-      prev.filter((j) => j.status === "queued" || j.status === "processing")
-    );
+    setJobs((prev) => {
+      const remaining = prev.filter(
+        (j) => j.status === "queued" || j.status === "processing"
+      );
+      const keepIds = new Set(remaining.map((j) => j.id));
+      for (const jobId of [...jobRetryEntriesRef.current.keys()]) {
+        if (!keepIds.has(jobId)) jobRetryEntriesRef.current.delete(jobId);
+      }
+      return remaining;
+    });
   }, []);
+
+  const retryJob = useCallback(
+    (jobId: string): Promise<void> => {
+      const entry = jobRetryEntriesRef.current.get(jobId);
+      if (!entry) {
+        toast.error("该任务缺少原始参数，无法重试");
+        return Promise.resolve();
+      }
+      const retryTask = {
+        ...entry.task,
+        id: jobId,
+      } as GenerationBatchTask;
+      return enqueueGenerationBatch([retryTask], entry.executor).then(() => undefined);
+    },
+    [enqueueGenerationBatch]
+  );
+
+  const regenerateDeliverable = useCallback(
+    async (cardId: string): Promise<void> => {
+      const card = deliverablesRef.current.find((c) => c.id === cardId);
+      if (!card) {
+        toast.error("未找到该成片");
+        return;
+      }
+      const activeRev = getActiveRevision(card);
+      const isReusableStage = (r: DeliverableRevision | null) =>
+        Boolean(r && (r.stage === "e1-gen" || r.stage === "e1-upscale"));
+      let rev = activeRev;
+      if (!isReusableStage(rev)) {
+        const base = [...card.revisions]
+          .reverse()
+          .find((r) => isReusableStage(r));
+        if (base) rev = base;
+      }
+      if (!rev || !isReusableStage(rev) || !rev.recipe.prompt || !rev.recipe.modelId) {
+        toast.error("这张成片没有可复用的生成参数");
+        return;
+      }
+      const sourceDataUrl =
+        rev.inputDataUrl || card.compareBaseUrl || card.originFaceUrl || "";
+      if (!sourceDataUrl && rev.recipe.mode !== "text-to-image") {
+        toast.error("缺少原图，无法同参再来一张");
+        return;
+      }
+      const task: GenerationBatchTask = {
+        title: `${card.title} · 同参再来一张`,
+        sourceName: card.sourceName,
+        workspace: card.sourceWorkspace,
+        mode: rev.recipe.mode,
+        originRawId: card.originRawId,
+        originFaceUrl: card.originFaceUrl,
+        compareBaseUrl: card.compareBaseUrl,
+        inputDataUrl: sourceDataUrl || undefined,
+        targetDeliverableId: card.id,
+        parentRevId: rev.parentRevId,
+        stage: "e1-gen",
+        revisionLabel: "同参再来一张",
+        recipe: { ...rev.recipe },
+        payload: {
+          mode: rev.recipe.mode,
+          prompt: rev.recipe.prompt,
+          sourceDataUrl: sourceDataUrl || undefined,
+          referenceDataUrls: rev.recipe.referenceUrl
+            ? [rev.recipe.referenceUrl]
+            : [],
+          modelId: rev.recipe.modelId,
+          ratio: rev.recipe.ratio || "auto",
+          resolution: rev.recipe.resolution,
+        },
+      };
+      const produced = await enqueueGenerationBatch([task]);
+      if (produced.length === 0) {
+        toast.error("同参再来一张失败，请查看队列中的失败原因");
+      } else {
+        toast.success("已按同一套参数再来一张，结果作为新版本追加");
+      }
+    },
+    [enqueueGenerationBatch]
+  );
 
   // 1-Click Demo Studio Order Loader (8 children photography raw photos + 3-view child identity card)
   const loadSampleStudioOrder = useCallback(async () => {
@@ -2743,6 +2885,8 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       enqueueGenerationBatch,
       clearCompletedJobs,
       cancelBatchJobs,
+      retryJob,
+      regenerateDeliverable,
 
       isLoadingSampleOrder,
       loadSampleStudioOrder,
@@ -2841,6 +2985,8 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       enqueueGenerationBatch,
       clearCompletedJobs,
       cancelBatchJobs,
+      retryJob,
+      regenerateDeliverable,
       isLoadingSampleOrder,
       loadSampleStudioOrder,
     ]

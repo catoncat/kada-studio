@@ -25,6 +25,7 @@ import {
   Maximize2,
   Palette,
   Plus,
+  RefreshCw,
   Send,
   Sparkles,
   SplitSquareHorizontal,
@@ -207,6 +208,7 @@ export function StudioReviewStage(
     outputDirHandle,
     saveDeliverableCardsToDirectory,
     settings,
+    regenerateDeliverable,
   } = useKadaStore();
 
   const [zoom, setZoom] = useState<ZoomLevel>("fit");
@@ -1536,6 +1538,18 @@ export function StudioReviewStage(
             >
               存主题
             </DccButton>
+
+            {effectiveActiveCard && (
+              <DccButton
+                variant="secondary"
+                size="xs"
+                onClick={() => void regenerateDeliverable(effectiveActiveCard.id)}
+                icon={<RefreshCw className="h-3 w-3 text-[#C89352]" />}
+                title="按当前成片的同一套参数重新生成一张，结果追加为新版本，不覆盖旧版"
+              >
+                再来一张
+              </DccButton>
+            )}
           </div>
         )}
         </div>

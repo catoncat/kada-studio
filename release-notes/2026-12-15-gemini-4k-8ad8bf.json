@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-15",
+  "time": "23:16",
+  "title": "Gemini 系模型支持 4K 输出清晰度",
+  "items": [
+    "使用 Nano Banana 等 Gemini 系模型时会按所选清晰度（1K/2K/4K）和画幅比例向上游请求对应输出尺寸，减少放大发糊"
+  ],
+  "nav": "creative",
+  "costDetail": {
+    "claimedSessions": []
+  },
+  "commit": "7cda8c6467280f8053c45f4cb3fab95166ac704a",
+  "watermarkIso": "2026-12-15T15:16:14.501Z"
+}

@@ -360,6 +360,26 @@ function upstreamFailure(
   };
 }
 
+function isGeminiImageModel(modelId: string): boolean {
+  return /gemini|nano-?banana|imagen/i.test(modelId);
+}
+
+function buildChatCompletionBody(
+  modelId: string,
+  messages: unknown,
+  compileInput: ImageCall["compileInput"],
+): Record<string, unknown> {
+  const body: Record<string, unknown> = { model: modelId, messages };
+  if (!isGeminiImageModel(modelId)) return body;
+  const rawResolution = (compileInput.resolution || "").toUpperCase();
+  const imageSize = rawResolution === "2K" || rawResolution === "4K" ? rawResolution : "1K";
+  const imageConfig: Record<string, string> = { image_size: imageSize };
+  const ratio = (compileInput.ratio || "").trim();
+  if (ratio && ratio !== "auto") imageConfig.aspect_ratio = ratio;
+  body.extra_body = { google: { image_config: imageConfig } };
+  return body;
+}
+
 async function callChatCompletionsUpstream(options: ImageCall): Promise<UpstreamAttemptResult> {
   const { account, model, compiled, compileInput, reqSignal } = options;
   const timeoutMs = compileInput.mode === "special-layout" ? 300_000 : 180_000;
@@ -371,7 +391,7 @@ async function callChatCompletionsUpstream(options: ImageCall): Promise<Upstream
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${model.apiKey}` },
         signal,
         redirect: "error",
-        body: JSON.stringify({ model: model.modelId, messages: compiled.messages }),
+        body: JSON.stringify(buildChatCompletionBody(model.modelId, compiled.messages, compileInput)),
       });
       const { rawText, data } = await readUpstreamResponse(upstreamRes, meter);
       if (!upstreamRes.ok) return upstreamFailure(upstreamRes, rawText, "chat");

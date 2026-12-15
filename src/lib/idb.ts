@@ -6,6 +6,7 @@ import {
   type CustomCommercialTheme,
   type CustomCommercialThemeVariant,
   type DeliverableCard,
+  type GenerationJob,
   type KadaSessionSnapshot,
   type KadaSettings,
   type KadaThemeBundleFile,
@@ -31,13 +32,14 @@ import {
 } from "@/lib/image-memory";
 
 const DB_NAME = "kada_studio_db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export const SESSION_STORE_NAME = "kada_session_v1";
 export const IMAGE_BLOBS_STORE_NAME = "kada_image_blobs_v1";
 export const CUSTOM_THEMES_STORE_NAME = "kada_custom_themes_v1";
 export const DIR_HANDLES_STORE_NAME = "kada_dir_handles_v1";
 export const SETTINGS_STORAGE_KEY = "kada_settings_v1";
+export const JOBS_STORE_NAME = "kada_jobs_v1";
 
 const persistedBlobIdsByAccount = new Map<string, Set<string>>();
 
@@ -95,6 +97,9 @@ function openKadaDb(accountId: string): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(IMAGE_BLOBS_STORE_NAME)) {
         db.createObjectStore(IMAGE_BLOBS_STORE_NAME, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(JOBS_STORE_NAME)) {
+        db.createObjectStore(JOBS_STORE_NAME, { keyPath: "id" });
       }
     };
     req.onsuccess = () => {
@@ -1196,4 +1201,85 @@ export async function getStorageUsageEstimate(): Promise<{
     }
   }
   return { usedBytes: 0, quotaBytes: 1024 * 1024 * 1024 };
+}
+
+export async function saveKadaJobs(accountId: string, jobs: GenerationJob[]): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  try {
+    const db = await openKadaDb(accountId);
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(JOBS_STORE_NAME, "readwrite");
+      tx.objectStore(JOBS_STORE_NAME).put({ id: "list", jobs });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("保存任务队列失败"));
+      tx.onabort = () => reject(tx.error ?? new Error("保存任务队列事务中止"));
+    });
+  } catch {
+    // 队列持久化失败不影响当前会话继续使用
+  }
+}
+
+export async function saveKadaRetryTask(
+  accountId: string,
+  jobId: string,
+  task: unknown
+): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  try {
+    const db = await openKadaDb(accountId);
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(JOBS_STORE_NAME, "readwrite");
+      tx.objectStore(JOBS_STORE_NAME).put({ id: `retry:${jobId}`, task });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("保存任务参数失败"));
+      tx.onabort = () => reject(tx.error ?? new Error("保存任务参数事务中止"));
+    });
+  } catch {
+    // 忽略持久化失败
+  }
+}
+
+export async function deleteKadaRetryTask(accountId: string, jobId: string): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  try {
+    const db = await openKadaDb(accountId);
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(JOBS_STORE_NAME, "readwrite");
+      tx.objectStore(JOBS_STORE_NAME).delete(`retry:${jobId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    // 忽略
+  }
+}
+
+export async function loadKadaJobs(
+  accountId: string
+): Promise<{ jobs: GenerationJob[]; retryTasks: Map<string, unknown> }> {
+  try {
+    const db = await openKadaDb(accountId);
+    const rows = await new Promise<Array<{ id: string; jobs?: GenerationJob[]; task?: unknown }>>(
+      (resolve, reject) => {
+        const tx = db.transaction(JOBS_STORE_NAME, "readonly");
+        const req = tx.objectStore(JOBS_STORE_NAME).getAll();
+        req.onsuccess = () => resolve((req.result as Array<{ id: string; jobs?: GenerationJob[]; task?: unknown }>) || []);
+        req.onerror = () => reject(req.error ?? new Error("读取任务队列失败"));
+        tx.onabort = () => reject(tx.error ?? new Error("读取任务队列事务中止"));
+      }
+    );
+    let jobs: GenerationJob[] = [];
+    const retryTasks = new Map<string, unknown>();
+    for (const row of rows) {
+      if (row.id === "list" && Array.isArray(row.jobs)) {
+        jobs = row.jobs;
+      } else if (row.id.startsWith("retry:") && row.task !== undefined) {
+        retryTasks.set(row.id.slice("retry:".length), row.task);
+      }
+    }
+    return { jobs, retryTasks };
+  } catch {
+    return { jobs: [], retryTasks: new Map() };
+  }
 }

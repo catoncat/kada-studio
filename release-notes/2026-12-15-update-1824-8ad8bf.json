@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-15",
+  "time": "18:24",
+  "title": "任务队列刷新后保留",
+  "items": [
+    "刷新页面或重新打开工作台后，任务队列的历史记录会保留；未完成的任务会标记为中断并支持点击「重试」继续执行"
+  ],
+  "nav": "creative",
+  "costDetail": {
+    "claimedSessions": []
+  },
+  "commit": "a136aedbd3c4bce30fa45110a2e489ab7f8a4968",
+  "watermarkIso": "2026-12-15T10:24:37.610Z"
+}

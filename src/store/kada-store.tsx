@@ -58,8 +58,10 @@ import {
   fileToRawPhotoItem,
   isDirectoryPickerSupported,
   listImageFilesInDirectory,
+  deleteKadaRetryTask,
   loadCustomThemes,
   loadDirHandle,
+  loadKadaJobs,
   loadKadaSession,
   loadKadaSettings,
   parseCustomThemesJson,
@@ -72,6 +74,8 @@ import {
   resolveAutoSaveSubdirs,
   saveDataUrlToDirectory,
   saveDirHandle,
+  saveKadaJobs,
+  saveKadaRetryTask,
   saveKadaSession,
   saveKadaSettings,
   urlToRawPhotoItem,
@@ -682,12 +686,32 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       loadCustomThemes(accountId),
       loadDirHandle(accountId, "output"),
       loadDirHandle(accountId, "watch"),
+      loadKadaJobs(accountId),
     ])
-      .then(([loadedSettings, session, themes, outHandle, inHandle]) => {
+      .then(([loadedSettings, session, themes, outHandle, inHandle, loadedJobs]) => {
         if (cancelled) return;
 
         settingsRef.current = loadedSettings;
         setSettings(loadedSettings);
+
+        if (loadedJobs.jobs.length > 0) {
+          const restoredJobs = loadedJobs.jobs.map((job) =>
+            job.status === "queued" || job.status === "processing"
+              ? {
+                  ...job,
+                  status: "failed" as const,
+                  error: "页面刷新导致任务中断，可点击重试",
+                  updatedAt: Date.now(),
+                }
+              : job
+          );
+          setJobs(restoredJobs);
+        }
+        for (const [jobId, task] of loadedJobs.retryTasks) {
+          jobRetryEntriesRef.current.set(jobId, {
+            task: task as GenerationBatchTask<unknown>,
+          });
+        }
 
         if (session) {
           const hasLegacyAdultDemo =
@@ -841,6 +865,11 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       cancelled = true;
     };
   }, [accountId, commitDeliverables]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void saveKadaJobs(accountId, jobs);
+  }, [accountId, hydrated, jobs]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -2222,6 +2251,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           task: entry.task as GenerationBatchTask<unknown>,
           executor: executor as GenerationBatchExecutor<unknown> | undefined,
         });
+        void saveKadaRetryTask(accountId, entry.jobId, entry.task);
       });
 
       setJobs((prev) => [
@@ -2592,11 +2622,14 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       );
       const keepIds = new Set(remaining.map((j) => j.id));
       for (const jobId of [...jobRetryEntriesRef.current.keys()]) {
-        if (!keepIds.has(jobId)) jobRetryEntriesRef.current.delete(jobId);
+        if (!keepIds.has(jobId)) {
+          jobRetryEntriesRef.current.delete(jobId);
+          void deleteKadaRetryTask(accountId, jobId);
+        }
       }
       return remaining;
     });
-  }, []);
+  }, [accountId]);
 
   const retryJob = useCallback(
     (jobId: string): Promise<void> => {

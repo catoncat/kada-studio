@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-15",
+  "time": "23:14",
+  "title": "恢复原图清晰度：取消 Gemini 强制压图",
+  "items": [
+    "取消 Nano Banana 等 Gemini 系模型的强制压缩，原图和参考图按原有清晰度发送，避免放大看脸部发糊；刷新后重试的参数恢复保留"
+  ],
+  "nav": "creative",
+  "costDetail": {
+    "claimedSessions": []
+  },
+  "commit": "4da732928eef409dbc6172aae11e12a11cc5f57c",
+  "watermarkIso": "2026-12-15T15:14:06.993Z"
+}

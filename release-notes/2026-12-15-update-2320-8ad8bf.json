@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-15",
+  "time": "23:20",
+  "title": "所有模型停止压缩原图与参考图",
+  "items": [
+    "生图时原图、参考图、版式参考和局部标注图均按原始分辨率发送，不再自动缩小或转码压缩，保留完整五官与纹理细节；同时 Nano Banana 2.1 等 Gemini 图像模型默认按 4K 输出请求"
+  ],
+  "nav": "creative",
+  "costDetail": {
+    "claimedSessions": []
+  },
+  "commit": "12c3c3839d8095ccff3d872a752eb28322db55b8",
+  "watermarkIso": "2026-12-15T15:20:33.179Z"
+}

@@ -486,9 +486,8 @@ export function LocalInpaintCanvasTool({
     if (!baseImg) throw new Error("底图尚未就绪");
     const natW = Math.max(1, baseImg.naturalWidth || imgSize.w);
     const natH = Math.max(1, baseImg.naturalHeight || imgSize.h);
-    const scale = Math.min(1, 2048 / Math.max(natW, natH));
-    const gw = Math.max(16, Math.round(natW * scale));
-    const gh = Math.max(16, Math.round(natH * scale));
+    const gw = natW;
+    const gh = natH;
 
     const off = document.createElement("canvas");
     off.width = gw;
@@ -500,7 +499,7 @@ export function LocalInpaintCanvasTool({
     ctx.fillRect(0, 0, gw, gh);
     ctx.drawImage(baseImg, 0, 0, gw, gh);
     drawStrokesAndBadges(ctx, gw, gh, strokes);
-    const out = off.toDataURL("image/jpeg", 0.92);
+    const out = off.toDataURL("image/png");
     releaseCanvas(off);
     return out;
   };

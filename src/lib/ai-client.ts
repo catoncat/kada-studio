@@ -85,50 +85,6 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-function compressDataUrlInBrowser(
-  dataUrl: string,
-  maxSide = 3840,
-  quality = 0.98
-): Promise<string> {
-  if (typeof document === "undefined" || typeof Image === "undefined") {
-    return Promise.resolve(dataUrl);
-  }
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      const nw = img.naturalWidth || img.width;
-      const nh = img.naturalHeight || img.height;
-      if (!nw || !nh) {
-        resolve(dataUrl);
-        return;
-      }
-      const scale = Math.min(1, maxSide / Math.max(nw, nh));
-      const targetW = Math.max(1, Math.round(nw * scale));
-      const targetH = Math.max(1, Math.round(nh * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = targetW;
-      canvas.height = targetH;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        releaseCanvas(canvas);
-        resolve(dataUrl);
-        return;
-      }
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, targetW, targetH);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(img, 0, 0, targetW, targetH);
-      const compressed = canvas.toDataURL("image/jpeg", quality);
-      releaseCanvas(canvas);
-      resolve(compressed && compressed !== "data:," ? compressed : dataUrl);
-    };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
-  });
-}
-
 /**
  * 将相对路径（如 `/preset-assets/...`、`/test-samples/...`）、`blob:` 或本机 `localhost` URL
  * 在浏览器端通过 `fetch` + `FileReader` 转为压缩合格的 Base64 DataURL，确保上游网关可直接读取。
@@ -145,19 +101,11 @@ export async function ensurePortableImageDataUrl(
   const trimmed = (urlOrData || "").trim();
   if (!trimmed) return "";
 
-  const maxSide = options?.maxSide ?? 3840;
-  const maxBytes = options?.maxBytes ?? 6 * 1024 * 1024;
-  const quality = options?.quality ?? 0.98;
-
   if (typeof window === "undefined") {
     return trimmed;
   }
 
   if (trimmed.startsWith("data:image/")) {
-    const approxBytes = Math.floor((trimmed.length * 3) / 4);
-    if (approxBytes > maxBytes) {
-      return compressDataUrlInBrowser(trimmed, maxSide, quality);
-    }
     return trimmed;
   }
 
@@ -167,11 +115,7 @@ export async function ensurePortableImageDataUrl(
       throw new Error(`加载本地图片资源失败 (${res.status}): ${trimmed}`);
     }
     const blob = await res.blob();
-    const rawDataUrl = await blobToDataUrl(blob);
-    if (blob.size > maxBytes) {
-      return compressDataUrlInBrowser(rawDataUrl, maxSide, quality);
-    }
-    return rawDataUrl;
+    return blobToDataUrl(blob);
   }
 
   return trimmed;
@@ -199,15 +143,8 @@ export async function flipImageHorizontalDataUrl(
     return trimmed;
   }
 
-  const maxSide = options?.maxSide ?? 3840;
-  const maxBytes = options?.maxBytes ?? 6 * 1024 * 1024;
-  const quality = options?.quality ?? 0.96;
-
   options?.signal?.throwIfAborted();
   const portableDataUrl = await ensurePortableImageDataUrl(trimmed, {
-    maxSide,
-    maxBytes,
-    quality,
     signal: options?.signal,
   });
   options?.signal?.throwIfAborted();
@@ -230,9 +167,8 @@ export async function flipImageHorizontalDataUrl(
     throw new Error("参考图尺寸异常，无法执行水平翻转");
   }
 
-  const scale = Math.min(1, maxSide / Math.max(nw, nh));
-  const targetW = Math.max(1, Math.round(nw * scale));
-  const targetH = Math.max(1, Math.round(nh * scale));
+  const targetW = nw;
+  const targetH = nh;
 
   const canvas = document.createElement("canvas");
   canvas.width = targetW;
@@ -244,35 +180,16 @@ export async function flipImageHorizontalDataUrl(
   }
 
   try {
-    const isPng = portableDataUrl.startsWith("data:image/png");
-    if (!isPng) {
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, targetW, targetH);
-    }
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, targetW, targetH);
     ctx.save();
     ctx.translate(targetW, 0);
     ctx.scale(-1, 1);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
+    ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, 0, 0, targetW, targetH);
     ctx.restore();
 
-    let flipped = isPng
-      ? canvas.toDataURL("image/png")
-      : canvas.toDataURL("image/jpeg", quality);
-
-    if (
-      isPng &&
-      flipped.startsWith("data:image/") &&
-      Math.floor((flipped.length * 3) / 4) > maxBytes
-    ) {
-      ctx.save();
-      ctx.globalCompositeOperation = "destination-over";
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, targetW, targetH);
-      ctx.restore();
-      flipped = canvas.toDataURL("image/jpeg", quality);
-    }
+    const flipped = canvas.toDataURL("image/png");
 
     if (!flipped || flipped === "data:,") {
       throw new Error("参考图水平翻转导出失败");
@@ -384,23 +301,12 @@ export async function executeKadaGenerate(
   const defaults = { routeUsed: "proxy" as const, model: modelId, finalPrompt: input.prompt || "" };
   try {
     signal?.throwIfAborted();
-    const isSpecialLayout = input.mode === "special-layout";
-    const isLayoutFollowupEdit =
-      input.mode === "layout-copy-edit" || input.mode === "layout-palette-edit";
-    const sourceOptions = isSpecialLayout
-      ? { maxSide: 1920, maxBytes: 1.5 * 1024 * 1024, quality: 0.92, signal }
-      : { signal };
-    const refOptions =
-      isSpecialLayout || isLayoutFollowupEdit
-        ? { maxSide: 1600, maxBytes: 1.0 * 1024 * 1024, quality: 0.9 }
-        : undefined;
-    const sourceDataUrl = await ensurePortableImageDataUrl(input.sourceDataUrl, sourceOptions);
+    const sourceDataUrl = await ensurePortableImageDataUrl(input.sourceDataUrl, { signal });
     const referenceDataUrls = await prepareReferences(
       input.referenceDataUrls?.length
         ? input.referenceDataUrls
         : input.referenceDataUrl ? [input.referenceDataUrl] : [],
       signal,
-      refOptions,
     );
     const response = await sessionFetch("/api/proxy/generate", {
       method: "POST",

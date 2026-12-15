@@ -16,8 +16,6 @@ export interface LayoutTemplateManagerProps {
 }
 
 const ACCEPTED_RE = /^image\/(jpeg|png|webp)$/i;
-const MAX_LONG_EDGE = 1600;
-const JPEG_QUALITY = 0.85;
 const UPLOAD_CHUNK_SIZE = 4;
 
 const panel =
@@ -40,60 +38,7 @@ function formatBytes(bytes: number): string {
  * 80 款跨页总占用约 15–20 MB，多门店加载迅速且不影响 AI 版式参考质量。
  */
 async function compressTemplateFile(file: File): Promise<File> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const nw = img.naturalWidth || img.width;
-        const nh = img.naturalHeight || img.height;
-        if (!nw || !nh) {
-          resolve(file);
-          return;
-        }
-        const maxSide = Math.max(nw, nh);
-        if (maxSide <= MAX_LONG_EDGE && file.size <= 350 * 1024) {
-          resolve(file);
-          return;
-        }
-        const scale = Math.min(1, MAX_LONG_EDGE / maxSide);
-        const tw = Math.max(1, Math.round(nw * scale));
-        const th = Math.max(1, Math.round(nh * scale));
-        const canvas = document.createElement("canvas");
-        canvas.width = tw;
-        canvas.height = th;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(file);
-          return;
-        }
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, 0, tw, th);
-        ctx.drawImage(img, 0, 0, tw, th);
-        canvas.toBlob(
-          (blob) => {
-            canvas.width = 0;
-            canvas.height = 0;
-            if (!blob || blob.size >= file.size) {
-              resolve(file);
-              return;
-            }
-            const base = file.name.replace(/\.[^/.]+$/, "") || "template";
-            resolve(new File([blob], `${base}.jpg`, { type: "image/jpeg" }));
-          },
-          "image/jpeg",
-          JPEG_QUALITY
-        );
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve(file);
-    };
-    img.src = url;
-  });
+  return file;
 }
 
 export function LayoutTemplateManager({

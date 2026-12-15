@@ -87,6 +87,7 @@ import {
   loadManagedModels,
   type KadaGenerateParams,
 } from "@/lib/ai-client";
+import { compileGenerationMessages } from "@/lib/prompt-compiler";
 
 export interface CreateDeliverableInput {
   id?: string;
@@ -581,6 +582,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       }
     >
   >(new Map());
+  const pendingResumeTasksRef = useRef<GenerationBatchTask[]>([]);
 
   // Global semaphore queue so overlapping batches strictly respect settings.concurrency
   const activeWorkersCountRef = useRef(0);
@@ -695,16 +697,23 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
         setSettings(loadedSettings);
 
         if (loadedJobs.jobs.length > 0) {
-          const restoredJobs = loadedJobs.jobs.map((job) =>
-            job.status === "queued" || job.status === "processing"
-              ? {
-                  ...job,
-                  status: "failed" as const,
-                  error: "页面刷新导致任务中断，可点击重试",
-                  updatedAt: Date.now(),
-                }
-              : job
-          );
+          const restoredJobs = loadedJobs.jobs.map((job) => {
+            if (job.status !== "queued" && job.status !== "processing") return job;
+            const storedTask = loadedJobs.retryTasks.get(job.id);
+            if (storedTask) {
+              pendingResumeTasksRef.current.push({
+                ...(storedTask as GenerationBatchTask),
+                id: job.id,
+              });
+              return { ...job, status: "queued" as const, error: undefined, updatedAt: Date.now() };
+            }
+            return {
+              ...job,
+              status: "failed" as const,
+              error: "页面刷新导致任务中断，请重新发起",
+              updatedAt: Date.now(),
+            };
+          });
           setJobs(restoredJobs);
         }
         for (const [jobId, task] of loadedJobs.retryTasks) {
@@ -2235,11 +2244,28 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       const now = Date.now();
       const taskEntries = tasks.map((task) => {
         const jobId = task.id || createKadaId("job");
+        const payload = task.payload as KadaGenerateParams | undefined;
+        let initialPrompt: string | undefined;
+        if (!executor && payload && typeof payload === "object") {
+          try {
+            initialPrompt = compileGenerationMessages({
+              ...payload,
+              mode: payload.mode || task.mode,
+              modelId: payload.modelId || generationSettings.imageModelId,
+              ratio: payload.ratio || generationSettings.ratio,
+              resolution: payload.resolution || generationSettings.resolution,
+            }).finalPrompt || undefined;
+          } catch {
+            initialPrompt = undefined;
+          }
+        }
         const job: GenerationJob = {
           id: jobId,
           title: task.title,
           workspace: task.workspace,
           status: "queued",
+          actualPrompt: initialPrompt,
+          modelId: payload?.modelId || generationSettings.imageModelId || undefined,
           createdAt: now,
           updatedAt: now,
         };
@@ -2614,6 +2640,14 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       saveDeliverableCardsToDirectory,
     ]
   );
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const pending = pendingResumeTasksRef.current;
+    if (pending.length === 0) return;
+    pendingResumeTasksRef.current = [];
+    void enqueueGenerationBatch(pending).catch(() => undefined);
+  }, [hydrated, enqueueGenerationBatch]);
 
   const clearCompletedJobs = useCallback(() => {
     setJobs((prev) => {

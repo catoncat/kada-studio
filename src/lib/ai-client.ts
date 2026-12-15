@@ -387,13 +387,18 @@ export async function executeKadaGenerate(
     const isSpecialLayout = input.mode === "special-layout";
     const isLayoutFollowupEdit =
       input.mode === "layout-copy-edit" || input.mode === "layout-palette-edit";
+    const isGeminiModel = /gemini|nano-?banana/i.test(modelId);
     const sourceOptions = isSpecialLayout
       ? { maxSide: 1920, maxBytes: 1.5 * 1024 * 1024, quality: 0.92, signal }
-      : { signal };
+      : isGeminiModel
+        ? { maxSide: 2048, maxBytes: 1.5 * 1024 * 1024, quality: 0.9, signal }
+        : { signal };
     const refOptions =
       isSpecialLayout || isLayoutFollowupEdit
         ? { maxSide: 1600, maxBytes: 1.0 * 1024 * 1024, quality: 0.9 }
-        : undefined;
+        : isGeminiModel
+          ? { maxSide: 1536, maxBytes: 1.0 * 1024 * 1024, quality: 0.9 }
+          : undefined;
     const sourceDataUrl = await ensurePortableImageDataUrl(input.sourceDataUrl, sourceOptions);
     const referenceDataUrls = await prepareReferences(
       input.referenceDataUrls?.length

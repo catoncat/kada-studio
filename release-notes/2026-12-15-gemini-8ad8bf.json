@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-15",
+  "time": "18:52",
+  "title": "优化 Gemini 系模型大图请求与重试恢复",
+  "items": [
+    "使用 Nano Banana 等 Gemini 系模型时会自动压缩原图与参考图体积，减少上游超时；重试参数会保存为可直接发送的图片数据，刷新后重试也能正常继续"
+  ],
+  "nav": "creative",
+  "costDetail": {
+    "claimedSessions": []
+  },
+  "commit": "92da3e8e26c4379a7a7686e80e41856596d8fe8f",
+  "watermarkIso": "2026-12-15T10:52:26.895Z"
+}

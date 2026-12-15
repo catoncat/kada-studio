@@ -83,6 +83,7 @@ import {
   type SaveToDirectoryResult,
 } from "@/lib/idb";
 import {
+  ensurePortableImageDataUrl,
   executeKadaGenerate,
   loadManagedModels,
   type KadaGenerateParams,
@@ -2278,7 +2279,51 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           executor: executor as GenerationBatchExecutor<unknown> | undefined,
         });
         if (!executor) {
-          void saveKadaRetryTask(accountId, entry.jobId, entry.task);
+          const persistTask = async () => {
+            try {
+              const task = entry.task as GenerationBatchTask;
+              const payload = task.payload as KadaGenerateParams | undefined;
+              if (!payload || typeof payload !== "object") {
+                await saveKadaRetryTask(accountId, entry.jobId, task);
+                return;
+              }
+              const sourceDataUrl = payload.sourceDataUrl
+                ? await ensurePortableImageDataUrl(payload.sourceDataUrl).catch(
+                    () => payload.sourceDataUrl
+                  )
+                : undefined;
+              const referenceDataUrls =
+                Array.isArray(payload.referenceDataUrls) &&
+                payload.referenceDataUrls.length > 0
+                  ? await Promise.all(
+                      payload.referenceDataUrls.map(async (url) => {
+                        try {
+                          return await ensurePortableImageDataUrl(url);
+                        } catch {
+                          return url;
+                        }
+                      })
+                    )
+                  : payload.referenceDataUrls;
+              const referenceDataUrl = payload.referenceDataUrl
+                ? await ensurePortableImageDataUrl(payload.referenceDataUrl).catch(
+                    () => payload.referenceDataUrl
+                  )
+                : undefined;
+              await saveKadaRetryTask(accountId, entry.jobId, {
+                ...task,
+                payload: {
+                  ...payload,
+                  sourceDataUrl,
+                  referenceDataUrl,
+                  referenceDataUrls,
+                },
+              });
+            } catch {
+              // 忽略持久化失败
+            }
+          };
+          void persistTask();
         }
       });
 

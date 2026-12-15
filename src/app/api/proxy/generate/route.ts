@@ -372,7 +372,12 @@ function buildChatCompletionBody(
   const body: Record<string, unknown> = { model: modelId, messages };
   if (!isGeminiImageModel(modelId)) return body;
   const rawResolution = (compileInput.resolution || "").toUpperCase();
-  const imageSize = rawResolution === "2K" || rawResolution === "4K" ? rawResolution : "1K";
+  const prefers4k = /nano-?banana-?2\.?1|gemini-3|nano-?banana-?pro/i.test(modelId);
+  const imageSize = prefers4k
+    ? "4K"
+    : rawResolution === "2K" || rawResolution === "4K"
+      ? rawResolution
+      : "1K";
   const imageConfig: Record<string, string> = { image_size: imageSize };
   const ratio = (compileInput.ratio || "").trim();
   if (ratio && ratio !== "auto") imageConfig.aspect_ratio = ratio;

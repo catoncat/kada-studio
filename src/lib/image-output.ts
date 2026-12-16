@@ -52,6 +52,20 @@ export function imageRatio(width: number, height: number): Exclude<AspectRatioOp
   return `${width / divisor}:${height / divisor}`;
 }
 
+const GEMINI_ASPECT_RATIOS = ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"];
+
+export function nearestGeminiAspectRatio(width: number, height: number): string {
+  const target = Math.log(width / height);
+  let best = GEMINI_ASPECT_RATIOS[0];
+  let bestDistance = Infinity;
+  for (const ratio of GEMINI_ASPECT_RATIOS) {
+    const [w, h] = ratio.split(":").map(Number);
+    const distance = Math.abs(Math.log(w / h) - target);
+    if (distance < bestDistance) [best, bestDistance] = [ratio, distance];
+  }
+  return best;
+}
+
 export function sizesForRatio(sizes: string[], ratio: string) {
   return sizes.filter((size) => {
     const dimensions = parseImageSize(size);

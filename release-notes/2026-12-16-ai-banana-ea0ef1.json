@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-16",
+  "time": "19:40",
+  "title": "AI 追光保留原背景颜色，Banana 出图按原图比例",
+  "items": [
+    "AI 追光只改变光线的明暗和冷暖，浅灰背景不会再被染成参考图的深色背景，墙面、服装保持原来的颜色",
+    "使用 Nano Banana 出图且画幅选「自动」时，成片按客片原图的横竖比例输出，不会再变成正方形"
+  ],
+  "nav": "theme",
+  "costCny": 17.49,
+  "costDetail": {
+    "usd": 2.62,
+    "rate": 6.67,
+    "turns": 22,
+    "inputTokens": 213572,
+    "cacheReadTokens": 3797881,
+    "outputTokens": 12470,
+    "models": [
+      {
+        "name": "Claude Opus 5.5",
+        "cny": 17.49
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-16T11:11:15.000Z",
+    "untilIso": "2026-12-16T11:40:12.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "76b64750-cb60-4238-b879-42da67d22b18",
+        "sinceIso": "2026-12-16T11:11:15.000Z",
+        "untilIso": "2026-12-16T11:40:12.000Z"
+      }
+    ],
+    "note": "人工开发 · 历时 29 分钟 · 打包 2 项更新"
+  },
+  "commit": "f0a6a90fddab5734ccc0bafc8c62848c9a595d89",
+  "watermarkIso": "2026-12-16T11:40:21.193Z"
+}

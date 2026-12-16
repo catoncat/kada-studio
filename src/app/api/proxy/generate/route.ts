@@ -5,6 +5,7 @@ import {
 } from "@/lib/creative-guardrails";
 import {
   imageRatio,
+  nearestGeminiAspectRatio,
   parseImageSize,
   pickAutoSizeForDimensions,
   pickSizeForTier,
@@ -124,7 +125,13 @@ function resolveOutput(
       ? input.resolution
       : "4K";
   if (!input.size && !allowed.length) {
-    return { ratio, size: undefined };
+    const sourceDims = ratio === "auto" && isGeminiImageModel(model.modelId)
+      ? readDataUrlDimensions(referenceImageDataUrl)
+      : undefined;
+    return {
+      ratio: sourceDims ? nearestGeminiAspectRatio(sourceDims.width, sourceDims.height) : ratio,
+      size: undefined,
+    };
   }
   if (!input.size && ratio === "auto") {
     const refDims = readDataUrlDimensions(referenceImageDataUrl);

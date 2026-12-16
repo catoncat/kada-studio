@@ -3,6 +3,13 @@ name: Deploy to Railway
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '.agents/**'
+      - 'scripts/**'
+      - 'AGENTS.md'
+      - 'README.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 jobs:

@@ -91,6 +91,16 @@ import {
 import { compileGenerationMessages } from "@/lib/prompt-compiler";
 import { promptExplicitlyRequestsColorShift } from "@/lib/creative-guardrails";
 import { stabilizeTextEditColorDrift } from "@/lib/engines";
+import { SERVICE_RESTART_ERROR_CODE } from "@/lib/service-recovery";
+
+class GenerationTaskError extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = "GenerationTaskError";
+    this.code = code;
+  }
+}
 
 export interface CreateDeliverableInput {
   id?: string;
@@ -2286,7 +2296,20 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
             const genParams = task.payload;
             const genRes = await executeKadaGenerate(
-              { ...genParams, signal: batchController.signal },
+              {
+                ...genParams,
+                signal: batchController.signal,
+                onStatusChange: (statusMessage) => {
+                  if (isCancelledOrStale()) return;
+                  setJobs((prev) =>
+                    prev.map((j) =>
+                      j.id === jobId && j.status === "processing"
+                        ? { ...j, error: statusMessage, updatedAt: Date.now() }
+                        : j
+                    )
+                  );
+                },
+              },
               generationSettings
             );
             if (isCancelledOrStale()) {
@@ -2307,7 +2330,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
               );
             }
             if (!genRes.success || !genRes.resultUrl) {
-              throw new Error(genRes.error || "生成未返回图像");
+              throw new GenerationTaskError(genRes.error || "生成未返回图像", genRes.code);
             }
             const output = {
               dataUrl:
@@ -2493,7 +2516,10 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
                 markCancelledIfSameEpoch(jobId);
                 return;
               }
-              if (attempt === 1) {
+              const skipImmediateOuterRetry =
+                err instanceof GenerationTaskError &&
+                err.code === SERVICE_RESTART_ERROR_CODE;
+              if (attempt === 1 && !skipImmediateOuterRetry) {
                 setJobs((prev) =>
                   prev.map((j) =>
                     j.id === jobId

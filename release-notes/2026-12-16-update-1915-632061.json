@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-16",
+  "time": "19:15",
+  "title": "系统更新重启时生图任务可自动等待恢复，不再报错中断",
+  "items": [
+    "系统更新重启期间，正在生成的主题成片、文字改图、局部精修与特色排版任务会自动等待服务恢复后继续完成，队列实时显示恢复进度，不再直接报错「Application failed to respond」",
+    "仅修改文档与内部说明时不再触发线上服务重启，并缩短更新时的切换中断时间"
+  ],
+  "nav": "theme",
+  "costCny": 17.61,
+  "costDetail": {
+    "usd": 2.64,
+    "rate": 6.67,
+    "turns": 29,
+    "inputTokens": 215339,
+    "cacheReadTokens": 3952261,
+    "outputTokens": 49307,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 17.61
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-16T11:05:58.000Z",
+    "untilIso": "2026-12-16T11:15:04.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "3bf60200-7831-474d-a772-3c61bcf43225",
+        "sinceIso": "2026-12-16T11:05:58.000Z",
+        "untilIso": "2026-12-16T11:15:04.000Z"
+      }
+    ],
+    "note": "人工开发 · 历时 9 分钟 · 打包 2 项更新"
+  },
+  "commit": "6644ff5b4c6214facbf92bbacb4d54b0791ef736",
+  "watermarkIso": "2026-12-16T11:15:13.931Z"
+}

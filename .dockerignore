@@ -9,3 +9,9 @@ node_modules
 tsconfig.tsbuildinfo
 
 .kada
+docs
+.agents
+scripts
+AGENTS.md
+README.md
+LICENSE

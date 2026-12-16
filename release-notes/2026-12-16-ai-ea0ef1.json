@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-16",
+  "time": "18:57",
+  "title": "AI 追光不再凭空给客片加树影光斑",
+  "items": [
+    "AI 追光改为按参考图的主光方向、软硬和冷暖给客片重新布光，像「混合光」这类没有投影图案的参考图，不会再在墙面和衣服上铺满斑驳树影",
+    "只有参考图本身带窗格、百叶窗、树影时，成片才会出现同类光影"
+  ],
+  "nav": "theme",
+  "costCny": 10.46,
+  "costDetail": {
+    "usd": 1.57,
+    "rate": 6.67,
+    "turns": 30,
+    "inputTokens": 120071,
+    "cacheReadTokens": 2045217,
+    "outputTokens": 13473,
+    "models": [
+      {
+        "name": "Claude Opus 5.5",
+        "cny": 10.46
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-16T10:53:09.000Z",
+    "untilIso": "2026-12-16T10:57:30.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "76b64750-cb60-4238-b879-42da67d22b18",
+        "sinceIso": "2026-12-16T10:53:09.000Z",
+        "untilIso": "2026-12-16T10:57:30.000Z"
+      }
+    ],
+    "note": "人工开发 · 历时 4 分钟 · 打包 2 项更新"
+  },
+  "commit": "71c5518e2ad0e37f28f1ac12c1b652367126795f",
+  "watermarkIso": "2026-12-16T10:57:37.526Z"
+}

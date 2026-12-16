@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-16",
+  "time": "19:11",
+  "title": "溶图与同款不再给画面乱加前景遮挡",
+  "items": [
+    "智能溶图和一键同款不会再自作主张在客片前面加一层虚化的花草或遮挡物，画面保持干净",
+    "四种主题成片去掉了一段多余的内部说明，Nano Banana 出图更专注于主题本身"
+  ],
+  "nav": "theme",
+  "costCny": 23.3,
+  "costDetail": {
+    "usd": 3.49,
+    "rate": 6.67,
+    "turns": 51,
+    "inputTokens": 97155,
+    "cacheReadTokens": 6496544,
+    "outputTokens": 25336,
+    "models": [
+      {
+        "name": "Claude Opus 5.5",
+        "cny": 23.3
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-16T10:57:40.000Z",
+    "untilIso": "2026-12-16T11:10:53.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "76b64750-cb60-4238-b879-42da67d22b18",
+        "sinceIso": "2026-12-16T10:57:40.000Z",
+        "untilIso": "2026-12-16T11:10:53.000Z"
+      }
+    ],
+    "note": "人工开发 · 历时 13 分钟 · 打包 2 项更新"
+  },
+  "commit": "ba0349b7bf55cb9573044744ea74ab0161e558bd",
+  "watermarkIso": "2026-12-16T11:11:05.137Z"
+}

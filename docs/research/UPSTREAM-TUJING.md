@@ -90,7 +90,7 @@ bundle 里明确按模型家族分流（`nano-banana` / `gpt-image` / `midjourne
 **这就是「针对 GPT 生图模型更新提示词」的落点**：同一套意图，GPT 系走「自然语言编辑指令 + 明确修改边界」，不走编号式多图分工。
 
 > **我们的现状（重要）**：kada 目前只接 GPT 系图像模型（`gpt-image-2.6-flare` / `gpt-image-2.6-sunburst`），所以线上只走 `gpt-image` 这一支。
-> **但分支已预备好**（2026-12-14）：`src/lib/prompt-compiler.ts` 的 `resolveImagePromptFamily()` / `buildImagePromptFamilyDirective()` 已按同一分层落地——`gpt-image` 不追加任何指令（行为与改动前一致），`nano-banana` / `midjourney` 各自追加专属写法。管理员在「模型接入」里配上 Gemini 系模型即自动生效，不需要再改代码。
+> **2026-12-16 更正**：这套家族分流是上游给「提示词助手」（文字模型写提示词）用的写法规范，不是发给出图模型的指令。12-14 曾把「多图编号分工」等句子直接拼进出图提示词，Banana 2.1 上线后成了噪音，已整段删除；出图提示词不再按模型家族追加任何内容。
 
 ### 3.2 五官相关的现行条款（原文，2026-12-14 抓取）
 

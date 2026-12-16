@@ -2,7 +2,14 @@
 
 import { ImageOutputControls } from "@/components/ui/ImageOutputControls";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,6 +26,7 @@ import {
   PinOff,
   Play,
   Plus,
+  RotateCcw,
   Search,
   Sparkles,
   Square,
@@ -62,6 +70,16 @@ import {
   collectImageFilesFromDataTransfer,
   type DccContextMenuEntry,
 } from "@/components/ui/dcc-primitives";
+import {
+  applyThemeOrder,
+  getThemeOrderServerSnapshot,
+  loadThemeOrderStore,
+  reorderThemesByDrag,
+  saveThemeOrderStore,
+  subscribeThemeOrderStore,
+  togglePinnedTheme,
+  type ThemeOrderStore,
+} from "@/lib/theme-order-storage";
 import { StudioReviewStage } from "@/components/canvas/StudioReviewStage";
 import { flipImageHorizontalToObjectUrl } from "@/lib/ai-client";
 import {
@@ -175,6 +193,58 @@ function isThemeIntentMode(mode: string | undefined): mode is ThemeIntentMode {
     mode === "light-color-match" ||
     mode === "color-match"
   );
+}
+
+function resolveThemeSelectionFromRecipe(
+  recipe: {
+    themeId?: string;
+    variantId?: string;
+    referenceUrl?: string;
+    flipHorizontal?: boolean;
+  } | null | undefined,
+  mode: ThemeIntentMode,
+  customThemes: UnifiedThemeItem[]
+): { themeId: string; variantId: string; flipHorizontal: boolean } | null {
+  if (!recipe) return null;
+  const builtinThemes = COMMERCIAL_LIBRARIES[mode]?.themes ?? [];
+  const candidates: Array<{
+    id: string;
+    variants: Array<{ id: string; imageUrl: string }>;
+  }> = [
+    ...customThemes.filter((t) => t.intentMode === mode),
+    ...builtinThemes,
+  ];
+
+  if (recipe.themeId) {
+    const byId = candidates.find((t) => t.id === recipe.themeId);
+    if (byId && byId.variants.length > 0) {
+      const matchedVariant =
+        byId.variants.find((v) => v.id === recipe.variantId) ??
+        byId.variants[0];
+      return {
+        themeId: byId.id,
+        variantId: matchedVariant.id,
+        flipHorizontal: Boolean(recipe.flipHorizontal),
+      };
+    }
+  }
+
+  if (recipe.referenceUrl) {
+    for (const theme of candidates) {
+      const matchedVariant = theme.variants.find(
+        (v) => v.imageUrl && v.imageUrl === recipe.referenceUrl
+      );
+      if (matchedVariant) {
+        return {
+          themeId: theme.id,
+          variantId: matchedVariant.id,
+          flipHorizontal: Boolean(recipe.flipHorizontal),
+        };
+      }
+    }
+  }
+
+  return null;
 }
 
 function cx(...parts: Array<string | false | null | undefined>): string {
@@ -296,6 +366,18 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
   const [deliverableLibState, setDeliverableLibState] =
     useState<ThemeLibraryContextState>(DEFAULT_THEME_LIB_STATE);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const themeOrderStore = useSyncExternalStore(
+    subscribeThemeOrderStore,
+    loadThemeOrderStore,
+    getThemeOrderServerSnapshot
+  );
+  const [draggedThemeId, setDraggedThemeId] = useState<string | null>(null);
+  const [dragOverThemeId, setDragOverThemeId] = useState<string | null>(null);
+
+  const rawLibStateRef = useRef<ThemeLibraryContextState>(rawLibState);
+  useEffect(() => {
+    rawLibStateRef.current = rawLibState;
+  }, [rawLibState]);
 
   const activeLib = isViewingDeliverable ? deliverableLibState : rawLibState;
   const setActiveLib = isViewingDeliverable
@@ -354,7 +436,18 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     });
   }, [customThemes]);
 
-  // Build unified theme list for active intentMode (Custom Themes pinned at top!)
+  const activeOrderPref = themeOrderStore[intentMode];
+  const pinnedThemeIdSet = useMemo(
+    () => new Set(activeOrderPref?.pinnedIds ?? []),
+    [activeOrderPref]
+  );
+  const hasCustomOrderForIntent = Boolean(
+    activeOrderPref &&
+      (activeOrderPref.pinnedIds.length > 0 ||
+        activeOrderPref.orderIds.length > 0)
+  );
+
+  // Build unified theme list for active intentMode (Pinned -> Custom Order -> Custom Themes -> Builtin)
   const unifiedThemesForIntent = useMemo<UnifiedThemeItem[]>(() => {
     const customList = allCustomUnifiedThemes.filter(
       (t) => t.intentMode === intentMode
@@ -379,8 +472,8 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       })
     );
 
-    return [...customList, ...builtinList];
-  }, [allCustomUnifiedThemes, intentMode]);
+    return applyThemeOrder([...customList, ...builtinList], activeOrderPref);
+  }, [activeOrderPref, allCustomUnifiedThemes, intentMode]);
 
   // Category options for current intent ("门店自建" shows ALL custom themes across intents)
   const categoryOptions = useMemo(() => {
@@ -561,7 +654,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     setSelectedDeliverableIds,
   ]);
 
-  // Sync deliverable intentMode on raw -> deliverable entry (unless overridden by pendingThemeContinue)
+  // Sync deliverable intentMode & active theme on raw -> deliverable entry (unless overridden by pendingThemeContinue)
   useEffect(() => {
     const wasViewingDeliverable = prevViewingDeliverableRef.current;
     prevViewingDeliverableRef.current = isViewingDeliverable;
@@ -579,9 +672,48 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     const mode = rev?.recipe.mode;
     if (!isThemeIntentMode(mode)) return;
 
+    const matchedFromRecipe = resolveThemeSelectionFromRecipe(
+      rev?.recipe,
+      mode,
+      allCustomUnifiedThemes
+    );
+    const rawSnapshot = rawLibStateRef.current;
+
     const timer = window.setTimeout(() => {
-      setDeliverableLibState((prev) =>
-        prev.intentMode === mode
+      setDeliverableLibState((prev) => {
+        if (matchedFromRecipe) {
+          const nextFlipKey = matchedFromRecipe.flipHorizontal
+            ? makeThemeRefKey(
+                matchedFromRecipe.themeId,
+                matchedFromRecipe.variantId
+              )
+            : null;
+          return {
+            ...prev,
+            intentMode: mode,
+            selectedCategory: "全部",
+            poseFilter: "all",
+            drilledThemeId: null,
+            selectedThemeId: matchedFromRecipe.themeId,
+            selectedVariantId: matchedFromRecipe.variantId,
+            flippedRefKey: nextFlipKey,
+          };
+        }
+
+        if (rawSnapshot.intentMode === mode && rawSnapshot.selectedThemeId) {
+          return {
+            ...prev,
+            intentMode: mode,
+            selectedCategory: "全部",
+            poseFilter: "all",
+            drilledThemeId: null,
+            selectedThemeId: rawSnapshot.selectedThemeId,
+            selectedVariantId: rawSnapshot.selectedVariantId,
+            flippedRefKey: rawSnapshot.flippedRefKey,
+          };
+        }
+
+        return prev.intentMode === mode
           ? prev
           : {
               ...prev,
@@ -592,13 +724,14 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
               selectedThemeId: "",
               selectedVariantId: "",
               flippedRefKey: null,
-            }
-      );
+            };
+      });
     }, 0);
 
     return () => window.clearTimeout(timer);
   }, [
     activeDeliverable,
+    allCustomUnifiedThemes,
     canvasViewMode,
     deliverables,
     isViewingDeliverable,
@@ -718,6 +851,56 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
   );
 
   // Handlers
+  const handleTogglePinThemeInLibrary = useCallback(
+    (theme: UnifiedThemeItem) => {
+      const mode = theme.intentMode;
+      const current = loadThemeOrderStore();
+      const wasPinned = (current[mode]?.pinnedIds ?? []).includes(theme.id);
+      const nextPref = togglePinnedTheme(current[mode], theme.id);
+      const nextStore: ThemeOrderStore = { ...current };
+      if (nextPref.pinnedIds.length === 0 && nextPref.orderIds.length === 0) {
+        delete nextStore[mode];
+      } else {
+        nextStore[mode] = nextPref;
+      }
+      saveThemeOrderStore(nextStore);
+      toast.success(
+        wasPinned
+          ? `已取消置顶「${theme.name}」`
+          : `已置顶「${theme.name}」到列表最前`
+      );
+    },
+    []
+  );
+
+  const handleReorderThemeDrop = useCallback(
+    (dragId: string, targetId: string) => {
+      if (!dragId || !targetId || dragId === targetId) return;
+      const currentOrderedIds = unifiedThemesForIntent.map((t) => t.id);
+      const current = loadThemeOrderStore();
+      const nextPref = reorderThemesByDrag(
+        currentOrderedIds,
+        current[intentMode],
+        dragId,
+        targetId
+      );
+      saveThemeOrderStore({
+        ...current,
+        [intentMode]: nextPref,
+      });
+    },
+    [intentMode, unifiedThemesForIntent]
+  );
+
+  const handleResetThemeOrder = useCallback(() => {
+    const current = loadThemeOrderStore();
+    if (!current[intentMode]) return;
+    const nextStore: ThemeOrderStore = { ...current };
+    delete nextStore[intentMode];
+    saveThemeOrderStore(nextStore);
+    toast.info("已恢复默认主题排序");
+  }, [intentMode]);
+
   const handleChangeIntentMode = useCallback(
     (nextIntent: ThemeIntentMode) => {
       setActiveLib((prev) => ({
@@ -996,6 +1179,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                 ratio: settings.ratio,
                 resolution: settings.resolution,
                 referenceUrl: resolvedRefUrl,
+                themeId: pinned.themeId,
+                variantId: pinned.variantId,
+                flipHorizontal: pinned.flipHorizontal || undefined,
               },
             };
           }
@@ -1040,6 +1226,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
               ratio: settings.ratio,
               resolution: settings.resolution,
               referenceUrl: resolvedRefUrl,
+              themeId: fallbackTheme.id,
+              variantId: chosenVariant.id,
+              flipHorizontal: isActiveLibRefFlipped || undefined,
             },
           };
         })
@@ -1356,6 +1545,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                 ratio: settings.ratio,
                 resolution: settings.resolution,
                 referenceUrl: resolvedRefUrl,
+                themeId: selectedTheme.id,
+                variantId: chosenVariant.id,
+                flipHorizontal: isActiveLibRefFlipped || undefined,
               },
             };
           }
@@ -1481,6 +1673,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             ratio: settings.ratio,
             resolution: settings.resolution,
             referenceUrl: resolvedRefUrl,
+            themeId: selectedTheme.id,
+            variantId: selectedVariant.id,
+            flipHorizontal: isActiveLibRefFlipped || undefined,
           },
         };
 
@@ -1715,6 +1910,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
 
     const targetRefKey = makeThemeRefKey(theme.id, targetVariant.id);
     const isTargetFlipped = flippedRefKey === targetRefKey;
+    const isThemePinned = (
+      themeOrderStore[theme.intentMode]?.pinnedIds ?? []
+    ).includes(theme.id);
 
     const items: DccContextMenuEntry[] = [
       {
@@ -1723,6 +1921,18 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
         icon: <Eye className="h-3 w-3 text-[#C89352]" />,
         onSelect: () => {
           handleSelectVariant(theme, targetVariant);
+        },
+      },
+      {
+        id: "toggle-pin-theme",
+        label: isThemePinned ? "取消置顶此主题" : "置顶此主题到最前",
+        icon: isThemePinned ? (
+          <PinOff className="h-3 w-3 text-[#C89352]" />
+        ) : (
+          <Pin className="h-3 w-3 text-[#C89352]" />
+        ),
+        onSelect: () => {
+          handleTogglePinThemeInLibrary(theme);
         },
       },
       {
@@ -1804,6 +2014,20 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       },
     ];
 
+    if (hasCustomOrderForIntent) {
+      items.push(
+        { type: "separator", id: "sep-theme-order" },
+        {
+          id: "reset-theme-order",
+          label: "恢复默认主题排序",
+          icon: <RotateCcw className="h-3 w-3 text-[#9E9EA6]" />,
+          onSelect: () => {
+            handleResetThemeOrder();
+          },
+        }
+      );
+    }
+
     if (theme.isCustom) {
       items.push(
         { type: "separator", id: "sep-theme-delete" },
@@ -1833,7 +2057,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     deliverables,
     flippedRefKey,
     handleAssignIdentitySlot,
+    handleResetThemeOrder,
     handleSelectVariant,
+    handleTogglePinThemeInLibrary,
+    hasCustomOrderForIntent,
     identityCard.face?.id,
     identityCard.full?.id,
     identityCard.side?.id,
@@ -1853,6 +2080,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     setCanvasViewMode,
     setLosslessColorReference,
     setStageSourceMode,
+    themeOrderStore,
     unifiedThemesForIntent,
     unpinPhotos,
   ]);
@@ -2575,6 +2803,18 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                   {filteredThemes.map((theme) => {
                     const isSelected = selectedTheme?.id === theme.id;
                     const isCardFlipped = isSelected && isActiveLibRefFlipped;
+                    const isPinnedInLib =
+                      selectedCategory === "门店自建"
+                        ? (
+                            themeOrderStore[theme.intentMode]?.pinnedIds ?? []
+                          ).includes(theme.id)
+                        : pinnedThemeIdSet.has(theme.id);
+                    const canDragTheme = selectedCategory !== "门店自建";
+                    const isBeingDragged = draggedThemeId === theme.id;
+                    const isDropTarget =
+                      dragOverThemeId === theme.id &&
+                      draggedThemeId !== null &&
+                      draggedThemeId !== theme.id;
                     const displayCoverUrl =
                       isSelected && selectedVariant?.imageUrl
                         ? selectedVariant.imageUrl
@@ -2583,6 +2823,60 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                     return (
                       <div
                         key={theme.id}
+                        draggable={canDragTheme}
+                        onDragStart={
+                          canDragTheme
+                            ? (e) => {
+                                e.dataTransfer.effectAllowed = "move";
+                                e.dataTransfer.setData("text/plain", theme.id);
+                                setDraggedThemeId(theme.id);
+                              }
+                            : undefined
+                        }
+                        onDragOver={
+                          canDragTheme
+                            ? (e) => {
+                                if (!draggedThemeId) return;
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = "move";
+                                if (dragOverThemeId !== theme.id) {
+                                  setDragOverThemeId(theme.id);
+                                }
+                              }
+                            : undefined
+                        }
+                        onDragLeave={
+                          canDragTheme
+                            ? () => {
+                                if (dragOverThemeId === theme.id) {
+                                  setDragOverThemeId(null);
+                                }
+                              }
+                            : undefined
+                        }
+                        onDrop={
+                          canDragTheme
+                            ? (e) => {
+                                if (!draggedThemeId) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleReorderThemeDrop(
+                                  draggedThemeId,
+                                  theme.id
+                                );
+                                setDraggedThemeId(null);
+                                setDragOverThemeId(null);
+                              }
+                            : undefined
+                        }
+                        onDragEnd={
+                          canDragTheme
+                            ? () => {
+                                setDraggedThemeId(null);
+                                setDragOverThemeId(null);
+                              }
+                            : undefined
+                        }
                         onClick={() => handleSelectTheme(theme)}
                         onContextMenu={(e) => {
                           e.preventDefault();
@@ -2599,10 +2893,13 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                           });
                         }}
                         className={cx(
-                          "group relative flex cursor-pointer flex-col overflow-hidden rounded-[2px] border bg-[#141416] transition-colors",
+                          "group relative flex cursor-pointer flex-col overflow-hidden rounded-[2px] border bg-[#141416] transition-all",
                           isSelected
                             ? "border-[#C89352] shadow-[0_0_0_1px_#C89352]"
-                            : "border-[#262629] hover:border-[#424248]"
+                            : "border-[#262629] hover:border-[#424248]",
+                          isBeingDragged && "opacity-45",
+                          isDropTarget &&
+                            "ring-2 ring-[#E8C088] border-[#E8C088]"
                         )}
                       >
                         <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#111113]">
@@ -2649,20 +2946,45 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                             )}
                           </div>
 
-                          {theme.isCustom && (
+                          <div className="absolute right-1 top-1 flex items-center gap-1">
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                removeCustomTheme(theme.id);
-                                toast.info(`已删除自建主题「${theme.name}」`);
+                                handleTogglePinThemeInLibrary(theme);
                               }}
-                              title="删除自建主题"
-                              className="absolute right-1 top-1 flex h-[18px] w-[18px] items-center justify-center rounded-[2px] bg-[#111113]/85 text-[#9E9EA6] opacity-0 group-hover:opacity-100 hover:bg-[#361D1F] hover:text-[#F0A0A4] transition-opacity"
+                              title={
+                                isPinnedInLib
+                                  ? "取消置顶"
+                                  : "置顶到列表最前（也可拖拽卡片排序）"
+                              }
+                              aria-label={
+                                isPinnedInLib ? "取消置顶" : "置顶主题"
+                              }
+                              className={cx(
+                                "flex h-[18px] w-[18px] items-center justify-center rounded-[2px] transition-opacity",
+                                isPinnedInLib
+                                  ? "border border-[#C89352]/75 bg-[#111113]/92 text-[#E8C088] opacity-100 hover:bg-[#2A2218]"
+                                  : "bg-[#111113]/85 text-[#9E9EA6] opacity-0 group-hover:opacity-100 hover:text-[#E8C088]"
+                              )}
                             >
-                              <Trash2 className="h-2.5 w-2.5" />
+                              <Pin className="h-2.5 w-2.5" />
                             </button>
-                          )}
+                            {theme.isCustom && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  removeCustomTheme(theme.id);
+                                  toast.info(`已删除自建主题「${theme.name}」`);
+                                }}
+                                title="删除自建主题"
+                                className="flex h-[18px] w-[18px] items-center justify-center rounded-[2px] bg-[#111113]/85 text-[#9E9EA6] opacity-0 group-hover:opacity-100 hover:bg-[#361D1F] hover:text-[#F0A0A4] transition-opacity"
+                              >
+                                <Trash2 className="h-2.5 w-2.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         <div className="flex items-center justify-between gap-1 border-t border-[#202024] bg-[#18181A] px-1.5 py-1">

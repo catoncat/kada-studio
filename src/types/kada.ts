@@ -264,6 +264,9 @@ export interface DeliverableRecipe {
   ratio?: string;
   resolution?: string;
   referenceUrl?: string;
+  themeId?: string;
+  variantId?: string;
+  flipHorizontal?: boolean;
 }
 
 export interface DeliverableRevision {

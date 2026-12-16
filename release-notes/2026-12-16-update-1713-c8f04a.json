@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-16",
+  "time": "17:13",
+  "title": "优化生图超时自动重试与清晰度切换",
+  "items": [
+    "遇到上游生图网关临时超时（HTTP 524/504）时自动重试一次，降低主题成片与文字改图批量失败率",
+    "无预设尺寸列表的模型现可直接切换 4K/2K/1K 输出清晰度与画幅比例，并按所选清晰度实际请求生图"
+  ],
+  "nav": "creative",
+  "costCny": 11.08,
+  "costDetail": {
+    "usd": 1.66,
+    "rate": 6.67,
+    "turns": 33,
+    "inputTokens": 150614,
+    "cacheReadTokens": 2775437,
+    "outputTokens": 25161,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 11.08
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-16T09:06:27.000Z",
+    "untilIso": "2026-12-16T09:13:44.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "a1fd909d-0813-4920-bf13-d15e854dae5b",
+        "sinceIso": "2026-12-16T09:06:27.000Z",
+        "untilIso": "2026-12-16T09:13:44.000Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 7 分钟 · 打包 2 项更新"
+  },
+  "commit": "2ffb573b784b9c72555aae115860829e84ede470",
+  "watermarkIso": "2026-12-16T09:13:53.688Z"
+}

@@ -24,7 +24,9 @@ export function KadaStatusBar() {
   );
   const specLabel = settings.imageOutputSize
     ? formatImageSizeLabel(settings.imageOutputSize)
-    : `${settings.resolution} 自动比例`;
+    : settings.ratio && settings.ratio !== "auto"
+      ? `${settings.resolution} ${settings.ratio}`
+      : `${settings.resolution} 自动比例`;
   const formatLabel =
     settings.outputFormat === "jpg"
       ? "JPG 高清"

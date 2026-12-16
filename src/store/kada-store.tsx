@@ -422,7 +422,11 @@ function chooseImageOutput(
   if (settings.ratio === "auto") {
     return { ratio: "auto", imageOutputSize: undefined };
   }
-  const sizes = sizesForRatio(model.outputSizes ?? [], settings.ratio);
+  const allSizes = model.outputSizes ?? [];
+  if (!allSizes.length) {
+    return { ratio: settings.ratio, imageOutputSize: undefined };
+  }
+  const sizes = sizesForRatio(allSizes, settings.ratio);
   if (!sizes.length) {
     return { ratio: "auto", imageOutputSize: undefined };
   }

@@ -366,6 +366,15 @@ function isGeminiImageModel(modelId: string): boolean {
   return /gemini|nano-?banana|imagen/i.test(modelId);
 }
 
+function resolveGeminiImageSize(modelId: string, resolution?: string): "1K" | "2K" | "4K" {
+  const rawResolution = (resolution || "").toUpperCase();
+  if (rawResolution === "1K" || rawResolution === "2K" || rawResolution === "4K") {
+    return rawResolution;
+  }
+  const prefers4k = /nano-?banana-?2\.?1|gemini-3|nano-?banana-?pro/i.test(modelId);
+  return prefers4k ? "4K" : "1K";
+}
+
 function buildChatCompletionBody(
   modelId: string,
   messages: unknown,
@@ -373,13 +382,7 @@ function buildChatCompletionBody(
 ): Record<string, unknown> {
   const body: Record<string, unknown> = { model: modelId, messages };
   if (!isGeminiImageModel(modelId)) return body;
-  const rawResolution = (compileInput.resolution || "").toUpperCase();
-  const prefers4k = /nano-?banana-?2\.?1|gemini-3|nano-?banana-?pro/i.test(modelId);
-  const imageSize = prefers4k
-    ? "4K"
-    : rawResolution === "2K" || rawResolution === "4K"
-      ? rawResolution
-      : "1K";
+  const imageSize = resolveGeminiImageSize(modelId, compileInput.resolution);
   const imageConfig: Record<string, string> = { image_size: imageSize };
   const ratio = (compileInput.ratio || "").trim();
   if (ratio && ratio !== "auto") imageConfig.aspect_ratio = ratio;
@@ -450,7 +453,8 @@ async function runSingleProtocolAttempt(options: ImageCall): Promise<UpstreamAtt
 
 async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAttemptResult> {
   const maxAttempts = 2;
-  const retryBudgetMs = options.compileInput.mode === "special-layout" ? 130_000 : 75_000;
+  // Cloudflare HTTP 524 fires after ~100s; keep retry budget above that window so a single 524/504 gets retried.
+  const retryBudgetMs = options.compileInput.mode === "special-layout" ? 160_000 : 135_000;
   const startedAt = Date.now();
   let lastAttempt: UpstreamAttemptResult | null = null;
 
@@ -461,29 +465,33 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
         return { ...result, attempts: attemptIndex };
       }
       lastAttempt = { ...result, attempts: attemptIndex };
+      const elapsedMs = Date.now() - startedAt;
       const canRetry =
         attemptIndex < maxAttempts &&
         Boolean(result.retryable) &&
         !options.reqSignal.aborted &&
-        Date.now() - startedAt < retryBudgetMs;
+        elapsedMs < retryBudgetMs;
       if (!canRetry) return lastAttempt;
       console.warn(
         "[kada-proxy:generate] transient upstream error, retrying once",
         `mode=${options.compileInput.mode || "image"}`,
         `model=${options.model.modelId}`,
         `status=${result.status}`,
+        `elapsedMs=${elapsedMs}`,
       );
       await sleepWithAbort(1500, options.reqSignal);
     } catch (error) {
+      const elapsedMs = Date.now() - startedAt;
       const canRetry =
         attemptIndex < maxAttempts &&
         isRetryableNetworkError(error, options.reqSignal) &&
-        Date.now() - startedAt < retryBudgetMs;
+        elapsedMs < retryBudgetMs;
       if (!canRetry) throw error;
       console.warn(
         "[kada-proxy:generate] transient network error, retrying once",
         `mode=${options.compileInput.mode || "image"}`,
         `model=${options.model.modelId}`,
+        `elapsedMs=${elapsedMs}`,
         error instanceof Error ? sanitizeUpstreamDetail(error.message, 120) : "unknown",
       );
       await sleepWithAbort(1500, options.reqSignal);

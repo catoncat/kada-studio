@@ -9,10 +9,11 @@ import {
   sizesForRatio,
 } from "@/lib/image-output";
 import { useKadaStore } from "@/store/kada-store";
-import type {
-  AspectRatioOption,
-  OutputFormatOption,
-  ResolutionOption,
+import {
+  ASPECT_RATIO_OPTIONS,
+  type AspectRatioOption,
+  type OutputFormatOption,
+  type ResolutionOption,
 } from "@/types/kada";
 import { DccSelect, SegmentedControl } from "./dcc-primitives";
 
@@ -41,11 +42,21 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
     const tier = resolutionTierForSize(size);
     if (tier) availableTiers.add(tier);
   }
-  const tierOptions = TIER_ORDER.filter((tier) => availableTiers.has(tier));
-  const ratioOptions = [
-    { value: "auto", label: "自动（按输入原比例）" } as const,
-    ...[...exactRatios].map((item) => ({ value: item, label: item })),
-  ];
+  const tierOptions = sizes.length > 0
+    ? TIER_ORDER.filter((tier) => availableTiers.has(tier))
+    : TIER_ORDER;
+  const fallbackRatios = new Set<AspectRatioOption>(
+    ASPECT_RATIO_OPTIONS.filter((item) => item.value !== "auto").map((item) => item.value)
+  );
+  const ratioOptions = sizes.length > 0
+    ? [
+        { value: "auto", label: "自动（按输入原比例）" } as const,
+        ...[...exactRatios].map((item) => ({ value: item, label: item })),
+      ]
+    : [
+        { value: "auto", label: "自动（按输入原比例）" } as const,
+        ...ASPECT_RATIO_OPTIONS.filter((item) => item.value !== "auto"),
+      ];
   const activeRatio = value ? value.ratio : settings.ratio;
   const activeSize = value ? value.imageOutputSize : settings.imageOutputSize;
   const activeResolution: ResolutionOption =
@@ -55,7 +66,9 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
     else updateSettings(next);
   };
 
-  const ratio = exactRatios.has(activeRatio) ? activeRatio : "auto";
+  const ratio = sizes.length > 0
+    ? (exactRatios.has(activeRatio) ? activeRatio : "auto")
+    : (fallbackRatios.has(activeRatio) ? activeRatio : "auto");
   const outputs = sizesForRatio(sizes, ratio);
   const currentSize = activeSize && outputs.includes(activeSize)
     ? activeSize
@@ -114,7 +127,7 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
       {outputs.length === 1 && currentSize && (
         <p className="dcc-mono text-[11px] text-[var(--kada-text-secondary)]">{formatImageSizeLabel(currentSize)}</p>
       )}
-      {model && sizes.length > 0 && ratio === "auto" && (
+      {model && ((sizes.length > 0 && ratio === "auto") || !sizes.length) && (
         <div className="space-y-1.5">
           {tierOptions.length > 1 && (
             <div className="space-y-1">
@@ -125,7 +138,7 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
                 value={currentTier}
                 onChange={(resolution) =>
                   commit({
-                    ratio: "auto",
+                    ratio: sizes.length > 0 ? "auto" : ratio,
                     imageOutputSize: undefined,
                     resolution,
                   })
@@ -138,12 +151,11 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
             </div>
           )}
           <p className="text-[11px] leading-relaxed text-[var(--kada-text-secondary)]">
-            按输入原图比例自动匹配 {currentTier}（无原图时按 1:1 {currentTier}）。
+            {ratio === "auto"
+              ? `按输入原图比例自动匹配 ${currentTier}（无原图时按 1:1 ${currentTier}）。`
+              : `按 ${ratio} 画幅输出 ${currentTier}。`}
           </p>
         </div>
-      )}
-      {model && !sizes.length && (
-        <p className="text-[11px] text-[var(--kada-text-secondary)]">网关未提供此模型的尺寸列表。</p>
       )}
       {!onChange && (
         <div className="space-y-1 pt-0.5">

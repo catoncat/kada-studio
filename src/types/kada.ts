@@ -152,8 +152,8 @@ export const THEME_INTENT_ITEMS: ThemeIntentDescriptor[] = [
   {
     id: "light-color-match",
     label: "AI 追光",
-    lockBoundary: "锁原景人物 · 仅投3D光效",
-    description: "保留原片人物与既有背景墙面结构，仅提取并投射参考图光斑与主逆光",
+    lockBoundary: "锁原景人物 · 只迁移光线",
+    description: "保留原片人物与背景，按参考图的主光方向、光质与光色重新布光",
   },
   {
     id: "color-match",

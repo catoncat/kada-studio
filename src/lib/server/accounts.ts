@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { db, transaction } from "./database";
 
-const SESSION_SECONDS = 7 * 24 * 60 * 60;
+const SESSION_SECONDS = 30 * 24 * 60 * 60;
+const SESSION_RENEW_AFTER_MS = 60 * 60 * 1000;
 const SESSION_COOKIE = "kada_session";
 const LOGIN_WINDOW = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 10;
@@ -57,6 +58,16 @@ function digest(value: string) {
 
 function sessionHash(token: string) {
   return digest(token).toString("hex");
+}
+
+function setSessionCookie(jar: Awaited<ReturnType<typeof cookies>>, token: string) {
+  jar.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production" && process.env.KADA_INSECURE_HTTP !== "1",
+    path: "/",
+    maxAge: SESSION_SECONDS,
+  });
 }
 
 function accountByUsername(username: string) {
@@ -123,13 +134,7 @@ export async function logIn(usernameValue: unknown, passwordValue: unknown) {
     });
     if (!inserted) return "invalid";
 
-    jar.set(SESSION_COOKIE, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production" && process.env.KADA_INSECURE_HTTP !== "1",
-      path: "/",
-      maxAge: SESSION_SECONDS,
-    });
+    setSessionCookie(jar, token);
     return "ok";
   } finally {
     activePasswordChecks--;
@@ -145,6 +150,19 @@ export async function getAccount(): Promise<Account | undefined> {
     WHERE token_hash = ? AND expires_at > ? AND users.enabled = 1 AND users.deleted_at IS NULL
   `).get(sessionHash(token), Date.now()) as Account | undefined;
   return account ? { ...account } : undefined;
+}
+
+/** Route Handler 专用：在用即续期，只有连续 30 天未打开才需重新登录 */
+export async function renewSession(): Promise<Account | undefined> {
+  const account = await getAccount();
+  if (!account) return;
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)!.value;
+  const now = Date.now();
+  const renewed = db().prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at < ?")
+    .run(now + SESSION_SECONDS * 1000, sessionHash(token), now + SESSION_SECONDS * 1000 - SESSION_RENEW_AFTER_MS);
+  if (renewed.changes) setSessionCookie(jar, token);
+  return account;
 }
 
 export async function requireAccount(): Promise<Account> {

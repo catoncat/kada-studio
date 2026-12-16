@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-16",
+  "time": "18:56",
+  "title": "刷新页面不再中断文字改图，登录不再一周就掉",
+  "items": [
+    "开启锁色的文字改图任务，刷新页面或重新登录后会自动接着生成，不再提示「页面刷新导致任务中断」",
+    "登录状态改为用着就自动续期，只有连续 30 天没打开才需要重新登录"
+  ],
+  "nav": "creative",
+  "costCny": 12.35,
+  "costDetail": {
+    "usd": 1.85,
+    "rate": 6.67,
+    "turns": 35,
+    "inputTokens": 129386,
+    "cacheReadTokens": 2238671,
+    "outputTokens": 21902,
+    "models": [
+      {
+        "name": "Claude Opus 5.5",
+        "cny": 12.35
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-16T10:52:00.000Z",
+    "untilIso": "2026-12-16T10:56:40.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "7bf5cd41-affb-44f2-8171-83be78ba1938",
+        "sinceIso": "2026-12-16T10:52:00.000Z",
+        "untilIso": "2026-12-16T10:56:40.000Z"
+      }
+    ],
+    "note": "人工开发 · 历时 5 分钟 · 打包 2 项更新"
+  },
+  "commit": "19acd889dec333654e87a1dbb3d5d1645388fe46",
+  "watermarkIso": "2026-12-16T10:56:49.395Z"
+}

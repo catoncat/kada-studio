@@ -433,7 +433,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                   <p>
                     • <BtnTag>智能溶图</BtnTag>（最常用）：锁人物与穿搭，完整替换背景和环境光。<br />
                     • <BtnTag>一键同款</BtnTag>：去掉样片原模特，把客片融进商业样片同款布光与氛围。<br />
-                    • <BtnTag>AI 追光</BtnTag>：原背景与人物不动，只把参考图的光斑、明暗光影投射到客片上。<br />
+                    • <BtnTag>AI 追光</BtnTag>：原背景与人物不动，按参考图的光线方向、明暗和光色给客片重新布光。<br />
                     • <BtnTag>AI 影调</BtnTag>：不动场景和构图，只按参考图进行胶片影调重绘。<br />
                     • 右栏实时预览「当前客片 → 所选方案」配对，点右下角 <BtnTag>开始生成</BtnTag> 出当前张，或点 <BtnTag>全部 N 张</BtnTag> 跑整单。
                   </p>

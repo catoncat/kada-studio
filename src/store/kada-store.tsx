@@ -89,6 +89,8 @@ import {
   type KadaGenerateParams,
 } from "@/lib/ai-client";
 import { compileGenerationMessages } from "@/lib/prompt-compiler";
+import { promptExplicitlyRequestsColorShift } from "@/lib/creative-guardrails";
+import { stabilizeTextEditColorDrift } from "@/lib/engines";
 
 export interface CreateDeliverableInput {
   id?: string;
@@ -147,6 +149,8 @@ export interface GenerationBatchTask<TPayload = KadaGenerateParams> {
   /** 若传入已有成片 ID，则完成后直接向该成片压入新版本（如模块5对成片做 4K 超清重绘） */
   targetDeliverableId?: string;
   recipe?: Partial<DeliverableRecipe>;
+  /** 文字改图锁色：出图后按原图校正白平衡漂移 */
+  guardColorDrift?: boolean;
 }
 
 export type SendToCreativeLabInput =
@@ -164,21 +168,17 @@ export type SendToCreativeLabInput =
       items: Array<{ name: string; dataUrl: string }>;
     };
 
-export interface GenerationBatchOutput {
-  dataUrl: string;
-  width?: number;
-  height?: number;
-  modelId?: string;
-  prompt?: string;
-  ratio?: string;
-  resolution?: string;
-  referenceUrl?: string;
-}
 
-export type GenerationBatchExecutor<TPayload = KadaGenerateParams> = (
-  task: GenerationBatchTask<TPayload>,
-  ctx: { settings: KadaSettings; signal: AbortSignal }
-) => Promise<GenerationBatchOutput | string>;
+async function toPortableTask(task: GenerationBatchTask): Promise<GenerationBatchTask> {
+  const portable = (url: string) => ensurePortableImageDataUrl(url).catch(() => url);
+  const { payload } = task;
+  const [sourceDataUrl, referenceDataUrl, referenceDataUrls] = await Promise.all([
+    payload.sourceDataUrl && portable(payload.sourceDataUrl),
+    payload.referenceDataUrl && portable(payload.referenceDataUrl),
+    payload.referenceDataUrls && Promise.all(payload.referenceDataUrls.map(portable)),
+  ]);
+  return { ...task, payload: { ...payload, sourceDataUrl, referenceDataUrl, referenceDataUrls } };
+}
 
 export interface KadaStoreContextValue {
   accountId: string;
@@ -352,10 +352,7 @@ export interface KadaStoreContextValue {
 
   // 全局并发调度器与任务进度
   jobs: GenerationJob[];
-  enqueueGenerationBatch: <TPayload = KadaGenerateParams>(
-    tasks: GenerationBatchTask<TPayload>[],
-    executor?: GenerationBatchExecutor<TPayload>
-  ) => Promise<DeliverableCard[]>;
+  enqueueGenerationBatch: (tasks: GenerationBatchTask[]) => Promise<DeliverableCard[]>;
   clearCompletedJobs: () => void;
   cancelBatchJobs: () => void;
   retryJob: (jobId: string) => Promise<void>;
@@ -578,15 +575,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
   const watchedFileKeysRef = useRef<Set<string>>(new Set());
   const batchAbortControllersRef = useRef<Set<AbortController>>(new Set());
-  const jobRetryEntriesRef = useRef<
-    Map<
-      string,
-      {
-        task: GenerationBatchTask<unknown>;
-        executor?: GenerationBatchExecutor<unknown>;
-      }
-    >
-  >(new Map());
+  const jobRetryTasksRef = useRef<Map<string, GenerationBatchTask>>(new Map());
   const pendingResumeTasksRef = useRef<GenerationBatchTask[]>([]);
 
   // Global semaphore queue so overlapping batches strictly respect settings.concurrency
@@ -722,9 +711,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           setJobs(restoredJobs);
         }
         for (const [jobId, task] of loadedJobs.retryTasks) {
-          jobRetryEntriesRef.current.set(jobId, {
-            task: task as GenerationBatchTask<unknown>,
-          });
+          jobRetryTasksRef.current.set(jobId, task as GenerationBatchTask);
         }
 
         if (session) {
@@ -2206,10 +2193,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
   // Concurrent Batch Generation Scheduler
   const enqueueGenerationBatch = useCallback(
-    async <TPayload = KadaGenerateParams,>(
-      tasks: GenerationBatchTask<TPayload>[],
-      executor?: GenerationBatchExecutor<TPayload>
-    ): Promise<DeliverableCard[]> => {
+    async (tasks: GenerationBatchTask[]): Promise<DeliverableCard[]> => {
       if (tasks.length === 0) return [];
 
       unlockNotifyAudio();
@@ -2251,7 +2235,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
         const jobId = task.id || createKadaId("job");
         const payload = task.payload as KadaGenerateParams | undefined;
         let initialPrompt: string | undefined;
-        if (!executor && payload && typeof payload === "object") {
+        if (payload && typeof payload === "object") {
           try {
             initialPrompt = compileGenerationMessages({
               ...payload,
@@ -2278,57 +2262,10 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       });
 
       taskEntries.forEach((entry) => {
-        jobRetryEntriesRef.current.set(entry.jobId, {
-          task: entry.task as GenerationBatchTask<unknown>,
-          executor: executor as GenerationBatchExecutor<unknown> | undefined,
-        });
-        if (!executor) {
-          const persistTask = async () => {
-            try {
-              const task = entry.task as GenerationBatchTask;
-              const payload = task.payload as KadaGenerateParams | undefined;
-              if (!payload || typeof payload !== "object") {
-                await saveKadaRetryTask(accountId, entry.jobId, task);
-                return;
-              }
-              const sourceDataUrl = payload.sourceDataUrl
-                ? await ensurePortableImageDataUrl(payload.sourceDataUrl).catch(
-                    () => payload.sourceDataUrl
-                  )
-                : undefined;
-              const referenceDataUrls =
-                Array.isArray(payload.referenceDataUrls) &&
-                payload.referenceDataUrls.length > 0
-                  ? await Promise.all(
-                      payload.referenceDataUrls.map(async (url) => {
-                        try {
-                          return await ensurePortableImageDataUrl(url);
-                        } catch {
-                          return url;
-                        }
-                      })
-                    )
-                  : payload.referenceDataUrls;
-              const referenceDataUrl = payload.referenceDataUrl
-                ? await ensurePortableImageDataUrl(payload.referenceDataUrl).catch(
-                    () => payload.referenceDataUrl
-                  )
-                : undefined;
-              await saveKadaRetryTask(accountId, entry.jobId, {
-                ...task,
-                payload: {
-                  ...payload,
-                  sourceDataUrl,
-                  referenceDataUrl,
-                  referenceDataUrls,
-                },
-              });
-            } catch {
-              // 忽略持久化失败
-            }
-          };
-          void persistTask();
-        }
+        jobRetryTasksRef.current.set(entry.jobId, entry.task);
+        void toPortableTask(entry.task)
+          .then((task) => saveKadaRetryTask(accountId, entry.jobId, task))
+          .catch(() => undefined);
       });
 
       setJobs((prev) => [
@@ -2346,21 +2283,8 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       const runAttempt = async (entry: (typeof taskEntries)[number]) => {
         const { task, jobId } = entry;
         const currentSettings = settingsRef.current;
-        let output: GenerationBatchOutput;
 
-          if (executor) {
-            const rawRes = await executor(task, {
-              settings: currentSettings,
-              signal: batchController.signal,
-            });
-            if (isCancelledOrStale()) {
-              markCancelledIfSameEpoch(jobId);
-              return;
-            }
-            output =
-              typeof rawRes === "string" ? { dataUrl: rawRes } : rawRes;
-          } else {
-            const genParams = task.payload as unknown as KadaGenerateParams;
+            const genParams = task.payload;
             const genRes = await executeKadaGenerate(
               { ...genParams, signal: batchController.signal },
               generationSettings
@@ -2385,8 +2309,13 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
             if (!genRes.success || !genRes.resultUrl) {
               throw new Error(genRes.error || "生成未返回图像");
             }
-            output = {
-              dataUrl: genRes.resultUrl,
+            const output = {
+              dataUrl:
+                task.guardColorDrift && genParams.sourceDataUrl &&
+                !promptExplicitlyRequestsColorShift(genParams.prompt)
+                  ? await stabilizeTextEditColorDrift(genParams.sourceDataUrl, genRes.resultUrl)
+                      .then(({ dataUrl }) => dataUrl, () => genRes.resultUrl as string)
+                  : genRes.resultUrl,
               modelId: genRes.model,
               prompt: genRes.finalPrompt,
               ratio: genParams.ratio || generationSettings.ratio,
@@ -2394,24 +2323,8 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
               referenceUrl:
                 genParams.referenceDataUrls?.[0] || genParams.referenceDataUrl,
             };
-          }
 
-          if (output.prompt) {
-            setJobs((prev) =>
-              prev.map((j) =>
-                j.id === jobId ? { ...j, actualPrompt: output.prompt } : j
-              )
-            );
-          }
-
-          if (!output.dataUrl) {
-            throw new Error("未获取到有效成片图像");
-          }
-
-          const dims =
-            output.width && output.height
-              ? { width: output.width, height: output.height }
-              : await readImageDimensions(output.dataUrl);
+          const dims = await readImageDimensions(output.dataUrl);
 
           if (isCancelledOrStale()) {
             markCancelledIfSameEpoch(jobId);
@@ -2706,9 +2619,9 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
         (j) => j.status === "queued" || j.status === "processing"
       );
       const keepIds = new Set(remaining.map((j) => j.id));
-      for (const jobId of [...jobRetryEntriesRef.current.keys()]) {
+      for (const jobId of [...jobRetryTasksRef.current.keys()]) {
         if (!keepIds.has(jobId)) {
-          jobRetryEntriesRef.current.delete(jobId);
+          jobRetryTasksRef.current.delete(jobId);
           void deleteKadaRetryTask(accountId, jobId);
         }
       }
@@ -2718,16 +2631,12 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
   const retryJob = useCallback(
     (jobId: string): Promise<void> => {
-      const entry = jobRetryEntriesRef.current.get(jobId);
-      if (!entry) {
+      const task = jobRetryTasksRef.current.get(jobId);
+      if (!task) {
         toast.error("该任务缺少原始参数，无法重试");
         return Promise.resolve();
       }
-      const retryTask = {
-        ...entry.task,
-        id: jobId,
-      } as GenerationBatchTask;
-      return enqueueGenerationBatch([retryTask], entry.executor).then(() => undefined);
+      return enqueueGenerationBatch([{ ...task, id: jobId }]).then(() => undefined);
     },
     [enqueueGenerationBatch]
   );

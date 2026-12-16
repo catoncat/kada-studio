@@ -45,7 +45,6 @@ import {
   DEFAULT_LIGHTING_OPTICAL_PARAMS,
   compileCameraPrompt,
   compileLightingPrompt,
-  stabilizeTextEditColorDrift,
   type CameraOpticalParams,
   type LightingOpticalParams,
 } from "@/lib/engines";
@@ -59,7 +58,6 @@ import {
   CREATIVE_GUARDRAIL_MAP,
   DEFAULT_MULTI_IMAGE_GUARDRAILS,
   DEFAULT_TEXT_EDIT_GUARDRAILS,
-  promptExplicitlyRequestsColorShift,
   releaseConflictingGuardrails,
   toggleCreativeGuardrail,
   type CreativeGuardrailId,
@@ -67,7 +65,6 @@ import {
 import {
   ensurePortableImageDataUrl,
   executeKadaAgent,
-  executeKadaGenerate,
   type KadaGenerateParams,
 } from "@/lib/ai-client";
 import {
@@ -1413,46 +1410,11 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       (creativeMode === "text-edit" ||
         (creativeMode === "multi-image" && refSlots.length === 0));
 
-    if (shouldGuardColorDrift) {
-      await enqueueGenerationBatch(tasks, async (task, ctx) => {
-        const genParams = task.payload;
-        const genRes = await executeKadaGenerate(
-          { ...genParams, signal: ctx.signal },
-          ctx.settings
-        );
-        if (!genRes.success || !genRes.resultUrl) {
-          throw new Error(genRes.error || "生成未返回图像");
-        }
-
-        let finalDataUrl = genRes.resultUrl;
-        if (
-          genParams.sourceDataUrl &&
-          !promptExplicitlyRequestsColorShift(genParams.prompt)
-        ) {
-          try {
-            const guarded = await stabilizeTextEditColorDrift(
-              genParams.sourceDataUrl,
-              genRes.resultUrl
-            );
-            finalDataUrl = guarded.dataUrl;
-          } catch {
-            // Fallback safely to original AI output if browser color analysis fails
-          }
-        }
-
-        return {
-          dataUrl: finalDataUrl,
-          modelId: genRes.model,
-          prompt: genRes.finalPrompt,
-          ratio: genParams.ratio || ctx.settings.ratio,
-          resolution: genParams.resolution || ctx.settings.resolution,
-          referenceUrl:
-            genParams.referenceDataUrls?.[0] || genParams.referenceDataUrl,
-        };
-      });
-    } else {
-      await enqueueGenerationBatch(tasks);
-    }
+    await enqueueGenerationBatch(
+      shouldGuardColorDrift
+        ? tasks.map((task) => ({ ...task, guardColorDrift: true }))
+        : tasks
+    );
   }, [
     creativeMode,
     combinedBasePrompt,

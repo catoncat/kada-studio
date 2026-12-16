@@ -79,7 +79,7 @@ import {
 const INTENT_SAFETY_HINTS: Record<ThemeIntentMode, string> = {
   "smart-blend": "锁人衣姿 · 替换全场景与环境光",
   "one-click": "锁人衣姿 · 复刻商业样片同款氛围",
-  "light-color-match": "锁原景与人物 · 仅投射参考光斑明暗",
+  "light-color-match": "锁原景与人物 · 只迁移参考光线与光色",
   "color-match": "锁原景与光位 · 胶片影调重绘",
 };
 

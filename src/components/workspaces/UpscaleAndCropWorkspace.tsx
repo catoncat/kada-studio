@@ -1,5 +1,7 @@
 "use client";
 
+import { JobRetryAction } from "@/components/canvas/JobRetryAction";
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
 import { toast } from "sonner";
@@ -192,7 +194,6 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     addRawPhotos,
     addDeliverablesBatch,
     enqueueGenerationBatch,
-    retryJob,
     resolveOriginFaceUrl,
     pendingUpscaleDeliverableIds,
     clearPendingUpscaleDeliverables,
@@ -1712,10 +1713,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                                 : ""}
                             </div>
                             {item.status === "failed" && item.jobId && (
-                              <button type="button" className="mt-1 text-[11px] text-[#F0A0A4] hover:underline"
-                                onClick={(event) => { event.stopPropagation(); void retryJob(item.jobId!); }}>
-                                重试这张
-                              </button>
+                              <div className="mt-1" onClick={(event) => event.stopPropagation()}><JobRetryAction jobId={item.jobId} /></div>
                             )}
                             {item.targetDeliverableId && (
                               <div className="text-[9px] text-[#C89352]">

@@ -1,14 +1,5 @@
 import { imageSize } from "image-size";
 
-export function createCombinedSignal(parent: AbortSignal, timeoutMs: number) {
-  const timeout = AbortSignal.timeout(timeoutMs);
-  return {
-    signal: AbortSignal.any([parent, timeout]),
-    cleanup() {},
-    didTimeout: () => timeout.aborted,
-  };
-}
-
 export function imageInputToBlob(dataUrl: string) {
   const match = /^data:(image\/[\w.+-]+);base64,([\s\S]+)$/.exec(dataUrl);
   if (!match) throw new Error("图片尚未加载完成，请重新选择");

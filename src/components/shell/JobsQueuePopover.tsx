@@ -9,10 +9,10 @@ import {
   FileText,
   Layers,
   Loader2,
-  RotateCcw,
   Trash2,
   XCircle,
 } from "lucide-react";
+import { JobRetryAction } from "@/components/canvas/JobRetryAction";
 import { JobPhotoPreview } from "@/components/canvas/GenerationBatchBoard";
 import { useKadaStore } from "@/store/kada-store";
 import { WORKSPACE_ITEMS, type GenerationJob, type WorkspaceId } from "@/types/kada";
@@ -57,7 +57,6 @@ export function JobsQueuePopover() {
     jobs,
     clearCompletedJobs,
     cancelBatchJobs,
-    retryJob,
     setActiveDeliverableId,
     setCanvasViewMode,
     setActiveWorkspace,
@@ -76,10 +75,12 @@ export function JobsQueuePopover() {
     let queued = 0;
     let completed = 0;
     let failed = 0;
+    let uncertain = 0;
     for (const j of jobs) {
       if (j.status === "processing") running += 1;
       else if (j.status === "queued") queued += 1;
       else if (j.status === "completed") completed += 1;
+      else if (j.requiresConfirmation) uncertain += 1;
       else if (j.status === "failed") failed += 1;
     }
     return {
@@ -88,6 +89,7 @@ export function JobsQueuePopover() {
       active: running + queued,
       completed,
       failed,
+      uncertain,
       total: jobs.length,
     };
   }, [jobs]);
@@ -149,11 +151,11 @@ export function JobsQueuePopover() {
               运行中 {stats.active}/{stats.total}
             </span>
           </>
-        ) : stats.failed > 0 ? (
+        ) : stats.failed + stats.uncertain > 0 ? (
           <>
             <AlertCircle className="h-[12px] w-[12px] shrink-0 text-[#E08084]" />
             <span className="dcc-mono whitespace-nowrap text-[#E08084]">
-              队列 {stats.total} · {stats.failed}失败
+              队列 {stats.total}{stats.failed > 0 ? ` · ${stats.failed}失败` : ""}{stats.uncertain > 0 ? ` · ${stats.uncertain}待确认` : ""}
             </span>
           </>
         ) : stats.total > 0 ? (
@@ -182,6 +184,7 @@ export function JobsQueuePopover() {
                 <span className="dcc-mono text-[10px] text-[#7E7E86]">
                   进行 {stats.active} · 完成 {stats.completed}
                   {stats.failed > 0 ? ` · 失败 ${stats.failed}` : ""}
+                  {stats.uncertain > 0 ? ` · 待确认 ${stats.uncertain}` : ""}
                 </span>
               )}
             </div>
@@ -241,7 +244,7 @@ export function JobsQueuePopover() {
                         {job.status === "processing" && ` · ${job.progress || "处理中"}`}
                         {job.status === "completed" && " · 已完成"}
                       </span>
-                      <span className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5">
                         {job.actualPrompt && (
                           <button
                             type="button"
@@ -253,17 +256,7 @@ export function JobsQueuePopover() {
                             <span>提示词</span>
                           </button>
                         )}
-                        {job.status === "failed" && (
-                          <button
-                            type="button"
-                            onClick={() => void retryJob(job.id)}
-                            title="用同一套参数重新执行该任务"
-                            className="inline-flex items-center gap-0.5 rounded-[2px] px-1 py-[1px] text-[10px] text-[#C89352] hover:bg-[#2A2A2F] hover:text-[#D4A162]"
-                          >
-                            <RotateCcw className="h-2.5 w-2.5" />
-                            <span>重试</span>
-                          </button>
-                        )}
+                        {job.status === "failed" && <JobRetryAction jobId={job.id} />}
                         {job.status === "completed" && job.deliverableId && (
                           <button
                             type="button"
@@ -274,8 +267,10 @@ export function JobsQueuePopover() {
                             <ExternalLink className="h-2.5 w-2.5" />
                           </button>
                         )}
-                      </span>
+                      </div>
                     </div>
+                    {job.requiresConfirmation && <p className="text-[10px] text-[#E8C088]">结果待确认</p>}
+                    {job.requestId && <p className="break-all font-mono text-[10px] text-[#A4A4AC]">排障编号：{job.requestId}</p>}
                     {job.error && (job.status === "failed" || job.status === "processing") && (
                       <div
                         className={`break-words text-[10px] leading-snug ${job.status === "failed" ? "text-[#E08084]" : "text-[#C89352]"}`}

@@ -1,3 +1,4 @@
+import type { InferenceContext } from "@/lib/inference-types";
 import { type KadaSettings, type ManagedModelOption } from "@/types/kada";
 import { sessionFetch } from "@/lib/authenticated-fetch";
 import {
@@ -20,6 +21,7 @@ import { openDirectSession } from "@/lib/direct-session";
 export interface KadaGenerateParams extends CompileGenerationRequest {
   signal?: AbortSignal;
   onStatusChange?: (status: string | undefined) => void;
+  telemetry?: InferenceContext;
 }
 
 export interface KadaGenerateResult {
@@ -29,6 +31,7 @@ export interface KadaGenerateResult {
   finalPrompt: string;
   routeUsed: "direct";
   elapsedMs: number;
+  requestId?: string;
   code?: string;
   error?: string;
 }
@@ -266,7 +269,7 @@ export async function executeKadaGenerate(
   settings: KadaSettings,
 ): Promise<KadaGenerateResult> {
   const startedAt = Date.now();
-  const { signal = new AbortController().signal, onStatusChange, ...input } = params;
+  const { signal = new AbortController().signal, onStatusChange, telemetry, ...input } = params;
   const modelId = input.modelId || settings.imageModelId;
   const ratio = input.ratio || settings.ratio;
   const size = input.size || (ratio === settings.ratio && ratio !== "auto" && modelId === settings.imageModelId
@@ -281,16 +284,17 @@ export async function executeKadaGenerate(
     const result = await generateDirect({
       ...input, sourceDataUrl, referenceDataUrl: undefined, referenceDataUrls,
       modelId, ratio, size, resolution: input.resolution || settings.resolution,
-    }, signal, onStatusChange);
+    }, signal, onStatusChange, telemetry);
     const resultUrl = result.imageBlob
       ? registerManagedBlob(result.imageBlob) || await blobToDataUrl(result.imageBlob)
       : promoteImageUrlToObjectUrl(result.resultUrl);
     return { ...defaults, success: true, resultUrl, model: result.model,
-      finalPrompt: result.finalPrompt, elapsedMs: Date.now() - startedAt };
+      finalPrompt: result.finalPrompt, requestId: result.requestId, elapsedMs: Date.now() - startedAt };
   } catch (error) {
     const aborted = isAbortError(error, signal);
     return { ...defaults, success: false, resultUrl: "", elapsedMs: Date.now() - startedAt,
-      code: aborted ? "ABORTED" : undefined,
+      requestId: error && typeof error === "object" && "requestId" in error ? String(error.requestId || "") : undefined,
+      code: aborted ? "ABORTED" : error && typeof error === "object" && "resultUnknown" in error && error.resultUnknown ? "RESULT_UNKNOWN" : undefined,
       error: aborted ? "生图请求已取消" : error instanceof TypeError
         ? "无法连接生图服务，请检查网络及网关跨域设置"
         : error instanceof Error ? error.message : "图像生成请求异常" };
@@ -313,12 +317,12 @@ export async function executeKadaAgent(params: KadaAgentParams): Promise<KadaAge
   };
   try {
     const compiled = compileAgentMessages(resolved);
-    const response = await fetch(session.model.baseUrl + "/chat/completions", {
+    const response = await session.fetch(session.model.baseUrl + "/chat/completions", {
       method: "POST", credentials: "omit", redirect: "error",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
+      signal,
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.model.apiKey },
       body: JSON.stringify({ model: session.model.modelId, messages: compiled.messages }),
-    });
+    }, 45_000);
     session.meter.response(response);
     const data = await response.json();
     session.meter.response(response, data);
@@ -329,5 +333,10 @@ export async function executeKadaAgent(params: KadaAgentParams): Promise<KadaAge
     session.meter.complete(0);
     return { ...parsed, success: true, model: session.model.modelId, routeUsed: "direct",
       usedFallback: false, elapsedMs: Date.now() - startedAt };
+  } catch (error) {
+    session.meter.failure(error);
+    if (signal.aborted) throw error;
+    return { ...buildAgentLocalFallback(resolved), success: true, model: "local-compiler",
+      routeUsed: "local-fallback", usedFallback: true, elapsedMs: Date.now() - startedAt };
   } finally { await session.finish(); session.model.apiKey = ""; }
 }

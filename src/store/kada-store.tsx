@@ -91,6 +91,8 @@ import {
 } from "@/lib/ai-client";
 import { compileGenerationMessages } from "@/lib/prompt-compiler";
 import { promptExplicitlyRequestsColorShift } from "@/lib/creative-guardrails";
+import { readGenerationCallStates, synchronizeGenerationTasks } from "@/lib/generation-sync";
+import { startInferenceReportSync } from "@/lib/inference-outbox";
 import { stabilizeTextEditColorDrift } from "@/lib/engines";
 
 export interface CreateDeliverableInput {
@@ -357,7 +359,7 @@ export interface KadaStoreContextValue {
   enqueueGenerationBatch: (tasks: GenerationBatchTask[]) => Promise<DeliverableCard[]>;
   clearCompletedJobs: () => void;
   cancelBatchJobs: () => void;
-  retryJob: (jobId: string) => Promise<void>;
+  retryJob: (jobId: string, confirmed?: boolean) => Promise<void>;
   regenerateDeliverable: (cardId: string) => Promise<void>;
 
   // 1 秒一键载入影楼演示客单
@@ -489,6 +491,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
   const [customThemes, setCustomThemes] = useState<CustomCommercialTheme[]>([]);
   const [jobs, setJobs] = useState<GenerationJob[]>([]);
   const jobsRef = useRef(jobs);
+  const synchronizedJobsRef = useRef(new Map<string, string>());
   const retryingJobsRef = useRef(new Set<string>());
   const sessionSaveChainRef = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => { jobsRef.current = jobs; }, [jobs]);
@@ -690,7 +693,8 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       loadDirHandle(accountId, "watch"),
       loadKadaJobs(accountId),
     ])
-      .then(([loadedSettings, session, themes, outHandle, inHandle, loadedJobs]) => {
+      .then(async ([loadedSettings, session, themes, outHandle, inHandle, loadedJobs]) => {
+        const callStates = await readGenerationCallStates(loadedJobs.jobs);
         if (cancelled) return;
 
         settingsRef.current = loadedSettings;
@@ -701,6 +705,12 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
             const retryTask = loadedJobs.retryTasks.get(storedJob.id) as GenerationBatchTask | undefined;
             const job = retryTask ? { ...storedJob, ...describeGenerationTask(retryTask) } : storedJob;
             if (job.status !== "queued" && job.status !== "processing") return job;
+            const call = callStates?.[job.id];
+            if (!callStates || call?.started) {
+              return { ...job, status: "failed" as const, requiresConfirmation: true,
+                requestId: call?.traceId || job.requestId,
+                error: "任务中断，网关可能已生成并扣费。请先核对已有成片或网关记录，再决定是否重新生成。", updatedAt: Date.now() };
+            }
             const storedTask = loadedJobs.retryTasks.get(job.id);
             if (storedTask) {
               pendingResumeTasksRef.current.push({
@@ -879,9 +889,18 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
     };
   }, [accountId, commitDeliverables]);
 
+  useEffect(() => startInferenceReportSync(accountId), [accountId]);
+
   useEffect(() => {
     if (!hydrated) return;
     void saveKadaJobs(accountId, jobs);
+    const changed = jobs.filter((job) => {
+      const signature = JSON.stringify([job.status, job.error, job.requiresConfirmation, job.batchId]);
+      if (synchronizedJobsRef.current.get(job.id) === signature) return false;
+      synchronizedJobsRef.current.set(job.id, signature);
+      return true;
+    });
+    if (changed.length) void synchronizeGenerationTasks(accountId, changed);
   }, [accountId, hydrated, jobs]);
 
   useEffect(() => {
@@ -2311,6 +2330,8 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
             const genRes = await executeKadaGenerate(
               {
                 ...genParams,
+                telemetry: { jobId, batchId: entry.job.batchId, batchIndex: entry.job.batchIndex,
+                  title: task.title, sourceName: task.sourceName, workspace: task.workspace },
                 signal: batchController.signal,
                 onStatusChange: (statusMessage) => {
                   if (isCancelledOrStale()) return;
@@ -2329,13 +2350,14 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
               markCancelledIfSameEpoch(jobId);
               return;
             }
-            if (genRes.finalPrompt || genRes.model) {
+            if (genRes.finalPrompt || genRes.model || genRes.requestId) {
               setJobs((prev) =>
                 prev.map((j) =>
                   j.id === jobId
                     ? {
                         ...j,
                         actualPrompt: genRes.finalPrompt || j.actualPrompt,
+                        requestId: genRes.requestId || j.requestId,
                         modelId: genRes.model || j.modelId,
                       }
                     : j
@@ -2343,7 +2365,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
               );
             }
             if (!genRes.success || !genRes.resultUrl) {
-              throw new Error(genRes.error || "生成未返回图像");
+              throw Object.assign(new Error(genRes.error || "生成未返回图像"), { resultUnknown: genRes.code === "RESULT_UNKNOWN" });
             }
             const output = {
               dataUrl:
@@ -2535,8 +2557,10 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
             }
             const message = err instanceof Error ? err.message : "任务执行失败";
             failedErrors.push(message);
+            const requiresConfirmation = Boolean(err && typeof err === "object" && "resultUnknown" in err && err.resultUnknown);
             setJobs((prev) => prev.map((j) => j.id === jobId
-              ? { ...j, status: "failed", progress: undefined, error: message, updatedAt: Date.now() }
+              ? { ...j, status: "failed", progress: undefined, requiresConfirmation,
+                  error: requiresConfirmation ? `${message}。网关可能已生成并扣费，请先核对记录。` : message, updatedAt: Date.now() }
               : j));
           }
         } finally {
@@ -2651,10 +2675,15 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
   }, [accountId]);
 
   const retryJob = useCallback(
-    (jobId: string): Promise<void> => {
+    (jobId: string, confirmed = false): Promise<void> => {
       if (retryingJobsRef.current.has(jobId)) return Promise.resolve();
       const job = jobsRef.current.find((item) => item.id === jobId);
       if (job && job.status !== "failed") return Promise.resolve();
+      if (job?.requiresConfirmation && !confirmed) {
+        setCanvasViewModeState("grid"); setStageSourceMode("deliverables");
+        toast.warning("这张照片的结果待确认，请在照片卡片上核对后再重新生成");
+        return Promise.resolve();
+      }
       const task = jobRetryTasksRef.current.get(jobId);
       if (!task) {
         toast.error("该任务缺少原始参数，无法重试");

@@ -1,3 +1,4 @@
+import type { InferenceContext } from "@/lib/inference-types";
 import { UNSUPPORTED_INPUT_FIDELITY_RE, UNSUPPORTED_QUALITY_RE, buildOpenAiImagesRequest, buildChatCompletionBody, isGeminiImageModel, type GptImageQualityFlags } from "@/lib/direct-requests";
 import {
   imageRatio,
@@ -10,7 +11,6 @@ import {
 import { openDirectSession, type DirectSession, type DirectModel as UpstreamModel } from "@/lib/direct-session";
 class RequestInputError extends Error {}
 import {
-  createCombinedSignal,
   imageInputToBlob,
   inlineRemoteImageAsDataUrl,
   readDataUrlDimensions,
@@ -126,7 +126,7 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
   const { account, model, compileInput, reqSignal } = options;
   const { modelId, baseUrl } = model;
   const timeoutMs = compileInput.mode === "special-layout" ? 300_000 : 180_000;
-  const { signal, cleanup, didTimeout } = createCombinedSignal(reqSignal, timeoutMs);
+  const signal = reqSignal;
   const isGptImageModel = /(?:^|\/)gpt-image-/i.test(modelId);
 
   try {
@@ -137,13 +137,13 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
         inputFidelity: isGptImageModel,
       };
       let request = buildOpenAiImagesRequest(options, qualityFlags);
-      let upstreamRes = await fetch(`${baseUrl}${request.endpoint}`, {
+      let upstreamRes = await account.fetch(`${baseUrl}${request.endpoint}`, {
         method: "POST",
         headers: request.headers,
         body: request.body,
         signal,
         redirect: "error",
-      });
+      }, timeoutMs);
       let { rawText, data } = await readUpstreamResponse(upstreamRes, meter);
 
       while (
@@ -162,13 +162,13 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
           inputFidelity: qualityFlags.inputFidelity && !dropInputFidelity,
         };
         request = buildOpenAiImagesRequest(options, qualityFlags);
-        upstreamRes = await fetch(`${baseUrl}${request.endpoint}`, {
+        upstreamRes = await account.fetch(`${baseUrl}${request.endpoint}`, {
           method: "POST",
           headers: request.headers,
           body: request.body,
           signal,
           redirect: "error",
-        });
+        }, timeoutMs);
         ({ rawText, data } = await readUpstreamResponse(upstreamRes, meter));
       }
 
@@ -197,12 +197,9 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
       };
     }
   } catch (error) {
-    if (didTimeout() && !reqSignal.aborted) {
-      throw new UpstreamTimeoutError();
-    }
+    account.meter.failure(error);
+    if (error instanceof Error && error.name === "TimeoutError" && !reqSignal.aborted) throw new UpstreamTimeoutError();
     throw error;
-  } finally {
-    cleanup();
   }
 }
 
@@ -233,24 +230,24 @@ function upstreamFailure(
     error: `上游模型请求失败（HTTP ${response.status}）`,
     rawErrorText: extractUpstreamErrorMessage(rawText, response.status),
     endpoint,
-    retryable: isRetryableUpstreamStatus(response.status),
+    retryable: isRetryableUpstreamStatus(response.status) && response.status !== 504 && response.status !== 524,
   };
 }
 
 async function callChatCompletionsUpstream(options: ImageCall): Promise<UpstreamAttemptResult> {
   const { account, model, compiled, compileInput, reqSignal } = options;
   const timeoutMs = compileInput.mode === "special-layout" ? 300_000 : 180_000;
-  const { signal, cleanup, didTimeout } = createCombinedSignal(reqSignal, timeoutMs);
+  const signal = reqSignal;
   try {
     const meter = account.meter;
     {
-      const upstreamRes = await fetch(`${model.baseUrl}/chat/completions`, {
+      const upstreamRes = await account.fetch(`${model.baseUrl}/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${model.apiKey}` },
         signal,
         redirect: "error",
         body: JSON.stringify(buildChatCompletionBody(model.modelId, compiled.messages, compileInput)),
-      });
+      }, timeoutMs);
       const { rawText, data } = await readUpstreamResponse(upstreamRes, meter);
       if (!upstreamRes.ok) return upstreamFailure(upstreamRes, rawText, "chat");
 
@@ -281,12 +278,9 @@ async function callChatCompletionsUpstream(options: ImageCall): Promise<Upstream
       };
     }
   } catch (error) {
-    if (didTimeout() && !reqSignal.aborted) {
-      throw new UpstreamTimeoutError();
-    }
+    account.meter.failure(error);
+    if (error instanceof Error && error.name === "TimeoutError" && !reqSignal.aborted) throw new UpstreamTimeoutError();
     throw error;
-  } finally {
-    cleanup();
   }
 }
 
@@ -301,9 +295,8 @@ async function runSingleProtocolAttempt(options: ImageCall): Promise<UpstreamAtt
 
 async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAttemptResult> {
   const maxAttempts = 3;
-  // Cloudflare HTTP 524 fires after ~100s; keep retry budget above that window so a single 524/504 gets retried.
+  // Retry explicit transient failures; a lost connection or gateway timeout may already have incurred a charge.
   const retryBudgetMs = options.compileInput.mode === "special-layout" ? 160_000 : 135_000;
-  const startedAt = Date.now();
   let lastAttempt: UpstreamAttemptResult | null = null;
 
   for (let attemptIndex = 1; attemptIndex <= maxAttempts; attemptIndex++) {
@@ -313,8 +306,9 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
       if (result.ok) {
         return { ...result, attempts: attemptIndex };
       }
+      options.account.meter.failure(result.rawErrorText || result.error);
       lastAttempt = { ...result, attempts: attemptIndex };
-      const elapsedMs = Date.now() - startedAt;
+      const elapsedMs = options.account.elapsedMs();
       const canRetry =
         attemptIndex < maxAttempts &&
         Boolean(result.retryable) &&
@@ -331,10 +325,13 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
       options.onStatusChange?.(`网关暂时不可用，准备重试（${attemptIndex + 1}/${maxAttempts}）`);
       await sleepWithAbort(1500 * attemptIndex, options.reqSignal);
     } catch (error) {
-      const elapsedMs = Date.now() - startedAt;
+      options.account.meter.failure(error);
+      const elapsedMs = options.account.elapsedMs();
       const canRetry =
         attemptIndex < maxAttempts &&
         isRetryableNetworkError(error, options.reqSignal) &&
+        !(error instanceof TypeError) &&
+        !(error && typeof error === "object" && "resultUnknown" in error && error.resultUnknown) &&
         elapsedMs < retryBudgetMs;
       if (!canRetry) throw error;
       console.warn(
@@ -358,8 +355,8 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
   };
 }
 
-export async function generateDirect(input: CompileGenerationRequest, reqSignal: AbortSignal, onStatusChange?: (status: string) => void) {
-  const account = await openDirectSession("image", input.modelId, reqSignal);
+export async function generateDirect(input: CompileGenerationRequest, reqSignal: AbortSignal, onStatusChange?: (status: string) => void, context?: InferenceContext) {
+  const account = await openDirectSession("image", input.modelId, reqSignal, { ...context, mode: input.mode }, onStatusChange);
   if (!account) throw new Error("暂无可用生图模型");
   try {
     const model = account.model;
@@ -375,9 +372,16 @@ export async function generateDirect(input: CompileGenerationRequest, reqSignal:
         upstreamStatus: attempt.status, baseError: attempt.error, rawErrorText: attempt.rawErrorText,
         modelId: model.modelId, mode, endpoint: attempt.endpoint, attempts: attempt.attempts,
       });
-      throw new Error(formatted.userMessage);
+      throw Object.assign(new Error(formatted.userMessage), { resultUnknown: attempt.status === 504 || attempt.status === 524 });
     }
-    return { ...attempt, model: model.modelId, finalPrompt: compiled.finalPrompt };
+    return { ...attempt, model: model.modelId, finalPrompt: compiled.finalPrompt, requestId: account.traceId };
+  } catch (error) {
+    account.meter.failure(error);
+    throw Object.assign(error instanceof Error ? error : new Error(String(error)), {
+      requestId: account.traceId,
+      resultUnknown: !reqSignal.aborted && ((error instanceof Error && (error.name === "TypeError" || error instanceof UpstreamTimeoutError)) ||
+        Boolean(error && typeof error === "object" && "resultUnknown" in error && error.resultUnknown)),
+    });
   } finally {
     await account.finish();
     account.model.apiKey = "";

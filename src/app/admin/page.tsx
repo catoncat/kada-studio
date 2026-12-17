@@ -5,6 +5,7 @@ import { ArrowLeft, BarChart3, Coins, Layers, LayoutGrid, Users } from "lucide-r
 import { AccountControls } from "@/components/shell/AccountControls";
 import { listAccounts, requireAccount } from "@/lib/server/accounts";
 import { listGatewayConnections } from "@/lib/server/models";
+import { InferenceBatchRecords } from "@/components/admin/InferenceBatchRecords";
 import { readUsage } from "@/lib/server/model-usage";
 import { getReleaseCostsSummary } from "@/lib/server/release-notes";
 import { getShipboxClientConfig } from "@/lib/server/shipbox";
@@ -120,7 +121,7 @@ function UsagePanel({ query }: { query: Query }) {
           </div>
         ))}
       </dl>
-      <p className="mb-3 text-xs text-[var(--kada-text-secondary)]">直连请求由浏览器回传记录，关闭页面可能遗漏；实际扣费以上游网关为准。</p>
+      <p className="mb-3 text-xs text-[var(--kada-text-secondary)]">每轮调用分别登记，完成记录支持断网补传。未回报不计为失败；实际扣费以上游网关为准。</p>
       {totals.knownTokenRequests < totals.requests && (
         <p className="mb-3 text-xs text-[var(--kada-text-secondary)]">{totals.requests - totals.knownTokenRequests} 笔请求缺少 Token 数据，汇总仅包含已知用量。</p>
       )}
@@ -128,27 +129,38 @@ function UsagePanel({ query }: { query: Query }) {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] border-collapse text-left text-sm">
             <thead className="text-xs text-[var(--kada-text-secondary)]">
-              <tr>{["时间", "账号", "模型", "状态", "输入 / 输出 / 总 Token", "图片", "上游请求 ID"].map((heading) => <th key={heading} scope="col" className="px-2.5 py-2 font-medium">{heading}</th>)}</tr>
+              <tr>{["时间 / 耗时", "账号", "模型", "状态", "输入 / 输出 / 总 Token", "图片", "上游请求 ID", "照片 / 排障"].map((heading) => <th key={heading} scope="col" className="px-2.5 py-2 font-medium">{heading}</th>)}</tr>
             </thead>
             <tbody className="text-[var(--kada-text)]">
               {records.map((record) => (
                 <tr key={record.id} className="border-t border-[var(--kada-border-strong)] align-top">
-                  <td className="whitespace-nowrap px-2.5 py-3 tabular-nums">{dateTime.format(record.startedAt)}</td>
+                  <td className="whitespace-nowrap px-2.5 py-3 tabular-nums">{dateTime.format(record.startedAt)}
+                    <span className="block text-xs text-[var(--kada-text-secondary)]">{record.durationMs !== null ? `${(record.durationMs / 1000).toFixed(1)} 秒` : "—"}</span>
+                  </td>
                   <td className="max-w-36 break-all px-2.5 py-3">{record.username}</td>
                   <td className="max-w-44 px-2.5 py-3"><span className="break-all">{record.modelName}</span><span className="block break-all text-xs text-[var(--kada-text-secondary)]">{record.kind === "image" ? "生图" : "助手"} · {record.modelId}</span></td>
                   <td className="whitespace-nowrap px-2.5 py-3">
-                    <span className={record.status === "failed" ? "text-rose-300" : record.status === "success" ? "text-emerald-300" : "text-amber-300"}>{disambiguatedStatus[record.status]}</span>
+                    <span className={record.status === "failed" ? "text-rose-300" : record.status === "success" ? "text-emerald-300" : "text-amber-300"}>{record.overdue ? "结果待补报" : disambiguatedStatus[record.status]}</span>
                     {record.upstreamStatus !== null && <span className="block text-xs text-[var(--kada-text-secondary)]">HTTP {record.upstreamStatus}</span>}
                   </td>
                   <td className="whitespace-nowrap px-2.5 py-3 tabular-nums">{[record.inputTokens, record.outputTokens, record.totalTokens].map((value) => value ?? "—").join(" / ")}</td>
                   <td className="px-2.5 py-3 tabular-nums">{record.imageCount ?? "—"}</td>
                   <td className="max-w-40 break-all px-2.5 py-3 font-mono text-xs text-[var(--kada-text-secondary)]">{record.upstreamRequestId || "—"}</td>
+                  <td className="max-w-72 px-2.5 py-3 text-xs">
+                    <details><summary className="cursor-pointer">{record.traceId ? record.attemptNo ? `第 ${record.attemptNo} 次调用` : "准备阶段" : "历史记录"}</summary>
+                      <p className="mt-2 break-all font-mono">{record.traceId}</p>
+                      <p className="break-all">{record.endpoint}</p>
+                      {record.contextJson && <p className="break-words">{(() => { const context = JSON.parse(record.contextJson); return context.title || context.sourceName || ""; })()}</p>}
+                      {record.error && <p className="mt-1 break-words text-rose-300">{record.error}</p>}
+                    </details>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      <InferenceBatchRecords userId={userId} />
       {(next || query.before) && <nav aria-label="请求记录分页" className="mt-5 flex gap-2">
         {query.before && <Link prefetch={false} href={`/admin?${first}`} className={link}>返回第一页</Link>}
         {next && <Link prefetch={false} href={`/admin?${nextQuery}`} className={link}>下一页</Link>}

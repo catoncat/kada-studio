@@ -427,6 +427,8 @@ export interface GenerationJob {
   status: GenerationJobStatus;
   error?: string;
   deliverableId?: string;
+  requestId?: string;
+  requiresConfirmation?: boolean;
   batchId?: string;
   batchIndex?: number;
   sourceName?: string;

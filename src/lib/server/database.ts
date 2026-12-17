@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { initializeInferenceSchema } from "./inference-schema";
 import { DatabaseSync } from "node:sqlite";
 
 let database: DatabaseSync | undefined;
@@ -95,6 +96,7 @@ export function db(): DatabaseSync {
       );
       CREATE INDEX IF NOT EXISTS layout_templates_created ON layout_templates(created_at DESC);
     `);
+    initializeInferenceSchema(connection);
     database = connection;
     return database;
   } catch (error) {

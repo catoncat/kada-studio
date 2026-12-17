@@ -192,6 +192,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     addRawPhotos,
     addDeliverablesBatch,
     enqueueGenerationBatch,
+    retryJob,
     resolveOriginFaceUrl,
     pendingUpscaleDeliverableIds,
     clearPendingUpscaleDeliverables,
@@ -1710,6 +1711,12 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                                 ? ` → ${item.upscaledWidth}×${item.upscaledHeight}`
                                 : ""}
                             </div>
+                            {item.status === "failed" && item.jobId && (
+                              <button type="button" className="mt-1 text-[11px] text-[#F0A0A4] hover:underline"
+                                onClick={(event) => { event.stopPropagation(); void retryJob(item.jobId!); }}>
+                                重试这张
+                              </button>
+                            )}
                             {item.targetDeliverableId && (
                               <div className="text-[9px] text-[#C89352]">
                                 关联成片 · 自动追加新版本

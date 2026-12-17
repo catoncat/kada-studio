@@ -9,6 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { describeGenerationTask, freezeGenerationTask } from "@/lib/generation-jobs";
 import { toast } from "sonner";
 import { pickSizeForTier, resolutionTierForSize, sizesForRatio } from "@/lib/image-output";
 import {
@@ -91,16 +92,6 @@ import {
 import { compileGenerationMessages } from "@/lib/prompt-compiler";
 import { promptExplicitlyRequestsColorShift } from "@/lib/creative-guardrails";
 import { stabilizeTextEditColorDrift } from "@/lib/engines";
-import { SERVICE_RESTART_ERROR_CODE } from "@/lib/service-recovery";
-
-class GenerationTaskError extends Error {
-  code?: string;
-  constructor(message: string, code?: string) {
-    super(message);
-    this.name = "GenerationTaskError";
-    this.code = code;
-  }
-}
 
 export interface CreateDeliverableInput {
   id?: string;
@@ -144,6 +135,7 @@ export type CreateCustomThemeInput = Omit<
 
 export interface GenerationBatchTask<TPayload = KadaGenerateParams> {
   id?: string;
+  sourceItemId?: string;
   title: string;
   sourceName: string;
   workspace: WorkspaceId;
@@ -496,6 +488,10 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
   const [customThemes, setCustomThemes] = useState<CustomCommercialTheme[]>([]);
   const [jobs, setJobs] = useState<GenerationJob[]>([]);
+  const jobsRef = useRef(jobs);
+  const retryingJobsRef = useRef(new Set<string>());
+  const sessionSaveChainRef = useRef<Promise<void>>(Promise.resolve());
+  useEffect(() => { jobsRef.current = jobs; }, [jobs]);
 
   const [directoryPickerSupported, setDirectoryPickerSupported] = useState(true);
   const [outputDirHandle, setOutputDirHandle] =
@@ -701,7 +697,9 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
         setSettings(loadedSettings);
 
         if (loadedJobs.jobs.length > 0) {
-          const restoredJobs = loadedJobs.jobs.map((job) => {
+          const restoredJobs = loadedJobs.jobs.map((storedJob) => {
+            const retryTask = loadedJobs.retryTasks.get(storedJob.id) as GenerationBatchTask | undefined;
+            const job = retryTask ? { ...storedJob, ...describeGenerationTask(retryTask) } : storedJob;
             if (job.status !== "queued" && job.status !== "processing") return job;
             const storedTask = loadedJobs.retryTasks.get(job.id);
             if (storedTask) {
@@ -719,6 +717,10 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
             };
           });
           setJobs(restoredJobs);
+          if (restoredJobs.some((job) => job.status !== "completed")) {
+            setCanvasViewModeState("grid");
+            setStageSourceMode("deliverables");
+          }
         }
         for (const [jobId, task] of loadedJobs.retryTasks) {
           jobRetryTasksRef.current.set(jobId, task as GenerationBatchTask);
@@ -894,16 +896,19 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
     };
   }, [hydrated, refreshModels]);
 
-  const persistOrderSession = useCallback(async () => {
-    if (!hydrated) return;
-    await saveKadaSession(accountId, {
-      orderName,
-      rawPool,
-      identityCard,
-      deliverables,
+  const persistOrderSession = useCallback(() => {
+    if (!hydrated) return Promise.resolve();
+    const save = () => saveKadaSession(accountId, {
+      orderName: orderNameRef.current,
+      rawPool: rawPoolRef.current,
+      identityCard: identityCardRef.current,
+      deliverables: deliverablesRef.current,
       updatedAt: Date.now(),
     });
-  }, [accountId, hydrated, orderName, rawPool, identityCard, deliverables]);
+    const pending = sessionSaveChainRef.current.then(save, save);
+    sessionSaveChainRef.current = pending.catch(() => undefined);
+    return pending;
+  }, [accountId, hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -918,7 +923,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       });
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [hydrated, persistOrderSession]);
+  }, [hydrated, persistOrderSession, orderName, rawPool, identityCard, deliverables]);
 
   const cancelBatchJobs = useCallback(() => {
     for (const ctrl of batchAbortControllersRef.current) {
@@ -2241,7 +2246,11 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       };
 
       const now = Date.now();
-      const taskEntries = tasks.map((task) => {
+      const batchId = createKadaId("batch");
+      setCanvasViewModeState("grid");
+      setStageSourceMode("deliverables");
+      const taskEntries = tasks.map((inputTask, batchIndex) => {
+        const task = freezeGenerationTask(inputTask, generationSettings);
         const jobId = task.id || createKadaId("job");
         const payload = task.payload as KadaGenerateParams | undefined;
         let initialPrompt: string | undefined;
@@ -2258,14 +2267,18 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
             initialPrompt = undefined;
           }
         }
+        const previous = task.id ? jobsRef.current.find((job) => job.id === task.id) : undefined;
         const job: GenerationJob = {
+          ...describeGenerationTask(task),
+          batchId: previous?.batchId || batchId,
+          batchIndex: previous?.batchIndex ?? batchIndex,
           id: jobId,
           title: task.title,
           workspace: task.workspace,
           status: "queued",
           actualPrompt: initialPrompt,
           modelId: payload?.modelId || generationSettings.imageModelId || undefined,
-          createdAt: now,
+          createdAt: previous?.createdAt ?? now,
           updatedAt: now,
         };
         return { task, jobId, job };
@@ -2304,7 +2317,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
                   setJobs((prev) =>
                     prev.map((j) =>
                       j.id === jobId && j.status === "processing"
-                        ? { ...j, error: statusMessage, updatedAt: Date.now() }
+                        ? { ...j, progress: statusMessage, updatedAt: Date.now() }
                         : j
                     )
                   );
@@ -2330,7 +2343,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
               );
             }
             if (!genRes.success || !genRes.resultUrl) {
-              throw new GenerationTaskError(genRes.error || "生成未返回图像", genRes.code);
+              throw new Error(genRes.error || "生成未返回图像");
             }
             const output = {
               dataUrl:
@@ -2477,12 +2490,18 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
             }
           }
 
+          // A completed job must not outlive its locally saved image after a refresh.
+          await persistOrderSession().catch(() => {
+            toast.warning("成片已生成，但本地保存失败，请及时下载");
+          });
+          if (isCancelledOrStale()) return;
           setJobs((prev) =>
             prev.map((j) =>
               j.id === jobId
                 ? {
                     ...j,
                     status: "completed",
+                    progress: undefined,
                     deliverableId: finalDeliverableId,
                     error: undefined,
                     updatedAt: Date.now(),
@@ -2507,43 +2526,18 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
                 : j
             )
           );
-          for (let attempt = 1; attempt <= 2; attempt += 1) {
-            try {
-              await runAttempt(entry);
+          try {
+            await runAttempt(entry);
+          } catch (err) {
+            if (isCancelledOrStale()) {
+              markCancelledIfSameEpoch(jobId);
               return;
-            } catch (err) {
-              if (isCancelledOrStale()) {
-                markCancelledIfSameEpoch(jobId);
-                return;
-              }
-              const skipImmediateOuterRetry =
-                err instanceof GenerationTaskError &&
-                err.code === SERVICE_RESTART_ERROR_CODE;
-              if (attempt === 1 && !skipImmediateOuterRetry) {
-                setJobs((prev) =>
-                  prev.map((j) =>
-                    j.id === jobId
-                      ? { ...j, error: "首次失败，正在自动重试…", updatedAt: Date.now() }
-                      : j
-                  )
-                );
-                await new Promise((resolve) => setTimeout(resolve, 800));
-                if (isCancelledOrStale()) {
-                  markCancelledIfSameEpoch(jobId);
-                  return;
-                }
-                continue;
-              }
-              const message = err instanceof Error ? err.message : "任务执行失败";
-              failedErrors.push(message);
-              setJobs((prev) =>
-                prev.map((j) =>
-                  j.id === jobId
-                    ? { ...j, status: "failed", error: message, updatedAt: Date.now() }
-                    : j
-                )
-              );
             }
+            const message = err instanceof Error ? err.message : "任务执行失败";
+            failedErrors.push(message);
+            setJobs((prev) => prev.map((j) => j.id === jobId
+              ? { ...j, status: "failed", progress: undefined, error: message, updatedAt: Date.now() }
+              : j));
           }
         } finally {
           releaseWorkerSlot();
@@ -2558,7 +2552,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
       if (!isCancelledOrStale() && producedCards.length > 0) {
         setActiveDeliverableId(producedCards[0].id);
-        setCanvasViewModeState(producedCards.length > 1 ? "grid" : "loupe");
+        setCanvasViewModeState(taskEntries.length > 1 || failedErrors.length > 0 || tasks.some((task) => task.id) ? "grid" : "loupe");
         setStageSourceMode("deliverables");
         const summary =
           producedCards.length === 1
@@ -2628,6 +2622,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       releaseWorkerSlot,
       requestOutputDirectoryPermission,
       saveDeliverableCardsToDirectory,
+      persistOrderSession,
     ]
   );
 
@@ -2657,12 +2652,18 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
   const retryJob = useCallback(
     (jobId: string): Promise<void> => {
+      if (retryingJobsRef.current.has(jobId)) return Promise.resolve();
+      const job = jobsRef.current.find((item) => item.id === jobId);
+      if (job && job.status !== "failed") return Promise.resolve();
       const task = jobRetryTasksRef.current.get(jobId);
       if (!task) {
         toast.error("该任务缺少原始参数，无法重试");
         return Promise.resolve();
       }
-      return enqueueGenerationBatch([{ ...task, id: jobId }]).then(() => undefined);
+      retryingJobsRef.current.add(jobId);
+      return enqueueGenerationBatch([{ ...task, id: jobId }])
+        .then(() => undefined)
+        .finally(() => { retryingJobsRef.current.delete(jobId); });
     },
     [enqueueGenerationBatch]
   );

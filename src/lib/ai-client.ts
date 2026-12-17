@@ -281,7 +281,7 @@ export async function executeKadaGenerate(
     const result = await generateDirect({
       ...input, sourceDataUrl, referenceDataUrl: undefined, referenceDataUrls,
       modelId, ratio, size, resolution: input.resolution || settings.resolution,
-    }, signal);
+    }, signal, onStatusChange);
     const resultUrl = result.imageBlob
       ? registerManagedBlob(result.imageBlob) || await blobToDataUrl(result.imageBlob)
       : promoteImageUrlToObjectUrl(result.resultUrl);

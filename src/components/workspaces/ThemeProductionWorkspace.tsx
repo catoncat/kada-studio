@@ -1,5 +1,7 @@
 "use client";
 
+import { PhotoJobBadge } from "@/components/canvas/GenerationBatchBoard";
+
 import { ImageOutputControls } from "@/components/ui/ImageOutputControls";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import React, {
@@ -356,8 +358,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     loadSampleStudioOrder,
   } = useKadaStore();
 
+  const showingRawBatch = canvasViewMode === "grid" && jobs.some((job) =>
+    job.workspace === "theme" && job.status !== "completed" && !job.targetDeliverableId);
   const isViewingDeliverable =
-    deliverables.length > 0 && stageSourceMode === "deliverables";
+    deliverables.length > 0 && stageSourceMode === "deliverables" && !showingRawBatch;
 
   // Dual-context Left Library State: isolated between Raw and Deliverable modes
   const [rawLibState, setRawLibState] = useState<ThemeLibraryContextState>(
@@ -2340,6 +2344,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                   className="h-full w-full object-cover"
                 />
 
+                <PhotoJobBadge rawId={photo.id} />
                 {/* Multi-Select Checkbox (appears when >1 raw photos exist) */}
                 {rawPool.length > 1 && (
                   <button

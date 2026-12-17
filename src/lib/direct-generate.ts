@@ -47,6 +47,7 @@ export interface ImageCall {
   compiled: CompiledGenerationPayload;
   compileInput: CompileGenerationRequest;
   reqSignal: AbortSignal;
+  onStatusChange?: (status: string) => void;
 }
 
 function resolveEffectiveGenerationMode(
@@ -299,13 +300,14 @@ async function runSingleProtocolAttempt(options: ImageCall): Promise<UpstreamAtt
 }
 
 async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAttemptResult> {
-  const maxAttempts = 2;
+  const maxAttempts = 3;
   // Cloudflare HTTP 524 fires after ~100s; keep retry budget above that window so a single 524/504 gets retried.
   const retryBudgetMs = options.compileInput.mode === "special-layout" ? 160_000 : 135_000;
   const startedAt = Date.now();
   let lastAttempt: UpstreamAttemptResult | null = null;
 
   for (let attemptIndex = 1; attemptIndex <= maxAttempts; attemptIndex++) {
+    options.onStatusChange?.(attemptIndex === 1 ? "正在生成" : `重试生成中（${attemptIndex}/${maxAttempts}）`);
     try {
       const result = await runSingleProtocolAttempt(options);
       if (result.ok) {
@@ -326,7 +328,8 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
         `status=${result.status}`,
         `elapsedMs=${elapsedMs}`,
       );
-      await sleepWithAbort(1500, options.reqSignal);
+      options.onStatusChange?.(`网关暂时不可用，准备重试（${attemptIndex + 1}/${maxAttempts}）`);
+      await sleepWithAbort(1500 * attemptIndex, options.reqSignal);
     } catch (error) {
       const elapsedMs = Date.now() - startedAt;
       const canRetry =
@@ -341,7 +344,8 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
         `elapsedMs=${elapsedMs}`,
         error instanceof Error ? sanitizeUpstreamDetail(error.message, 120) : "unknown",
       );
-      await sleepWithAbort(1500, options.reqSignal);
+      options.onStatusChange?.(`网络暂时中断，准备重试（${attemptIndex + 1}/${maxAttempts}）`);
+      await sleepWithAbort(1500 * attemptIndex, options.reqSignal);
     }
   }
 
@@ -354,7 +358,7 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
   };
 }
 
-export async function generateDirect(input: CompileGenerationRequest, reqSignal: AbortSignal) {
+export async function generateDirect(input: CompileGenerationRequest, reqSignal: AbortSignal, onStatusChange?: (status: string) => void) {
   const account = await openDirectSession("image", input.modelId, reqSignal);
   if (!account) throw new Error("暂无可用生图模型");
   try {
@@ -365,7 +369,7 @@ export async function generateDirect(input: CompileGenerationRequest, reqSignal:
     const output = resolveOutput({ ...input, mode }, model, resolvedSource || resolvedRefs[0]);
     const compileInput = { ...input, ...output, mode, modelId: model.modelId };
     const compiled = compileGenerationMessages(compileInput);
-    const attempt = await executeWithDualProtocol({ account, model, resolvedSource, resolvedRefs, compiled, compileInput, reqSignal });
+    const attempt = await executeWithDualProtocol({ account, model, resolvedSource, resolvedRefs, compiled, compileInput, reqSignal, onStatusChange });
     if (!attempt.ok) {
       const formatted = formatUpstreamFailureResponse({
         upstreamStatus: attempt.status, baseError: attempt.error, rawErrorText: attempt.rawErrorText,

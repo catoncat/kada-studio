@@ -1,5 +1,8 @@
 "use client";
 
+import { GenerationBatchBoard } from "./GenerationBatchBoard";
+import { unfinishedBatchJobs } from "@/lib/generation-jobs";
+
 import React, {
   useCallback,
   useEffect,
@@ -209,7 +212,9 @@ export function StudioReviewStage(
     saveDeliverableCardsToDirectory,
     settings,
     regenerateDeliverable,
+    jobs,
   } = useKadaStore();
+  const batchJobs = useMemo(() => unfinishedBatchJobs(jobs, activeWorkspace), [jobs, activeWorkspace]);
 
   const [zoom, setZoom] = useState<ZoomLevel>("fit");
   const [gridCols, setGridCols] = useState<GridColsOption>("auto");
@@ -282,7 +287,7 @@ export function StudioReviewStage(
 
   const showingStagePreviewOverride = Boolean(
     stagePreviewOverride &&
-      (deliverables.length === 0 || stageSourceMode === "preview")
+      ((deliverables.length === 0 && batchJobs.length === 0) || stageSourceMode === "preview")
   );
 
   const starredCount = useMemo(
@@ -1696,7 +1701,9 @@ export function StudioReviewStage(
         )}
 
         {/* CASE A0: Contextual Stage Preview Override (from current workspace selection) */}
-        {showingStagePreviewOverride && stagePreviewOverride ? (
+        {canvasViewMode === "grid" && !showingStagePreviewOverride && batchJobs.length > 0 ? (
+          <GenerationBatchBoard jobs={batchJobs} />
+        ) : showingStagePreviewOverride && stagePreviewOverride ? (
           <div
             style={{ backgroundColor: canvasBgHex }}
             onContextMenu={(e) => {

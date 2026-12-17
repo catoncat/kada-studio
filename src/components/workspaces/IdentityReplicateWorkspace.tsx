@@ -1,5 +1,7 @@
 "use client";
 
+import { PhotoJobBadge } from "@/components/canvas/GenerationBatchBoard";
+
 import { ImageOutputControls } from "@/components/ui/ImageOutputControls";
 import React, {
   useCallback,
@@ -674,6 +676,7 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
       const originRawId = identityCard.face?.id;
 
       const tasks = samplesToRun.map((sample) => ({
+        sourceItemId: sample.id,
         title: `锁脸复刻 · ${stripExt(sample.name)}`,
         sourceName: sample.name,
         workspace: "replicate" as const,
@@ -1162,6 +1165,7 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
                             alt={sample.name}
                             className="h-full w-full object-cover"
                           />
+                          <PhotoJobBadge sourceItemId={sample.id} />
                           <span className="dcc-mono absolute top-1 left-1 px-1 py-[1px] rounded-[2px] bg-[#111113]/85 text-[9px] text-[#C8C8D0] leading-none">
                             #{String(idx + 1).padStart(2, "0")}
                           </span>

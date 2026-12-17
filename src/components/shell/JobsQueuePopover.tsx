@@ -13,6 +13,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
+import { JobPhotoPreview } from "@/components/canvas/GenerationBatchBoard";
 import { useKadaStore } from "@/store/kada-store";
 import { WORKSPACE_ITEMS, type GenerationJob, type WorkspaceId } from "@/types/kada";
 import { DccButton } from "@/components/ui/dcc-primitives";
@@ -223,6 +224,7 @@ export function JobsQueuePopover() {
                   <div className="mt-[2px]">
                     <JobStatusIcon status={job.status} />
                   </div>
+                  <div className="h-12 w-16 shrink-0 overflow-hidden rounded"><JobPhotoPreview job={job} /></div>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-[11px] text-[#E4E4E8]">
@@ -236,7 +238,7 @@ export function JobsQueuePopover() {
                       <span className="text-[10px] text-[#8E8E96]">
                         {WORKSPACE_LABEL_MAP[job.workspace] || job.workspace}
                         {job.status === "queued" && " · 排队中"}
-                        {job.status === "processing" && (job.error ? " · 自动重试中" : " · 处理中")}
+                        {job.status === "processing" && ` · ${job.progress || "处理中"}`}
                         {job.status === "completed" && " · 已完成"}
                       </span>
                       <span className="flex items-center gap-1.5">

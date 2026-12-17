@@ -55,7 +55,7 @@ export function isRetryableNetworkError(error: unknown, reqSignal: AbortSignal):
   const combined = `${error.name} ${error.message} ${causeCode} ${causeMsg}`;
 
   if (TRANSIENT_NETWORK_CODE_RE.test(combined)) return true;
-  if (error.name === "TypeError" && /fetch failed|network|socket/i.test(error.message)) {
+  if (error.name === "TypeError" && /failed to fetch|fetch failed|load failed|network|socket/i.test(error.message)) {
     return true;
   }
   return false;

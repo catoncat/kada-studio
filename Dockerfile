@@ -1,20 +1,18 @@
-FROM node:22-bookworm-slim
-
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
-
 ENV NEXT_TELEMETRY_DISABLED=1
-
 RUN corepack enable
-
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile && pnpm store prune
-
+RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 
-ENV NODE_ENV=production
-ENV PORT=8080
-
+FROM node:24-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=8080 HOSTNAME=0.0.0.0
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
+COPY --from=build /app/public ./public
+COPY --from=build /app/release-notes ./release-notes
 EXPOSE 8080
-
-CMD ["sh", "-c", "exec ./node_modules/.bin/next start -H 0.0.0.0 -p ${PORT:-8080}"]
+CMD ["node", "server.js"]

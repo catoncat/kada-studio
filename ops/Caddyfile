@@ -1,0 +1,20 @@
+{
+	default_sni 106.52.243.126
+}
+
+# Preserve the existing static test site's HTTP address.
+http://106.52.243.126 {
+	reverse_proxy 127.0.0.1:8081
+}
+
+https://106.52.243.126 {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3080 {
+		flush_interval -1
+	}
+}

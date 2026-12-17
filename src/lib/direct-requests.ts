@@ -1,0 +1,132 @@
+import { isCreativeFaceLockEnabled, promptExplicitlyRequestsColorShift } from "@/lib/creative-guardrails";
+import { resolutionTierForSize } from "@/lib/image-output";
+import { imageInputToBlob } from "@/lib/direct-assets";
+import { buildOpenAiImagesEditPrompt, type CompileGenerationRequest } from "@/lib/prompt-compiler";
+import type { ImageCall } from "@/lib/direct-generate";
+export const UNSUPPORTED_INPUT_FIDELITY_RE =
+  /input_fidelity.*(?:unknown|unrecognized|unsupported|not\s+supported|invalid|unexpected|extra\s+inputs)|(?:unknown|unrecognized|unsupported|invalid|unexpected)\s+(?:parameter|field|argument)[^.\n]*input_fidelity/i;
+export const UNSUPPORTED_QUALITY_RE =
+  /quality.*(?:unknown|unrecognized|unsupported|not\s+supported|invalid|unexpected|extra\s+inputs)|(?:unknown|unrecognized|unsupported|invalid|unexpected)\s+(?:parameter|field|argument)[^.\n]*quality/i;
+
+export interface GptImageQualityFlags {
+  quality: boolean;
+  inputFidelity: boolean;
+}
+
+function resolveGptImageQuality(compileInput: CompileGenerationRequest): "high" | "medium" {
+  const faceLockEnabled = isCreativeFaceLockEnabled(
+    compileInput.creativeGuardrails,
+    compileInput.keepFaceFidelity,
+  );
+  if (
+    compileInput.mode === "text-edit" ||
+    (Boolean(compileInput.sourceDataUrl) && faceLockEnabled)
+  ) {
+    return "high";
+  }
+  const tier = resolutionTierForSize(compileInput.size) ?? compileInput.resolution;
+  return tier === "1K" ? "medium" : "high";
+}
+
+export function buildOpenAiImagesRequest(
+  options: ImageCall,
+  qualityFlags: GptImageQualityFlags,
+): { endpoint: string; headers: Record<string, string>; body: FormData | string } {
+  const { model, resolvedSource, resolvedRefs, compiled, compileInput } = options;
+  const { modelId, apiKey } = model;
+  const inputs = [resolvedSource, ...resolvedRefs].filter(Boolean);
+  const isGptImageModel = /(?:^|\/)gpt-image-/i.test(modelId);
+  const requestedQuality = resolveGptImageQuality(compileInput);
+  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
+
+  if (inputs.length > 0) {
+    const fd = new FormData();
+    fd.append("model", modelId);
+    fd.append("n", "1");
+    if (compileInput.mode === "region-crop-edit") {
+      fd.set("background", "opaque");
+      fd.set("output_format", "png");
+    }
+    if (compileInput.size) fd.append("size", compileInput.size);
+    if (isGptImageModel) {
+      fd.set("output_format", "png");
+      if (qualityFlags.quality) {
+        fd.set("quality", requestedQuality);
+      }
+      if (qualityFlags.inputFidelity) {
+        fd.set("input_fidelity", "high");
+      }
+    }
+    const hasExplicitGuardrails = Array.isArray(compileInput.creativeGuardrails);
+    const faceLockEnabled = isCreativeFaceLockEnabled(
+      compileInput.creativeGuardrails,
+      compileInput.keepFaceFidelity,
+    );
+    const lockColor =
+      !promptExplicitlyRequestsColorShift(compileInput.prompt) &&
+      (hasExplicitGuardrails
+        ? compileInput.creativeGuardrails!.includes("lock-color")
+        : compileInput.mode === "text-edit");
+    fd.append("prompt", buildOpenAiImagesEditPrompt({
+      finalPrompt: compiled.finalPrompt,
+      hasSource: Boolean(resolvedSource),
+      refCount: resolvedRefs.length,
+      mode: compileInput.mode,
+      isLocalEdit: compileInput.isLocalEdit,
+      keepFaceFidelity: faceLockEnabled,
+      lockColor,
+    }));
+    // OpenAI-compatible gateways distinguish single-image and multi-image fields.
+    const fieldName = inputs.length === 1 ? "image" : "image[]";
+    for (let idx = 0; idx < inputs.length; idx++) {
+      const { blob, ext } = imageInputToBlob(inputs[idx]);
+      fd.append(fieldName, blob, `input_${idx}.${ext}`);
+    }
+    return { endpoint: "/images/edits", headers, body: fd };
+  }
+
+  headers["Content-Type"] = "application/json";
+  const body = JSON.stringify({
+    model: modelId,
+    prompt: compiled.finalPrompt,
+    size: compileInput.size,
+    ...(isGptImageModel
+      ? {
+          output_format: "png",
+          ...(qualityFlags.quality ? { quality: requestedQuality } : {}),
+        }
+      : {}),
+    n: 1,
+  });
+  return { endpoint: "/images/generations", headers, body };
+}
+
+
+export function isGeminiImageModel(modelId: string): boolean {
+  return /gemini|nano-?banana|imagen/i.test(modelId);
+}
+
+function resolveGeminiImageSize(modelId: string, resolution?: string): "1K" | "2K" | "4K" {
+  const rawResolution = (resolution || "").toUpperCase();
+  if (rawResolution === "1K" || rawResolution === "2K" || rawResolution === "4K") {
+    return rawResolution;
+  }
+  const prefers4k = /nano-?banana-?2\.?1|gemini-3|nano-?banana-?pro/i.test(modelId);
+  return prefers4k ? "4K" : "1K";
+}
+
+export function buildChatCompletionBody(
+  modelId: string,
+  messages: unknown,
+  compileInput: ImageCall["compileInput"],
+): Record<string, unknown> {
+  const body: Record<string, unknown> = { model: modelId, messages };
+  if (!isGeminiImageModel(modelId)) return body;
+  const imageSize = resolveGeminiImageSize(modelId, compileInput.resolution);
+  const imageConfig: Record<string, string> = { image_size: imageSize };
+  const ratio = (compileInput.ratio || "").trim();
+  if (ratio && ratio !== "auto") imageConfig.aspect_ratio = ratio;
+  body.extra_body = { google: { image_config: imageConfig } };
+  return body;
+}
+

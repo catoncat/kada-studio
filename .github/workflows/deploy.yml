@@ -1,4 +1,4 @@
-name: Deploy to Railway
+name: Deploy to Tencent Cloud
 
 on:
   push:
@@ -6,36 +6,36 @@ on:
     paths-ignore:
       - 'docs/**'
       - '.agents/**'
-      - 'scripts/**'
       - 'AGENTS.md'
       - 'README.md'
       - 'LICENSE'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-kada-lanli
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    # Only run automatic Railway CD on the upstream official repository; forks skip cleanly.
-    if: github.repository == 'catoncat/kada-studio' && vars.DISABLE_RAILWAY_DEPLOY != '1'
-    runs-on: ubuntu-latest
+    if: github.repository == 'catoncat/kada-studio' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, kada-mac]
+    timeout-minutes: 20
     steps:
-      - name: Check Railway configuration
-        id: check_secret
-        env:
-          HAS_TOKEN: ${{ secrets.RAILWAY_TOKEN != '' && vars.RAILWAY_SERVICE_ID != '' }}
-        run: echo "enabled=${HAS_TOKEN}" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@v4
-        if: steps.check_secret.outputs.enabled == 'true'
-
-      - name: Install Railway CLI
-        if: steps.check_secret.outputs.enabled == 'true'
-        run: npm i -g @railway/cli
-
-      - name: Deploy to Railway service
-        if: steps.check_secret.outputs.enabled == 'true'
-        run: railway up --service "${RAILWAY_SERVICE_ID}" -y --ci
+        with:
+          fetch-depth: 0
+      - name: Select current main
+        run: |
+          git fetch origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+      - name: Check release notes
+        run: shipbox release check --base HEAD^
+      - name: Deploy to lanli
         env:
-          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
-          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
-          RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID }}
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: bash scripts/deploy-server.sh
+      - name: Verify public HTTPS
+        run: curl --fail --silent --show-error https://106.52.243.126/api/health

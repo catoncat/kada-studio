@@ -1,0 +1,27 @@
+[Unit]
+Description=KADA photography studio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kada
+Group=kada
+WorkingDirectory=/opt/kada/current
+Environment=NODE_ENV=production
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=3080
+Environment=KADA_DB_PATH=/var/lib/kada/kada.sqlite
+EnvironmentFile=/etc/kada/env
+ExecStart=/usr/local/node24/bin/node server.js
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=35
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/kada /opt/kada/releases
+
+[Install]
+WantedBy=multi-user.target

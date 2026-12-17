@@ -120,6 +120,7 @@ function UsagePanel({ query }: { query: Query }) {
           </div>
         ))}
       </dl>
+      <p className="mb-3 text-xs text-[var(--kada-text-secondary)]">直连请求由浏览器回传记录，关闭页面可能遗漏；实际扣费以上游网关为准。</p>
       {totals.knownTokenRequests < totals.requests && (
         <p className="mb-3 text-xs text-[var(--kada-text-secondary)]">{totals.requests - totals.knownTokenRequests} 笔请求缺少 Token 数据，汇总仅包含已知用量。</p>
       )}

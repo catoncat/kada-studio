@@ -1,0 +1,7 @@
+[Unit]
+Description=Consistent KADA SQLite and encryption-key backup
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/local/node24/bin/node /usr/local/lib/kada/backup.mjs

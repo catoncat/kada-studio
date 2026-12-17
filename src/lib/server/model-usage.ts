@@ -1,56 +1,5 @@
-import type { Account } from "./accounts";
 import { db } from "./database";
-import type { ModelKind, UpstreamModel } from "./models";
-
-function tokenCount(value: unknown): number | null {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-
-export async function withUsage<T>(
-  account: Account,
-  model: UpstreamModel,
-  run: (meter: {
-    response: (response: Response, data?: unknown) => void;
-    complete: (imageCount: number) => void;
-  }) => Promise<T>,
-): Promise<T> {
-  const connection = db();
-  const startedAt = Date.now();
-  const { lastInsertRowid } = connection.prepare(`
-    INSERT INTO usage (user_id, username, kind, model_id, model_name, started_at, status)
-    VALUES (?, ?, ?, ?, ?, ?, 'pending')
-  `).run(account.id, account.username, model.kind, model.modelId, model.name, startedAt);
-
-  let status: "success" | "failed" = "failed";
-  let upstreamStatus: number | null = null;
-  let requestId: string | null = null;
-  let input: number | null = null;
-  let output: number | null = null;
-  let total: number | null = null;
-  let images: number | null = null;
-  try {
-    return await run({
-      response(response, data) {
-        upstreamStatus = response.status;
-        const result = data as { id?: unknown; usage?: Record<string, unknown> } | null | undefined;
-        requestId = (response.headers.get("x-request-id") || (typeof result?.id === "string" ? result.id : "")).slice(0, 200) || null;
-        const usage = result?.usage;
-        input = tokenCount(usage?.prompt_tokens ?? usage?.input_tokens);
-        output = tokenCount(usage?.completion_tokens ?? usage?.output_tokens);
-        total = tokenCount(usage?.total_tokens) ?? (input !== null && output !== null ? tokenCount(input + output) : null);
-      },
-      complete(imageCount) {
-        status = "success";
-        images = imageCount;
-      },
-    });
-  } finally {
-    connection.prepare(`
-      UPDATE usage SET status = ?, duration_ms = ?, upstream_status = ?, upstream_request_id = ?,
-        input_tokens = ?, output_tokens = ?, total_tokens = ?, image_count = ? WHERE id = ?
-    `).run(status, Date.now() - startedAt, upstreamStatus, requestId, input, output, total, images, lastInsertRowid);
-  }
-}
+import type { ModelKind } from "./models";
 
 interface UsageRecord {
   id: number;

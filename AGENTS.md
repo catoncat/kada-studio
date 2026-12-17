@@ -15,7 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   - 每次用户可感知的 `src/` 改动上线前，使用 `shipbox release write --title "..." --item "..."`（可在对应工序加 `--nav theme|replicate|creative|color|upscale-crop|layout-studio`）在 `release-notes/` 下落盘一条面向用户的中文更新日志，并跑 `shipbox release check` 确认通过。
   - 更新日志标题与条目只写给摄影师/修图师/管理员看的价值变化，不出现代码文件名、字段名或内部架构术语。
   - **成本边界红线**：面向普通用户的 `/`、更新日志弹窗、`/api/version` 严禁读取或暴露 `costCny`、`costDetail`、`commit`、`watermarkIso` 等成本与内部字段；开发投入统计仅限 `/admin?tab=dev-cost` 管理员服务端渲染读取。
-- **发布方式**：推送至 `origin/main` 会自动触发 `.github/workflows/deploy.yml` 部署到 Railway（公网入口 `https://kada.cam`）。
+- **发布方式**：推送至 `origin/main` 会自动触发 `.github/workflows/deploy.yml`，经本机常驻 `kada-mac` runner 部署到蓝礼腾讯云 `tc-lanli-2c4g`（公网入口 `https://106.52.243.126`）。手动发布 `bash scripts/deploy-server.sh`；运维说明见 `ops/README.md`。图片直接由浏览器调用上游，统一 Key 仅在登录后按请求下发，不写浏览器持久存储；额度限制在上游网关配置。
 
 ## 上游调查与提示词基线
 

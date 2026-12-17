@@ -11,7 +11,7 @@ export type UpstreamAttemptResult =
   | {
       ok: true;
       resultUrl: string;
-      imageBuffer?: Buffer;
+      imageBlob?: Blob;
       imageMime?: string;
       attempts?: number;
       endpoint?: UpstreamEndpointKind;

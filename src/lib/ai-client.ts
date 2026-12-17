@@ -7,20 +7,15 @@ import {
 } from "@/lib/image-memory";
 import {
   buildAgentLocalFallback,
+  compileAgentMessages,
+  extractTextFromChoiceContent,
+  parseAgentJsonResponse,
   type CompileAgentRequest,
   type CompileGenerationRequest,
 } from "@/lib/prompt-compiler";
-import {
-  isAbortLikeError,
-  isGatewayRestartResponse,
-  isTransientNetworkError,
-  SERVICE_RESTART_ERROR_CODE,
-  SERVICE_RESTART_FAILED_MESSAGE,
-  SERVICE_RESTART_RESUMING_MESSAGE,
-  SERVICE_RESTART_WAITING_MESSAGE,
-  sleepWithAbort,
-  waitForServiceHealthy,
-} from "@/lib/service-recovery";
+import { isAbortLikeError } from "@/lib/service-recovery";
+import { generateDirect } from "@/lib/direct-generate";
+import { openDirectSession } from "@/lib/direct-session";
 
 export interface KadaGenerateParams extends CompileGenerationRequest {
   signal?: AbortSignal;
@@ -32,7 +27,7 @@ export interface KadaGenerateResult {
   resultUrl: string;
   model: string;
   finalPrompt: string;
-  routeUsed: "proxy";
+  routeUsed: "direct";
   elapsedMs: number;
   code?: string;
   error?: string;
@@ -47,19 +42,10 @@ export interface KadaAgentResult {
   response: string;
   optimizedPrompt: string;
   model: string;
-  routeUsed: "proxy" | "local-fallback";
+  routeUsed: "direct" | "local-fallback";
   usedFallback: boolean;
   elapsedMs: number;
   error?: string;
-}
-
-function createAbortError(message = "请求已取消"): Error {
-  if (typeof DOMException !== "undefined") {
-    return new DOMException(message, "AbortError");
-  }
-  const err = new Error(message);
-  err.name = "AbortError";
-  return err;
 }
 
 function isAbortError(err: unknown, signal?: AbortSignal): boolean {
@@ -120,7 +106,7 @@ export async function ensurePortableImageDataUrl(
     return trimmed;
   }
 
-  if (isBrowserLocalAssetUrl(trimmed)) {
+  if (isBrowserLocalAssetUrl(trimmed) || /^https?:\/\//.test(trimmed)) {
     const res = await fetch(trimmed, { signal: options?.signal });
     if (!res.ok) {
       throw new Error(`加载本地图片资源失败 (${res.status}): ${trimmed}`);
@@ -275,304 +261,73 @@ async function prepareReferences(
   return refs;
 }
 
-function decodeSafeHeaderValue(raw: string | null): string {
-  if (!raw) return "";
-  try {
-    return decodeURIComponent(raw).trim();
-  } catch {
-    return raw.trim();
-  }
-}
-
-function extractReadablePayloadError(data: unknown): string {
-  if (!data || typeof data !== "object") return "";
-  const rec = data as Record<string, unknown>;
-  for (const key of ["error", "message", "detail"] as const) {
-    const val = rec[key];
-    if (typeof val === "string" && val.trim()) return val.trim();
-    if (val && typeof val === "object" && typeof (val as { message?: unknown }).message === "string") {
-      const nested = (val as { message: string }).message.trim();
-      if (nested) return nested;
-    }
-  }
-  return "";
-}
-
-const MAX_SERVICE_RESTART_RETRIES = 2;
-
 export async function executeKadaGenerate(
   params: KadaGenerateParams,
-  settings: KadaSettings
+  settings: KadaSettings,
 ): Promise<KadaGenerateResult> {
   const startedAt = Date.now();
-  const { signal, onStatusChange, ...input } = params;
+  const { signal = new AbortController().signal, onStatusChange, ...input } = params;
   const modelId = input.modelId || settings.imageModelId;
   const ratio = input.ratio || settings.ratio;
   const size = input.size || (ratio === settings.ratio && ratio !== "auto" && modelId === settings.imageModelId
-    ? settings.imageOutputSize
-    : undefined);
-  const defaults = { routeUsed: "proxy" as const, model: modelId, finalPrompt: input.prompt || "" };
+    ? settings.imageOutputSize : undefined);
+  const defaults = { routeUsed: "direct" as const, model: modelId, finalPrompt: input.prompt || "" };
   try {
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
+    onStatusChange?.("正在生成");
     const sourceDataUrl = await ensurePortableImageDataUrl(input.sourceDataUrl, { signal });
-    const referenceDataUrls = await prepareReferences(
-      input.referenceDataUrls?.length
-        ? input.referenceDataUrls
-        : input.referenceDataUrl ? [input.referenceDataUrl] : [],
-      signal,
-    );
-    const requestBody = JSON.stringify({
+    const referenceDataUrls = await prepareReferences(input.referenceDataUrls?.length
+      ? input.referenceDataUrls : input.referenceDataUrl ? [input.referenceDataUrl] : [], signal);
+    const result = await generateDirect({
       ...input, sourceDataUrl, referenceDataUrl: undefined, referenceDataUrls,
       modelId, ratio, size, resolution: input.resolution || settings.resolution,
-    });
-
-    const waitAndRetryAfterRestart = async (attemptIndex: number): Promise<boolean> => {
-      if (attemptIndex >= MAX_SERVICE_RESTART_RETRIES) return false;
-      onStatusChange?.(SERVICE_RESTART_WAITING_MESSAGE);
-      const recovered = await waitForServiceHealthy(signal);
-      if (!recovered) return false;
-      onStatusChange?.(SERVICE_RESTART_RESUMING_MESSAGE);
-      const jitterMs = 300 + Math.floor(Math.random() * 600);
-      await sleepWithAbort(jitterMs, signal);
-      return true;
-    };
-
-    for (let restartAttempt = 0; restartAttempt <= MAX_SERVICE_RESTART_RETRIES; restartAttempt += 1) {
-      let response: Response;
-      try {
-        response = await sessionFetch("/api/proxy/generate", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "image/*, application/json",
-          },
-          signal,
-          body: requestBody,
-        });
-      } catch (fetchErr) {
-        if (isAbortError(fetchErr, signal)) throw fetchErr;
-        if (isTransientNetworkError(fetchErr, signal)) {
-          if (await waitAndRetryAfterRestart(restartAttempt)) {
-            continue;
-          }
-          return {
-            ...defaults,
-            success: false,
-            elapsedMs: Date.now() - startedAt,
-            resultUrl: "",
-            code: SERVICE_RESTART_ERROR_CODE,
-            error: SERVICE_RESTART_FAILED_MESSAGE,
-          };
-        }
-        throw fetchErr;
-      }
-
-      const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-
-      if (response.ok && contentType.startsWith("image/")) {
-        let blob: Blob;
-        try {
-          blob = await response.blob();
-        } catch (readErr) {
-          if (isAbortError(readErr, signal)) throw readErr;
-          if (await waitAndRetryAfterRestart(restartAttempt)) {
-            continue;
-          }
-          return {
-            ...defaults,
-            success: false,
-            elapsedMs: Date.now() - startedAt,
-            resultUrl: "",
-            error: "生图结果接收中断（网络波动或服务刚更新），请重试",
-          };
-        }
-        const hasContentEncoding = Boolean(response.headers.get("content-encoding")?.trim());
-        const declaredImageBytes = Number(response.headers.get("x-kada-image-bytes") || "0");
-        const contentLengthBytes = !hasContentEncoding
-          ? Number(response.headers.get("content-length") || "0")
-          : 0;
-        const expectedLength =
-          Number.isFinite(declaredImageBytes) && declaredImageBytes > 0
-            ? declaredImageBytes
-            : Number.isFinite(contentLengthBytes) && contentLengthBytes > 0
-              ? contentLengthBytes
-              : 0;
-        if (expectedLength > 0 && blob.size !== expectedLength) {
-          return {
-            ...defaults,
-            success: false,
-            elapsedMs: Date.now() - startedAt,
-            resultUrl: "",
-            error: "生图结果下载不完整，请重试",
-          };
-        }
-        if (blob.size === 0) {
-          return {
-            ...defaults,
-            success: false,
-            elapsedMs: Date.now() - startedAt,
-            resultUrl: "",
-            error: "生图服务返回空图片数据，请重试",
-          };
-        }
-        const typedBlob = blob.type ? blob : new Blob([blob], { type: contentType });
-        const managedResultUrl = registerManagedBlob(typedBlob) || (await blobToDataUrl(typedBlob));
-        const responseModel = decodeSafeHeaderValue(response.headers.get("x-kada-model")) || modelId;
-        const responsePrompt =
-          decodeSafeHeaderValue(response.headers.get("x-kada-final-prompt")) || defaults.finalPrompt;
-        onStatusChange?.(undefined);
-        return {
-          ...defaults,
-          success: true,
-          elapsedMs: Date.now() - startedAt,
-          resultUrl: managedResultUrl,
-          model: responseModel,
-          finalPrompt: responsePrompt,
-        };
-      }
-
-      let rawText = "";
-      try {
-        rawText = await response.text();
-      } catch (readErr) {
-        if (isAbortError(readErr, signal)) throw readErr;
-        if (await waitAndRetryAfterRestart(restartAttempt)) {
-          continue;
-        }
-        return {
-          ...defaults,
-          success: false,
-          elapsedMs: Date.now() - startedAt,
-          resultUrl: "",
-          error: "生图响应接收中断（网络波动或服务刚更新），请重试",
-        };
-      }
-      let data: Record<string, unknown> | null = null;
-      if (rawText.trim()) {
-        try {
-          const parsed: unknown = JSON.parse(rawText);
-          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-            data = parsed as Record<string, unknown>;
-          }
-        } catch {
-          data = null;
-        }
-      }
-      const elapsedMs = Date.now() - startedAt;
-      if (
-        response.ok &&
-        data?.success === true &&
-        typeof data.resultUrl === "string" &&
-        data.resultUrl.trim()
-      ) {
-        const managedResultUrl = promoteImageUrlToObjectUrl(data.resultUrl);
-        onStatusChange?.(undefined);
-        return {
-          ...defaults, success: true, elapsedMs, resultUrl: managedResultUrl,
-          model: (typeof data.model === "string" && data.model) || modelId,
-          finalPrompt: (typeof data.finalPrompt === "string" && data.finalPrompt) || defaults.finalPrompt,
-        };
-      }
-      const requestId =
-        (typeof data?.requestId === "string" && data.requestId.trim()) ||
-        response.headers.get("x-request-id")?.trim() ||
-        "";
-
-      if (isGatewayRestartResponse({ status: response.status, data, requestId })) {
-        if (await waitAndRetryAfterRestart(restartAttempt)) {
-          continue;
-        }
-        return {
-          ...defaults,
-          success: false,
-          elapsedMs: Date.now() - startedAt,
-          resultUrl: "",
-          code: SERVICE_RESTART_ERROR_CODE,
-          error: SERVICE_RESTART_FAILED_MESSAGE,
-        };
-      }
-
-      const payloadError = extractReadablePayloadError(data);
-      let baseError = payloadError;
-      if (!baseError) {
-        if (response.ok) {
-          if (!rawText.trim()) {
-            baseError = "生图服务返回空响应，请稍后重试";
-          } else if (!data) {
-            baseError =
-              contentType.includes("text/html") || /<!doctype|<html|<head|<body/i.test(rawText)
-                ? "生图接口返回了异常页面内容，请刷新页面后重试"
-                : "生图响应内容不完整或解析失败（可能因网络中断或服务更新），请重试";
-          } else {
-            baseError = "生图响应缺少成片数据，请重试";
-          }
-        } else {
-          baseError = `生图请求失败（HTTP ${response.status}）`;
-        }
-      }
-      const fullError =
-        requestId && !baseError.includes(requestId)
-          ? `${baseError}（追踪号：${requestId}）`
-          : baseError;
-      return {
-        ...defaults,
-        success: false,
-        elapsedMs,
-        resultUrl: "",
-        finalPrompt:
-          (typeof data?.finalPrompt === "string" && data.finalPrompt) ||
-          defaults.finalPrompt,
-        code: typeof data?.code === "string" ? data.code : undefined,
-        error: fullError,
-      };
-    }
-
-    return {
-      ...defaults,
-      success: false,
-      elapsedMs: Date.now() - startedAt,
-      resultUrl: "",
-      code: SERVICE_RESTART_ERROR_CODE,
-      error: SERVICE_RESTART_FAILED_MESSAGE,
-    };
+    }, signal);
+    const resultUrl = result.imageBlob
+      ? registerManagedBlob(result.imageBlob) || await blobToDataUrl(result.imageBlob)
+      : promoteImageUrlToObjectUrl(result.resultUrl);
+    return { ...defaults, success: true, resultUrl, model: result.model,
+      finalPrompt: result.finalPrompt, elapsedMs: Date.now() - startedAt };
   } catch (error) {
     const aborted = isAbortError(error, signal);
-    return {
-      ...defaults, success: false, resultUrl: "", elapsedMs: Date.now() - startedAt,
+    return { ...defaults, success: false, resultUrl: "", elapsedMs: Date.now() - startedAt,
       code: aborted ? "ABORTED" : undefined,
-      error: aborted ? "生图请求已取消" : error instanceof Error ? error.message : "图像生成请求异常",
-    };
-  }
+      error: aborted ? "生图请求已取消" : error instanceof TypeError
+        ? "无法连接生图服务，请检查网络及网关跨域设置"
+        : error instanceof Error ? error.message : "图像生成请求异常" };
+  } finally { onStatusChange?.(undefined); }
 }
 
 export async function executeKadaAgent(params: KadaAgentParams): Promise<KadaAgentResult> {
   const startedAt = Date.now();
-  const { signal, ...input } = params;
-  signal?.throwIfAborted();
-  let resolved = input;
-  let response: Response;
+  const { signal = new AbortController().signal, ...input } = params;
+  signal.throwIfAborted();
+  const [originalImageDataUrls, referenceImageDataUrls] = await Promise.all([
+    prepareReferences(input.originalImageDataUrls ?? [], signal),
+    prepareReferences(input.referenceImageDataUrls ?? [], signal),
+  ]);
+  const resolved = { ...input, originalImageDataUrls, referenceImageDataUrls };
+  const session = await openDirectSession("agent", "", signal);
+  if (!session) return {
+    ...buildAgentLocalFallback(resolved), success: true, model: "local-compiler",
+    routeUsed: "local-fallback", usedFallback: true, elapsedMs: Date.now() - startedAt,
+  };
   try {
-    const [originalImageDataUrls, referenceImageDataUrls] = await Promise.all([
-      prepareReferences(input.originalImageDataUrls ?? [], signal),
-      prepareReferences(input.referenceImageDataUrls ?? [], signal),
-    ]);
-    resolved = { ...input, originalImageDataUrls, referenceImageDataUrls };
-    response = await sessionFetch("/api/proxy/agent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal,
-      body: JSON.stringify(resolved),
+    const compiled = compileAgentMessages(resolved);
+    const response = await fetch(session.model.baseUrl + "/chat/completions", {
+      method: "POST", credentials: "omit", redirect: "error",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.model.apiKey },
+      body: JSON.stringify({ model: session.model.modelId, messages: compiled.messages }),
     });
-  } catch (error) {
-    if (isAbortError(error, signal)) throw error;
-    return {
-      ...buildAgentLocalFallback(resolved), success: true, model: "local-compiler",
-      routeUsed: "local-fallback", usedFallback: true, elapsedMs: Date.now() - startedAt,
-    };
-  }
-
-  if (signal?.aborted || response.status === 499) throw createAbortError();
-  const data = await response.json().catch(() => null);
-  if (!response.ok || !data?.success) throw new Error(data?.error || "助手请求失败");
-  return { ...data, elapsedMs: Date.now() - startedAt };
+    session.meter.response(response);
+    const data = await response.json();
+    session.meter.response(response, data);
+    if (!response.ok) throw new Error(`助手请求失败（HTTP ${response.status}）`);
+    const text = extractTextFromChoiceContent(data?.choices?.[0]?.message?.content).trim();
+    if (!text) throw new Error("助手没有返回内容");
+    const parsed = parseAgentJsonResponse(text) || { response: text.slice(0, 500), optimizedPrompt: text.slice(0, 420) };
+    session.meter.complete(0);
+    return { ...parsed, success: true, model: session.model.modelId, routeUsed: "direct",
+      usedFallback: false, elapsedMs: Date.now() - startedAt };
+  } finally { await session.finish(); session.model.apiKey = ""; }
 }

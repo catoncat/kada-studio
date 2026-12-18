@@ -12,7 +12,7 @@ export interface DirectSession {
   finish: () => Promise<void>;
 }
 
-const GATEWAY_PROBE_TIMEOUT_MS = 4_000;
+const GATEWAY_PROBE_TIMEOUT_MS = 6_000;
 const GATEWAY_CACHE_TTL_MS = 5 * 60_000;
 const GATEWAY_FAILURE_COOLDOWN_MS = 60_000;
 const gatewayBaseUrlCache = new Map<string, { baseUrl: string; expiresAt: number }>();
@@ -25,32 +25,58 @@ function gatewayCandidates(model: DirectModel): string[] {
   return Array.from(new Set([primary, ...fallbacks]));
 }
 
-async function probeGateway(baseUrl: string): Promise<boolean> {
+async function probeGateway(baseUrl: string, signal: AbortSignal): Promise<boolean> {
+  const timer = AbortSignal.timeout(GATEWAY_PROBE_TIMEOUT_MS);
   try {
     const response = await fetch(`${baseUrl}/models`, {
       method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
-      signal: AbortSignal.timeout(GATEWAY_PROBE_TIMEOUT_MS),
+      signal: AbortSignal.any([signal, timer]),
     });
     await response.body?.cancel().catch(() => undefined);
-    return true;
+    return response.status < 500;
   } catch {
     return false;
   }
 }
 
-// A transport failure may already have reached the gateway, so the current request is never
-// resent. Rotating the cached line only steers later tasks/retries away without extra billing.
-function markGatewayUnavailable(model: DirectModel, baseUrl: string) {
-  const candidates = gatewayCandidates(model);
-  if (candidates.length < 2) return;
-  const normalized = baseUrl.replace(/\/+$/, "");
+// Probe mirrors in parallel and keep the first healthy one: a dead primary must not add
+// a 6s wait to every batch, and an unprobed mirror must never be chosen just because
+// the previously used line had a transient failure.
+async function selectGatewayBaseUrl(candidates: string[], cacheKey: string): Promise<string> {
   const now = Date.now();
-  gatewayFailureUntil.set(normalized, now + GATEWAY_FAILURE_COOLDOWN_MS);
-  const others = candidates.filter((candidate) => candidate !== normalized);
-  const next = others.find((candidate) => (gatewayFailureUntil.get(candidate) ?? 0) <= now)
-    ?? others.sort((a, b) => (gatewayFailureUntil.get(a) ?? 0) - (gatewayFailureUntil.get(b) ?? 0))[0]
-    ?? normalized;
-  gatewayBaseUrlCache.set(candidates.join("\n"), { baseUrl: next, expiresAt: now + GATEWAY_FAILURE_COOLDOWN_MS });
+  const ordered = [...candidates].sort((a, b) => {
+    const failedA = (gatewayFailureUntil.get(a) ?? 0) > now ? 1 : 0;
+    const failedB = (gatewayFailureUntil.get(b) ?? 0) > now ? 1 : 0;
+    return failedA - failedB
+      || (gatewayFailureUntil.get(a) ?? 0) - (gatewayFailureUntil.get(b) ?? 0)
+      || candidates.indexOf(a) - candidates.indexOf(b);
+  });
+  const selected = await new Promise<string>((resolve) => {
+    let settled = false;
+    let pending = ordered.length;
+    const controllers = ordered.map(() => new AbortController());
+    const finish = (candidate: string, ttlMs: number) => {
+      if (settled) return;
+      settled = true;
+      for (const controller of controllers) controller.abort();
+      gatewayBaseUrlCache.set(cacheKey, { baseUrl: candidate, expiresAt: Date.now() + ttlMs });
+      resolve(candidate);
+    };
+    ordered.forEach((candidate, index) => {
+      void probeGateway(candidate, controllers[index].signal).then((ok) => {
+        if (settled) return;
+        if (ok) {
+          gatewayFailureUntil.delete(candidate);
+          finish(candidate, GATEWAY_CACHE_TTL_MS);
+          return;
+        }
+        gatewayFailureUntil.set(candidate, Date.now() + GATEWAY_FAILURE_COOLDOWN_MS);
+        pending -= 1;
+        if (pending === 0) finish(ordered[0], GATEWAY_FAILURE_COOLDOWN_MS);
+      });
+    });
+  });
+  return selected;
 }
 
 async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): Promise<string> {
@@ -59,27 +85,27 @@ async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): 
   const cacheKey = candidates.join("\n");
   const now = Date.now();
   const cached = gatewayBaseUrlCache.get(cacheKey);
-  if (cached && cached.expiresAt > now && (gatewayFailureUntil.get(cached.baseUrl) ?? 0) <= now) return cached.baseUrl;
+  if (cached && cached.expiresAt > now && (gatewayFailureUntil.get(cached.baseUrl) ?? 0) <= now) {
+    return cached.baseUrl;
+  }
   let pending = gatewayProbeInFlight.get(cacheKey);
   if (!pending) {
-    pending = (async () => {
-      const startedAt = Date.now();
-      const available = candidates.filter((candidate) => (gatewayFailureUntil.get(candidate) ?? 0) <= startedAt);
-      const ordered = available.length
-        ? available
-        : [...candidates].sort((a, b) => (gatewayFailureUntil.get(a) ?? 0) - (gatewayFailureUntil.get(b) ?? 0));
-      let selected = ordered[0];
-      for (const candidate of ordered) {
-        if (await probeGateway(candidate)) { selected = candidate; break; }
-      }
-      gatewayBaseUrlCache.set(cacheKey, { baseUrl: selected, expiresAt: Date.now() + GATEWAY_CACHE_TTL_MS });
-      return selected;
-    })().finally(() => gatewayProbeInFlight.delete(cacheKey));
+    pending = selectGatewayBaseUrl(candidates, cacheKey).finally(() => gatewayProbeInFlight.delete(cacheKey));
     gatewayProbeInFlight.set(cacheKey, pending);
   }
   const selected = await pending;
   signal?.throwIfAborted();
   return selected;
+}
+
+// A transport failure may already have reached the gateway, so the current request is never
+// resent. Only this line enters cooldown; the next task probes again and picks a healthy mirror.
+function markGatewayUnavailable(model: DirectModel, baseUrl: string) {
+  const candidates = gatewayCandidates(model);
+  if (candidates.length < 2) return;
+  const normalized = baseUrl.replace(/\/+$/, "");
+  gatewayFailureUntil.set(normalized, Date.now() + GATEWAY_FAILURE_COOLDOWN_MS);
+  gatewayBaseUrlCache.delete(candidates.join("\n"));
 }
 
 export async function openDirectSession(kind: "image" | "agent", modelId = "", signal?: AbortSignal,

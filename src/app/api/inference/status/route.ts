@@ -13,11 +13,13 @@ export async function POST(req: NextRequest) {
     }
     if (!input.jobIds.length) return json({ jobs: {} });
     const rows = db().prepare(`SELECT json_extract(context_json, '$.jobId') AS jobId, trace_id AS traceId,
-      attempt_no AS attempt, status FROM usage WHERE user_id = ?
+      attempt_no AS attempt, status, upstream_status AS upstreamStatus FROM usage WHERE user_id = ?
       AND json_extract(context_json, '$.jobId') IN (${input.jobIds.map(() => "?").join(",")}) ORDER BY id DESC`)
-      .all(account.id, ...input.jobIds as string[]) as unknown as { jobId: string; traceId: string; attempt: number; status: string }[];
-    const jobs: Record<string, { started: boolean; traceId: string; status: string }> = {};
-    for (const row of rows) if (!jobs[row.jobId]) jobs[row.jobId] = { started: row.attempt > 0, traceId: row.traceId, status: row.status };
+      .all(account.id, ...input.jobIds as string[]) as unknown as { jobId: string; traceId: string; attempt: number; status: string; upstreamStatus: number | null }[];
+    const jobs: Record<string, { started: boolean; traceId: string; status: string; upstreamStatus: number | null }> = {};
+    for (const row of rows) if (!jobs[row.jobId]) {
+      jobs[row.jobId] = { started: row.attempt > 0, traceId: row.traceId, status: row.status, upstreamStatus: row.upstreamStatus };
+    }
     return json({ jobs });
   } catch (error) { return inferenceError(error, "/api/inference/status"); }
 }

@@ -39,6 +39,10 @@ import {
 
 class ImageOutputError extends Error {}
 
+// 4K GPT-image generations regularly finish after 180s; keep the browser budget
+// below the 390s server lease but long enough for the gateway to finish.
+const IMAGE_GENERATION_TIMEOUT_MS = 300_000;
+
 export interface ImageCall {
   account: DirectSession;
   model: UpstreamModel;
@@ -125,7 +129,7 @@ function resolveOutput(
 async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAttemptResult> {
   const { account, model, compileInput, reqSignal } = options;
   const { modelId, baseUrl } = model;
-  const timeoutMs = compileInput.mode === "special-layout" ? 300_000 : 180_000;
+  const timeoutMs = IMAGE_GENERATION_TIMEOUT_MS;
   const signal = reqSignal;
   const isGptImageModel = /(?:^|\/)gpt-image-/i.test(modelId);
 
@@ -236,7 +240,7 @@ function upstreamFailure(
 
 async function callChatCompletionsUpstream(options: ImageCall): Promise<UpstreamAttemptResult> {
   const { account, model, compiled, compileInput, reqSignal } = options;
-  const timeoutMs = compileInput.mode === "special-layout" ? 300_000 : 180_000;
+  const timeoutMs = IMAGE_GENERATION_TIMEOUT_MS;
   const signal = reqSignal;
   try {
     const meter = account.meter;

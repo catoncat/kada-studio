@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-18",
+  "time": "18:45",
+  "title": "修复手机竖拍照片成片横竖错乱",
+  "items": [
+    "修复了含拍摄朝向信息的手机竖拍原片生成的成片和下载图片可能横躺的问题，成片预览、单张下载与打包下载的 JPG/PNG/WebP 方向与原片保持一致，参考图水平翻转效果不变。"
+  ],
+  "nav": "theme",
+  "costCny": 1.87,
+  "costDetail": {
+    "usd": 0.28,
+    "rate": 6.67,
+    "turns": 44,
+    "inputTokens": 61407,
+    "cacheReadTokens": 2665152,
+    "outputTokens": 18165,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 1.87
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-18T10:41:33.435Z",
+    "untilIso": "2026-12-18T10:45:24.053Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a288be-1ac2-7106-b916-4601ea4075bb",
+        "sinceIso": "2026-12-18T10:41:33.435Z",
+        "untilIso": "2026-12-18T10:45:24.053Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 4 分钟"
+  },
+  "commit": "48308d90fb784e3e4d72f95e7b3b709449dd151c",
+  "workOrderId": "wo_fb_mxsuydk0_8227c0ff4038",
+  "watermarkIso": "2026-12-18T10:45:24.135Z"
+}

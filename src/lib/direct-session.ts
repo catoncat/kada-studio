@@ -3,13 +3,57 @@ import { flushInferenceReports, queueInferenceReport } from "./inference-outbox"
 import { safeCount, safeText, type AttemptReport, type InferenceContext } from "./inference-types";
 import { sleepWithAbort, UpstreamTimeoutError } from "./upstream-errors";
 
-export interface DirectModel { modelId: string; baseUrl: string; apiKey: string; outputSizes?: string[] }
+export interface DirectModel { modelId: string; baseUrl: string; fallbackBaseUrls?: string[]; apiKey: string; outputSizes?: string[] }
 export interface DirectSession {
   id: number; traceId: string; model: DirectModel;
   fetch: (url: string, init: RequestInit, timeoutMs: number) => Promise<Response>;
   elapsedMs: () => number;
   meter: { response: (response: Response, data?: unknown) => void; complete: (images: number) => void; failure: (error: unknown) => void };
   finish: () => Promise<void>;
+}
+
+const GATEWAY_PROBE_TIMEOUT_MS = 4_000;
+const GATEWAY_CACHE_TTL_MS = 5 * 60_000;
+const gatewayBaseUrlCache = new Map<string, { baseUrl: string; expiresAt: number }>();
+const gatewayProbeInFlight = new Map<string, Promise<string>>();
+
+async function probeGateway(baseUrl: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${baseUrl}/models`, {
+      method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
+      signal: AbortSignal.timeout(GATEWAY_PROBE_TIMEOUT_MS),
+    });
+    await response.body?.cancel().catch(() => undefined);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): Promise<string> {
+  const primary = model.baseUrl.replace(/\/+$/, "");
+  const fallbacks = (model.fallbackBaseUrls ?? []).filter(Boolean).map((url) => url.replace(/\/+$/, ""));
+  if (!fallbacks.length) return primary;
+  const cacheKey = [primary, ...fallbacks].join("\n");
+  const cached = gatewayBaseUrlCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.baseUrl;
+  let pending = gatewayProbeInFlight.get(cacheKey);
+  if (!pending) {
+    pending = (async () => {
+      let selected = primary;
+      if (!(await probeGateway(primary))) {
+        for (const fallback of fallbacks) {
+          if (await probeGateway(fallback)) { selected = fallback; break; }
+        }
+      }
+      gatewayBaseUrlCache.set(cacheKey, { baseUrl: selected, expiresAt: Date.now() + GATEWAY_CACHE_TTL_MS });
+      return selected;
+    })().finally(() => gatewayProbeInFlight.delete(cacheKey));
+    gatewayProbeInFlight.set(cacheKey, pending);
+  }
+  const selected = await pending;
+  signal?.throwIfAborted();
+  return selected;
 }
 
 export async function openDirectSession(kind: "image" | "agent", modelId = "", signal?: AbortSignal,
@@ -95,13 +139,15 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
         report = { kind: "attempt", id: next.id, success: false, durationMs: 0 };
         break;
       }
+      const targetBaseUrl = await resolveGatewayBaseUrl(model, signal);
+      signal?.throwIfAborted();
       onStatusChange?.("正在生成");
       started = performance.now(); inTransport = true;
       timeoutSignal = AbortSignal.timeout(timeoutMs);
       const headers = new Headers(init.headers);
       headers.set("Authorization", `Bearer ${model.apiKey}`);
       try {
-        return await fetch(model.baseUrl + endpoint, { ...init, headers, credentials: "omit", redirect: "error",
+        return await fetch(targetBaseUrl + endpoint, { ...init, headers, credentials: "omit", redirect: "error",
           signal: AbortSignal.any([...(signal ? [signal] : []), timeoutSignal]) });
       } catch (error) {
         meter.failure(error);

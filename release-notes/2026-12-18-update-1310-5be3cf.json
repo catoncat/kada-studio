@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-18",
+  "time": "13:10",
+  "title": "生图连接更稳定",
+  "items": [
+    "在主题成片、自由创作等场景提交批量生图时，如果默认线路连不上，会自动切换到可用的备用线路，减少任务一直停在「结果待确认」的情况；仍然连不上时不会擅自重试，避免重复扣费。"
+  ],
+  "nav": "theme",
+  "costCny": 1.14,
+  "costDetail": {
+    "usd": 0.17,
+    "rate": 6.67,
+    "turns": 70,
+    "inputTokens": 187568,
+    "cacheReadTokens": 5345210,
+    "outputTokens": 69321,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 1.14
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-18T04:55:35.765Z",
+    "untilIso": "2026-12-18T05:10:47.206Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a28781-55df-7240-a5ae-bfa0523e0a51",
+        "sinceIso": "2026-12-18T04:55:35.765Z",
+        "untilIso": "2026-12-18T05:10:47.206Z"
+      }
+    ],
+    "note": "自动反馈（复杂高配） · 历时 15 分钟"
+  },
+  "commit": "636106d19fbf468c1a4d69fe7da5f2679e2b006a",
+  "watermarkIso": "2026-12-18T05:10:47.308Z"
+}

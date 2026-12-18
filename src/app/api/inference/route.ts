@@ -6,6 +6,7 @@ import { createRequestId } from "@/lib/server/shipbox-errors";
 import { cleanContext } from "@/lib/inference-types";
 import { authorizeInference, inferenceJson as json, inferenceInput, inferenceError } from "@/lib/server/inference-http";
 import { saveInferenceReports } from "@/lib/server/inference-records";
+import { gatewayFallbackBaseUrls } from "@/lib/server/gateway-mirrors";
 
 export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
@@ -22,7 +23,8 @@ export async function POST(req: NextRequest) {
       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`)
       .run(account.id, account.username, model.kind, model.modelId, model.name, Date.now(), traceId, JSON.stringify(cleanContext(input.context)));
     return json({ id: Number(lastInsertRowid), accountId: account.id, traceId, model: {
-      modelId: model.modelId, baseUrl: model.baseUrl, apiKey: model.apiKey, outputSizes: model.outputSizes,
+      modelId: model.modelId, baseUrl: model.baseUrl, fallbackBaseUrls: gatewayFallbackBaseUrls(model.baseUrl),
+      apiKey: model.apiKey, outputSizes: model.outputSizes,
     } });
   } catch (error) { return inferenceError(error, "/api/inference"); }
 }

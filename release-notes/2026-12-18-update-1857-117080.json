@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-18",
+  "time": "18:57",
+  "title": "主题成片支持套用前预览效果",
+  "items": [
+    "在主题成片工作区点击「预览效果」，可先查看所选主题套用到当前客片后的效果，确认后再保存成片；取消不会改动现有成片。"
+  ],
+  "nav": "theme",
+  "costCny": 3.37,
+  "costDetail": {
+    "usd": 0.51,
+    "rate": 6.67,
+    "turns": 61,
+    "inputTokens": 120784,
+    "cacheReadTokens": 5081064,
+    "outputTokens": 28637,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 3.37
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-18T10:51:16.111Z",
+    "untilIso": "2026-12-18T10:57:29.990Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a288c6-fcd9-7097-b424-d307f3ea0053",
+        "sinceIso": "2026-12-18T10:51:16.111Z",
+        "untilIso": "2026-12-18T10:57:29.990Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 6 分钟"
+  },
+  "commit": "48308d90fb784e3e4d72f95e7b3b709449dd151c",
+  "workOrderId": "wo_fb_mxsuqxis_06a4c61c077e",
+  "watermarkIso": "2026-12-18T10:57:30.071Z"
+}

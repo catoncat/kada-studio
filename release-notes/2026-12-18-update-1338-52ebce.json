@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-18",
+  "time": "13:38",
+  "title": "主题成片批量生成更稳定",
+  "items": [
+    "批量生成遇到限流时会自动排队退避，生图线路连不上时后续任务会自动换用可用线路，不会重复提交当前请求。",
+    "对可能已生成扣费的任务，可在任务卡片上直接查询网关记录，确认未提交后再安全重新生成。"
+  ],
+  "nav": "theme",
+  "costCny": 0.63,
+  "costDetail": {
+    "usd": 0.1,
+    "rate": 6.67,
+    "turns": 48,
+    "inputTokens": 109878,
+    "cacheReadTokens": 3496897,
+    "outputTokens": 34261,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 0.63
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-18T05:31:44.738Z",
+    "untilIso": "2026-12-18T05:38:52.010Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a287a2-6fdb-7307-899e-0e7a6a07434a",
+        "sinceIso": "2026-12-18T05:31:44.738Z",
+        "untilIso": "2026-12-18T05:38:52.010Z"
+      }
+    ],
+    "note": "自动反馈（复杂高配） · 历时 7 分钟 · 打包 2 项更新"
+  },
+  "commit": "4f57114b21ba68957bc43cde4646d96ec88b35d0",
+  "watermarkIso": "2026-12-18T05:38:52.097Z"
+}

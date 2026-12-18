@@ -14,8 +14,16 @@ export interface DirectSession {
 
 const GATEWAY_PROBE_TIMEOUT_MS = 4_000;
 const GATEWAY_CACHE_TTL_MS = 5 * 60_000;
+const GATEWAY_FAILURE_COOLDOWN_MS = 60_000;
 const gatewayBaseUrlCache = new Map<string, { baseUrl: string; expiresAt: number }>();
 const gatewayProbeInFlight = new Map<string, Promise<string>>();
+const gatewayFailureUntil = new Map<string, number>();
+
+function gatewayCandidates(model: DirectModel): string[] {
+  const primary = model.baseUrl.replace(/\/+$/, "");
+  const fallbacks = (model.fallbackBaseUrls ?? []).filter(Boolean).map((url) => url.replace(/\/+$/, ""));
+  return Array.from(new Set([primary, ...fallbacks]));
+}
 
 async function probeGateway(baseUrl: string): Promise<boolean> {
   try {
@@ -30,21 +38,39 @@ async function probeGateway(baseUrl: string): Promise<boolean> {
   }
 }
 
+// A transport failure may already have reached the gateway, so the current request is never
+// resent. Rotating the cached line only steers later tasks/retries away without extra billing.
+function markGatewayUnavailable(model: DirectModel, baseUrl: string) {
+  const candidates = gatewayCandidates(model);
+  if (candidates.length < 2) return;
+  const normalized = baseUrl.replace(/\/+$/, "");
+  const now = Date.now();
+  gatewayFailureUntil.set(normalized, now + GATEWAY_FAILURE_COOLDOWN_MS);
+  const others = candidates.filter((candidate) => candidate !== normalized);
+  const next = others.find((candidate) => (gatewayFailureUntil.get(candidate) ?? 0) <= now)
+    ?? others.sort((a, b) => (gatewayFailureUntil.get(a) ?? 0) - (gatewayFailureUntil.get(b) ?? 0))[0]
+    ?? normalized;
+  gatewayBaseUrlCache.set(candidates.join("\n"), { baseUrl: next, expiresAt: now + GATEWAY_FAILURE_COOLDOWN_MS });
+}
+
 async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): Promise<string> {
-  const primary = model.baseUrl.replace(/\/+$/, "");
-  const fallbacks = (model.fallbackBaseUrls ?? []).filter(Boolean).map((url) => url.replace(/\/+$/, ""));
-  if (!fallbacks.length) return primary;
-  const cacheKey = [primary, ...fallbacks].join("\n");
+  const candidates = gatewayCandidates(model);
+  if (candidates.length < 2) return candidates[0];
+  const cacheKey = candidates.join("\n");
+  const now = Date.now();
   const cached = gatewayBaseUrlCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.baseUrl;
+  if (cached && cached.expiresAt > now && (gatewayFailureUntil.get(cached.baseUrl) ?? 0) <= now) return cached.baseUrl;
   let pending = gatewayProbeInFlight.get(cacheKey);
   if (!pending) {
     pending = (async () => {
-      let selected = primary;
-      if (!(await probeGateway(primary))) {
-        for (const fallback of fallbacks) {
-          if (await probeGateway(fallback)) { selected = fallback; break; }
-        }
+      const startedAt = Date.now();
+      const available = candidates.filter((candidate) => (gatewayFailureUntil.get(candidate) ?? 0) <= startedAt);
+      const ordered = available.length
+        ? available
+        : [...candidates].sort((a, b) => (gatewayFailureUntil.get(a) ?? 0) - (gatewayFailureUntil.get(b) ?? 0));
+      let selected = ordered[0];
+      for (const candidate of ordered) {
+        if (await probeGateway(candidate)) { selected = candidate; break; }
       }
       gatewayBaseUrlCache.set(cacheKey, { baseUrl: selected, expiresAt: Date.now() + GATEWAY_CACHE_TTL_MS });
       return selected;
@@ -113,6 +139,7 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
       if (!endpoint) throw new Error("不支持的模型接口");
       const attemptKey = crypto.randomUUID();
       let retries = 0;
+      let queuedRounds = 0;
       for (;;) {
         signal?.throwIfAborted();
         let authorization: Response;
@@ -126,17 +153,20 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
           if (signal?.aborted || retries++ >= 1) throw error;
           await sleepWithAbort(1000, signal || new AbortController().signal); continue;
         }
-        const next = await authorization.json();
+        const next = await authorization.json().catch(() => ({} as { error?: string; retryAfterMs?: number; model?: DirectModel; id?: number }));
         if (authorization.status === 429) {
-          onStatusChange?.("等待团队其他任务完成");
-          await sleepWithAbort(1500, signal || new AbortController().signal); continue;
+          const retryAfter = typeof next.retryAfterMs === "number" && Number.isFinite(next.retryAfterMs)
+            ? Math.min(5_000, Math.max(400, next.retryAfterMs)) : 1_500;
+          const delay = Math.min(8_000, retryAfter * Math.pow(1.6, Math.min(queuedRounds++, 5))) + Math.random() * 250;
+          onStatusChange?.("排队等待空闲生图通道");
+          await sleepWithAbort(delay, signal || new AbortController().signal); continue;
         }
         if (!authorization.ok) {
           if (authorization.status >= 500 && retries++ < 1) { await sleepWithAbort(1000, signal || new AbortController().signal); continue; }
           throw Object.assign(new Error(next.error || "暂时无法发起模型请求"), { requestId: data.traceId });
         }
         Object.assign(model, next.model);
-        report = { kind: "attempt", id: next.id, success: false, durationMs: 0 };
+        report = { kind: "attempt", id: Number(next.id ?? data.id), success: false, durationMs: 0 };
         break;
       }
       const targetBaseUrl = await resolveGatewayBaseUrl(model, signal);
@@ -147,9 +177,12 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
       const headers = new Headers(init.headers);
       headers.set("Authorization", `Bearer ${model.apiKey}`);
       try {
-        return await fetch(targetBaseUrl + endpoint, { ...init, headers, credentials: "omit", redirect: "error",
+        const upstream = await fetch(targetBaseUrl + endpoint, { ...init, headers, credentials: "omit", redirect: "error",
           signal: AbortSignal.any([...(signal ? [signal] : []), timeoutSignal]) });
+        if (upstream.status === 429) markGatewayUnavailable(model, targetBaseUrl);
+        return upstream;
       } catch (error) {
+        if (!signal?.aborted) markGatewayUnavailable(model, targetBaseUrl);
         meter.failure(error);
         if (timeoutSignal.aborted && !signal?.aborted) throw new UpstreamTimeoutError();
         throw Object.assign(error instanceof Error ? error : new Error(String(error)), { resultUnknown: !signal?.aborted });

@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-18",
+  "time": "15:12",
+  "title": "主题成片线路切换更稳定",
+  "items": [
+    "修复生图线路偶发断连后任务批量转到不可用线路的问题：现在每次会重新探测并选用可用线路，不再因一次断连把后续任务带到失效线路，也不会重复提交当前请求。",
+    "连接失败时会直接显示实际尝试的线路和具体失败原因，方便核对网关记录。"
+  ],
+  "nav": "theme",
+  "costCny": 2.21,
+  "costDetail": {
+    "usd": 0.33,
+    "rate": 6.67,
+    "turns": 32,
+    "inputTokens": 69134,
+    "cacheReadTokens": 2026253,
+    "outputTokens": 27789,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 2.21
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-18T07:07:16.836Z",
+    "untilIso": "2026-12-18T07:12:50.341Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a287f9-d5bf-7700-91e7-22ce2b409fff",
+        "sinceIso": "2026-12-18T07:07:16.836Z",
+        "untilIso": "2026-12-18T07:12:50.341Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 6 分钟 · 打包 2 项更新"
+  },
+  "commit": "2e12bbb6d97cd349f93a1496b163959f024de1b7",
+  "watermarkIso": "2026-12-18T07:12:50.411Z"
+}

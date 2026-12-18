@@ -15,8 +15,10 @@ export interface DirectSession {
 const GATEWAY_PROBE_TIMEOUT_MS = 6_000;
 const GATEWAY_CACHE_TTL_MS = 5 * 60_000;
 const GATEWAY_FAILURE_COOLDOWN_MS = 60_000;
+interface GatewaySelection { baseUrl: string; unreachableHosts: string[] }
+
 const gatewayBaseUrlCache = new Map<string, { baseUrl: string; expiresAt: number }>();
-const gatewayProbeInFlight = new Map<string, Promise<string>>();
+const gatewayProbeInFlight = new Map<string, Promise<GatewaySelection>>();
 const gatewayFailureUntil = new Map<string, number>();
 
 function gatewayCandidates(model: DirectModel): string[] {
@@ -24,13 +26,16 @@ function gatewayCandidates(model: DirectModel): string[] {
   const fallbacks = (model.fallbackBaseUrls ?? []).filter(Boolean).map((url) => url.replace(/\/+$/, ""));
   return Array.from(new Set([primary, ...fallbacks]));
 }
+function gatewayHost(baseUrl: string): string {
+  try { return new URL(baseUrl).host; } catch { return baseUrl; }
+}
 
-async function probeGateway(baseUrl: string, signal: AbortSignal): Promise<boolean> {
+async function probeGateway(baseUrl: string, signal?: AbortSignal): Promise<boolean> {
   const timer = AbortSignal.timeout(GATEWAY_PROBE_TIMEOUT_MS);
   try {
     const response = await fetch(`${baseUrl}/models`, {
-      method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
-      signal: AbortSignal.any([signal, timer]),
+      method: "GET", credentials: "omit", redirect: "manual", cache: "no-store",
+      signal: signal ? AbortSignal.any([signal, timer]) : timer,
     });
     await response.body?.cancel().catch(() => undefined);
     return response.status < 500;
@@ -39,74 +44,62 @@ async function probeGateway(baseUrl: string, signal: AbortSignal): Promise<boole
   }
 }
 
-// Probe mirrors in parallel and keep the first healthy one: a dead primary must not add
-// a 6s wait to every batch, and an unprobed mirror must never be chosen just because
-// the previously used line had a transient failure.
-async function selectGatewayBaseUrl(candidates: string[], cacheKey: string): Promise<string> {
-  const now = Date.now();
-  const ordered = [...candidates].sort((a, b) => {
-    const failedA = (gatewayFailureUntil.get(a) ?? 0) > now ? 1 : 0;
-    const failedB = (gatewayFailureUntil.get(b) ?? 0) > now ? 1 : 0;
-    return failedA - failedB
-      || (gatewayFailureUntil.get(a) ?? 0) - (gatewayFailureUntil.get(b) ?? 0)
-      || candidates.indexOf(a) - candidates.indexOf(b);
-  });
-  const selected = await new Promise<string>((resolve) => {
-    let settled = false;
-    let pending = ordered.length;
-    const controllers = ordered.map(() => new AbortController());
-    const finish = (candidate: string, ttlMs: number) => {
-      if (settled) return;
-      settled = true;
-      for (const controller of controllers) controller.abort();
-      gatewayBaseUrlCache.set(cacheKey, { baseUrl: candidate, expiresAt: Date.now() + ttlMs });
-      resolve(candidate);
-    };
-    ordered.forEach((candidate, index) => {
-      void probeGateway(candidate, controllers[index].signal).then((ok) => {
-        if (settled) return;
-        if (ok) {
-          gatewayFailureUntil.delete(candidate);
-          finish(candidate, GATEWAY_CACHE_TTL_MS);
-          return;
-        }
-        gatewayFailureUntil.set(candidate, Date.now() + GATEWAY_FAILURE_COOLDOWN_MS);
-        pending -= 1;
-        if (pending === 0) finish(ordered[0], GATEWAY_FAILURE_COOLDOWN_MS);
-      });
-    });
-  });
-  return selected;
-}
-
-async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): Promise<string> {
-  const candidates = gatewayCandidates(model);
-  if (candidates.length < 2) return candidates[0];
-  const cacheKey = candidates.join("\n");
-  const now = Date.now();
-  const cached = gatewayBaseUrlCache.get(cacheKey);
-  if (cached && cached.expiresAt > now && (gatewayFailureUntil.get(cached.baseUrl) ?? 0) <= now) {
-    return cached.baseUrl;
-  }
-  let pending = gatewayProbeInFlight.get(cacheKey);
-  if (!pending) {
-    pending = selectGatewayBaseUrl(candidates, cacheKey).finally(() => gatewayProbeInFlight.delete(cacheKey));
-    gatewayProbeInFlight.set(cacheKey, pending);
-  }
-  const selected = await pending;
-  signal?.throwIfAborted();
-  return selected;
-}
-
 // A transport failure may already have reached the gateway, so the current request is never
-// resent. Only this line enters cooldown; the next task probes again and picks a healthy mirror.
+// resent. Dropping the cached choice only steers later tasks to re-probe the reachable line;
+// never rotate to an untested host, which could send a whole batch at a dead/poisoned line.
 function markGatewayUnavailable(model: DirectModel, baseUrl: string) {
   const candidates = gatewayCandidates(model);
   if (candidates.length < 2) return;
   const normalized = baseUrl.replace(/\/+$/, "");
   gatewayFailureUntil.set(normalized, Date.now() + GATEWAY_FAILURE_COOLDOWN_MS);
-  gatewayBaseUrlCache.delete(candidates.join("\n"));
+  const cacheKey = candidates.join("\n");
+  if (gatewayBaseUrlCache.get(cacheKey)?.baseUrl === normalized) gatewayBaseUrlCache.delete(cacheKey);
 }
+
+async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): Promise<GatewaySelection> {
+  const candidates = gatewayCandidates(model);
+  if (candidates.length < 2) return { baseUrl: candidates[0], unreachableHosts: [] };
+  const cacheKey = candidates.join("\n");
+  const now = Date.now();
+  const cached = gatewayBaseUrlCache.get(cacheKey);
+  if (cached && cached.expiresAt > now && (gatewayFailureUntil.get(cached.baseUrl) ?? 0) <= now) {
+    return { baseUrl: cached.baseUrl, unreachableHosts: [] };
+  }
+  let pending = gatewayProbeInFlight.get(cacheKey);
+  if (!pending) {
+    const rank = new Map(candidates.map((candidate, index) => [candidate, index]));
+    const ordered = [...candidates].sort((a, b) => {
+      const score = (candidate: string) => {
+        const failed = (gatewayFailureUntil.get(candidate) ?? 0) > now;
+        const tier = candidate === cached?.baseUrl ? 0 : failed ? 2 : 1;
+        return tier * 10 + (rank.get(candidate) ?? 0);
+      };
+      return score(a) - score(b);
+    });
+    pending = (async () => {
+      // Probe all lines together so a poisoned or timed-out primary cannot hold up the reachable mirror.
+      const results = await Promise.all(ordered.map((candidate) => probeGateway(candidate, signal)));
+      const probedAt = Date.now();
+      const selectedIndex = results.findIndex(Boolean);
+      const unreachableHosts = ordered.filter((_, index) => !results[index]).map(gatewayHost);
+      results.forEach((ok, index) => {
+        if (ok) gatewayFailureUntil.delete(ordered[index]);
+        else gatewayFailureUntil.set(ordered[index], probedAt + GATEWAY_FAILURE_COOLDOWN_MS);
+      });
+      if (selectedIndex >= 0) {
+        const baseUrl = ordered[selectedIndex];
+        gatewayBaseUrlCache.set(cacheKey, { baseUrl, expiresAt: probedAt + GATEWAY_CACHE_TTL_MS });
+        return { baseUrl, unreachableHosts };
+      }
+      return { baseUrl: cached?.baseUrl ?? ordered[0], unreachableHosts };
+    })().finally(() => gatewayProbeInFlight.delete(cacheKey));
+    gatewayProbeInFlight.set(cacheKey, pending);
+  }
+  const selection = await pending;
+  signal?.throwIfAborted();
+  return selection;
+}
+
 
 export async function openDirectSession(kind: "image" | "agent", modelId = "", signal?: AbortSignal,
   context?: InferenceContext, onStatusChange?: (status: string) => void): Promise<DirectSession | null> {
@@ -195,7 +188,7 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
         report = { kind: "attempt", id: Number(next.id ?? data.id), success: false, durationMs: 0 };
         break;
       }
-      const targetBaseUrl = await resolveGatewayBaseUrl(model, signal);
+      const { baseUrl: targetBaseUrl, unreachableHosts } = await resolveGatewayBaseUrl(model, signal);
       signal?.throwIfAborted();
       onStatusChange?.("正在生成");
       started = performance.now(); inTransport = true;
@@ -211,7 +204,15 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
         if (!signal?.aborted) markGatewayUnavailable(model, targetBaseUrl);
         meter.failure(error);
         if (timeoutSignal.aborted && !signal?.aborted) throw new UpstreamTimeoutError();
-        throw Object.assign(error instanceof Error ? error : new Error(String(error)), { resultUnknown: !signal?.aborted });
+        const host = gatewayHost(targetBaseUrl);
+        const detail = error instanceof Error && error.message.trim() ? error.message.trim() : "网络请求失败";
+        const reason = error instanceof TypeError ? `网络连接中断或线路不可达（${detail}）` : detail;
+        const backup = unreachableHosts.filter((candidate) => candidate !== host);
+        const backupNote = backup.length ? `；备用线路 ${backup.join("、")} 也未连通` : "";
+        throw Object.assign(new Error(`无法连接生图线路 ${host}：${reason}${backupNote}`), {
+          cause: error,
+          resultUnknown: !signal?.aborted,
+        });
       }
     },
     async finish() { await seal(); model.apiKey = ""; },

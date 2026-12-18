@@ -110,6 +110,44 @@ export const MODE_SYSTEM_PROMPTS: Record<string, string> = {
 const TEXT_EDIT_UNLOCKED_SYSTEM_PROMPT =
   "【输入角色】第1张图为待修改的高清原图底片（无需参考图，仅依据下方文字指令直接改图）。\n【核心要求】以第1张原图为构图景别、主体比例与光学清晰度的基准，精准执行下方用户文字修改指令（允许按指令调整人物表情、妆容、光影色调、氛围特效、背景环境或指定局部），同时保持未提及区域的服饰材质、动作姿态与背景细节自然一致，严禁施加全局柔焦或涂抹模糊，保留商业摄影级光学锐度与真实质感。";
 
+const THEME_GENERATION_MODES: ReadonlySet<string> = new Set([
+  "one-click",
+  "smart-blend",
+  "light-color-match",
+  "color-match",
+]);
+
+const THEME_REFERENCE_SCALE_CONFLICT_RE =
+  /[\s，,；;]*人物比例为参考图(?=[，,。；;\s]|$)/g;
+
+/**
+ * 上游主题词里的「人物比例为参考图」常与同句「保持身体比例不变」冲突：
+ * 借鉴成人样片时会把儿童等比拉长、改头身比例甚至重绘五官。
+ * 统一改写为只参考画面占位大小、必须保持原片人物自身比例。
+ */
+export function normalizeThemeSubjectPrompt(prompt: string): string {
+  return prompt.replace(
+    THEME_REFERENCE_SCALE_CONFLICT_RE,
+    "，人物在画面中的占位大小参考参考图构图，但仅允许等比缩放，必须保持原片人物的头身比例、肢体比例、年龄特征与五官不变"
+  );
+}
+
+export function buildThemeSubjectFidelityGuardrail(
+  hasReference = true
+): string {
+  const referenceClause =
+    (hasReference
+      ? "参考图只提供场景环境、背景、光线、色彩与氛围，其中的人物必须彻底去除：严禁复刻参考图人物的脸、发型、体型、肢体比例、头身比、身体朝向或姿态，严禁为贴合参考图构图而拉伸、压扁、缩放或重绘原片人物。"
+      : "") + "若主题指令中的任何表述与本红线冲突，一律以本节为准。";
+  return (
+    "【原片人物五官与体型保真终审红线（最高优先级）】" +
+    "第1张原片是人物身份、五官与体型的唯一基准：严格 1:1 保持原片每位人物（含儿童与远景/全身小脸）的脸型骨相、眉眼形状与间距、眼神朝向、鼻唇轮廓、表情神态、肤色与年龄特征，以及头身比例、四肢长短、手脚形态、肩颈与站姿体态；严禁重绘改脸、换脸、改变年龄感、拉长或压短身材。" +
+    ANTI_BEAUTY_FACE_CLAUSE +
+    "。" +
+    referenceClause
+  );
+}
+
 export function buildPortraitFaceFidelityGuardrail(): string {
   return (
     "【人像五官与原始嘴型锁定】生成前逐一核对第1张原图中每位人物（含多人/亲子合影与远景全身小脸）的面部区域：1:1 保持原图骨相脸型、眉眼瞳孔视线、鼻部轮廓、唇部闭合状态、嘴角弧度、原始微表情与妆容贴饰完全不变，严禁重绘人脸或改变嘴型开合与神态；所有特效与改动仅作用于面部之外的环境与前后景；" +
@@ -223,6 +261,14 @@ export function buildOpenAiImagesEditPrompt(options: {
     return `第1张图为高清商业人像底片（唯一人物五官、构图布光与光学锐度基准），${refRange}仅为商业调色参考图（只提取色温影调与色彩曲线，严禁迁移参考图的柔焦模糊、低清画质或景物人物）；${finalPrompt}`;
   }
 
+  if (THEME_GENERATION_MODES.has(mode || "") && hasSource && refCount > 0) {
+    const refRange = refCount === 1 ? "第2张图" : `第2..${1 + refCount}张图`;
+    if (!faceLockEnabled) {
+      return `第1张图为原片主体基准，${refRange}为场景/光线/色彩氛围参考图；${finalPrompt}`;
+    }
+    return `第1张图为唯一人物与原片基准（严格 1:1 保持原片人物五官骨相、年龄特征、头身与肢体比例、手脚形态及原始姿势，严禁重绘变形或移植参考图人物），${refRange}仅为场景、光线与色彩氛围参考图（参考图中的原有人物及其体型比例必须彻底移除，不得参与生成，严禁继承参考图的低清模糊或柔焦发虚）；${finalPrompt}`;
+  }
+
   if (hasSource && refCount > 0) {
     const refRange = refCount === 1 ? "第2张图" : `第2..${1 + refCount}张图`;
     if (!faceLockEnabled) {
@@ -233,7 +279,7 @@ export function buildOpenAiImagesEditPrompt(options: {
 
   if (hasSource && refCount === 0) {
     if (!faceLockEnabled) return finalPrompt;
-    return `基于第1张原图（严格 1:1 保持人物五官骨相、表情神态与主体构图一致性，严禁重绘变形人脸）执行：${finalPrompt}`;
+    return `基于第1张原图（严格 1:1 保持人物五官骨相、表情神态、头身与肢体比例及主体构图一致性，严禁重绘变形人脸）执行：${finalPrompt}`;
   }
 
   const onlyRefRange =
@@ -582,11 +628,16 @@ export function compileGenerationMessages(
     instructionParts.push(structuredMarksText);
   }
 
-  const normalizedPrompt = normalizeAtMentions(
+  const isThemeMode = THEME_GENERATION_MODES.has(mode);
+  const baseNormalizedPrompt = normalizeAtMentions(
     prompt.trim(),
     hasSource,
     cleanRefs.length
   );
+  const normalizedPrompt =
+    isThemeMode && hasSource && faceLockEnabled
+      ? normalizeThemeSubjectPrompt(baseNormalizedPrompt)
+      : baseNormalizedPrompt;
   if (normalizedPrompt) {
     instructionParts.push(normalizedPrompt);
   } else if (!modePrompt && !structuredMarksText) {
@@ -629,6 +680,14 @@ export function compileGenerationMessages(
         instructionParts.push(buildColorConsistencyGuardrail());
       }
     }
+  } else if (
+    hasSource &&
+    !isLocalEdit &&
+    !isSelfContainedStructuredMode &&
+    isThemeMode &&
+    faceLockEnabled
+  ) {
+    instructionParts.push(buildThemeSubjectFidelityGuardrail(cleanRefs.length > 0));
   }
 
   if (mode !== "region-crop-edit") {

@@ -7,8 +7,33 @@
   ],
   "nav": "creative",
   "costDetail": {
-    "claimedSessions": []
+    "usd": 4.17,
+    "rate": 6.67,
+    "turns": 7,
+    "inputTokens": 1037062,
+    "cacheReadTokens": 0,
+    "outputTokens": 897,
+    "models": [
+      {
+        "name": "Claude Opus 5.5",
+        "cny": 27.79
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-14T08:38:56.908Z",
+    "untilIso": "2026-12-14T08:41:41.693Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a2733c-de4e-72e2-83b3-4152b3180c9c",
+        "sinceIso": "2026-12-14T08:38:56.908Z",
+        "untilIso": "2026-12-14T08:41:41.693Z"
+      }
+    ],
+    "note": "补录：Pi 期漏记的会话成本（按当前价格表重算）"
   },
   "commit": "559fa6ac695cdea59430ddbdffa6fa62237f696a",
-  "watermarkIso": "2026-12-14T08:48:06.125Z"
+  "watermarkIso": "2026-12-14T08:48:06.125Z",
+  "costCny": 27.79
 }

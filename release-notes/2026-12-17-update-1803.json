@@ -9,8 +9,33 @@
   ],
   "nav": "theme",
   "costDetail": {
-    "claimedSessions": []
+    "usd": 7.6,
+    "rate": 6.67,
+    "turns": 155,
+    "inputTokens": 613006,
+    "cacheReadTokens": 22110613,
+    "outputTokens": 53815,
+    "models": [
+      {
+        "name": "GPT-6",
+        "cny": 50.68
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-17T08:59:38.849Z",
+    "untilIso": "2026-12-17T10:03:44.744Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a28328-e840-71eb-b320-007d3c99899c",
+        "sinceIso": "2026-12-17T08:59:38.849Z",
+        "untilIso": "2026-12-17T10:03:44.744Z"
+      }
+    ],
+    "note": "补录：Pi 期漏记的会话成本（按当前价格表重算）"
   },
   "commit": "d99dddb96c121fd7ca96456e9a5e374fe8f9910b",
-  "watermarkIso": "2026-12-17T10:03:44.839Z"
+  "watermarkIso": "2026-12-17T10:03:44.839Z",
+  "costCny": 50.68
 }

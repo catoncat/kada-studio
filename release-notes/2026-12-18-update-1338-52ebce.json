@@ -7,9 +7,9 @@
     "对可能已生成扣费的任务，可在任务卡片上直接查询网关记录，确认未提交后再安全重新生成。"
   ],
   "nav": "theme",
-  "costCny": 0.63,
+  "costCny": 3.17,
   "costDetail": {
-    "usd": 0.1,
+    "usd": 0.48,
     "rate": 6.67,
     "turns": 48,
     "inputTokens": 109878,
@@ -18,7 +18,7 @@
     "models": [
       {
         "name": "DeepSeek V4.1 Flash 1214",
-        "cny": 0.63
+        "cny": 3.17
       }
     ],
     "agents": [

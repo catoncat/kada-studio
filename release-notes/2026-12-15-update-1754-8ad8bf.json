@@ -7,8 +7,33 @@
   ],
   "nav": "creative",
   "costDetail": {
-    "claimedSessions": []
+    "usd": 0.52,
+    "rate": 6.67,
+    "turns": 21,
+    "inputTokens": 205911,
+    "cacheReadTokens": 4009088,
+    "outputTokens": 15755,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 3.49
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-15T09:41:43.834Z",
+    "untilIso": "2026-12-15T09:54:12.958Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a2733c-de4e-72e2-83b3-4152b3180c9c",
+        "sinceIso": "2026-12-15T09:41:43.835Z",
+        "untilIso": "2026-12-15T09:54:12.958Z"
+      }
+    ],
+    "note": "补录：Pi 期漏记的会话成本（按当前价格表重算）"
   },
   "commit": "75aaba07b42325604e97db9bbe450190882d1873",
-  "watermarkIso": "2026-12-15T09:54:13.023Z"
+  "watermarkIso": "2026-12-15T09:54:13.023Z",
+  "costCny": 3.49
 }

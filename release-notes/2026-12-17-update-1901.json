@@ -8,8 +8,33 @@
     "刷新后只续跑尚未发出的照片，结果不确定时先核对再重新生成，减少重复扣费；恢复助手故障时的本地备用处理。"
   ],
   "costDetail": {
-    "claimedSessions": []
+    "usd": 7.96,
+    "rate": 6.67,
+    "turns": 175,
+    "inputTokens": 635061,
+    "cacheReadTokens": 22182235,
+    "outputTokens": 82893,
+    "models": [
+      {
+        "name": "GPT-6",
+        "cny": 53.11
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-17T10:03:47.822Z",
+    "untilIso": "2026-12-17T11:01:19.719Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a28328-e840-71eb-b320-007d3c99899c",
+        "sinceIso": "2026-12-17T10:03:47.822Z",
+        "untilIso": "2026-12-17T11:01:19.719Z"
+      }
+    ],
+    "note": "补录：Pi 期漏记的会话成本（按当前价格表重算）"
   },
   "commit": "ac98a98532096a32b4b965d629724411da3d26c2",
-  "watermarkIso": "2026-12-17T11:01:19.773Z"
+  "watermarkIso": "2026-12-17T11:01:19.773Z",
+  "costCny": 53.11
 }

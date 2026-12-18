@@ -7,8 +7,33 @@
     "保留团队账号与统一模型配置，管理员可查看浏览器回传的使用记录。"
   ],
   "costDetail": {
-    "claimedSessions": []
+    "usd": 1.22,
+    "rate": 6.67,
+    "turns": 34,
+    "inputTokens": 134280,
+    "cacheReadTokens": 2909095,
+    "outputTokens": 16082,
+    "models": [
+      {
+        "name": "GPT-6",
+        "cny": 8.16
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-17T08:41:25.109Z",
+    "untilIso": "2026-12-17T08:59:14.531Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a28328-e840-71eb-b320-007d3c99899c",
+        "sinceIso": "2026-12-17T08:41:25.109Z",
+        "untilIso": "2026-12-17T08:59:14.531Z"
+      }
+    ],
+    "note": "补录：Pi 期漏记的会话成本（按当前价格表重算）"
   },
   "commit": "98206695aca88d57c82489a6f1d4b648ac8cc914",
-  "watermarkIso": "2026-12-17T08:59:14.609Z"
+  "watermarkIso": "2026-12-17T08:59:14.609Z",
+  "costCny": 8.16
 }

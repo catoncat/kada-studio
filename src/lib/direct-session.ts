@@ -12,7 +12,7 @@ export interface DirectSession {
   finish: () => Promise<void>;
 }
 
-const GATEWAY_PROBE_TIMEOUT_MS = 4_000;
+const GATEWAY_PROBE_TIMEOUT_MS = 6_000;
 const GATEWAY_CACHE_TTL_MS = 5 * 60_000;
 const GATEWAY_FAILURE_COOLDOWN_MS = 60_000;
 interface GatewaySelection { baseUrl: string; unreachableHosts: string[] }
@@ -26,19 +26,19 @@ function gatewayCandidates(model: DirectModel): string[] {
   const fallbacks = (model.fallbackBaseUrls ?? []).filter(Boolean).map((url) => url.replace(/\/+$/, ""));
   return Array.from(new Set([primary, ...fallbacks]));
 }
-
 function gatewayHost(baseUrl: string): string {
   try { return new URL(baseUrl).host; } catch { return baseUrl; }
 }
 
-async function probeGateway(baseUrl: string): Promise<boolean> {
+async function probeGateway(baseUrl: string, signal?: AbortSignal): Promise<boolean> {
+  const timer = AbortSignal.timeout(GATEWAY_PROBE_TIMEOUT_MS);
   try {
     const response = await fetch(`${baseUrl}/models`, {
       method: "GET", credentials: "omit", redirect: "manual", cache: "no-store",
-      signal: AbortSignal.timeout(GATEWAY_PROBE_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, timer]) : timer,
     });
     await response.body?.cancel().catch(() => undefined);
-    return true;
+    return response.status < 500;
   } catch {
     return false;
   }
@@ -50,9 +50,10 @@ async function probeGateway(baseUrl: string): Promise<boolean> {
 function markGatewayUnavailable(model: DirectModel, baseUrl: string) {
   const candidates = gatewayCandidates(model);
   if (candidates.length < 2) return;
-  gatewayFailureUntil.set(baseUrl, Date.now() + GATEWAY_FAILURE_COOLDOWN_MS);
+  const normalized = baseUrl.replace(/\/+$/, "");
+  gatewayFailureUntil.set(normalized, Date.now() + GATEWAY_FAILURE_COOLDOWN_MS);
   const cacheKey = candidates.join("\n");
-  if (gatewayBaseUrlCache.get(cacheKey)?.baseUrl === baseUrl) gatewayBaseUrlCache.delete(cacheKey);
+  if (gatewayBaseUrlCache.get(cacheKey)?.baseUrl === normalized) gatewayBaseUrlCache.delete(cacheKey);
 }
 
 async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): Promise<GatewaySelection> {
@@ -77,7 +78,7 @@ async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): 
     });
     pending = (async () => {
       // Probe all lines together so a poisoned or timed-out primary cannot hold up the reachable mirror.
-      const results = await Promise.all(ordered.map((candidate) => probeGateway(candidate)));
+      const results = await Promise.all(ordered.map((candidate) => probeGateway(candidate, signal)));
       const probedAt = Date.now();
       const selectedIndex = results.findIndex(Boolean);
       const unreachableHosts = ordered.filter((_, index) => !results[index]).map(gatewayHost);
@@ -98,6 +99,7 @@ async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): 
   signal?.throwIfAborted();
   return selection;
 }
+
 
 export async function openDirectSession(kind: "image" | "agent", modelId = "", signal?: AbortSignal,
   context?: InferenceContext, onStatusChange?: (status: string) => void): Promise<DirectSession | null> {

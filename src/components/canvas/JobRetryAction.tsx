@@ -23,7 +23,7 @@ export function JobRetryAction({ jobId }: { jobId: string }) {
         signal: AbortSignal.timeout(8_000), body: JSON.stringify({ jobIds: [jobId] }),
       });
       if (!response.ok) throw new Error("query failed");
-      const data = await response.json() as { jobs?: Record<string, { started: boolean; traceId: string; status: string }> };
+      const data = await response.json() as { jobs?: Record<string, { started: boolean; traceId: string; status: string; upstreamStatus?: number | null }> };
       const record = data.jobs?.[jobId];
       if (!record || !record.started) {
         setQueryResult({ message: "未查到已提交到网关的请求，没有扣费风险，可直接重新生成。", safeToRetry: true });
@@ -31,8 +31,10 @@ export function JobRetryAction({ jobId }: { jobId: string }) {
         setQueryResult({ message: `网关仍在处理这次请求（排障编号 ${record.traceId}），请稍后再次查询。`, safeToRetry: false });
       } else if (record.status === "success") {
         setQueryResult({ message: `网关记录显示请求已成功（排障编号 ${record.traceId}），请先核对已有成片；如仍需重新生成可能再次扣费。`, safeToRetry: false });
+      } else if (record.upstreamStatus && record.upstreamStatus >= 200 && record.upstreamStatus < 300) {
+        setQueryResult({ message: `上游网关已接受这次请求（排障编号 ${record.traceId}），可能仍在生成并已扣费。请先到网关后台或已有成片核对；确认未出片且未扣费后再重新生成，以免重复扣费。`, safeToRetry: false });
       } else {
-        setQueryResult({ message: `网关已收到过请求（排障编号 ${record.traceId}），可能已生成并扣费，请先核对记录；确认未扣费后再重新生成。`, safeToRetry: false });
+        setQueryResult({ message: `请求可能已到达网关但未收到确认（排障编号 ${record.traceId}）。请稍后再次查询，确认未出片且未扣费后再重新生成。`, safeToRetry: false });
       }
     } catch {
       setQueryResult({ message: "暂时无法查询网关记录，请稍后重试。", safeToRetry: false });

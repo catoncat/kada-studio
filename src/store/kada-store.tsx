@@ -221,6 +221,7 @@ export interface KadaStoreContextValue {
     filesOrItems: File[] | FileList | RawPhotoItem[]
   ) => Promise<RawPhotoItem[]>;
   removeRawPhoto: (id: string) => void;
+  removeRawPhotos: (ids: string[]) => void;
   clearRawPhotos: () => void;
   pinThemeToPhotos: (
     photoIds: string[],
@@ -270,6 +271,7 @@ export interface KadaStoreContextValue {
   ) => DeliverableCard | null;
   toggleStarDeliverable: (id: string) => void;
   removeDeliverable: (id: string) => void;
+  removeDeliverables: (ids: string[]) => void;
   clearDeliverables: () => void;
   importExternalToDeliverables: (
     files: File[] | FileList
@@ -358,6 +360,7 @@ export interface KadaStoreContextValue {
   jobs: GenerationJob[];
   enqueueGenerationBatch: (tasks: GenerationBatchTask[]) => Promise<DeliverableCard[]>;
   clearCompletedJobs: () => void;
+  removeJobs: (jobIds: string[]) => number;
   cancelBatchJobs: () => void;
   retryJob: (jobId: string, confirmed?: boolean) => Promise<void>;
   regenerateDeliverable: (cardId: string) => Promise<void>;
@@ -1032,26 +1035,31 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
     []
   );
 
-  const removeRawPhoto = useCallback((id: string) => {
-    let fallbackFirstId: string | null = null;
-    setRawPool((prev) => {
-      const next = prev.filter((item) => item.id !== id);
-      rawPoolRef.current = next;
-      fallbackFirstId = next[0]?.id ?? null;
-      return next;
-    });
+  const removeRawPhotos = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    const removed = new Set(ids);
+    const next = rawPoolRef.current.filter((item) => !removed.has(item.id));
+    rawPoolRef.current = next;
+    setRawPool(next);
     setSelectedRawIds((prev) => {
-      const filtered = prev.filter((x) => x !== id);
-      if (filtered.length > 0) return filtered;
-      return fallbackFirstId ? [fallbackFirstId] : [];
+      const remaining = prev.filter((id) => !removed.has(id));
+      if (remaining.length > 0) return remaining;
+      return next[0] ? [next[0].id] : [];
     });
-  }, []);
+    void persistOrderSession();
+  }, [persistOrderSession]);
+
+  const removeRawPhoto = useCallback(
+    (id: string) => removeRawPhotos([id]),
+    [removeRawPhotos]
+  );
 
   const clearRawPhotos = useCallback(() => {
     rawPoolRef.current = [];
     setRawPool([]);
     setSelectedRawIds([]);
-  }, []);
+    void persistOrderSession();
+  }, [persistOrderSession]);
 
   const selectSingleRawPhoto = useCallback((id: string) => {
     setSelectedRawIds([id]);
@@ -1703,18 +1711,30 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
     );
   }, []);
 
-  const removeDeliverable = useCallback(
-    (id: string) => {
-      const next = commitDeliverables((prev) => prev.filter((c) => c.id !== id));
-      setActiveDeliverableId((curr) =>
-        curr === id ? (next[0]?.id ?? null) : curr
+  const removeDeliverables = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return;
+      const removed = new Set(ids);
+      const next = commitDeliverables((prev) =>
+        prev.filter((card) => !removed.has(card.id))
       );
-      setSelectedDeliverableIds((prev) => prev.filter((x) => x !== id));
+      setActiveDeliverableId((curr) =>
+        curr && removed.has(curr) ? (next[0]?.id ?? null) : curr
+      );
+      setSelectedDeliverableIds((prev) =>
+        prev.filter((id) => !removed.has(id))
+      );
       if (next.length === 0) {
         setStageSourceMode("preview");
       }
+      void persistOrderSession();
     },
-    [commitDeliverables]
+    [commitDeliverables, persistOrderSession]
+  );
+
+  const removeDeliverable = useCallback(
+    (id: string) => removeDeliverables([id]),
+    [removeDeliverables]
   );
 
   const clearDeliverables = useCallback(() => {
@@ -1722,7 +1742,8 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
     setActiveDeliverableId(null);
     setSelectedDeliverableIds([]);
     setStageSourceMode("preview");
-  }, [commitDeliverables]);
+    void persistOrderSession();
+  }, [commitDeliverables, persistOrderSession]);
 
   const importExternalToDeliverables = useCallback(
     async (files: File[] | FileList): Promise<DeliverableCard[]> => {
@@ -2674,6 +2695,29 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
     });
   }, [accountId]);
 
+  const removeJobs = useCallback(
+    (jobIds: string[]): number => {
+      if (jobIds.length === 0) return 0;
+      const requested = new Set(jobIds);
+      const removeIds = new Set(
+        jobsRef.current
+          .filter((job) => requested.has(job.id) && job.status === "failed")
+          .map((job) => job.id)
+      );
+      if (removeIds.size === 0) return 0;
+      const remaining = jobsRef.current.filter((job) => !removeIds.has(job.id));
+      jobsRef.current = remaining;
+      setJobs(remaining);
+      void saveKadaJobs(accountId, remaining);
+      for (const jobId of removeIds) {
+        jobRetryTasksRef.current.delete(jobId);
+        void deleteKadaRetryTask(accountId, jobId);
+      }
+      return removeIds.size;
+    },
+    [accountId]
+  );
+
   const retryJob = useCallback(
     (jobId: string, confirmed = false): Promise<void> => {
       if (retryingJobsRef.current.has(jobId)) return Promise.resolve();
@@ -2890,6 +2934,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       toggleSelectRawPhoto,
       addRawPhotos,
       removeRawPhoto,
+      removeRawPhotos,
       clearRawPhotos,
       pinThemeToPhotos,
       unpinPhotos,
@@ -2917,6 +2962,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       branchDeliverableFromRevision,
       toggleStarDeliverable,
       removeDeliverable,
+      removeDeliverables,
       clearDeliverables,
       importExternalToDeliverables,
       resolveOriginFaceUrl,
@@ -2967,6 +3013,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       jobs,
       enqueueGenerationBatch,
       clearCompletedJobs,
+      removeJobs,
       cancelBatchJobs,
       retryJob,
       regenerateDeliverable,
@@ -3001,6 +3048,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       toggleSelectRawPhoto,
       addRawPhotos,
       removeRawPhoto,
+      removeRawPhotos,
       clearRawPhotos,
       pinThemeToPhotos,
       unpinPhotos,
@@ -3023,6 +3071,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       branchDeliverableFromRevision,
       toggleStarDeliverable,
       removeDeliverable,
+      removeDeliverables,
       clearDeliverables,
       importExternalToDeliverables,
       resolveOriginFaceUrl,
@@ -3067,6 +3116,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       jobs,
       enqueueGenerationBatch,
       clearCompletedJobs,
+      removeJobs,
       cancelBatchJobs,
       retryJob,
       regenerateDeliverable,

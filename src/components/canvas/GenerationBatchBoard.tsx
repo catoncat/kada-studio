@@ -1,7 +1,8 @@
 "use client";
 
 import { JobRetryAction } from "./JobRetryAction";
-import { Check, Clock, Loader2, RotateCcw } from "lucide-react";
+import { Check, Clock, Loader2, RotateCcw, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
 import { getDeliveryRevision, type GenerationJob } from "@/types/kada";
 import { DccButton } from "@/components/ui/dcc-primitives";
@@ -33,17 +34,27 @@ export function JobPhotoPreview({ job }: { job: GenerationJob }) {
 
 /** The same photo keeps its place as it moves from queued to failed or completed. */
 export function GenerationBatchBoard({ jobs }: { jobs: GenerationJob[] }) {
-  const { retryJob, setActiveDeliverableId, setCanvasViewMode } = useKadaStore();
+  const { retryJob, removeJobs, setActiveDeliverableId, setCanvasViewMode } = useKadaStore();
   const failed = jobs.filter((job) => job.status === "failed" && !job.requiresConfirmation);
   const uncertain = jobs.filter((job) => job.requiresConfirmation);
+  const clearable = jobs.filter((job) => job.status === "failed");
   return (
     <section aria-label="本批照片生成状态" className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#131315]">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#262629] px-3 py-2 text-xs text-[#DCDCE0]">
         <span>照片生成 · 完成 {jobs.filter((job) => job.status === "completed").length}/{jobs.length}
           {failed.length > 0 && <span className="ml-2 text-[#E08084]">{failed.length} 张失败</span>}
           {uncertain.length > 0 && <span className="ml-2 text-[#E8C088]">{uncertain.length} 张结果待确认</span>}</span>
-        {failed.length > 1 && <DccButton size="xs" onClick={() => void Promise.all(failed.map((job) => retryJob(job.id)))}
-          icon={<RotateCcw className="size-3" />}>只重试失败的 {failed.length} 张</DccButton>}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {failed.length > 1 && <DccButton size="xs" onClick={() => void Promise.all(failed.map((job) => retryJob(job.id)))}
+            icon={<RotateCcw className="size-3" />}>只重试失败的 {failed.length} 张</DccButton>}
+          {clearable.length > 0 && <DccButton size="xs" variant="secondary" data-testid="clear-failed-jobs"
+            title="清除失败和结果待确认的任务记录，不影响进行中和已完成任务"
+            icon={<Trash2 className="size-3" />}
+            onClick={() => {
+              const removed = removeJobs(clearable.map((job) => job.id));
+              if (removed > 0) toast.success(`已清除 ${removed} 条任务记录`);
+            }}>清除失败/待确认 ({clearable.length})</DccButton>}
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
@@ -63,7 +74,16 @@ export function GenerationBatchBoard({ jobs }: { jobs: GenerationJob[] }) {
               {job.status === "failed" && <>
                 <p className="break-words text-[11px] text-[#E08084]">{job.error}</p>
                 {job.requestId && <p className="break-all font-mono text-[10px] text-[#A4A4AC]">排障编号：{job.requestId}</p>}
-                <JobRetryAction jobId={job.id} />
+                <div className="flex flex-wrap items-start gap-2">
+                  <JobRetryAction jobId={job.id} />
+                  <DccButton size="xs" variant="ghost" data-testid="clear-failed-job"
+                    title="清除这条失败/待确认任务记录"
+                    icon={<Trash2 className="size-3" />}
+                    onClick={() => {
+                      const removed = removeJobs([job.id]);
+                      if (removed > 0) toast.success("已清除任务记录");
+                    }}>清除</DccButton>
+                </div>
               </>}
               {job.status === "completed" && job.deliverableId && <DccButton size="xs" onClick={() => {
                 setActiveDeliverableId(job.deliverableId!); setCanvasViewMode("loupe");

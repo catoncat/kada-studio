@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-18",
+  "time": "19:16",
+  "title": "主题成片与客片原图支持批量删除和失败任务清除",
+  "items": [
+    "主题成片的失败与待确认任务支持单条或一键清除，进行中和已完成任务不受影响",
+    "成片墙与客片原图选中多张后可直接批量删除，未选中的照片保留，刷新后状态保持一致"
+  ],
+  "nav": "theme",
+  "costCny": 3.85,
+  "costDetail": {
+    "usd": 0.58,
+    "rate": 6.67,
+    "turns": 68,
+    "inputTokens": 119881,
+    "cacheReadTokens": 6698730,
+    "outputTokens": 32810,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 3.85
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-18T11:08:17.752Z",
+    "untilIso": "2026-12-18T11:16:18.138Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a288d6-87a5-773e-956a-27febb565cef",
+        "sinceIso": "2026-12-18T11:08:17.752Z",
+        "untilIso": "2026-12-18T11:16:18.138Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 8 分钟 · 打包 2 项更新"
+  },
+  "commit": "48308d90fb784e3e4d72f95e7b3b709449dd151c",
+  "workOrderId": "wo_fb_mxsusahy_e35e8ea2c04c",
+  "watermarkIso": "2026-12-18T11:16:18.196Z"
+}

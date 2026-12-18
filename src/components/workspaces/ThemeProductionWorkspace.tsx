@@ -330,6 +330,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     setSelectedRawIds,
     addRawPhotos,
     removeRawPhoto,
+    removeRawPhotos,
     clearRawPhotos,
     pinThemeToPhotos,
     unpinPhotos,
@@ -2219,6 +2220,21 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                   className="h-[20px] rounded-[2px] px-1.5 text-[10px] text-[#9E9EA6] hover:bg-[#242428] hover:text-[#E4E4E8] transition-colors"
                 >
                   {allVisibleSelected ? "仅选首张" : "全选"}
+                </button>
+              )}
+              {selectedRawIds.length > 0 && rawPool.length > 1 && (
+                <button
+                  type="button"
+                  data-testid="raw-delete-selected"
+                  onClick={() => {
+                    const ids = [...selectedRawIds];
+                    removeRawPhotos(ids);
+                    toast.success(`已删除所选 ${ids.length} 张客片原图`);
+                  }}
+                  className="inline-flex h-[20px] items-center gap-1 rounded-[2px] border border-[#613034] bg-[#361D1F] px-1.5 text-[10px] text-[#F0A0A4] hover:bg-[#442326] hover:text-[#FFFFFF] transition-colors"
+                >
+                  <Trash2 className="h-2.5 w-2.5" />
+                  <span>删除所选 ({selectedRawIds.length})</span>
                 </button>
               )}
               <button

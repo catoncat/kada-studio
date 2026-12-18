@@ -195,6 +195,7 @@ export function StudioReviewStage(
     branchDeliverableFromRevision,
     addDeliverable,
     removeDeliverable,
+    removeDeliverables,
     importExternalToDeliverables,
     resolveOriginFaceUrl,
     continueInThemeFromDeliverables,
@@ -401,6 +402,19 @@ export function StudioReviewStage(
     setSelectedDeliverableIds,
     deliverableMultiSelect,
   ]);
+
+  const selectedDeliverableCards = useMemo(() => {
+    if (selectedDeliverableIds.length === 0) return [];
+    const idSet = new Set(selectedDeliverableIds);
+    return deliverables.filter((card) => idSet.has(card.id));
+  }, [deliverables, selectedDeliverableIds]);
+
+  const handleDeleteSelectedDeliverables = useCallback(() => {
+    const targets = selectedDeliverableCards;
+    if (targets.length === 0) return;
+    removeDeliverables(targets.map((card) => card.id));
+    toast.success(`已删除所选 ${targets.length} 张成片`);
+  }, [removeDeliverables, selectedDeliverableCards]);
 
   // Step prev/next frame in loupe view/compare modes via ArrowLeft / ArrowRight
   const stepDeliverable = useCallback(
@@ -1155,9 +1169,7 @@ export function StudioReviewStage(
             icon: <Trash2 className="h-3 w-3" />,
             danger: true,
             onSelect: () => {
-              for (const c of cards) {
-                removeDeliverable(c.id);
-              }
+              removeDeliverables(cards.map((card) => card.id));
             },
           }
         );
@@ -1308,7 +1320,7 @@ export function StudioReviewStage(
     continueInThemeFromDeliverables,
     branchDeliverableFromRevision,
     toggleStarDeliverable,
-    removeDeliverable,
+    removeDeliverables,
     setActiveDeliverableId,
     setStageSourceMode,
     setCanvasViewMode,
@@ -1892,6 +1904,17 @@ export function StudioReviewStage(
                   >
                     清空勾选
                   </button>
+                )}
+                {selectedDeliverableCards.length > 0 && (
+                  <DccButton
+                    size="xs"
+                    variant="danger"
+                    data-testid="deliverable-delete-selected"
+                    icon={<Trash2 className="h-3 w-3" />}
+                    onClick={handleDeleteSelectedDeliverables}
+                  >
+                    删除所选 ({selectedDeliverableCards.length})
+                  </DccButton>
                 )}
               </div>
 

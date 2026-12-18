@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-18",
+  "time": "19:03",
+  "title": "主题成片人物保真优化",
+  "items": [
+    "使用主题成片「用原片重做」或一键同款生成含人物成片时，严格保持原片人物的五官、年龄特征与头身肢体比例，参考样片只作场景光线氛围参考，不再出现儿童等人物的脸部重绘变形与身材拉伸。"
+  ],
+  "nav": "theme",
+  "costCny": 4.13,
+  "costDetail": {
+    "usd": 0.62,
+    "rate": 6.67,
+    "turns": 72,
+    "inputTokens": 161756,
+    "cacheReadTokens": 5907568,
+    "outputTokens": 33303,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 4.13
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-18T10:54:03.156Z",
+    "untilIso": "2026-12-18T11:03:50.586Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a288c9-7fe6-7465-8473-406e362786ab",
+        "sinceIso": "2026-12-18T10:54:03.156Z",
+        "untilIso": "2026-12-18T11:03:50.586Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 10 分钟"
+  },
+  "commit": "48308d90fb784e3e4d72f95e7b3b709449dd151c",
+  "workOrderId": "wo_fb_mxsve4tf_5611890ca3ba",
+  "watermarkIso": "2026-12-18T11:03:50.671Z"
+}

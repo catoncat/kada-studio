@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-18",
+  "time": "19:19",
+  "title": "主题成片人物姿态保持直立",
+  "items": [
+    "在主题成片中套用古树精灵等场景主题时，人物会保持原图的直立朝向和站姿，不再后仰、侧倾或歪斜；重新生成也会沿用同一姿态约束。"
+  ],
+  "nav": "theme",
+  "costCny": 1.49,
+  "costDetail": {
+    "usd": 0.22,
+    "rate": 6.67,
+    "turns": 30,
+    "inputTokens": 63110,
+    "cacheReadTokens": 1793452,
+    "outputTokens": 12527,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 1.49
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-18T11:17:02.619Z",
+    "untilIso": "2026-12-18T11:19:29.453Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a288de-95f6-7589-8971-97957dd0cf49",
+        "sinceIso": "2026-12-18T11:17:02.619Z",
+        "untilIso": "2026-12-18T11:19:29.453Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 2 分钟"
+  },
+  "commit": "48308d90fb784e3e4d72f95e7b3b709449dd151c",
+  "workOrderId": "wo_fb_mxsw7xu2_ac9b26390f8f",
+  "watermarkIso": "2026-12-18T11:19:29.593Z"
+}

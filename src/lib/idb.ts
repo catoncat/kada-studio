@@ -546,7 +546,7 @@ export async function clearDirHandle(accountId: string, slot: DirHandleSlot): Pr
   });
 }
 
-const CURRENT_SETTINGS_VERSION = 4;
+const CURRENT_SETTINGS_VERSION = 5;
 const CURRENT_TOOL_PREFS_VERSION = 2;
 export const LOSSY_EXPORT_QUALITY = 1.0;
 
@@ -569,7 +569,8 @@ export function loadKadaSettings(accountId: string): KadaSettings {
     const parsed = JSON.parse(raw) as Partial<KadaSettings>;
     const version = typeof parsed.settingsVersion === "number" ? parsed.settingsVersion : 1;
     const needsV3Upgrade = version < 3;
-    const needsV4Upgrade = version < CURRENT_SETTINGS_VERSION;
+    const needsV4Upgrade = version < 4;
+    const needsV5Upgrade = version < CURRENT_SETTINGS_VERSION;
     const parsedSize = typeof parsed.imageOutputSize === "string" ? parsed.imageOutputSize : undefined;
     const parsedSizeTier = resolutionTierForSize(parsedSize);
 
@@ -594,13 +595,20 @@ export function loadKadaSettings(accountId: string): KadaSettings {
         ? parsed.outputFormat
         : fallback.outputFormat;
 
-    const subfolderMode: AutoSaveSubfolderMode =
+    let subfolderMode: AutoSaveSubfolderMode =
+      parsed.autoSaveSubfolderMode === "fx" ||
       parsed.autoSaveSubfolderMode === "order-workspace" ||
       parsed.autoSaveSubfolderMode === "order" ||
       parsed.autoSaveSubfolderMode === "workspace" ||
       parsed.autoSaveSubfolderMode === "flat"
         ? parsed.autoSaveSubfolderMode
         : fallback.autoSaveSubfolderMode;
+    // v5 changes the default folder layout to a single "特效" subfolder.
+    // Accounts still on the old default follow the new default; accounts that
+    // explicitly picked another layout keep their setting untouched.
+    if (needsV5Upgrade && subfolderMode === "order-workspace") {
+      subfolderMode = fallback.autoSaveSubfolderMode;
+    }
 
     const loaded: KadaSettings = {
       imageModelId: typeof parsed.imageModelId === "string" ? parsed.imageModelId : fallback.imageModelId,
@@ -614,7 +622,7 @@ export function loadKadaSettings(accountId: string): KadaSettings {
       autoSaveSubfolderMode: subfolderMode,
       settingsVersion: CURRENT_SETTINGS_VERSION,
     };
-    if (needsV4Upgrade) {
+    if (needsV5Upgrade) {
       saveKadaSettings(accountId, loaded);
     }
     return loaded;
@@ -920,6 +928,8 @@ export function resolveAutoSaveSubdirs(
     : "";
 
   switch (mode) {
+    case "fx":
+      return ["特效"];
     case "order-workspace":
       return wsSeg ? [orderSeg, wsSeg] : [orderSeg];
     case "order":

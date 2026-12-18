@@ -36,6 +36,7 @@ export type ResolutionOption = "1K" | "2K" | "4K";
 export type OutputFormatOption = "png" | "jpg" | "webp";
 
 export type AutoSaveSubfolderMode =
+  | "fx"
   | "order-workspace"
   | "order"
   | "workspace"
@@ -216,8 +217,8 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   outputFormat: "jpg",
   canvasBg: "dark",
   autoSaveToDisk: true,
-  autoSaveSubfolderMode: "order-workspace",
-  settingsVersion: 4,
+  autoSaveSubfolderMode: "fx",
+  settingsVersion: 5,
 };
 
 export interface PinnedThemeAssignment {

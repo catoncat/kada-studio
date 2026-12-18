@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-18",
+  "time": "23:29",
+  "title": "本机自动落盘默认统一放进「特效」文件夹",
+  "items": [
+    "本机自动保存成片时，默认不再按客单和工序层层建目录，而是统一放进所选落盘目录下的「特效」子文件夹，打开文件夹就能直接找到；已在偏好设置里改过归类方式的账号仍保持原设置，需要时也可随时切回其他归类方式。"
+  ],
+  "costCny": 1.74,
+  "costDetail": {
+    "usd": 0.26,
+    "rate": 6.67,
+    "turns": 27,
+    "inputTokens": 69087,
+    "cacheReadTokens": 1883627,
+    "outputTokens": 16692,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 1.74
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-18T08:12:00.160Z",
+    "untilIso": "2026-12-18T15:29:06.235Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a28835-24cb-722f-8dde-8d2471f45bed",
+        "sinceIso": "2026-12-18T08:12:00.160Z",
+        "untilIso": "2026-12-18T15:29:06.235Z"
+      }
+    ],
+    "note": "人工接管处理 · 跨 7.3 小时"
+  },
+  "commit": "48308d90fb784e3e4d72f95e7b3b709449dd151c",
+  "watermarkIso": "2026-12-18T15:29:06.321Z"
+}

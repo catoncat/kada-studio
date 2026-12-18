@@ -305,6 +305,7 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                             updateSettings({ autoSaveSubfolderMode })
                           }
                           options={[
+                            { value: "fx", label: "特效" },
                             { value: "order-workspace", label: "客单/工序" },
                             { value: "order", label: "仅按客单" },
                             { value: "workspace", label: "仅按工序" },

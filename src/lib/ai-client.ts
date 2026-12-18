@@ -16,6 +16,7 @@ import {
 } from "@/lib/prompt-compiler";
 import { isAbortLikeError } from "@/lib/service-recovery";
 import { generateDirect } from "@/lib/direct-generate";
+import { readDataUrlOrientation } from "@/lib/direct-assets";
 import { openDirectSession } from "@/lib/direct-session";
 
 export interface KadaGenerateParams extends CompileGenerationRequest {
@@ -89,6 +90,54 @@ function blobToDataUrl(blob: Blob): Promise<string> {
  * 将相对路径（如 `/preset-assets/...`、`/test-samples/...`）、`blob:` 或本机 `localhost` URL
  * 在浏览器端通过 `fetch` + `FileReader` 转为压缩合格的 Base64 DataURL，确保上游网关可直接读取。
  */
+async function bakeExifOrientationToDataUrl(
+  dataUrl: string,
+  signal?: AbortSignal
+): Promise<string> {
+  if (!dataUrl.startsWith("data:image/")) return dataUrl;
+  let orientation = 1;
+  try {
+    orientation = readDataUrlOrientation(dataUrl);
+  } catch {
+    return dataUrl;
+  }
+  if (!orientation || orientation === 1) return dataUrl;
+  if (typeof document === "undefined" || typeof Image === "undefined") {
+    return dataUrl;
+  }
+  signal?.throwIfAborted();
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("图片方向校正失败"));
+    el.src = dataUrl;
+  });
+  signal?.throwIfAborted();
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!w || !h) return dataUrl;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    releaseCanvas(canvas);
+    return dataUrl;
+  }
+  try {
+    const isPng = dataUrl.startsWith("data:image/png");
+    if (!isPng) {
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.drawImage(img, 0, 0, w, h);
+    const baked = canvas.toDataURL(isPng ? "image/png" : "image/jpeg", 0.95);
+    return baked && baked !== "data:," ? baked : dataUrl;
+  } finally {
+    releaseCanvas(canvas);
+  }
+}
+
 export async function ensurePortableImageDataUrl(
   urlOrData?: string,
   options?: {
@@ -105,20 +154,21 @@ export async function ensurePortableImageDataUrl(
     return trimmed;
   }
 
+  let portable = trimmed;
   if (trimmed.startsWith("data:image/")) {
-    return trimmed;
-  }
-
-  if (isBrowserLocalAssetUrl(trimmed) || /^https?:\/\//.test(trimmed)) {
+    portable = trimmed;
+  } else if (isBrowserLocalAssetUrl(trimmed) || /^https?:\/\//.test(trimmed)) {
     const res = await fetch(trimmed, { signal: options?.signal });
     if (!res.ok) {
       throw new Error(`加载本地图片资源失败 (${res.status}): ${trimmed}`);
     }
     const blob = await res.blob();
-    return blobToDataUrl(blob);
+    portable = await blobToDataUrl(blob);
+  } else {
+    return trimmed;
   }
 
-  return trimmed;
+  return bakeExifOrientationToDataUrl(portable, options?.signal);
 }
 
 const MAX_FLIPPED_URL_CACHE = 64;

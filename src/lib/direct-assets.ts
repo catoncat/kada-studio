@@ -32,3 +32,26 @@ export async function inlineRemoteImageAsDataUrl(value: string, signal: AbortSig
     reader.readAsDataURL(blob);
   });
 }
+
+export function readDataUrlOrientation(dataUrl?: string): number {
+  if (!dataUrl?.startsWith("data:image/")) return 1;
+  const { dimensions } = imageInputToBlob(dataUrl);
+  return dimensions.orientation ?? 1;
+}
+
+export function bytesHaveNonDefaultOrientation(bytes: Uint8Array): boolean {
+  try {
+    const orientation = imageSize(bytes).orientation;
+    return Boolean(orientation && orientation !== 1);
+  } catch {
+    return false;
+  }
+}
+
+export async function blobHasNonDefaultOrientation(blob: Blob): Promise<boolean> {
+  try {
+    return bytesHaveNonDefaultOrientation(new Uint8Array(await blob.arrayBuffer()));
+  } catch {
+    return false;
+  }
+}

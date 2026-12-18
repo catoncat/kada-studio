@@ -17,6 +17,7 @@ import {
   type WorkspaceId,
 } from "@/types/kada";
 import { ensurePortableImageDataUrl } from "@/lib/ai-client";
+import { blobHasNonDefaultOrientation } from "@/lib/direct-assets";
 import { computeSafeCanvasSize } from "@/lib/engines/_shared";
 import { resolutionTierForSize } from "@/lib/image-output";
 import {
@@ -840,13 +841,19 @@ export async function convertImageUrlToFormatBlob(
 
   if (srcUrl.startsWith(`data:${targetMime};`)) {
     const res = await fetch(srcUrl);
-    return await res.blob();
+    const sourceBlob = await res.blob();
+    if (!(await blobHasNonDefaultOrientation(sourceBlob))) {
+      return sourceBlob;
+    }
   }
 
   if (srcUrl.startsWith("blob:")) {
     const res = await fetch(srcUrl);
     const sourceBlob = await res.blob();
-    if (sourceBlob.type === targetMime) {
+    if (
+      sourceBlob.type === targetMime &&
+      !(await blobHasNonDefaultOrientation(sourceBlob))
+    ) {
       return sourceBlob;
     }
   }

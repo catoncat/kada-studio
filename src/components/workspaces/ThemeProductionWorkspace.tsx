@@ -61,6 +61,7 @@ import {
 import {
   useKadaStore,
   type GenerationBatchTask,
+  type PreviewGenerationOutcome,
 } from "@/store/kada-store";
 import {
   DccButton,
@@ -83,6 +84,7 @@ import {
   type ThemeOrderStore,
 } from "@/lib/theme-order-storage";
 import { StudioReviewStage } from "@/components/canvas/StudioReviewStage";
+import { ThemePreviewModal } from "@/components/canvas/ThemePreviewModal";
 import { flipImageHorizontalToObjectUrl } from "@/lib/ai-client";
 import {
   hasOpenOverlay,
@@ -131,6 +133,19 @@ interface UnifiedThemeItem {
   poseTag?: PoseTag;
   isCustom: boolean;
   variants: UnifiedVariantItem[];
+}
+
+interface ThemePreviewDraft {
+  id: string;
+  status: "generating" | "ready" | "error";
+  photo: RawPhotoItem;
+  task: GenerationBatchTask;
+  themeName: string;
+  variantName: string;
+  statusMessage?: string;
+  preview?: PreviewGenerationOutcome;
+  errorMessage?: string;
+  resultUnknown?: boolean;
 }
 
 type ContextMenuState =
@@ -353,6 +368,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     importCustomThemes,
     jobs,
     enqueueGenerationBatch,
+    previewGenerationTask,
     cancelBatchJobs,
     isLoadingSampleOrder,
     loadSampleStudioOrder,
@@ -401,6 +417,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
   const [roundRobinVariants, setRoundRobinVariants] = useState<boolean>(false);
   const [extraInstruction, setExtraInstruction] = useState<string>("");
   const [isDispatching, setIsDispatching] = useState<boolean>(false);
+  const [themePreview, setThemePreview] = useState<ThemePreviewDraft | null>(null);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const previewSeqRef = useRef(0);
   const [manualPairOverride, setManualPairOverride] = useState<{
     key: string;
     mode: DeliverablePairSourceMode;
@@ -415,6 +434,13 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
   const rawFileInputRef = useRef<HTMLInputElement>(null);
   const themeImportInputRef = useRef<HTMLInputElement>(null);
   const prevViewingDeliverableRef = useRef<boolean>(isViewingDeliverable);
+
+  useEffect(() => {
+    return () => {
+      previewAbortRef.current?.abort();
+      previewAbortRef.current = null;
+    };
+  }, []);
 
   // All custom store themes regardless of active intentMode
   const allCustomUnifiedThemes = useMemo<UnifiedThemeItem[]>(() => {
@@ -1397,6 +1423,192 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     selectedTheme,
     selectedVariant,
     settings.concurrency,
+  ]);
+
+  // Preview before committing: runs one generation without touching deliverables/jobs/disk.
+  const startThemePreview = useCallback(
+    async (
+      task: GenerationBatchTask,
+      photo: RawPhotoItem,
+      themeName: string,
+      variantName: string
+    ) => {
+      previewAbortRef.current?.abort();
+      const controller = new AbortController();
+      previewAbortRef.current = controller;
+      const previewId = `preview-${++previewSeqRef.current}`;
+      setThemePreview({
+        id: previewId,
+        status: "generating",
+        photo,
+        task,
+        themeName,
+        variantName,
+        statusMessage: "正在生成套用效果预览...",
+      });
+      try {
+        const outcome = await previewGenerationTask(task, {
+          signal: controller.signal,
+          onStatusChange: (message) => {
+            if (controller.signal.aborted) return;
+            setThemePreview((prev) =>
+              prev && prev.id === previewId && message
+                ? { ...prev, statusMessage: message }
+                : prev
+            );
+          },
+        });
+        if (previewAbortRef.current === controller) {
+          previewAbortRef.current = null;
+        }
+        if (
+          controller.signal.aborted ||
+          outcome.code === "ABORTED"
+        ) {
+          return;
+        }
+        setThemePreview((prev) => {
+          if (!prev || prev.id !== previewId) return prev;
+          if (outcome.success && outcome.resultUrl) {
+            return {
+              ...prev,
+              status: "ready",
+              preview: outcome,
+              statusMessage: undefined,
+              errorMessage: undefined,
+              resultUnknown: false,
+            };
+          }
+          return {
+            ...prev,
+            status: "error",
+            errorMessage: outcome.error || "预览生成失败",
+            resultUnknown: Boolean(outcome.resultUnknown),
+          };
+        });
+      } catch (err) {
+        if (previewAbortRef.current === controller) {
+          previewAbortRef.current = null;
+        }
+        if (controller.signal.aborted) return;
+        setThemePreview((prev) =>
+          prev && prev.id === previewId
+            ? {
+                ...prev,
+                status: "error",
+                errorMessage:
+                  err instanceof Error ? err.message : "预览生成失败",
+              }
+            : prev
+        );
+      }
+    },
+    [previewGenerationTask]
+  );
+
+  const handleOpenThemePreview = useCallback(async () => {
+    const photo = sampleTargetPhoto;
+    if (!photo) {
+      toast.error("请先添加客片原图");
+      return;
+    }
+    if (!selectedTheme || !selectedVariant) {
+      if (!photo.pinnedAssignment) {
+        toast.error("请先在左侧选定一个商业或门店方案");
+        return;
+      }
+    }
+    try {
+      const tasks = await buildTasksForPhotos([photo]);
+      const task = tasks[0];
+      if (!task) {
+        toast.error("请先在左侧选定一个商业或门店方案");
+        return;
+      }
+      const pin = photo.pinnedAssignment;
+      const themeName = pin?.themeName || selectedTheme?.name || "";
+      const variantName =
+        pin?.variantName ||
+        (selectedTheme && selectedTheme.variants.length > 1
+          ? selectedVariant?.name || ""
+          : "");
+      void startThemePreview(task, photo, themeName, variantName);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "准备参考图失败，请重试"
+      );
+    }
+  }, [
+    buildTasksForPhotos,
+    sampleTargetPhoto,
+    selectedTheme,
+    selectedVariant,
+    startThemePreview,
+  ]);
+
+  const handleCancelThemePreview = useCallback(() => {
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+    setThemePreview(null);
+  }, []);
+
+  const handleRetryThemePreview = useCallback(() => {
+    if (!themePreview) return;
+    void startThemePreview(
+      themePreview.task,
+      themePreview.photo,
+      themePreview.themeName,
+      themePreview.variantName
+    );
+  }, [startThemePreview, themePreview]);
+
+  const handleConfirmThemePreview = useCallback(() => {
+    const draft = themePreview;
+    if (!draft || draft.status !== "ready" || !draft.preview?.resultUrl) {
+      return;
+    }
+    const { task, preview } = draft;
+    const previewUrl = preview.resultUrl;
+    if (!previewUrl) return;
+    const created = addDeliverable({
+      title: task.title,
+      sourceName: task.sourceName,
+      sourceWorkspace: "theme",
+      dataUrl: previewUrl,
+      stage: task.stage || "e1-gen",
+      label: task.revisionLabel || "AI 初片",
+      originRawId: task.originRawId,
+      originFaceUrl: task.originFaceUrl,
+      compareBaseUrl: task.compareBaseUrl,
+      inputDataUrl: task.payload.sourceDataUrl,
+      recipe: {
+        workspace: "theme",
+        mode: task.mode,
+        modelId:
+          preview.modelId || task.recipe?.modelId || settings.imageModelId,
+        prompt: preview.finalPrompt ?? task.recipe?.prompt,
+        ratio: preview.ratio || task.recipe?.ratio || settings.ratio,
+        resolution:
+          preview.resolution ||
+          task.recipe?.resolution ||
+          settings.resolution,
+        referenceUrl: preview.referenceUrl || task.recipe?.referenceUrl,
+      },
+    });
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+    setThemePreview(null);
+    setActiveDeliverableId(created.id);
+    setStageSourceMode("deliverables");
+    setCanvasViewMode("loupe");
+    toast.success(`已套用主题并保存成片：${created.title}`);
+  }, [
+    addDeliverable,
+    setActiveDeliverableId,
+    setCanvasViewMode,
+    setStageSourceMode,
+    settings,
+    themePreview,
   ]);
 
   // Deliverable-mode pairing & smart auto-preselection
@@ -3515,7 +3727,24 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
               </div>
             ) : null
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="space-y-1.5">
+              <DccButton
+                size="sm"
+                variant="secondary"
+                disabled={
+                  isDispatching ||
+                  !sampleTargetPhoto ||
+                  (!selectedVariant && !sampleTargetPhoto.pinnedAssignment)
+                }
+                icon={<Eye className="h-3.5 w-3.5 text-[#C89352]" />}
+                title="生成前先预览主题套用到当前客片的效果；取消不会保存到成片墙"
+                onClick={() => void handleOpenThemePreview()}
+                className="w-full"
+              >
+                预览效果
+                {selectedPhotosForRun.length > 1 ? "（当前首张）" : ""}
+              </DccButton>
+              <div className="flex items-center gap-1.5">
               <DccButton
                 size="md"
                 variant="primary"
@@ -3553,10 +3782,28 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                     全部 {rawPool.length} 张
                   </DccButton>
                 )}
+              </div>
             </div>
           )}
         </div>
       </aside>
+
+      {themePreview ? (
+        <ThemePreviewModal
+          themeName={themePreview.themeName}
+          variantName={themePreview.variantName}
+          photoName={themePreview.photo.name}
+          photoUrl={themePreview.photo.dataUrl}
+          status={themePreview.status}
+          statusMessage={themePreview.statusMessage}
+          previewUrl={themePreview.preview?.resultUrl}
+          errorMessage={themePreview.errorMessage}
+          resultUnknown={themePreview.resultUnknown}
+          onRetry={handleRetryThemePreview}
+          onCancel={handleCancelThemePreview}
+          onConfirm={handleConfirmThemePreview}
+        />
+      ) : null}
 
       <DccContextMenu
         open={Boolean(resolvedContextMenu)}

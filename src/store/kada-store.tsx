@@ -157,6 +157,19 @@ export interface GenerationBatchTask<TPayload = KadaGenerateParams> {
   guardColorDrift?: boolean;
 }
 
+export interface PreviewGenerationOutcome {
+  success: boolean;
+  resultUrl?: string;
+  finalPrompt?: string;
+  modelId?: string;
+  ratio?: string;
+  resolution?: string;
+  referenceUrl?: string;
+  code?: string;
+  resultUnknown?: boolean;
+  error?: string;
+}
+
 export type SendToCreativeLabInput =
   | {
       role: "main";
@@ -357,6 +370,13 @@ export interface KadaStoreContextValue {
   // 全局并发调度器与任务进度
   jobs: GenerationJob[];
   enqueueGenerationBatch: (tasks: GenerationBatchTask[]) => Promise<DeliverableCard[]>;
+  previewGenerationTask: (
+    task: GenerationBatchTask,
+    options?: {
+      signal?: AbortSignal;
+      onStatusChange?: (status?: string) => void;
+    }
+  ) => Promise<PreviewGenerationOutcome>;
   clearCompletedJobs: () => void;
   cancelBatchJobs: () => void;
   retryJob: (jobId: string, confirmed?: boolean) => Promise<void>;
@@ -2225,6 +2245,73 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
     };
   }, [watchFolderActive, watchDirHandle, addRawPhotos]);
 
+  // Single-shot preview generation: uses the same gateway/model settings but
+  // never creates a deliverable, job record, disk save, or canvas jump.
+  const previewGenerationTask = useCallback(
+    async (
+      inputTask: GenerationBatchTask,
+      options?: {
+        signal?: AbortSignal;
+        onStatusChange?: (status?: string) => void;
+      }
+    ): Promise<PreviewGenerationOutcome> => {
+      const generationSettings = settingsRef.current;
+      const task = freezeGenerationTask(inputTask, generationSettings);
+      const genParams = task.payload as KadaGenerateParams;
+      const genRes = await executeKadaGenerate(
+        {
+          ...genParams,
+          telemetry: {
+            jobId: `preview-${Date.now()}`,
+            batchId: "preview",
+            batchIndex: 0,
+            title: task.title,
+            sourceName: task.sourceName,
+            workspace: task.workspace,
+          },
+          signal: options?.signal,
+          onStatusChange: options?.onStatusChange,
+        },
+        generationSettings
+      );
+      if (!genRes.success || !genRes.resultUrl) {
+        const resultUnknown = genRes.code === "RESULT_UNKNOWN";
+        const baseError = genRes.error || "生成未返回图像";
+        return {
+          success: false,
+          code: genRes.code,
+          resultUnknown,
+          error: resultUnknown
+            ? `${baseError}。网关可能已生成并扣费，请先核对记录。`
+            : baseError,
+        };
+      }
+      const finalDataUrl =
+        task.guardColorDrift &&
+        genParams.sourceDataUrl &&
+        !promptExplicitlyRequestsColorShift(genParams.prompt)
+          ? await stabilizeTextEditColorDrift(
+              genParams.sourceDataUrl,
+              genRes.resultUrl
+            ).then(
+              ({ dataUrl }) => dataUrl,
+              () => genRes.resultUrl as string
+            )
+          : genRes.resultUrl;
+      return {
+        success: true,
+        resultUrl: finalDataUrl,
+        finalPrompt: genRes.finalPrompt,
+        modelId: genRes.model,
+        ratio: genParams.ratio || generationSettings.ratio,
+        resolution: genParams.resolution || generationSettings.resolution,
+        referenceUrl:
+          genParams.referenceDataUrls?.[0] || genParams.referenceDataUrl,
+      };
+    },
+    []
+  );
+
   // Concurrent Batch Generation Scheduler
   const enqueueGenerationBatch = useCallback(
     async (tasks: GenerationBatchTask[]): Promise<DeliverableCard[]> => {
@@ -2966,6 +3053,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
       jobs,
       enqueueGenerationBatch,
+      previewGenerationTask,
       clearCompletedJobs,
       cancelBatchJobs,
       retryJob,
@@ -3066,6 +3154,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       clearWatchDirectory,
       jobs,
       enqueueGenerationBatch,
+      previewGenerationTask,
       clearCompletedJobs,
       cancelBatchJobs,
       retryJob,

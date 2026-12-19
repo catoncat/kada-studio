@@ -210,7 +210,7 @@ export interface KadaSettings {
 }
 
 export const DEFAULT_KADA_SETTINGS: KadaSettings = {
-  imageModelId: "",
+  imageModelId: "auto",
   ratio: "auto",
   resolution: "4K",
   concurrency: 3,
@@ -218,7 +218,7 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   canvasBg: "dark",
   autoSaveToDisk: true,
   autoSaveSubfolderMode: "fx",
-  settingsVersion: 5,
+  settingsVersion: 6,
 };
 
 export interface PinnedThemeAssignment {

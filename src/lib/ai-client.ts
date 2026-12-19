@@ -130,8 +130,10 @@ async function bakeExifOrientationToDataUrl(
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(0, 0, w, h);
     }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, 0, 0, w, h);
-    const baked = canvas.toDataURL(isPng ? "image/png" : "image/jpeg", 0.95);
+    const baked = canvas.toDataURL(isPng ? "image/png" : "image/jpeg", 0.98);
     return baked && baked !== "data:," ? baked : dataUrl;
   } finally {
     releaseCanvas(canvas);
@@ -322,7 +324,8 @@ export async function executeKadaGenerate(
   const { signal = new AbortController().signal, onStatusChange, telemetry, ...input } = params;
   const modelId = input.modelId || settings.imageModelId;
   const ratio = input.ratio || settings.ratio;
-  const size = input.size || (ratio === settings.ratio && ratio !== "auto" && modelId === settings.imageModelId
+  const resolution = input.resolution || settings.resolution;
+  const size = input.size || (ratio === settings.ratio && ratio !== "auto" && modelId === settings.imageModelId && resolution === settings.resolution
     ? settings.imageOutputSize : undefined);
   const defaults = { routeUsed: "direct" as const, model: modelId, finalPrompt: input.prompt || "" };
   try {

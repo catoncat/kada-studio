@@ -63,6 +63,7 @@ import {
   saveToolOutputPrefs,
   triggerBrowserDownload,
 } from "@/lib/idb";
+import { resolveImageModelForSpec } from "@/lib/model-routing";
 import {
   hasOpenOverlay,
   isEditableEventTarget,
@@ -240,9 +241,12 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
   const setScaleTier = useCallback(
     (tier: UpscaleScaleTier) => {
       const nextResolution = tier === "4x" ? "4K" : "2K";
-      const model = managedModels.find(
-        ({ kind, modelId }) => kind === "image" && modelId === settings.imageModelId
-      );
+      const model = resolveImageModelForSpec({
+        requestedModelId: settings.imageModelId,
+        resolution: nextResolution,
+        ratio: outputSpec.ratio,
+        models: managedModels,
+      });
       const nextSize =
         outputSpec.ratio !== "auto" && model?.outputSizes?.length
           ? pickSizeForTier(sizesForRatio(model.outputSizes, outputSpec.ratio), nextResolution)

@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-19",
+  "time": "15:14",
+  "title": "按清晰度自动匹配精绘模型，提升 4K 成片细节清晰度",
+  "items": [
+    "默认开启「生图模型自动匹配」，4K 超清自动调用精绘版模型、2K/1K 小样自动切极速版，无需手动挑选模型版本",
+    "偏好设置精简重复模型条目，状态栏同步显示当前自动匹配的生效模型",
+    "优化含方向信息单反原片的读取画质，减少导入阶段的细节损耗"
+  ],
+  "nav": "theme",
+  "costCny": 45.59,
+  "costDetail": {
+    "usd": 6.84,
+    "rate": 6.67,
+    "turns": 65,
+    "inputTokens": 856712,
+    "cacheReadTokens": 12048952,
+    "outputTokens": 108754,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 35.29
+      },
+      {
+        "name": "Gemini Helium",
+        "cny": 10.3
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-19T06:46:49.000Z",
+    "untilIso": "2026-12-19T07:13:55.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "208ab9f6-cd5d-4453-a3bc-44d1d768d2a7",
+        "sinceIso": "2026-12-19T06:46:49.000Z",
+        "untilIso": "2026-12-19T07:13:55.000Z"
+      }
+    ],
+    "note": "人工开发 · 历时 27 分钟 · 打包 3 项更新"
+  },
+  "commit": "dfd320cfe4fe403c9708a2287bec6ae4a8258d0d",
+  "watermarkIso": "2026-12-19T07:14:04.430Z"
+}

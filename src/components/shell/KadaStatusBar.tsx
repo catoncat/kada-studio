@@ -3,6 +3,7 @@
 import React from "react";
 import { toast } from "sonner";
 import { formatImageSizeLabel } from "@/lib/image-output";
+import { isAutoImageModelId, resolveImageModelForSpec } from "@/lib/model-routing";
 import {
   formatAutoSaveFolderPath,
   formatAutoSaveSubdirLabel,
@@ -26,9 +27,13 @@ export function KadaStatusBar() {
   } = useKadaStore();
   const modLabels = useModifierLabels();
 
-  const imageModel = managedModels.find(
-    (model) => model.kind === "image" && model.modelId === settings.imageModelId
-  );
+  const isAutoModel = isAutoImageModelId(settings.imageModelId);
+  const imageModel = resolveImageModelForSpec({
+    requestedModelId: settings.imageModelId,
+    resolution: settings.resolution,
+    ratio: settings.ratio,
+    models: managedModels,
+  });
   const specLabel = settings.imageOutputSize
     ? formatImageSizeLabel(settings.imageOutputSize)
     : settings.ratio && settings.ratio !== "auto"
@@ -104,7 +109,7 @@ export function KadaStatusBar() {
           className="dcc-mono flex items-center gap-1.5 truncate hover:text-[#DCDCE0] transition-colors"
         >
           <span className="truncate">
-            模型: {imageModel?.name || "未配置"}
+            模型: {imageModel ? (isAutoModel ? `自动 · ${imageModel.name}` : imageModel.name) : "未配置"}
           </span>
         </button>
 

@@ -93,7 +93,7 @@ function resolveOutput(
     input.resolution === "1K" || input.resolution === "2K" || input.resolution === "4K"
       ? input.resolution
       : "4K";
-  if (!input.size && !allowed.length) {
+  if (!allowed.length) {
     const sourceDims = ratio === "auto" && isGeminiImageModel(model.modelId)
       ? readDataUrlDimensions(referenceImageDataUrl)
       : undefined;
@@ -102,7 +102,9 @@ function resolveOutput(
       size: undefined,
     };
   }
-  if (!input.size && ratio === "auto") {
+  const parsedInput = parseImageSize(input.size);
+  const validInputSize = parsedInput && allowed.includes(parsedInput.size) ? parsedInput.size : undefined;
+  if (!validInputSize && ratio === "auto") {
     const refDims = readDataUrlDimensions(referenceImageDataUrl);
     const autoSize = refDims
       ? pickAutoSizeForDimensions(allowed, refDims.width, refDims.height, tier)
@@ -113,8 +115,7 @@ function resolveOutput(
       size: autoSize,
     };
   }
-  const specific = parseImageSize(input.size);
-  const size = specific?.size ?? (!input.size ? pickSizeForTier(sizesForRatio(allowed, ratio), tier) : undefined);
+  const size = validInputSize ?? pickSizeForTier(sizesForRatio(allowed, ratio), tier);
   if (!size || !allowed.includes(size)) {
     throw new RequestInputError("当前模型没有此输出规格，请重新选择画幅和尺寸");
   }
@@ -360,7 +361,14 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
 }
 
 export async function generateDirect(input: CompileGenerationRequest, reqSignal: AbortSignal, onStatusChange?: (status: string) => void, context?: InferenceContext) {
-  const account = await openDirectSession("image", input.modelId, reqSignal, { ...context, mode: input.mode }, onStatusChange);
+  const account = await openDirectSession(
+    "image",
+    input.modelId,
+    reqSignal,
+    { ...context, mode: input.mode },
+    onStatusChange,
+    { resolution: input.resolution, ratio: input.ratio },
+  );
   if (!account) throw new Error("暂无可用生图模型");
   try {
     const model = account.model;

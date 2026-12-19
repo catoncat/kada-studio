@@ -36,6 +36,7 @@ import {
   parseImageSize,
   resolutionTierForSize,
 } from "@/lib/image-output";
+import { resolveImageModelForSpec } from "@/lib/model-routing";
 import { DccButton } from "@/components/ui/dcc-primitives";
 import type { ImageOutputValue } from "@/components/ui/ImageOutputControls";
 import {
@@ -237,10 +238,13 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
 
   const activeModel = useMemo(
     () =>
-      managedModels.find(
-        (m) => m.kind === "image" && m.modelId === settings.imageModelId
-      ),
-    [managedModels, settings.imageModelId]
+      resolveImageModelForSpec({
+        requestedModelId: settings.imageModelId,
+        resolution: settings.resolution,
+        ratio: "2:1",
+        models: managedModels,
+      }),
+    [managedModels, settings.imageModelId, settings.resolution]
   );
 
   const modelSupportsExact2to1 = useMemo(() => {
@@ -429,7 +433,7 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
       toast.warning("请先在右栏添加 1–5 张同一个孩子的照片");
       return;
     }
-    if (!settings.imageModelId) {
+    if (!activeModel) {
       toast.warning("暂无可用生图模型，请先在偏好设置选择或联系管理员配置");
       return;
     }
@@ -519,6 +523,7 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
     }
   }, [
     accountId,
+    activeModel,
     childPhotos,
     enqueueGenerationBatch,
     extraNotes,

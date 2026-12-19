@@ -8,6 +8,7 @@ import {
   resolutionTierForSize,
   sizesForRatio,
 } from "@/lib/image-output";
+import { resolveImageModelForSpec } from "@/lib/model-routing";
 import { useKadaStore } from "@/store/kada-store";
 import {
   ASPECT_RATIO_OPTIONS,
@@ -32,7 +33,16 @@ const TIER_ORDER: ResolutionOption[] = ["4K", "2K", "1K"];
 
 export function ImageOutputControls({ value, onChange }: ImageOutputControlsProps = {}) {
   const { managedModels, settings, updateSettings } = useKadaStore();
-  const model = managedModels.find(({ kind, modelId }) => kind === "image" && modelId === settings.imageModelId);
+  const activeRatio = value ? value.ratio : settings.ratio;
+  const activeSize = value ? value.imageOutputSize : settings.imageOutputSize;
+  const activeResolution: ResolutionOption =
+    (value ? value.resolution : settings.resolution) ?? "4K";
+  const model = resolveImageModelForSpec({
+    requestedModelId: settings.imageModelId,
+    resolution: activeResolution,
+    ratio: activeRatio,
+    models: managedModels,
+  });
   const sizes = model?.outputSizes ?? [];
   const exactRatios = new Set<AspectRatioOption>();
   const availableTiers = new Set<ResolutionOption>();
@@ -57,10 +67,6 @@ export function ImageOutputControls({ value, onChange }: ImageOutputControlsProp
         { value: "auto", label: "自动（按输入原比例）" } as const,
         ...ASPECT_RATIO_OPTIONS.filter((item) => item.value !== "auto"),
       ];
-  const activeRatio = value ? value.ratio : settings.ratio;
-  const activeSize = value ? value.imageOutputSize : settings.imageOutputSize;
-  const activeResolution: ResolutionOption =
-    (value ? value.resolution : settings.resolution) ?? "4K";
   const commit = (next: ImageOutputValue) => {
     if (onChange) onChange(next);
     else updateSettings(next);

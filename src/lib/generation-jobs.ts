@@ -20,9 +20,10 @@ export function freezeGenerationTask(task: GenerationBatchTask, settings: KadaSe
   const input = task.payload;
   const ratio = input.ratio || settings.ratio;
   const modelId = input.modelId || settings.imageModelId;
+  const resolution = input.resolution || settings.resolution;
   return { ...task, payload: {
-    ...input, ratio, modelId, resolution: input.resolution || settings.resolution,
-    size: input.size || (ratio === settings.ratio && ratio !== "auto" && modelId === settings.imageModelId
+    ...input, ratio, modelId, resolution,
+    size: input.size || (ratio === settings.ratio && ratio !== "auto" && modelId === settings.imageModelId && resolution === settings.resolution
       ? settings.imageOutputSize : undefined),
   } };
 }

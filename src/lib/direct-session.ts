@@ -102,10 +102,11 @@ async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): 
 
 
 export async function openDirectSession(kind: "image" | "agent", modelId = "", signal?: AbortSignal,
-  context?: InferenceContext, onStatusChange?: (status: string) => void): Promise<DirectSession | null> {
+  context?: InferenceContext, onStatusChange?: (status: string) => void,
+  spec?: { resolution?: string; ratio?: string }): Promise<DirectSession | null> {
   const response = await sessionFetch("/api/inference", {
     method: "POST", signal, cache: "no-store", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind, modelId, context }),
+    body: JSON.stringify({ kind, modelId, resolution: spec?.resolution, ratio: spec?.ratio, context }),
   });
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error(data.error || "无法连接模型"), { requestId: data.requestId });

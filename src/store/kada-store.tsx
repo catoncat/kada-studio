@@ -95,6 +95,11 @@ import { promptExplicitlyRequestsColorShift } from "@/lib/creative-guardrails";
 import { readGenerationCallStates, synchronizeGenerationTasks } from "@/lib/generation-sync";
 import { startInferenceReportSync } from "@/lib/inference-outbox";
 import { stabilizeTextEditColorDrift } from "@/lib/engines";
+import {
+  AUTO_IMAGE_MODEL_ID,
+  normalizeSelectableModelId,
+  resolveImageModelForSpec,
+} from "@/lib/model-routing";
 
 export interface CreateDeliverableInput {
   id?: string;
@@ -454,7 +459,12 @@ function chooseImageOutput(
   settings: KadaSettings,
   models: ManagedModelOption[]
 ): Pick<KadaSettings, "ratio" | "imageOutputSize"> {
-  const model = models.find(({ kind, modelId }) => kind === "image" && modelId === settings.imageModelId);
+  const model = resolveImageModelForSpec({
+    requestedModelId: settings.imageModelId,
+    resolution: settings.resolution,
+    ratio: settings.ratio,
+    models,
+  });
   if (!model) return { ratio: settings.ratio, imageOutputSize: settings.imageOutputSize };
   if (settings.ratio === "auto") {
     return { ratio: "auto", imageOutputSize: undefined };
@@ -689,7 +699,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
   const resetSettings = useCallback(() => {
     const defaults = {
       ...DEFAULT_KADA_SETTINGS,
-      imageModelId: managedModels.find(({ kind }) => kind === "image")?.modelId ?? "",
+      imageModelId: AUTO_IMAGE_MODEL_ID,
     };
     Object.assign(defaults, chooseImageOutput(defaults, managedModels));
     settingsRef.current = defaults;
@@ -704,10 +714,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       modelsRef.current = models;
       setManagedModels(models);
       const current = settingsRef.current;
-      const images = models.filter(({ kind }) => kind === "image");
-      const imageModelId = images.some(({ modelId }) => modelId === current.imageModelId)
-        ? current.imageModelId
-        : images[0]?.modelId ?? "";
+      const imageModelId = normalizeSelectableModelId(current.imageModelId, models);
       const output = chooseImageOutput({ ...current, imageModelId }, models);
       if (current.imageModelId !== imageModelId || current.ratio !== output.ratio ||
         current.imageOutputSize !== output.imageOutputSize) {

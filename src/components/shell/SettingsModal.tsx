@@ -24,6 +24,12 @@ import {
   formatAutoSaveSubdirLabel,
   getStorageUsageEstimate,
 } from "@/lib/idb";
+import {
+  AUTO_IMAGE_MODEL_ID,
+  isAutoImageModelId,
+  listSelectableImageModels,
+  resolveImageModelForSpec,
+} from "@/lib/model-routing";
 import { useModifierLabels } from "@/lib/multi-select";
 import {
   DccButton,
@@ -101,7 +107,14 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
-  const imageModels = managedModels.filter(({ kind }) => kind === "image");
+  const selectableImageModels = listSelectableImageModels(managedModels);
+  const isAutoModel = isAutoImageModelId(settings.imageModelId);
+  const effectiveImageModel = resolveImageModelForSpec({
+    requestedModelId: settings.imageModelId,
+    resolution: settings.resolution,
+    ratio: settings.ratio,
+    models: managedModels,
+  });
   const agentModel = managedModels.find(({ kind }) => kind === "agent");
 
   async function refreshModelList() {
@@ -226,10 +239,14 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="kada-image-model" className="text-[#A4A4AC]">生图模型</label>
               <select id="kada-image-model" className="kada-account-input w-64 max-w-[70%]"
-                value={settings.imageModelId} onChange={(event) => updateSettings({ imageModelId: event.target.value })}
-                disabled={imageModels.length === 0}>
-                {imageModels.length === 0 && <option value="">暂无可用生图模型</option>}
-                {imageModels.map(({ name, modelId }) => <option key={modelId} value={modelId}>{name}</option>)}
+                value={isAutoModel ? AUTO_IMAGE_MODEL_ID : settings.imageModelId}
+                onChange={(event) => updateSettings({ imageModelId: event.target.value })}
+                disabled={selectableImageModels.length === 0}>
+                {selectableImageModels.length === 0 && <option value="">暂无可用生图模型</option>}
+                {selectableImageModels.length > 0 && (
+                  <option value={AUTO_IMAGE_MODEL_ID}>自动匹配（按清晰度自动选最优，推荐）</option>
+                )}
+                {selectableImageModels.map(({ name, modelId }) => <option key={modelId} value={modelId}>{name}</option>)}
               </select>
             </div>
             <div className="flex items-center justify-between gap-3">
@@ -237,7 +254,11 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
               <span>{agentModel?.name || "本地提示词编译"}</span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[11px] text-[#9E9EA6]">可用模型由管理员配置。</p>
+              <p className="text-[11px] text-[#9E9EA6]">
+                {isAutoModel && effectiveImageModel
+                  ? `当前 ${settings.resolution} 将自动使用：${effectiveImageModel.name}（可用模型由管理员配置）。`
+                  : "可用模型由管理员配置。"}
+              </p>
               <DccButton size="xs" loading={refreshing} onClick={refreshModelList}>刷新模型</DccButton>
             </div>
           </PanelSection>

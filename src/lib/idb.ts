@@ -20,6 +20,7 @@ import { ensurePortableImageDataUrl } from "@/lib/ai-client";
 import { blobHasNonDefaultOrientation } from "@/lib/direct-assets";
 import { computeSafeCanvasSize } from "@/lib/engines/_shared";
 import { resolutionTierForSize } from "@/lib/image-output";
+import { AUTO_IMAGE_MODEL_ID, is4kModelVariant } from "@/lib/model-routing";
 import {
   dataUrlToBlobSync,
   extractBlobRefId,
@@ -547,7 +548,7 @@ export async function clearDirHandle(accountId: string, slot: DirHandleSlot): Pr
   });
 }
 
-const CURRENT_SETTINGS_VERSION = 5;
+const CURRENT_SETTINGS_VERSION = 6;
 const CURRENT_TOOL_PREFS_VERSION = 2;
 export const LOSSY_EXPORT_QUALITY = 1.0;
 
@@ -571,7 +572,8 @@ export function loadKadaSettings(accountId: string): KadaSettings {
     const version = typeof parsed.settingsVersion === "number" ? parsed.settingsVersion : 1;
     const needsV3Upgrade = version < 3;
     const needsV4Upgrade = version < 4;
-    const needsV5Upgrade = version < CURRENT_SETTINGS_VERSION;
+    const needsV5Upgrade = version < 5;
+    const needsV6Upgrade = version < CURRENT_SETTINGS_VERSION;
     const parsedSize = typeof parsed.imageOutputSize === "string" ? parsed.imageOutputSize : undefined;
     const parsedSizeTier = resolutionTierForSize(parsedSize);
 
@@ -581,10 +583,13 @@ export function loadKadaSettings(accountId: string): KadaSettings {
       version < 2 && !parsedSize && parsed.ratio === "3:4"
         ? fallback.ratio
         : parsed.ratio ?? fallback.ratio;
-    const imageOutputSize =
+    let imageOutputSize =
       needsV3Upgrade && parsedSize && parsedSizeTier !== "4K"
         ? undefined
         : parsedSize;
+    if (needsV6Upgrade && ratio === "auto") {
+      imageOutputSize = undefined;
+    }
     const resolution = needsV3Upgrade
       ? "4K"
       : parsed.resolution ?? fallback.resolution;
@@ -611,8 +616,23 @@ export function loadKadaSettings(accountId: string): KadaSettings {
       subfolderMode = fallback.autoSaveSubfolderMode;
     }
 
+    let imageModelId =
+      typeof parsed.imageModelId === "string"
+        ? parsed.imageModelId
+        : fallback.imageModelId;
+    // v6 switches accounts stuck on the old default (or broken *-4k variants) to automatic
+    // resolution-aware routing so 4K defaults to the sharpest verified model.
+    if (
+      needsV6Upgrade &&
+      (!imageModelId ||
+        imageModelId === "gpt-image-2.6-flare" ||
+        is4kModelVariant(imageModelId))
+    ) {
+      imageModelId = AUTO_IMAGE_MODEL_ID;
+    }
+
     const loaded: KadaSettings = {
-      imageModelId: typeof parsed.imageModelId === "string" ? parsed.imageModelId : fallback.imageModelId,
+      imageModelId,
       concurrency: Math.max(1, Math.min(6, Math.round(Number(parsed.concurrency) || fallback.concurrency))),
       ratio,
       imageOutputSize,
@@ -623,7 +643,7 @@ export function loadKadaSettings(accountId: string): KadaSettings {
       autoSaveSubfolderMode: subfolderMode,
       settingsVersion: CURRENT_SETTINGS_VERSION,
     };
-    if (needsV5Upgrade) {
+    if (needsV6Upgrade) {
       saveKadaSettings(accountId, loaded);
     }
     return loaded;

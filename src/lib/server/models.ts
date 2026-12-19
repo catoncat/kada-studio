@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { imageSizesForModel, normalizeImageSizes } from "@/lib/image-output";
+import { resolveImageModelForSpec } from "@/lib/model-routing";
 import { db, transaction } from "./database";
 
 export type ModelKind = "image" | "agent";
@@ -96,6 +97,19 @@ export function findModel(kind: ModelKind, modelId = ""): UpstreamModel | undefi
   if (!row) return;
   const { encryptedKey, ...model } = row;
   return { ...describeModel(model), apiKey: decryptKey(encryptedKey) };
+}
+
+export function resolveImageModel(
+  requestedModelId = "",
+  options?: { resolution?: string; ratio?: string },
+): UpstreamModel | undefined {
+  const resolved = resolveImageModelForSpec({
+    requestedModelId,
+    resolution: options?.resolution,
+    ratio: options?.ratio,
+    models: listEnabledModels(),
+  });
+  return resolved ? findModel("image", resolved.modelId) : undefined;
 }
 
 function parseApiKey(value: unknown) {

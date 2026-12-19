@@ -111,7 +111,7 @@ function resolveGeminiImageSize(modelId: string, resolution?: string): "1K" | "2
   if (rawResolution === "1K" || rawResolution === "2K" || rawResolution === "4K") {
     return rawResolution;
   }
-  const prefers4k = /nano-?banana-?2\.?1|gemini-3|nano-?banana-?pro/i.test(modelId);
+  const prefers4k = /nano-?banana-?(?:2\.?1|3|pro)|gemini-3/i.test(modelId);
   return prefers4k ? "4K" : "1K";
 }
 

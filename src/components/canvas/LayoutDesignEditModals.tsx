@@ -8,6 +8,7 @@ import { useKadaStore } from "@/store/kada-store";
 import { getActiveRevision, type DeliverableCard } from "@/types/kada";
 import { executeKadaGenerate } from "@/lib/ai-client";
 import { readImageDimensions } from "@/lib/idb";
+import { resolveImageModelForSpec } from "@/lib/model-routing";
 import { loadDeliverableIdentityRefs } from "@/lib/layout-studio-idb";
 import {
   LAYOUT_PALETTE_MOODS,
@@ -49,8 +50,19 @@ function LayoutDesignEditModalContent({
   card: DeliverableCard;
   onClose: () => void;
 }) {
-  const { accountId, identityCard, settings, appendDeliverableRevision } =
-    useKadaStore();
+  const {
+    accountId,
+    identityCard,
+    managedModels,
+    settings,
+    appendDeliverableRevision,
+  } = useKadaStore();
+  const activeModel = resolveImageModelForSpec({
+    requestedModelId: settings.imageModelId,
+    resolution: settings.resolution,
+    ratio: "auto",
+    models: managedModels,
+  });
   const activeRev = getActiveRevision(card);
 
   // Copy fields
@@ -137,7 +149,7 @@ function LayoutDesignEditModalContent({
       }
     }
 
-    if (!settings.imageModelId) {
+    if (!activeModel) {
       setErrorMsg("暂无可用生图模型，请先在偏好设置选择或联系管理员配置。");
       return;
     }

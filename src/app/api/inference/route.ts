@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/server/database";
-import { findModel } from "@/lib/server/models";
+import { findModel, resolveImageModel } from "@/lib/server/models";
 import { RequestInputError } from "@/lib/server/http";
 import { createRequestId } from "@/lib/server/shipbox-errors";
 import { cleanContext } from "@/lib/inference-types";
@@ -15,7 +15,12 @@ export async function POST(req: NextRequest) {
     if (!account) return json({ error: "请先登录" }, 401);
     const input = await inferenceInput(req);
     if (input.kind !== "image" && input.kind !== "agent") throw new RequestInputError("模型类型无效");
-    const model = findModel(input.kind, typeof input.modelId === "string" ? input.modelId : "");
+    const requestedModelId = typeof input.modelId === "string" ? input.modelId : "";
+    const resolution = typeof input.resolution === "string" ? input.resolution : undefined;
+    const ratio = typeof input.ratio === "string" ? input.ratio : undefined;
+    const model = input.kind === "image"
+      ? resolveImageModel(requestedModelId, { resolution, ratio })
+      : findModel("agent", requestedModelId);
     if (!model) return input.kind === "agent" ? json({ model: null }) : json({ error: "该模型不可用，请重新选择" }, 400);
     const traceId = createRequestId();
     const { lastInsertRowid } = db().prepare(`INSERT INTO usage

@@ -340,6 +340,8 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     setStageSourceMode,
     canvasViewMode,
     setCanvasViewMode,
+    canvasToolMode,
+    setCanvasToolMode,
     rawPool,
     selectedRawIds,
     setSelectedRawIds,
@@ -808,12 +810,22 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     [visibleRawPool]
   );
 
+  const previewAutoCompareRef = useRef<boolean>(true);
+  const prevPreviewCompareActiveRef = useRef<boolean>(false);
+
   const handleRawSelectionChange = useCallback(
     (nextIds: string[]) => {
       setSelectedRawIds(nextIds);
       setStageSourceMode("preview");
+      if (
+        nextIds.length === 1 &&
+        previewAutoCompareRef.current &&
+        deliverables.some((d) => d.originRawId === nextIds[0])
+      ) {
+        setCanvasToolMode("compare");
+      }
     },
-    [setSelectedRawIds, setStageSourceMode]
+    [deliverables, setCanvasToolMode, setSelectedRawIds, setStageSourceMode]
   );
 
   const rawMultiSelect = useListMultiSelect({
@@ -1329,6 +1341,31 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     if (!sampleTargetPhoto) return [];
     return deliverables.filter((d) => d.originRawId === sampleTargetPhoto.id);
   }, [deliverables, sampleTargetPhoto]);
+
+  const isPreviewCompareActive =
+    !isViewingDeliverable &&
+    relatedDeliverablesForSample.length > 0 &&
+    canvasToolMode === "compare";
+
+  useEffect(() => {
+    const wasActive = prevPreviewCompareActiveRef.current;
+    prevPreviewCompareActiveRef.current = isPreviewCompareActive;
+    if (isPreviewCompareActive) {
+      previewAutoCompareRef.current = true;
+    } else if (
+      wasActive &&
+      !isViewingDeliverable &&
+      relatedDeliverablesForSample.length > 0 &&
+      canvasToolMode === "view"
+    ) {
+      previewAutoCompareRef.current = false;
+    }
+  }, [
+    canvasToolMode,
+    isPreviewCompareActive,
+    isViewingDeliverable,
+    relatedDeliverablesForSample.length,
+  ]);
 
   const handleRunSelected = useCallback(async () => {
     if (selectedPhotosForRun.length === 0) {
@@ -3277,6 +3314,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                   rawPhoto: sampleTargetPhoto,
                   relatedDeliverableId:
                     relatedDeliverablesForSample[0]?.id ?? null,
+                  relatedDeliverableIds: relatedDeliverablesForSample.map(
+                    (d) => d.id
+                  ),
                   relatedDeliverableCount: relatedDeliverablesForSample.length,
                 }
               : null

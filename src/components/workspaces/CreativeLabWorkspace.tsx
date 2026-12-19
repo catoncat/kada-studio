@@ -1082,8 +1082,10 @@ export function CreativeLabWorkspace(): React.JSX.Element {
   }, []);
 
   // Build & Dispatch GenerationBatchTask[] via enqueueGenerationBatch
-  const handleStartGenerate = useCallback(async () => {
-    const tasks: GenerationBatchTask<KadaGenerateParams>[] = [];
+  const handleStartGenerate = useCallback(
+    async (targetOriginals?: CreativeOriginalItem[]) => {
+      const tasks: GenerationBatchTask<KadaGenerateParams>[] = [];
+      const effectiveOriginals = targetOriginals ?? originals;
 
     if (creativeMode === "text-to-image") {
       if (!combinedBasePrompt && refSlots.length === 0) {
@@ -1142,7 +1144,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         });
       }
     } else {
-      if (originals.length === 0) {
+      if (effectiveOriginals.length === 0) {
         toast.warning("请先在左栏添加原图或从客片池引入照片");
         return;
       }
@@ -1180,14 +1182,14 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         if (
           creativeMode === "text-edit" &&
           !combinedBasePrompt &&
-          originals.some((o) => !o.customPrompt.trim())
+          effectiveOriginals.some((o) => !o.customPrompt.trim())
         ) {
           toast.warning(
             "请输入文字修改指令（如：加星光特效、雪景特效），或点选左侧常用特效"
           );
           return;
         }
-        for (const orig of originals) {
+        for (const orig of effectiveOriginals) {
           const itemPrompt =
             joinPromptClauses([combinedBasePrompt, orig.customPrompt]) ||
             "保留人物五官与主体构图，执行商业级光影色彩精修";
@@ -1223,7 +1225,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       } else if (refTopology === "one-to-many") {
         // M x N Cartesian product matrix (write back only when single refSlot produces 1:1 result)
         const allowMatrixWriteBack = refSlots.length === 1;
-        for (const orig of originals) {
+        for (const orig of effectiveOriginals) {
           for (let rIdx = 0; rIdx < refSlots.length; rIdx++) {
             const ref = refSlots[rIdx];
             const rawMatrixPrompt =
@@ -1273,8 +1275,8 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         }
       } else if (refTopology === "pair") {
         // 1-to-1 paired mapping
-        for (let i = 0; i < originals.length; i++) {
-          const orig = originals[i];
+        for (let i = 0; i < effectiveOriginals.length; i++) {
+          const orig = effectiveOriginals[i];
           const pairedIdx = Math.min(i, refSlots.length - 1);
           const pairedRef = refSlots[pairedIdx];
           const rawPairPrompt =
@@ -1335,7 +1337,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
           .filter(Boolean)
           .join("；");
 
-        for (const orig of originals) {
+        for (const orig of effectiveOriginals) {
           const itemPrompt =
             joinPromptClauses([
               combinedBasePrompt,
@@ -1422,6 +1424,22 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     () =>
       originals.find((o) => o.id === selectedOrigId) ?? originals[0] ?? null,
     [originals, selectedOrigId]
+  );
+
+  const activeOriginalIndex = useMemo(
+    () =>
+      activeOriginal
+        ? originals.findIndex((o) => o.id === activeOriginal.id)
+        : -1,
+    [originals, activeOriginal]
+  );
+
+  const canStartSingleTextEdit = useCallback(
+    (orig: CreativeOriginalItem | null): boolean => {
+      if (!orig || creativeMode !== "text-edit") return false;
+      return Boolean(combinedBasePrompt) || Boolean(orig.customPrompt.trim());
+    },
+    [creativeMode, combinedBasePrompt]
   );
 
   const activeOrigDeliverables = useMemo(
@@ -1672,42 +1690,71 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                               )}
                             </div>
 
-                            <button
-                              type="button"
-                              title="展开/收起该原图独立微调词"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setOriginals((prev) =>
-                                  prev.map((item) =>
-                                    item.id === orig.id
-                                      ? { ...item, expanded: !item.expanded }
-                                      : item
-                                  )
-                                );
-                              }}
-                              className={`inline-flex h-[20px] items-center gap-0.5 rounded-[2px] border px-1.5 text-[10px] transition-colors ${
-                                orig.expanded || hasCustom
-                                  ? "border-[#C89352]/70 bg-[#C89352]/14 text-[#C89352]"
-                                  : "border-[#262629] bg-[#111113] text-[#8E8E96] hover:text-[#DCDCE0]"
-                              }`}
-                            >
-                              <SlidersHorizontal className="h-2.5 w-2.5" />
-                              <span>微调</span>
-                            </button>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {creativeMode === "text-edit" &&
+                                originals.length > 1 && (
+                                  <button
+                                    type="button"
+                                    disabled={!canStartSingleTextEdit(orig)}
+                                    title={
+                                      canStartSingleTextEdit(orig)
+                                        ? `仅试生此张 #${idx + 1}（1 张）`
+                                        : "请先输入文字改图指令或单张微调词"
+                                    }
+                                    aria-label={`试生 #${idx + 1} ${orig.name}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedOrigId(orig.id);
+                                      setStageSourceMode("preview");
+                                      void handleStartGenerate([orig]);
+                                    }}
+                                    className={`inline-flex h-[20px] w-[20px] items-center justify-center rounded-[2px] border transition-colors ${
+                                      canStartSingleTextEdit(orig)
+                                        ? "border-[#C89352]/55 bg-[#C89352]/12 text-[#C89352] hover:border-[#C89352] hover:bg-[#C89352]/22"
+                                        : "cursor-not-allowed border-[#262629] bg-[#111113] text-[#56565E]"
+                                    }`}
+                                  >
+                                    <Play className="h-2.5 w-2.5 fill-current" />
+                                  </button>
+                                )}
 
-                            <button
-                              type="button"
-                              aria-label={`移除 ${orig.name}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setOriginals((prev) =>
-                                  prev.filter((item) => item.id !== orig.id)
-                                );
-                              }}
-                              className="inline-flex h-[20px] w-[20px] items-center justify-center rounded-[2px] text-[#7E7E86] hover:bg-[#26262A] hover:text-[#F0A0A4]"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
+                              <button
+                                type="button"
+                                title="展开/收起该原图独立微调词"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOriginals((prev) =>
+                                    prev.map((item) =>
+                                      item.id === orig.id
+                                        ? { ...item, expanded: !item.expanded }
+                                        : item
+                                    )
+                                  );
+                                }}
+                                className={`inline-flex h-[20px] items-center gap-0.5 rounded-[2px] border px-1.5 text-[10px] transition-colors ${
+                                  orig.expanded || hasCustom
+                                    ? "border-[#C89352]/70 bg-[#C89352]/14 text-[#C89352]"
+                                    : "border-[#262629] bg-[#111113] text-[#8E8E96] hover:text-[#DCDCE0]"
+                                }`}
+                              >
+                                <SlidersHorizontal className="h-2.5 w-2.5" />
+                                <span>微调</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                aria-label={`移除 ${orig.name}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOriginals((prev) =>
+                                    prev.filter((item) => item.id !== orig.id)
+                                  );
+                                }}
+                                className="inline-flex h-[20px] w-[20px] items-center justify-center rounded-[2px] text-[#7E7E86] hover:bg-[#26262A] hover:text-[#F0A0A4]"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
                           </div>
 
                           {(orig.expanded || hasCustom) && (
@@ -2614,13 +2661,34 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
           {creativeMode === "text-edit" &&
             originals.length > 0 &&
-            !hasValidTextEditPrompt && (
+            !hasValidTextEditPrompt &&
+            !(originals.length > 1 && canStartSingleTextEdit(activeOriginal)) && (
               <div className="text-[10px] text-[#9E9EA6]">
                 请输入文字改图指令或点选左侧常用特效
               </div>
             )}
 
           <AutoSaveFolderHint workspace="creative" />
+
+          {creativeMode === "text-edit" &&
+            originals.length > 1 &&
+            activeOriginal && (
+              <DccButton
+                variant="secondary"
+                size="sm"
+                disabled={!canStartSingleTextEdit(activeOriginal)}
+                icon={<Play className="h-3 w-3 fill-current text-[#C89352]" />}
+                title={
+                  canStartSingleTextEdit(activeOriginal)
+                    ? `仅对当前选中的 #${activeOriginalIndex + 1}「${activeOriginal.name}」生成 1 张，保留全部 ${originals.length} 张待改底图`
+                    : "请先输入文字改图指令或为当前底图填写微调词"
+                }
+                onClick={() => void handleStartGenerate([activeOriginal])}
+                className="w-full"
+              >
+                {`试生当前 #${activeOriginalIndex + 1} (1 张)`}
+              </DccButton>
+            )}
 
           <DccButton
             variant="primary"

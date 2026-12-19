@@ -2154,6 +2154,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       {/* =================================================================== */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <StudioReviewStage
+          disableRawPoolFallback
           emptyHint={
             creativeMode === "text-edit"
               ? "左侧上传底图，右侧输入文字修改指令（如「加星光特效」「雪景特效」）即可生成，无需参考图"

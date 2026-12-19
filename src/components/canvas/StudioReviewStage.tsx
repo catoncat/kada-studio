@@ -106,6 +106,7 @@ export interface StudioReviewStageProps {
   bottomTray?: React.ReactNode;
   stagePreviewOverride?: StagePreviewOverride | null;
   hideExternalImportButton?: boolean;
+  disableRawPoolFallback?: boolean;
 }
 
 type StageUnifiedMode = "preview" | "loupe" | "grid";
@@ -170,6 +171,7 @@ export function StudioReviewStage(
     bottomTray,
     stagePreviewOverride = null,
     hideExternalImportButton = false,
+    disableRawPoolFallback = false,
   } = props;
 
   const {
@@ -2005,7 +2007,7 @@ export function StudioReviewStage(
               />
             </div>
           )
-        ) : deliverables.length === 0 && rawPool.length > 0 ? (
+        ) : deliverables.length === 0 && rawPool.length > 0 && !disableRawPoolFallback ? (
           /* CASE A1: No Deliverables yet, but Raw Pool has photos -> High-res Darkroom Preview */
           <div
             style={{ backgroundColor: canvasBgHex }}
@@ -2063,22 +2065,24 @@ export function StudioReviewStage(
                 </div>
               </div>
 
-              <div className="flex items-center justify-center gap-2">
-                <DccButton
-                  variant="accent"
-                  size="sm"
-                  loading={isLoadingSampleOrder}
-                  onClick={async () => {
-                    const res = await loadSampleStudioOrder();
-                    toast.success(
-                      `已载入演示客单（${res.rawPool.length} 张客片 + 三视图档案）`
-                    );
-                  }}
-                  icon={<FolderOpen className="h-3.5 w-3.5" />}
-                >
-                  载入演示客单
-                </DccButton>
-              </div>
+              {rawPool.length === 0 && (
+                <div className="flex items-center justify-center gap-2">
+                  <DccButton
+                    variant="accent"
+                    size="sm"
+                    loading={isLoadingSampleOrder}
+                    onClick={async () => {
+                      const res = await loadSampleStudioOrder();
+                      toast.success(
+                        `已载入演示客单（${res.rawPool.length} 张客片 + 三视图档案）`
+                      );
+                    }}
+                    icon={<FolderOpen className="h-3.5 w-3.5" />}
+                  >
+                    载入演示客单
+                  </DccButton>
+                </div>
+              )}
 
               <EmptyDropZone
                 compact

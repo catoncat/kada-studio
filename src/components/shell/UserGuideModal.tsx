@@ -328,12 +328,12 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                   </div>
                   {rawPool.length === 0 && (
                     <DccButton
-                      variant="primary"
-                      size="sm"
+                      variant="secondary"
+                      size="xs"
                       loading={isLoadingSampleOrder}
                       onClick={() => void handleLoadSampleAndJump()}
                     >
-                      一键载入演示客单试手
+                      载入演示客单试手
                     </DccButton>
                   )}
                 </div>
@@ -381,7 +381,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                     查看管理员启用的模型，也可调整默认保存目录；在各工序点「选文件夹」导入原图后，所有成片都会默认自动存进该原图文件夹的「特效」子文件夹，免去逐张下载。
                   </p>
                   <p>
-                    2. <strong>载入试手素材</strong>：点顶栏右侧 <BtnTag>载入演示客单</BtnTag>，系统会自动填入演示客片与客户三视图身份卡，零门槛试跑全流程。
+                    2. <strong>导入素材或试用</strong>：直接选文件夹导入自己的客片，也可点上方「载入演示客单试手」快速体验。
                   </p>
                 </StepBlock>
 
@@ -417,7 +417,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
 
                 <StepBlock step="1" title="导入客片并选中要修的图">
                   <p>
-                    • 没图试手：点顶栏 <BtnTag>载入演示客单</BtnTag>。<br />
+                    • 没图试手：可在本指南「30 秒上手」里点 <BtnTag>载入演示客单试手</BtnTag>。<br />
                     • 传自己的图：点底部胶片条的 <BtnTag>选文件夹</BtnTag> 可直接导入原图并把成片自动存进该文件夹的「特效」子文件夹；也可拖放或点 <BtnTag>添加客片</BtnTag> 导入散图，再点选你要修的客片（支持多选）。
                   </p>
                 </StepBlock>

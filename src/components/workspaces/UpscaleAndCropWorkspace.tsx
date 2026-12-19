@@ -19,7 +19,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  ScanLine,
   Scissors,
   Trash2,
   X,
@@ -63,7 +62,6 @@ import {
   saveDataUrlToDirectory,
   saveToolOutputPrefs,
   triggerBrowserDownload,
-  urlToRawPhotoItem,
 } from "@/lib/idb";
 import {
   hasOpenOverlay,
@@ -75,7 +73,6 @@ import {
 import {
   getDeliveryRevIndex,
   getDeliveryRevision,
-  SAMPLE_STUDIO_ASSETS,
   type DeliverableCard,
   type RawPhotoItem,
   type RedrawStrengthTier,
@@ -275,7 +272,6 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
   });
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
-  const [isLoadingUpscaleSample, setIsLoadingUpscaleSample] = useState(false);
   const [isExportingUpscaleZip, setIsExportingUpscaleZip] = useState(false);
 
   const panStartRef = useRef<{
@@ -394,34 +390,6 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     setUpscaleItems((prev) => [...prev, ...added]);
     setActiveUpscaleId((curr) => curr ?? added[0].id);
     toast.success(`已添加 ${added.length} 张待超清原图`);
-  }, []);
-
-  const handleLoadUpscaleSample = useCallback(async () => {
-    setIsLoadingUpscaleSample(true);
-    try {
-      const sample = await urlToRawPhotoItem(
-        SAMPLE_STUDIO_ASSETS.portraitHalf.url,
-        SAMPLE_STUDIO_ASSETS.portraitHalf.name
-      );
-      const item: UpscaleQueueItem = {
-        id: createKadaId("up-sample"),
-        title: sample.name.replace(/\.[a-zA-Z0-9]+$/, ""),
-        sourceName: sample.name,
-        sourceUrl: sample.dataUrl,
-        width: sample.width,
-        height: sample.height,
-      };
-      setUpscaleItems((prev) => [
-        item,
-        ...prev.filter((p) => p.sourceName !== item.sourceName),
-      ]);
-      setActiveUpscaleId(item.id);
-      toast.success("已载入测试原图");
-    } catch {
-      toast.error("载入测试原图失败");
-    } finally {
-      setIsLoadingUpscaleSample(false);
-    }
   }, []);
 
   const mergeUpscaleQueueItems = useCallback((mapped: UpscaleQueueItem[]) => {
@@ -952,28 +920,6 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       toast.success(`已载入宫格原图：${raw.name}`);
     } catch {
       toast.error("读取宫格原图失败");
-    }
-  }, []);
-
-  const handleLoadNineGridSample = useCallback(async () => {
-    try {
-      const sample = await urlToRawPhotoItem(
-        SAMPLE_STUDIO_ASSETS.nineGridSample.url,
-        SAMPLE_STUDIO_ASSETS.nineGridSample.name
-      );
-      detectSeqRef.current += 1;
-      setDetection(null);
-      setSlices([]);
-      setSlicedSignature("");
-      setSelectedSliceIds([]);
-      setSelectedDivider(null);
-      setGridOriginMeta(null);
-      setGridSourceUrl(sample.dataUrl);
-      setGridSourceName(sample.name);
-      setLayoutChoice("auto");
-      toast.success("已载入九宫格分镜测试图并自动检测 3×3 分割线");
-    } catch {
-      toast.error("载入九宫格测试图失败");
     }
   }, []);
 
@@ -1641,16 +1587,6 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                   >
                     从成片中选择{deliverables.length > 0 ? ` (${deliverables.length})` : ""}
                   </DccButton>
-                  <DccButton
-                    size="xs"
-                    variant="secondary"
-                    loading={isLoadingUpscaleSample}
-                    icon={<ScanLine className="h-3 w-3 text-[#C89352]" />}
-                    className="w-full"
-                    onClick={handleLoadUpscaleSample}
-                  >
-                    载入测试原图
-                  </DccButton>
                 </div>
 
                 {resolvedUpscaleItems.length > 0 && (
@@ -1762,17 +1698,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                     hint="或从成片墙右键 / 点击「送超清重绘」自动接力"
                     onFiles={handleAddUpscaleFiles}
                   />
-                  <div className="flex justify-center gap-2">
-                    <DccButton
-                      size="md"
-                      variant="accent"
-                      loading={isLoadingUpscaleSample}
-                      icon={<ScanLine className="h-3.5 w-3.5" />}
-                      onClick={handleLoadUpscaleSample}
-                    >
-                      载入测试原图
-                    </DccButton>
-                    {deliverables.length > 0 && (
+                  {deliverables.length > 0 && (
+                    <div className="flex justify-center">
                       <DccButton
                         size="md"
                         variant="secondary"
@@ -1781,8 +1708,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                       >
                         从成片中选择 ({deliverables.length})
                       </DccButton>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (
@@ -2117,15 +2044,6 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                   >
                     从成片中选择{deliverables.length > 0 ? ` (${deliverables.length})` : ""}
                   </DccButton>
-                  <DccButton
-                    size="xs"
-                    variant="secondary"
-                    icon={<Grid3X3 className="h-3 w-3 text-[#C89352]" />}
-                    className="w-full"
-                    onClick={() => void handleLoadNineGridSample()}
-                  >
-                    载入九宫格测试图
-                  </DccButton>
                 </div>
 
                 {gridSourceUrl && detection && (
@@ -2248,16 +2166,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                       if (files[0]) void handleLoadGridFile(files[0]);
                     }}
                   />
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <DccButton
-                      size="md"
-                      variant="accent"
-                      icon={<Grid3X3 className="h-3.5 w-3.5" />}
-                      onClick={() => void handleLoadNineGridSample()}
-                    >
-                      载入九宫格测试图（自动识别 3×3）
-                    </DccButton>
-                    {deliverables.length > 0 && (
+                  {deliverables.length > 0 && (
+                    <div className="flex justify-center">
                       <DccButton
                         size="md"
                         variant="secondary"
@@ -2266,8 +2176,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                       >
                         从成片中选择 ({deliverables.length})
                       </DccButton>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (

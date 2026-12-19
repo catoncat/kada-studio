@@ -21,7 +21,6 @@ import {
   Download,
   Eye,
   Flag,
-  FolderOpen,
   FolderOutput,
   Grid2x2,
   Layers,
@@ -212,8 +211,6 @@ export function StudioReviewStage(
     sendToGridCrop,
     assignRawToIdentity,
     rawPool,
-    isLoadingSampleOrder,
-    loadSampleStudioOrder,
     directoryPickerSupported,
     outputDirHandle,
     outputDirPermission,
@@ -2108,25 +2105,6 @@ export function StudioReviewStage(
                     "导入客片开始生图，或直接拖入已有照片进入画布精修"}
                 </div>
               </div>
-
-              {rawPool.length === 0 && (
-                <div className="flex items-center justify-center gap-2">
-                  <DccButton
-                    variant="accent"
-                    size="sm"
-                    loading={isLoadingSampleOrder}
-                    onClick={async () => {
-                      const res = await loadSampleStudioOrder();
-                      toast.success(
-                        `已载入演示客单（${res.rawPool.length} 张客片 + 三视图档案）`
-                      );
-                    }}
-                    icon={<FolderOpen className="h-3.5 w-3.5" />}
-                  >
-                    载入演示客单
-                  </DccButton>
-                </div>
-              )}
 
               <EmptyDropZone
                 compact

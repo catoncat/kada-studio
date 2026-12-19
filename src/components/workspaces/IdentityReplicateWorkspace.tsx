@@ -14,13 +14,11 @@ import React, {
 import {
   Check,
   Database,
-  FolderDown,
   FolderUp,
   Images,
   Layers,
   Play,
   Plus,
-  ScanFace,
   Trash2,
   Upload,
   User,
@@ -179,8 +177,6 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
     assignRawToIdentity,
     rawPool,
     deliverables,
-    loadSampleStudioOrder,
-    isLoadingSampleOrder,
     settings,
     enqueueGenerationBatch,
     jobs,
@@ -495,23 +491,6 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
     [targetSamples, setStageSourceMode]
   );
 
-  const handleLoadDemoArchive = useCallback(async () => {
-    try {
-      await loadSampleStudioOrder();
-      if (targetSamples.length === 0) {
-        await appendBuiltinSamples(CURATED_COMMERCIAL_SAMPLES.slice(0, 3), true);
-      }
-      setPickerSlot(null);
-      toast.success("已载入演示客户三视图档案");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "载入演示档案失败");
-    }
-  }, [appendBuiltinSamples, loadSampleStudioOrder, targetSamples.length]);
-
-  const handleLoadDefaultTestSamples = useCallback(async () => {
-    await appendBuiltinSamples(CURATED_COMMERCIAL_SAMPLES.slice(0, 3), false);
-  }, [appendBuiltinSamples]);
-
   const handleSampleFileInputChange = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const files = Array.from(e.target.files ?? []);
@@ -779,20 +758,6 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
           <PanelSection
             title="客户三视图身份卡"
             badge={`${filledSlotCount}/3`}
-            rightAction={
-              filledSlotCount < 3 ? (
-                <button
-                  type="button"
-                  disabled={isLoadingSampleOrder}
-                  onClick={() => void handleLoadDemoArchive()}
-                  title="自动填充演示客户正脸、全身、侧脸三视图及测试样片"
-                  className="h-[20px] px-1.5 rounded-[2px] border border-[#343439] bg-[#242428] text-[10px] text-[#DCDCE0] hover:border-[#C89352] hover:text-[#FFFFFF] disabled:opacity-45 transition-colors inline-flex items-center gap-1"
-                >
-                  <ScanFace className="h-2.5 w-2.5 text-[#C89352]" />
-                  <span>{isLoadingSampleOrder ? "载入中" : "载入演示档案"}</span>
-                </button>
-              ) : null
-            }
           >
             <input
               ref={slotFileInputRef}
@@ -937,7 +902,7 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
 
                 {rawPool.length === 0 ? (
                   <div className="py-2 text-center text-[10px] text-[#7E7E86]">
-                    客片池暂无照片，可点击右上角「载入演示档案」或直接拖图进上方卡槽
+                    客片池暂无照片，可直接在上方卡槽上传或拖入照片
                   </div>
                 ) : (
                   <div className="grid grid-cols-4 gap-1 max-h-[120px] overflow-y-auto">
@@ -1032,26 +997,11 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
                 </DccButton>
               </div>
               <div className="flex items-center gap-1">
-                {targetSamples.length === 0 && (
-                  <DccButton
-                    variant="secondary"
-                    size="xs"
-                    icon={<FolderDown className="h-3 w-3 text-[#C89352]" />}
-                    onClick={() => void handleLoadDefaultTestSamples()}
-                    disabled={targetSamples.length >= MAX_TARGET_SAMPLES}
-                    title="载入内置暖阳电影感与商业代表样片"
-                    className="flex-1 min-w-0"
-                  >
-                    载入测试样片
-                  </DccButton>
-                )}
                 <button
                   type="button"
                   onClick={() => setShowCommercialLibrary((v) => !v)}
-                  title="从内置商业样片库挑选单张测试"
-                  className={`h-[22px] px-2 rounded-[2px] border text-[10px] inline-flex items-center justify-center gap-1 transition-colors ${
-                    targetSamples.length > 0 ? "flex-1" : "shrink-0"
-                  } ${
+                  title="从内置商业样片库挑选单张"
+                  className={`h-[22px] px-2 rounded-[2px] border text-[10px] inline-flex items-center justify-center gap-1 transition-colors flex-1 ${
                     showCommercialLibrary
                       ? "border-[#C89352] bg-[#2A2A2F] text-[#C89352]"
                       : "border-[#343439] bg-[#242428] text-[#B4B4BC] hover:text-[#E4E4E8]"

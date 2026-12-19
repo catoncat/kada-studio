@@ -122,7 +122,7 @@ function LayoutRawPickerModalContent({
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           {rawPool.length === 0 ? (
             <div className="py-12 text-center text-[11px] text-[#7E7E86]">
-              当前客单原图池为空，请先在右栏直接上传照片，或点击顶栏「载入演示客单」。
+              当前客单原图池为空，请先在右栏直接上传照片，或在主题成片选文件夹导入。
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">

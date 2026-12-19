@@ -15,7 +15,6 @@ import {
   Layers,
   Palette,
   RotateCcw,
-  SlidersHorizontal,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -217,7 +216,6 @@ export function LosslessColorWorkspace(): React.JSX.Element {
   const [isGridRendering, setIsGridRendering] = useState(false);
   const [isCommitting, setIsCommitting] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [isLoadingSample, setIsLoadingSample] = useState(false);
 
   const refInputRef = useRef<HTMLInputElement>(null);
   const standaloneMoreInputRef = useRef<HTMLInputElement>(null);
@@ -548,50 +546,6 @@ export function LosslessColorWorkspace(): React.JSX.Element {
       toast.success("已载入暖阳电影感测试色标");
     } catch {
       toast.error("加载测试色标失败");
-    }
-  }, []);
-
-  const handleLoadTestSamples = useCallback(async () => {
-    setIsLoadingSample(true);
-    try {
-      const [princessItem, hanfuItem, boyItem, childItem, refItem] =
-        await Promise.all([
-          urlToRawPhotoItem(
-            SAMPLE_STUDIO_ASSETS.girlPrincess.url,
-            SAMPLE_STUDIO_ASSETS.girlPrincess.name
-          ),
-          urlToRawPhotoItem(
-            SAMPLE_STUDIO_ASSETS.girlHanfu.url,
-            SAMPLE_STUDIO_ASSETS.girlHanfu.name
-          ),
-          urlToRawPhotoItem(
-            SAMPLE_STUDIO_ASSETS.boyGuofeng.url,
-            SAMPLE_STUDIO_ASSETS.boyGuofeng.name
-          ),
-          urlToRawPhotoItem(
-            SAMPLE_STUDIO_ASSETS.childSeated.url,
-            SAMPLE_STUDIO_ASSETS.childSeated.name
-          ),
-          urlToRawPhotoItem(
-            SAMPLE_STUDIO_ASSETS.warmCinemaSample.url,
-            SAMPLE_STUDIO_ASSETS.warmCinemaSample.name
-          ),
-        ]);
-      const sampleItems = [princessItem, hanfuItem, boyItem, childItem];
-      const sampleNames = new Set(sampleItems.map((item) => item.name));
-      setQueueSource("standalone");
-      setStandaloneItems((prev) => {
-        const filtered = prev.filter((p) => !sampleNames.has(p.name));
-        return [...sampleItems, ...filtered].slice(0, MAX_STANDALONE_ITEMS);
-      });
-      setActiveStandaloneId(princessItem.id);
-      setReferenceUrl(refItem.dataUrl);
-      setReferenceName(refItem.name);
-      toast.success("已载入 4 张儿童摄影测试客片与暖阳电影感色标");
-    } catch {
-      toast.error("载入测试样张失败");
-    } finally {
-      setIsLoadingSample(false);
     }
   }, []);
 
@@ -986,16 +940,6 @@ export function LosslessColorWorkspace(): React.JSX.Element {
           <PanelSection
             title="色标参考图"
             badge={referenceLab ? "Lab 已采样" : "未设定"}
-            rightAction={
-              <button
-                type="button"
-                onClick={handleLoadWarmSampleRef}
-                className="text-[10px] text-[#C89352] hover:text-[#D4A162] transition-colors"
-                title={`载入 ${SAMPLE_STUDIO_ASSETS.warmCinemaSample.url}`}
-              >
-                暖阳测试色标
-              </button>
-            }
           >
             <input
               ref={refInputRef}
@@ -1070,15 +1014,6 @@ export function LosslessColorWorkspace(): React.JSX.Element {
               <DccButton
                 size="xs"
                 variant="secondary"
-                icon={<Droplets className="h-3 w-3 text-[#C89352]" />}
-                onClick={handleLoadWarmSampleRef}
-              >
-                载入暖阳样片
-              </DccButton>
-              <DccButton
-                size="xs"
-                variant="secondary"
-                className="col-span-2"
                 disabled={deliverables.length === 0}
                 icon={<Images className="h-3 w-3 text-[#C89352]" />}
                 onClick={() => setRefPickerOpen(true)}
@@ -1087,16 +1022,14 @@ export function LosslessColorWorkspace(): React.JSX.Element {
               </DccButton>
             </div>
 
-            {queueSource === "deliverables" && !referenceUrl && (
-              <DccButton
-                size="xs"
-                variant="accent"
-                icon={<Droplets className="h-3 w-3" />}
-                className="w-full"
+            {!referenceUrl && (
+              <button
+                type="button"
                 onClick={handleLoadWarmSampleRef}
+                className="text-[10px] text-[#7E7E86] hover:text-[#C8C8D0] transition-colors"
               >
-                选用暖阳电影感色标
-              </DccButton>
+                使用内置暖阳参考色标
+              </button>
             )}
 
             {deliverables.length > 0 && (
@@ -1221,42 +1154,20 @@ export function LosslessColorWorkspace(): React.JSX.Element {
             />
 
             {queueSource === "standalone" && (
-              <div className="space-y-1.5">
-                <EmptyDropZone
-                  compact
-                  title="拖入 1~50 张照片批量统色"
-                  subtitle="支持拖入文件夹或本地多选"
-                  icon={<ImagePlus className="h-3.5 w-3.5" />}
-                  onFiles={handleAddStandaloneFiles}
-                />
-                <DccButton
-                  size="xs"
-                  variant="secondary"
-                  loading={isLoadingSample}
-                  icon={<SlidersHorizontal className="h-3 w-3 text-[#C89352]" />}
-                  className="w-full"
-                  onClick={handleLoadTestSamples}
-                >
-                  载入测试样张（3 张客片 + 暖阳色标）
-                </DccButton>
-              </div>
+              <EmptyDropZone
+                compact
+                title="拖入 1~50 张照片批量统色"
+                subtitle="支持拖入文件夹或本地多选"
+                icon={<ImagePlus className="h-3.5 w-3.5" />}
+                onFiles={handleAddStandaloneFiles}
+              />
             )}
 
             {queueSource === "deliverables" && queueEntries.length === 0 && (
-              <div className="space-y-2 rounded-[2px] border border-[#262629] bg-[#111113] p-2.5 text-center">
+              <div className="rounded-[2px] border border-[#262629] bg-[#111113] p-2.5 text-center">
                 <p className="text-[11px] text-[#8E8E96]">
-                  当前暂无已生成成片。可先去生成成片，或直接载入测试样张体验实时统色。
+                  当前暂无已生成成片，可先切换「独立快修队列」拖入本地照片。
                 </p>
-                <DccButton
-                  size="xs"
-                  variant="accent"
-                  loading={isLoadingSample}
-                  icon={<SlidersHorizontal className="h-3 w-3" />}
-                  className="w-full"
-                  onClick={handleLoadTestSamples}
-                >
-                  载入测试样张
-                </DccButton>
               </div>
             )}
 
@@ -1403,24 +1314,13 @@ export function LosslessColorWorkspace(): React.JSX.Element {
         <div className="relative flex-1 overflow-hidden">
           {queueEntries.length === 0 ? (
             <div className="flex h-full w-full items-center justify-center p-6">
-              <div className="w-full max-w-[440px] space-y-3">
+              <div className="w-full max-w-[440px]">
                 <EmptyDropZone
                   title="拖入待统色照片或文件夹（支持 1~50 张）"
                   subtitle="CIE Lab / YCbCr 本地 12ms 像素级统色，人物肤色与白纱不偏色"
                   hint="也可切换左侧「成片队列」直接对生成成片进行无损统色"
                   onFiles={handleAddStandaloneFiles}
                 />
-                <div className="flex justify-center">
-                  <DccButton
-                    size="md"
-                    variant="accent"
-                    loading={isLoadingSample}
-                    icon={<SlidersHorizontal className="h-3.5 w-3.5" />}
-                    onClick={handleLoadTestSamples}
-                  >
-                    载入测试样张（1 秒体验实时无损调色）
-                  </DccButton>
-                </div>
               </div>
             </div>
           ) : viewMode === "compare" && activeEntry ? (

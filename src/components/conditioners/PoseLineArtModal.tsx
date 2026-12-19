@@ -599,11 +599,11 @@ export function PoseLineArtModal({
                     本地上传图片
                   </DccButton>
                   <DccButton
-                    variant="secondary"
+                    variant="ghost"
                     size="xs"
                     onClick={() => void handleLoadDemoSample()}
                   >
-                    载入演示图
+                    示例图
                   </DccButton>
                 </div>
 

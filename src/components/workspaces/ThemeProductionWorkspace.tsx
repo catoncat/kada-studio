@@ -41,7 +41,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  SAMPLE_STUDIO_RAW_LIST,
   THEME_INTENT_ITEMS,
   getActiveRevIndex,
   getActiveRevision,
@@ -296,20 +295,9 @@ function matchesPoseFilter(
   filter: PoseFilterValue
 ): boolean {
   if (filter === "all") return true;
-  const combined = `${theme.name} ${theme.category} ${theme.description} ${theme.variants
-    .map((v) => v.name)
-    .join(" ")}`;
-  if (filter === "standing") {
-    return (
-      theme.poseTag === "standing" ||
-      theme.variants.some((v) => v.poseTag === "standing") ||
-      /站姿|站立|立姿/.test(combined)
-    );
-  }
   return (
-    theme.poseTag === "sitting" ||
-    theme.variants.some((v) => v.poseTag === "sitting") ||
-    /坐姿|蹲姿/.test(combined)
+    theme.poseTag === filter ||
+    theme.variants.some((v) => v.poseTag === filter)
   );
 }
 
@@ -384,8 +372,6 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     enqueueGenerationBatch,
     previewGenerationTask,
     cancelBatchJobs,
-    isLoadingSampleOrder,
-    loadSampleStudioOrder,
   } = useKadaStore();
 
   const showingRawBatch = canvasViewMode === "grid" && jobs.some((job) =>
@@ -550,8 +536,42 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     return opts;
   }, [allCustomUnifiedThemes.length, intentMode, unifiedThemesForIntent]);
 
-  const supportsPoseFilter =
-    intentMode === "smart-blend" || intentMode === "one-click";
+  // Only show the pose filter bar when themes in view carry real poseTag metadata.
+  const hasRealPoseTags = useMemo(() => {
+    const baseSource =
+      selectedCategory === "门店自建"
+        ? allCustomUnifiedThemes
+        : unifiedThemesForIntent;
+    return baseSource.some((t) => {
+      if (selectedCategory === "门店自建" && !t.isCustom) return false;
+      if (selectedCategory !== "全部" && selectedCategory !== "门店自建" && (t.isCustom || t.category !== selectedCategory)) {
+        return false;
+      }
+      return (
+        t.poseTag === "standing" ||
+        t.poseTag === "sitting" ||
+        t.variants.some((v) => v.poseTag === "standing" || v.poseTag === "sitting")
+      );
+    });
+  }, [allCustomUnifiedThemes, selectedCategory, unifiedThemesForIntent]);
+
+  const poseFilterCounts = useMemo(() => {
+    if (!hasRealPoseTags) return { standing: 0, sitting: 0 };
+    const baseSource =
+      selectedCategory === "门店自建"
+        ? allCustomUnifiedThemes
+        : unifiedThemesForIntent;
+    const inCategory = baseSource.filter((t) => {
+      if (selectedCategory === "门店自建") return t.isCustom;
+      if (selectedCategory !== "全部") return !t.isCustom && t.category === selectedCategory;
+      return true;
+    });
+    const standing = inCategory.filter((t) => matchesPoseFilter(t, "standing")).length;
+    const sitting = inCategory.filter((t) => matchesPoseFilter(t, "sitting")).length;
+    return { standing, sitting };
+  }, [allCustomUnifiedThemes, hasRealPoseTags, selectedCategory, unifiedThemesForIntent]);
+
+  const supportsPoseFilter = hasRealPoseTags;
 
   // Filtered themes ("门店自建" displays all custom themes regardless of top intentMode)
   const filteredThemes = useMemo(() => {
@@ -1429,7 +1449,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
 
   const handleRunSelected = useCallback(async () => {
     if (selectedPhotosForRun.length === 0) {
-      toast.error("请先添加客片原图或载入演示客单");
+      toast.error("请先添加客片原图");
       return;
     }
     if (
@@ -1481,7 +1501,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
 
   const handleRunAllBatch = useCallback(async () => {
     if (rawPool.length === 0) {
-      toast.error("请先添加客片原图或载入演示客单");
+      toast.error("请先添加客片原图");
       return;
     }
     if (
@@ -2579,29 +2599,6 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
           >
             添加客片
           </DccButton>
-          {(() => {
-            const existingNames = new Set(rawPool.map((p) => p.name));
-            const missingSampleCount = SAMPLE_STUDIO_RAW_LIST.filter(
-              (s) => !existingNames.has(s.name)
-            ).length;
-            if (missingSampleCount === 0) return null;
-            return (
-              <DccButton
-                size="xs"
-                variant="ghost"
-                loading={isLoadingSampleOrder}
-                onClick={() => {
-                  void loadSampleStudioOrder().then((res) => {
-                    toast.success(`已载入儿童摄影测试客片 ${res.rawPool.length} 张`);
-                  });
-                }}
-              >
-                {rawPool.length === 0
-                  ? `测试客片 (${SAMPLE_STUDIO_RAW_LIST.length})`
-                  : `+测试图 (${missingSampleCount})`}
-              </DccButton>
-            );
-          })()}
         </div>
       </div>
 
@@ -3101,8 +3098,8 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                   }
                   options={[
                     { value: "all", label: "全部姿态" },
-                    { value: "standing", label: "站姿" },
-                    { value: "sitting", label: "坐姿" },
+                    { value: "standing", label: `站姿 (${poseFilterCounts.standing})` },
+                    { value: "sitting", label: `坐姿 (${poseFilterCounts.sitting})` },
                   ]}
                 />
               )}

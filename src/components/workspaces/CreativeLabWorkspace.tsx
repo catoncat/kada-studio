@@ -30,7 +30,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  SAMPLE_STUDIO_ASSETS,
   getActiveRevision,
   getDeliveryRevision,
 } from "@/types/kada";
@@ -73,7 +72,6 @@ import {
   fileToRawPhotoItem,
   formatAutoSaveFolderPath,
   formatAutoSaveSubdirLabel,
-  urlToRawPhotoItem,
 } from "@/lib/idb";
 import {
   useKadaStore,
@@ -215,7 +213,6 @@ export function CreativeLabWorkspace(): React.JSX.Element {
   // Batch & single ref reverse-prompt loading states
   const [analyzingAllRefs, setAnalyzingAllRefs] = useState<boolean>(false);
   const [analyzingRefId, setAnalyzingRefId] = useState<string | null>(null);
-  const [loadingSampleOrigs, setLoadingSampleOrigs] = useState<boolean>(false);
 
   // Text-to-image draw count (1 | 2 | 4)
   const [drawCount, setDrawCount] = useState<DrawCountOption>("2");
@@ -698,7 +695,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
   const handleImportFromRawPool = useCallback(() => {
     if (rawPool.length === 0) {
-      toast.info("全局客片池当前为空，可先载入测试原图或上传文件");
+      toast.info("全局客片池当前为空，可先选文件夹或上传原图");
       return;
     }
     const sourceItems =
@@ -731,81 +728,6 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     setStageSourceMode("preview");
     toast.success(`已从客片池调入 ${fresh.length} 张原片`);
   }, [rawPool, selectedRawIds, originals, setStageSourceMode]);
-
-  const handleLoadTestOriginals = useCallback(async () => {
-    setLoadingSampleOrigs(true);
-    try {
-      const [p1, p2, p3, p4] = await Promise.all([
-        urlToRawPhotoItem(
-          SAMPLE_STUDIO_ASSETS.girlPrincess.url,
-          SAMPLE_STUDIO_ASSETS.girlPrincess.name
-        ),
-        urlToRawPhotoItem(
-          SAMPLE_STUDIO_ASSETS.girlHanfu.url,
-          SAMPLE_STUDIO_ASSETS.girlHanfu.name
-        ),
-        urlToRawPhotoItem(
-          SAMPLE_STUDIO_ASSETS.boyGuofeng.url,
-          SAMPLE_STUDIO_ASSETS.boyGuofeng.name
-        ),
-        urlToRawPhotoItem(
-          SAMPLE_STUDIO_ASSETS.childSeated.url,
-          SAMPLE_STUDIO_ASSETS.childSeated.name
-        ),
-      ]);
-      const refSample =
-        creativeMode === "text-edit"
-          ? null
-          : await urlToRawPhotoItem(
-              SAMPLE_STUDIO_ASSETS.warmCinemaSample.url,
-              SAMPLE_STUDIO_ASSETS.warmCinemaSample.name
-            );
-      const loadedItems: CreativeOriginalItem[] = [p1, p2, p3, p4].map((p) => ({
-        id: createKadaId("c-orig"),
-        name: p.name,
-        dataUrl: p.dataUrl,
-        width: p.width,
-        height: p.height,
-        customPrompt: "",
-        expanded: false,
-      }));
-      const existingByName = new Map(
-        originalsRef.current.map((item) => [item.name, item])
-      );
-      const fresh = loadedItems.filter(
-        (item) => !existingByName.has(item.name)
-      );
-      const nextOriginals = [...originalsRef.current, ...fresh];
-      originalsRef.current = nextOriginals;
-      setOriginals(nextOriginals);
-      const firstTargetId =
-        existingByName.get(p1.name)?.id ??
-        fresh[0]?.id ??
-        nextOriginals[0]?.id ??
-        null;
-      if (firstTargetId) {
-        setSelectedOrigId(firstTargetId);
-      }
-      setStageSourceMode("preview");
-      if (creativeMode === "text-edit" || !refSample) {
-        toast.success("已载入 4 张儿童摄影测试原图，右侧输入文字指令即可改图");
-      } else {
-        const demoSlot: CreativeReferenceSlot = {
-          id: createKadaId("c-ref"),
-          name: refSample.name,
-          dataUrl: refSample.dataUrl,
-          kind: "image",
-          variantPrompt: "",
-        };
-        setRefSlots((prev) => (prev.length > 0 ? prev : [demoSlot]));
-        toast.success("已载入 4 张儿童摄影测试原图与 1 张暖阳参考样片");
-      }
-    } catch {
-      toast.error("载入测试素材失败");
-    } finally {
-      setLoadingSampleOrigs(false);
-    }
-  }, [creativeMode, setStageSourceMode]);
 
   // Handlers: Reference Slots (0..6)
   const handleAddReferenceFiles = useCallback(
@@ -1646,20 +1568,6 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                     </DccButton>
                   );
                 })()}
-                <DccButton
-                  variant="secondary"
-                  size="xs"
-                  className="col-span-2"
-                  loading={loadingSampleOrigs}
-                  onClick={() => void handleLoadTestOriginals()}
-                  title={
-                    creativeMode === "text-edit"
-                      ? "一键载入内置影楼实测底图用于文字改图"
-                      : "一键载入内置影楼实测原图与暖阳样片"
-                  }
-                >
-                  载入测试原图
-                </DccButton>
               </div>
 
               {originals.length === 0 ? (

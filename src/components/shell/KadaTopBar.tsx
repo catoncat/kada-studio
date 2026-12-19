@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-  FilePlus2, HelpCircle, History, ImagePlus, Loader2, MessageSquarePlus, Pencil, Settings, ShieldCheck,
+  FilePlus2, HelpCircle, History, MessageSquarePlus, Pencil, Settings, ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
@@ -43,8 +43,6 @@ export function KadaTopBar({
     setActiveWorkspace,
     rawPool,
     deliverables,
-    loadSampleStudioOrder,
-    isLoadingSampleOrder,
     setSettingsOpen,
     setGuideOpen,
   } = useKadaStore();
@@ -119,15 +117,6 @@ export function KadaTopBar({
     setConfirmNewOpen(false);
     await resetOrderSession();
     toast.success("已清空当前客单并新建空白客单");
-  };
-
-  const handleLoadSample = async () => {
-    try {
-      const res = await loadSampleStudioOrder();
-      toast.success(`已载入演示客单 (${res.rawPool.length} 张原图 + 三视图身份卡)`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "载入演示客单失败");
-    }
   };
 
   return (
@@ -262,22 +251,6 @@ export function KadaTopBar({
 
       {/* Right: status (readout + jobs) | account | help & preferences */}
       <div className="flex shrink-0 items-center gap-0.5">
-        {rawPool.length === 0 && (
-          <button
-            type="button"
-            disabled={isLoadingSampleOrder}
-            onClick={handleLoadSample}
-            title="一键载入 8 张儿童摄影棚拍客片与女童三视图身份卡"
-            className={TOOL_TEXT}
-          >
-            {isLoadingSampleOrder ? (
-              <Loader2 className={`${TOOL_ICON_SIZE} animate-spin text-[#C89352]`} />
-            ) : (
-              <ImagePlus className={TOOL_ICON_SIZE} />
-            )}
-            <span>载入演示客单</span>
-          </button>
-        )}
         {(rawPool.length > 0 || deliverables.length > 0) && (
           <span className="dcc-mono whitespace-nowrap px-1.5 text-[11px] text-[#8E8E96]">
             客片 {rawPool.length} · 成片 {deliverables.length}

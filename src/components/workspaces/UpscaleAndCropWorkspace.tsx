@@ -1,6 +1,7 @@
 "use client";
 
 import { JobRetryAction } from "@/components/canvas/JobRetryAction";
+import { AutoSaveFolderHint } from "@/components/shell/AutoSaveFolderHint";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
@@ -54,6 +55,8 @@ import {
   convertImageUrlToFormatBlob,
   createKadaId,
   fileToRawPhotoItem,
+  formatAutoSaveFolderPath,
+  formatAutoSaveSubdirLabel,
   loadToolOutputPrefs,
   readImageDimensions,
   resolveAutoSaveSubdirs,
@@ -190,6 +193,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     deliverables,
     jobs,
     outputDirHandle,
+    resolveSaveDirHandle,
     setActiveWorkspace,
     addRawPhotos,
     addDeliverablesBatch,
@@ -1354,21 +1358,25 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         gridSourceName
           .replace(/\.[a-zA-Z0-9]+$/, "")
           .replace(/[\\/:*?"<>|]+/g, "_") || "grid";
-      if (outputDirHandle) {
+      const targetDirHandle =
+        resolveSaveDirHandle(gridOriginMeta?.originRawId) ?? outputDirHandle;
+      if (targetDirHandle) {
         const subdirs = resolveAutoSaveSubdirs(
           settings.autoSaveSubfolderMode,
           orderName,
           "upscale-crop"
         );
         let savedCount = 0;
-        let lastFolder =
-          subdirs.length > 0
-            ? `${outputDirHandle.name}/${subdirs.join("/")}`
-            : outputDirHandle.name;
+        let lastFolder = formatAutoSaveFolderPath(
+          targetDirHandle.name,
+          settings.autoSaveSubfolderMode,
+          orderName,
+          "upscale-crop"
+        );
         for (let i = 0; i < selectedSlices.length; i++) {
           const s = selectedSlices[i];
           const res = await saveDataUrlToDirectory(
-            outputDirHandle,
+            targetDirHandle,
             s.dataUrl,
             `${baseName}_R${s.row}_C${s.col}`,
             cropFormat,
@@ -1386,10 +1394,10 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
           }
         }
         if (savedCount > 0) {
-          toast.success(`已将 ${savedCount} 张宫格切片写入「${lastFolder}」`);
+          toast.success(`已将 ${savedCount} 张宫格切片存入「${lastFolder}」`);
           return;
         }
-        toast.warning("输出目录写入未授权，改为打包下载 ZIP");
+        toast.warning("文件夹写入未授权，改为打包下载 ZIP");
       }
 
       const zip = new JSZip();
@@ -1418,6 +1426,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     gridSourceName,
     cropFormat,
     outputDirHandle,
+    resolveSaveDirHandle,
+    gridOriginMeta,
     settings.autoSaveSubfolderMode,
     orderName,
   ]);
@@ -2015,6 +2025,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
             </div>
 
             <div className="shrink-0 space-y-2 border-t border-[#0B0B0C] bg-[#151517] p-2.5">
+              <AutoSaveFolderHint workspace="upscale-crop" />
               <DccButton
                 size="md"
                 variant="accent"
@@ -2615,6 +2626,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
             </div>
 
             <div className="shrink-0 space-y-2 border-t border-[#0B0B0C] bg-[#151517] p-2.5">
+              <AutoSaveFolderHint workspace="upscale-crop" />
               <DccButton
                 size="md"
                 variant="accent"
@@ -2660,10 +2672,15 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
                     isSendingToPool
                   }
                   icon={<FolderDown className="h-3 w-3" />}
+                  title={
+                    outputDirHandle
+                      ? `直接存入「${formatAutoSaveFolderPath(outputDirHandle.name, settings.autoSaveSubfolderMode, orderName, "upscale-crop")}」`
+                      : "未选文件夹，将打包下载 ZIP"
+                  }
                   onClick={() => void handleExportSlicesZip()}
                 >
                   {outputDirHandle
-                    ? `写入目录 (${selectedSlices.length})`
+                    ? `存入「${formatAutoSaveSubdirLabel(settings.autoSaveSubfolderMode, orderName, "upscale-crop") || "目录"}」(${selectedSlices.length})`
                     : `下载 ZIP (${selectedSlices.length})`}
                 </DccButton>
               </div>

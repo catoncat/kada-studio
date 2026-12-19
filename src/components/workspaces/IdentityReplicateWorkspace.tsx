@@ -3,6 +3,7 @@
 import { PhotoJobBadge } from "@/components/canvas/GenerationBatchBoard";
 
 import { ImageOutputControls } from "@/components/ui/ImageOutputControls";
+import { AutoSaveFolderHint } from "@/components/shell/AutoSaveFolderHint";
 import React, {
   useCallback,
   useEffect,
@@ -1381,6 +1382,7 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
 
         {/* 底部固定主动作栏 */}
         <div className="shrink-0 border-t border-[#0B0B0C] bg-[#18181A] p-2.5 space-y-1.5">
+          <AutoSaveFolderHint workspace="replicate" />
           {activeReplicateJobs.length > 0 && (
             <div className="flex items-center justify-between text-[10px] text-[#C89352] dcc-mono">
               <span>队列运行中</span>

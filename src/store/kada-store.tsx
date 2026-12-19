@@ -72,6 +72,7 @@ import {
   queryDirectoryPermission,
   readImageDimensions,
   removeCustomThemeFromIdb,
+  formatAutoSaveFolderPath,
   resolveAutoSaveSubdirs,
   saveDataUrlToDirectory,
   saveDirHandle,
@@ -231,8 +232,19 @@ export interface KadaStoreContextValue {
   selectSingleRawPhoto: (id: string) => void;
   toggleSelectRawPhoto: (id: string, additive?: boolean) => void;
   addRawPhotos: (
-    filesOrItems: File[] | FileList | RawPhotoItem[]
+    filesOrItems: File[] | FileList | RawPhotoItem[],
+    options?: {
+      sourceDirHandle?: FileSystemDirectoryHandle;
+      skipFolderHint?: boolean;
+    }
   ) => Promise<RawPhotoItem[]>;
+  importPhotosFromFolder: (options?: {
+    addToRawPool?: boolean;
+  }) => Promise<{
+    handle: FileSystemDirectoryHandle;
+    items: RawPhotoItem[];
+    saveFolderLabel: string;
+  } | null>;
   removeRawPhoto: (id: string) => void;
   removeRawPhotos: (ids: string[]) => void;
   clearRawPhotos: () => void;
@@ -362,6 +374,7 @@ export interface KadaStoreContextValue {
   selectOutputDirectory: () => Promise<FileSystemDirectoryHandle | null>;
   requestOutputDirectoryPermission: () => Promise<boolean>;
   clearOutputDirectory: () => Promise<void>;
+  resolveSaveDirHandle: (originRawId?: string) => FileSystemDirectoryHandle | null;
   saveDeliverableCardsToDirectory: (
     cards: DeliverableCard[],
     explicitRevByCardId?: Record<string, number>
@@ -606,6 +619,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
   }, []);
 
   const watchedFileKeysRef = useRef<Set<string>>(new Set());
+  const rawSourceDirsRef = useRef<Map<string, FileSystemDirectoryHandle>>(new Map());
   const batchAbortControllersRef = useRef<Set<AbortController>>(new Set());
   const jobRetryTasksRef = useRef<Map<string, GenerationBatchTask>>(new Map());
   const pendingResumeTasksRef = useRef<GenerationBatchTask[]>([]);
@@ -1001,6 +1015,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       setPendingGridCropSource(null);
       setJobs([]);
       watchedFileKeysRef.current.clear();
+      rawSourceDirsRef.current.clear();
       await clearKadaSession(accountId).catch((err) => {
         console.warn("[kada-store] clearKadaSession failed:", err);
       });
@@ -1011,7 +1026,11 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
   // Raw Photo Pool Actions
   const addRawPhotos = useCallback(
     async (
-      filesOrItems: File[] | FileList | RawPhotoItem[]
+      filesOrItems: File[] | FileList | RawPhotoItem[],
+      options?: {
+        sourceDirHandle?: FileSystemDirectoryHandle;
+        skipFolderHint?: boolean;
+      }
     ): Promise<RawPhotoItem[]> => {
       if (
         (Array.isArray(filesOrItems) && filesOrItems.length === 0) ||
@@ -1042,6 +1061,11 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       }
 
       if (prepared.length > 0) {
+        if (options?.sourceDirHandle) {
+          for (const item of prepared) {
+            rawSourceDirsRef.current.set(item.id, options.sourceDirHandle);
+          }
+        }
         setRawPool((prev) => {
           const next = [...prev, ...prepared];
           rawPoolRef.current = next;
@@ -1058,6 +1082,9 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
   const removeRawPhotos = useCallback((ids: string[]) => {
     if (ids.length === 0) return;
     const removed = new Set(ids);
+    for (const id of removed) {
+      rawSourceDirsRef.current.delete(id);
+    }
     const next = rawPoolRef.current.filter((item) => !removed.has(item.id));
     rawPoolRef.current = next;
     setRawPool(next);
@@ -1076,6 +1103,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
   const clearRawPhotos = useCallback(() => {
     rawPoolRef.current = [];
+    rawSourceDirsRef.current.clear();
     setRawPool([]);
     setSelectedRawIds([]);
     void persistOrderSession();
@@ -1191,17 +1219,46 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
     []
   );
 
-  // Auto-write helper when outputDirHandle is mounted
+  const resolveSaveDirHandle = useCallback(
+    (originRawId?: string): FileSystemDirectoryHandle | null => {
+      if (originRawId) {
+        const originHandle = rawSourceDirsRef.current.get(originRawId);
+        if (originHandle) return originHandle;
+      }
+      return outputDirHandleRef.current;
+    },
+    []
+  );
+
+  const summarizeSavedFolders = useCallback(
+    (relativePaths: string[], fallback: string): string => {
+      const folders = Array.from(
+        new Set(
+          relativePaths
+            .map((p) => p.split("/").slice(0, -1).join("/"))
+            .filter(Boolean)
+        )
+      );
+      if (folders.length === 0) return fallback;
+      if (folders.length === 1) return `「${folders[0]}」`;
+      if (folders.length === 2) return `「${folders[0]}」与「${folders[1]}」`;
+      return `各自原图文件夹（共 ${folders.length} 处）`;
+    },
+    []
+  );
+
+  // Auto-write helper when origin folder or outputDirHandle is mounted
   const maybeAutoSaveToDisk = useCallback(
     async (params: {
       dataUrl: string;
       baseTitle: string;
       workspace: WorkspaceId;
+      originRawId?: string;
       stageLabel?: string;
       revNumber?: number;
       notifyOnPermissionFailure?: boolean;
     }): Promise<SaveToDirectoryResult | null> => {
-      const dirHandle = outputDirHandleRef.current;
+      const dirHandle = resolveSaveDirHandle(params.originRawId);
       const currentSettings = settingsRef.current;
       if (!dirHandle || !currentSettings.autoSaveToDisk || !params.dataUrl) {
         return null;
@@ -1248,19 +1305,21 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           lastFilename: res.savedFilename || filename,
           updatedAt: Date.now(),
         }));
-        if (outputDirPermissionRef.current !== "granted") {
+        if (dirHandle === outputDirHandleRef.current && outputDirPermissionRef.current !== "granted") {
           outputDirPermissionRef.current = "granted";
           setOutputDirPermission("granted");
         }
       } else if (res.reason === "permission") {
-        outputDirPermissionRef.current = "prompt";
-        setOutputDirPermission("prompt");
+        if (dirHandle === outputDirHandleRef.current) {
+          outputDirPermissionRef.current = "prompt";
+          setOutputDirPermission("prompt");
+        }
         if (params.notifyOnPermissionFailure) {
           const now = Date.now();
           if (now - lastAutoSavePermWarnAtRef.current > 15_000) {
             lastAutoSavePermWarnAtRef.current = now;
             toast.warning(
-              `本地输出目录「${dirHandle.name}」写入授权已过期，点击底栏「输出」重新授权即可恢复自动落盘`
+              `文件夹「${dirHandle.name}」写入授权已过期，点击底栏「待授权」即可恢复自动保存`
             );
           }
         }
@@ -1276,7 +1335,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
       return res;
     },
-    []
+    [resolveSaveDirHandle]
   );
 
   const resolveOriginFaceUrl = useCallback(
@@ -1378,6 +1437,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           dataUrl: latestRev.dataUrl,
           baseTitle: card.title,
           workspace: latestRev.recipe?.workspace || card.sourceWorkspace,
+          originRawId: card.originRawId,
           stageLabel: latestRev.label,
           revNumber: getActiveRevIndex(card) + 1,
           notifyOnPermissionFailure: !options?.onAutoSave,
@@ -1419,6 +1479,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
               dataUrl: latestRev.dataUrl,
               baseTitle: card.title,
               workspace: latestRev.recipe?.workspace || card.sourceWorkspace,
+              originRawId: card.originRawId,
               stageLabel: latestRev.label,
               revNumber: getActiveRevIndex(card) + 1,
               notifyOnPermissionFailure: false,
@@ -1426,16 +1487,22 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           );
         }
       }
-      if (savePromises.length > 0 && outputDirHandleRef.current && settingsRef.current.autoSaveToDisk) {
+      if (
+        savePromises.length > 0 &&
+        (outputDirHandleRef.current || rawSourceDirsRef.current.size > 0) &&
+        settingsRef.current.autoSaveToDisk
+      ) {
         void Promise.all(savePromises).then((results) => {
           const okResults = results.filter((r): r is SaveToDirectoryResult & { ok: true } => Boolean(r?.ok));
           const permFailed = results.some((r) => r && !r.ok && r.reason === "permission");
           if (okResults.length > 0) {
-            const samplePath = okResults[okResults.length - 1]?.relativePath || "";
-            const folder = samplePath.split("/").slice(0, -1).join("/") || outputDirHandleRef.current?.name || "输出目录";
-            toast.success(`已自动归类保存 ${okResults.length} 张至「${folder}」`);
+            const folderText = summarizeSavedFolders(
+              okResults.map((r) => r.relativePath || ""),
+              `「${outputDirHandleRef.current?.name || "输出目录"}」`
+            );
+            toast.success(`已自动保存 ${okResults.length} 张至${folderText}`);
           } else if (permFailed) {
-            toast.warning("本地输出目录写入未授权，点击底栏「输出」重新授权即可自动落盘");
+            toast.warning("文件夹写入未授权，点击底栏「待授权」即可恢复自动保存");
           }
         });
       }
@@ -1448,7 +1515,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
       return created;
     },
-    [buildDeliverableCard, commitDeliverables, maybeAutoSaveToDisk]
+    [buildDeliverableCard, commitDeliverables, maybeAutoSaveToDisk, summarizeSavedFolders]
   );
 
   const appendRevisionAndGetCard = useCallback(
@@ -1497,6 +1564,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           dataUrl: nextRev.dataUrl,
           baseTitle: updatedCard.title || "KADA_精修",
           workspace: nextRev.recipe?.workspace || updatedCard.sourceWorkspace,
+          originRawId: updatedCard.originRawId,
           stageLabel: nextRev.label,
           revNumber: latestIdx + 1,
           notifyOnPermissionFailure: !options?.onAutoSave,
@@ -1578,6 +1646,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           dataUrl: replacedRev.dataUrl,
           baseTitle: updatedCard.title || "KADA_精修",
           workspace: replacedRev.recipe?.workspace || updatedCard.sourceWorkspace,
+          originRawId: updatedCard.originRawId,
           stageLabel: replacedRev.label,
           revNumber: clampedIdx + 1,
           notifyOnPermissionFailure: true,
@@ -2069,20 +2138,91 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
   );
 
   // Directory Handles & Hot-Folder Watcher
+  const mountActiveOutputHandle = useCallback(
+    async (
+      handle: FileSystemDirectoryHandle,
+      options?: { clearOriginOverrides?: boolean }
+    ) => {
+      if (options?.clearOriginOverrides) {
+        rawSourceDirsRef.current.clear();
+      }
+      outputDirHandleRef.current = handle;
+      setOutputDirHandle(handle);
+      outputDirPermissionRef.current = "granted";
+      setOutputDirPermission("granted");
+      await saveDirHandle(accountId, "output", handle).catch((err) => {
+        console.warn("[kada-store] saveDirHandle(output) failed:", err);
+        toast.warning("文件夹已在当前会话挂载（浏览器限制了句柄持久化）");
+      });
+      updateSettings({ autoSaveToDisk: true });
+    },
+    [accountId, updateSettings]
+  );
+
   const selectOutputDirectory = useCallback(async () => {
     const handle = await pickDirectoryHandle("readwrite", "kada-output-dir");
     if (!handle) return null;
-    outputDirHandleRef.current = handle;
-    setOutputDirHandle(handle);
-    outputDirPermissionRef.current = "granted";
-    setOutputDirPermission("granted");
-    await saveDirHandle(accountId, "output", handle).catch((err) => {
-      console.warn("[kada-store] saveDirHandle(output) failed:", err);
-      toast.warning("输出目录已在当前会话挂载（浏览器限制了句柄持久化）");
-    });
-    updateSettings({ autoSaveToDisk: true });
+    await mountActiveOutputHandle(handle, { clearOriginOverrides: true });
     return handle;
-  }, [accountId, updateSettings]);
+  }, [mountActiveOutputHandle]);
+
+  const importPhotosFromFolder = useCallback(
+    async (options?: {
+      addToRawPool?: boolean;
+    }): Promise<{
+      handle: FileSystemDirectoryHandle;
+      items: RawPhotoItem[];
+      saveFolderLabel: string;
+    } | null> => {
+      const opEpoch = sessionEpochRef.current;
+      const handle = await pickDirectoryHandle("readwrite", "kada-source-dir");
+      if (!handle || sessionEpochRef.current !== opEpoch) return null;
+
+      await mountActiveOutputHandle(handle);
+      const files = await listImageFilesInDirectory(handle);
+      if (sessionEpochRef.current !== opEpoch) return null;
+
+      const saveFolderLabel = formatAutoSaveFolderPath(
+        handle.name,
+        settingsRef.current.autoSaveSubfolderMode,
+        orderNameRef.current,
+        activeWorkspace
+      );
+
+      let items: RawPhotoItem[] = [];
+      if (files.length > 0) {
+        const prepared = (
+          await Promise.all(
+            files.map((file) => fileToRawPhotoItem(file).catch(() => null))
+          )
+        ).filter((x): x is RawPhotoItem => x !== null);
+        if (sessionEpochRef.current !== opEpoch) return null;
+        for (const item of prepared) {
+          rawSourceDirsRef.current.set(item.id, handle);
+        }
+        items = prepared;
+        if (options?.addToRawPool !== false && prepared.length > 0) {
+          await addRawPhotos(prepared, {
+            sourceDirHandle: handle,
+            skipFolderHint: true,
+          });
+        }
+      }
+
+      if (items.length > 0) {
+        toast.success(
+          `已导入 ${items.length} 张原图，成片将自动存入「${saveFolderLabel}」`
+        );
+      } else {
+        toast.info(
+          `已关联「${handle.name}」（未发现 JPG/PNG/WebP），成片将自动存入「${saveFolderLabel}」`
+        );
+      }
+
+      return { handle, items, saveFolderLabel };
+    },
+    [activeWorkspace, addRawPhotos, mountActiveOutputHandle]
+  );
 
   const requestOutputDirectoryPermission = useCallback(async (): Promise<boolean> => {
     const handle = outputDirHandleRef.current;
@@ -2096,6 +2236,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
 
   const clearOutputDirectory = useCallback(async () => {
     outputDirHandleRef.current = null;
+    rawSourceDirsRef.current.clear();
     setOutputDirHandle(null);
     const nextState: OutputDirPermissionState = isDirectoryPickerSupported()
       ? "unmounted"
@@ -2115,36 +2256,54 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
         return { saved: 0, total: 0, folderLabel: "" };
       }
 
-      let dirHandle = outputDirHandleRef.current;
-      if (!dirHandle) {
+      const hasAnyMountedDir =
+        Boolean(outputDirHandleRef.current) ||
+        cards.some((card) => Boolean(resolveSaveDirHandle(card.originRawId)));
+      let fallbackDirHandle = outputDirHandleRef.current;
+      if (!hasAnyMountedDir) {
         if (!isDirectoryPickerSupported()) {
           toast.warning(
             "当前浏览器不支持直接写入本机文件夹，请使用「下载」或「打包下载」"
           );
           return { saved: 0, total: cards.length, folderLabel: "" };
         }
-        dirHandle = await selectOutputDirectory();
-        if (!dirHandle) {
+        fallbackDirHandle = await selectOutputDirectory();
+        if (!fallbackDirHandle) {
           return { saved: 0, total: cards.length, folderLabel: "" };
         }
       }
 
-      const permitted = await verifyDirectoryPermission(dirHandle, true);
-      if (!permitted) {
-        outputDirPermissionRef.current = "prompt";
-        setOutputDirPermission("prompt");
-        toast.warning(`未获得本地目录「${dirHandle.name}」的写入授权`);
-        return { saved: 0, total: cards.length, folderLabel: dirHandle.name };
-      }
-      outputDirPermissionRef.current = "granted";
-      setOutputDirPermission("granted");
+      const permissionByHandle = new Map<FileSystemDirectoryHandle, boolean>();
+      const checkHandlePermission = async (handle: FileSystemDirectoryHandle) => {
+        const cached = permissionByHandle.get(handle);
+        if (typeof cached === "boolean") return cached;
+        const permitted = await verifyDirectoryPermission(handle, true);
+        permissionByHandle.set(handle, permitted);
+        if (handle === outputDirHandleRef.current) {
+          const nextState: OutputDirPermissionState = permitted ? "granted" : "prompt";
+          outputDirPermissionRef.current = nextState;
+          setOutputDirPermission(nextState);
+        }
+        return permitted;
+      };
 
       const currentSettings = settingsRef.current;
       let saved = 0;
-      let lastDir = dirHandle.name;
+      const savedPaths: string[] = [];
+      let lastDir = fallbackDirHandle?.name || "输出目录";
       let lastFilename = "";
+      let deniedHandleName = "";
 
       for (const card of cards) {
+        const dirHandle = resolveSaveDirHandle(card.originRawId) ?? fallbackDirHandle;
+        if (!dirHandle) continue;
+
+        const permitted = await checkHandlePermission(dirHandle);
+        if (!permitted) {
+          deniedHandleName = dirHandle.name;
+          continue;
+        }
+
         const revIdx =
           explicitRevByCardId && typeof explicitRevByCardId[card.id] === "number"
             ? Math.max(0, Math.min(card.revisions.length - 1, explicitRevByCardId[card.id]))
@@ -2182,10 +2341,12 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           saved += 1;
           lastDir = subdirs.length > 0 ? `${dirHandle.name}/${subdirs.join("/")}` : dirHandle.name;
           lastFilename = res.savedFilename || filename;
+          savedPaths.push(res.relativePath || `${lastDir}/${lastFilename}`);
         }
       }
 
       if (saved > 0) {
+        const folderText = summarizeSavedFolders(savedPaths, `「${lastDir}」`);
         setLastAutoSaveInfo((prev) => ({
           savedCount: (prev?.savedCount ?? 0) + saved,
           failedCount: prev?.failedCount ?? 0,
@@ -2193,28 +2354,31 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
           lastFilename,
           updatedAt: Date.now(),
         }));
-        toast.success(`已归类写入 ${saved}/${cards.length} 张至「${lastDir}」`);
+        toast.success(`已保存 ${saved}/${cards.length} 张至${folderText}`);
+      } else if (deniedHandleName) {
+        toast.warning(`未获得文件夹「${deniedHandleName}」的写入授权`);
       } else {
         toast.error("写入本机目录失败，请检查目录是否仍存在或磁盘空间是否充足");
       }
 
       return { saved, total: cards.length, folderLabel: lastDir };
     },
-    [selectOutputDirectory]
+    [resolveSaveDirHandle, selectOutputDirectory, summarizeSavedFolders]
   );
 
   const selectWatchDirectory = useCallback(async () => {
-    const handle = await pickDirectoryHandle("read", "kada-watch-dir");
+    const handle = await pickDirectoryHandle("readwrite", "kada-watch-dir");
     if (!handle) return null;
     setWatchDirHandle(handle);
     watchedFileKeysRef.current.clear();
     await saveDirHandle(accountId, "watch", handle).catch((err) => {
       console.warn("[kada-store] saveDirHandle(watch) failed:", err);
-      toast.warning("热文件夹已在当前会话挂载（浏览器限制了句柄持久化）");
+      toast.warning("监听目录已在当前会话挂载（浏览器限制了句柄持久化）");
     });
+    await mountActiveOutputHandle(handle);
     setWatchFolderActive(true);
     return handle;
-  }, [accountId]);
+  }, [accountId, mountActiveOutputHandle]);
 
   const clearWatchDirectory = useCallback(async () => {
     setWatchFolderActive(false);
@@ -2250,7 +2414,10 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
         ).filter((x): x is RawPhotoItem => x !== null);
         if (disposed || sessionEpochRef.current !== scanEpoch) return;
         if (prepared.length > 0) {
-          await addRawPhotos(prepared);
+          await addRawPhotos(prepared, {
+            sourceDirHandle: watchDirHandle,
+            skipFolderHint: true,
+          });
         }
       }
     };
@@ -2692,7 +2859,11 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
             : `已完成 ${producedCards.length} 张成片`;
         notifyGenerationComplete(accountId, summary);
 
-        if (batchAutoSaves.length > 0 && outputDirHandleRef.current && settingsRef.current.autoSaveToDisk) {
+        if (
+          batchAutoSaves.length > 0 &&
+          (outputDirHandleRef.current || rawSourceDirsRef.current.size > 0) &&
+          settingsRef.current.autoSaveToDisk
+        ) {
           const settled = await Promise.all(
             batchAutoSaves.map(async (item) => ({
               card: item.card,
@@ -2705,18 +2876,17 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
             .map((s) => s.card);
 
           if (okItems.length > 0) {
-            const samplePath = okItems[okItems.length - 1]?.result?.relativePath || "";
-            const folder =
-              samplePath.split("/").slice(0, -1).join("/") ||
-              outputDirHandleRef.current?.name ||
-              "输出目录";
-            toast.success(`已自动归类保存 ${okItems.length} 张至「${folder}」`);
+            const folderText = summarizeSavedFolders(
+              okItems.map((s) => s.result?.relativePath || ""),
+              `「${outputDirHandleRef.current?.name || "输出目录"}」`
+            );
+            toast.success(`已自动保存 ${okItems.length} 张至${folderText}`);
           } else if (permFailedCards.length > 0) {
             toast.warning(
-              `已生成 ${permFailedCards.length} 张成片，但本地目录写入未授权（已保留在成片墙）`,
+              `已生成 ${permFailedCards.length} 张成片，但文件夹写入未授权（已保留在成片墙）`,
               {
                 action: {
-                  label: "授权并写入",
+                  label: "授权并保存",
                   onClick: () => {
                     void saveDeliverableCardsToDirectory(permFailedCards);
                   },
@@ -2724,6 +2894,23 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
               }
             );
           }
+        } else if (
+          isDirectoryPickerSupported() &&
+          !outputDirHandleRef.current &&
+          rawSourceDirsRef.current.size === 0
+        ) {
+          toast.info(
+            `已生成 ${producedCards.length} 张成片（尚未选文件夹，暂存画布中）`,
+            {
+              id: "kada-save-after-gen",
+              action: {
+                label: "选目录存特效",
+                onClick: () => {
+                  void saveDeliverableCardsToDirectory(producedCards);
+                },
+              },
+            }
+          );
         }
       }
 
@@ -2754,6 +2941,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       releaseWorkerSlot,
       requestOutputDirectoryPermission,
       saveDeliverableCardsToDirectory,
+      summarizeSavedFolders,
       persistOrderSession,
     ]
   );
@@ -3020,6 +3208,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       selectSingleRawPhoto,
       toggleSelectRawPhoto,
       addRawPhotos,
+      importPhotosFromFolder,
       removeRawPhoto,
       removeRawPhotos,
       clearRawPhotos,
@@ -3093,6 +3282,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       selectOutputDirectory,
       requestOutputDirectoryPermission,
       clearOutputDirectory,
+      resolveSaveDirHandle,
       saveDeliverableCardsToDirectory,
       selectWatchDirectory,
       clearWatchDirectory,
@@ -3135,6 +3325,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       selectSingleRawPhoto,
       toggleSelectRawPhoto,
       addRawPhotos,
+      importPhotosFromFolder,
       removeRawPhoto,
       removeRawPhotos,
       clearRawPhotos,
@@ -3198,6 +3389,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
       selectOutputDirectory,
       requestOutputDirectoryPermission,
       clearOutputDirectory,
+      resolveSaveDirHandle,
       saveDeliverableCardsToDirectory,
       selectWatchDirectory,
       clearWatchDirectory,

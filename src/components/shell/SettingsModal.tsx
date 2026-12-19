@@ -19,7 +19,11 @@ import {
   type CanvasBgMode,
   type OutputFormatOption,
 } from "@/types/kada";
-import { getStorageUsageEstimate, resolveAutoSaveSubdirs } from "@/lib/idb";
+import {
+  formatAutoSaveFolderPath,
+  formatAutoSaveSubdirLabel,
+  getStorageUsageEstimate,
+} from "@/lib/idb";
 import { useModifierLabels } from "@/lib/multi-select";
 import {
   DccButton,
@@ -78,6 +82,9 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
     quotaBytes: number;
   } | null>(null);
   const [confirmClearSession, setConfirmClearSession] = useState(false);
+  const [showMoreModes, setShowMoreModes] = useState(
+    () => settings.autoSaveSubfolderMode !== "fx"
+  );
 
   const refreshStorageEstimate = useCallback(async () => {
     const est = await getStorageUsageEstimate();
@@ -110,7 +117,13 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
     try {
       const handle = await selectOutputDirectory();
       if (handle) {
-        toast.success(`已挂载本地输出目录: ${handle.name}，后续生图将自动归类落盘`);
+        const target = formatAutoSaveFolderPath(
+          handle.name,
+          settings.autoSaveSubfolderMode,
+          orderName,
+          activeWorkspace
+        );
+        toast.success(`已设置自动保存：成片将存入「${target}」`);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "选择输出目录失败");
@@ -120,31 +133,41 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
   const handleRestoreOutputPermission = async () => {
     const granted = await requestOutputDirectoryPermission();
     if (granted) {
-      toast.success(`已恢复写入授权: ${outputDirHandle?.name || "本地输出目录"}`);
+      toast.success(`已恢复写入授权: ${outputDirHandle?.name || "所选文件夹"}`);
     } else {
-      toast.warning("未获得写入授权，请重新选择目录或检查系统目录权限");
+      toast.warning("未获得写入授权，请重新选择文件夹或检查系统权限");
     }
   };
 
-  const previewSubdirs = resolveAutoSaveSubdirs(
+  const subdirLabel = formatAutoSaveSubdirLabel(
     settings.autoSaveSubfolderMode,
     orderName,
     activeWorkspace
   );
   const previewPath = [
-    outputDirHandle?.name || "本机输出目录",
-    ...previewSubdirs,
+    outputDirHandle?.name || "原图文件夹",
+    ...(subdirLabel ? subdirLabel.split("/") : []),
     `客片名_v1_AI初片.${settings.outputFormat}`,
   ].join(" / ");
   const needsOutputReauth =
     Boolean(outputDirHandle) &&
     (outputDirPermission === "prompt" || outputDirPermission === "denied");
+  const isWatchLinked =
+    Boolean(watchDirHandle) &&
+    Boolean(outputDirHandle) &&
+    watchDirHandle?.name === outputDirHandle?.name;
 
   const handlePickWatchDir = async () => {
     try {
       const handle = await selectWatchDirectory();
       if (handle) {
-        toast.success(`已开启热文件夹监听: ${handle.name}`);
+        const target = formatAutoSaveFolderPath(
+          handle.name,
+          settings.autoSaveSubfolderMode,
+          orderName,
+          activeWorkspace
+        );
+        toast.success(`已监听「${handle.name}」：新增原图自动入池，成片自动存入「${target}」`);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "选择监听目录失败");
@@ -219,19 +242,19 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
             </div>
           </PanelSection>
 
-          {/* 3. 本地工作区与自动监听 */}
-          <PanelSection title="本地工作区与自动监听" defaultOpen>
+          {/* 3. 本地文件夹与自动保存 */}
+          <PanelSection title="本地文件夹与自动保存" defaultOpen>
             <div className="space-y-2.5">
-              {/* Output directory */}
+              {/* Unified output / source directory */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 text-[11px] text-[#DCDCE0]">
-                      <span>本机自动落盘目录</span>
+                      <span>自动保存到文件夹</span>
                       {outputDirHandle && outputDirPermission === "granted" && settings.autoSaveToDisk && (
                         <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[#2D5943] bg-[#162920] px-1 py-[1px] text-[9.5px] text-[#7DD6A4]">
                           <CheckCircle2 className="h-2.5 w-2.5" />
-                          <span>自动归类就绪</span>
+                          <span>自动保存就绪</span>
                         </span>
                       )}
                       {needsOutputReauth && (
@@ -243,13 +266,13 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                     </div>
                     <div className="dcc-mono truncate text-[10px] text-[#7E7E86]">
                       {outputDirHandle
-                        ? `已挂载: ${outputDirHandle.name}${
+                        ? `已关联: ${outputDirHandle.name}${
                             lastAutoSaveInfo?.savedCount
                               ? ` · 本次已自动保存 ${lastAutoSaveInfo.savedCount} 张`
                               : ""
                           }`
                         : directoryPickerSupported
-                          ? "未挂载（当前使用浏览器下载；挂载后生图完成即自动入目录）"
+                          ? "未选择 · 导入时点「选文件夹」，成片会自动存进原图文件夹的「特效」里"
                           : "当前浏览器不支持本地直写，将继续使用浏览器下载"}
                     </div>
                   </div>
@@ -271,7 +294,7 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                       icon={<FolderOpen className="h-3 w-3" />}
                       onClick={() => void handlePickOutputDir()}
                     >
-                      {outputDirHandle ? "更换目录" : "选择本地目录"}
+                      {outputDirHandle ? "更换文件夹" : "选择文件夹"}
                     </DccButton>
                     {outputDirHandle && (
                       <DccButton
@@ -292,63 +315,80 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                       onChange={(autoSaveToDisk) =>
                         updateSettings({ autoSaveToDisk })
                       }
-                      label="生图及精修完成后自动归类保存到本机目录（免手动下载）"
+                      label="生成或精修完成后自动保存（全工序生效）"
                     />
 
                     <div className="space-y-1.5 rounded-[2px] border border-[#242429] bg-[#141416] p-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] text-[#A4A4AC]">子文件夹归类方式</span>
-                        <SegmentedControl<AutoSaveSubfolderMode>
-                          size="xs"
-                          value={settings.autoSaveSubfolderMode}
-                          onChange={(autoSaveSubfolderMode) =>
-                            updateSettings({ autoSaveSubfolderMode })
-                          }
-                          options={[
-                            { value: "fx", label: "特效" },
-                            { value: "order-workspace", label: "客单/工序" },
-                            { value: "order", label: "仅按客单" },
-                            { value: "workspace", label: "仅按工序" },
-                            { value: "flat", label: "不建子目录" },
-                          ]}
-                        />
+                        <div
+                          className="dcc-mono min-w-0 truncate text-[10px] text-[#8E8E96]"
+                          title={previewPath}
+                        >
+                          保存位置: <span className="text-[#C8C8D0]">{previewPath}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowMoreModes((v) => !v)}
+                          className="shrink-0 text-[10px] text-[#8E8E96] hover:text-[#E4E4E8] transition-colors"
+                        >
+                          {showMoreModes ? "收起归类 ▴" : "调整归类 ▾"}
+                        </button>
                       </div>
-                      <div
-                        className="dcc-mono truncate text-[10px] text-[#8E8E96]"
-                        title={previewPath}
-                      >
-                        落盘路径: <span className="text-[#C8C8D0]">{previewPath}</span>
-                      </div>
+                      {showMoreModes && (
+                        <div className="flex items-center justify-between gap-2 border-t border-[#202025] pt-1.5">
+                          <span className="text-[10.5px] text-[#A4A4AC]">子文件夹</span>
+                          <SegmentedControl<AutoSaveSubfolderMode>
+                            size="xs"
+                            value={settings.autoSaveSubfolderMode}
+                            onChange={(autoSaveSubfolderMode) =>
+                              updateSettings({ autoSaveSubfolderMode })
+                            }
+                            options={[
+                              { value: "fx", label: "特效" },
+                              { value: "order-workspace", label: "客单/工序" },
+                              { value: "order", label: "仅按客单" },
+                              { value: "workspace", label: "仅按工序" },
+                              { value: "flat", label: "不建子目录" },
+                            ]}
+                          />
+                        </div>
+                      )}
                     </div>
                   </>
                 ) : (
                   <div className="rounded-[2px] border border-[#4A3820] bg-[#211B13] px-2.5 py-2 text-[10.5px] leading-relaxed text-[#DEC39C]">
-                    当前浏览器（如 Safari、Firefox 或隐私模式）未开放本机文件夹直写权限。如需生图完成后自动归类写入本机文件夹，请使用桌面版 Chrome 或 Edge；当前仍可在成片墙使用「下载」或「打包下载」。
+                    当前浏览器（如 Safari、Firefox 或隐私模式）未开放本机文件夹直写权限。如需自动存回原图文件夹内的「特效」，请使用桌面版 Chrome 或 Edge；当前仍可在成片墙使用「下载」或「打包下载」。
                   </div>
                 )}
               </div>
 
               <div className="h-[1px] bg-[#222226]" />
 
-              {/* Watch directory */}
+              {/* Watch directory (unified read + write) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-[11px] text-[#DCDCE0]">
-                      热文件夹联机监听
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#DCDCE0]">
+                      <span>监听新增照片（拍完即导）</span>
+                      {isWatchLinked && (
+                        <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[#2D5943] bg-[#162920] px-1 py-[1px] text-[9.5px] text-[#7DD6A4]">
+                          读写同目录
+                        </span>
+                      )}
                     </div>
                     <div className="dcc-mono truncate text-[10px] text-[#7E7E86]">
                       {watchDirHandle
                         ? `目录: ${watchDirHandle.name} · ${
                             watchFolderActive ? "监听中" : "已暂停"
-                          }`
-                        : "未选择监听目录"}
+                          }（成片同步写入「${subdirLabel || "当前目录"}」）`
+                        : `选定后自动导入新增原图，并将成片直接写入该文件夹的「${subdirLabel || "当前目录"}」`}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <DccButton
                       variant="secondary"
                       size="xs"
+                      disabled={!directoryPickerSupported}
                       icon={<FolderOpen className="h-3 w-3" />}
                       onClick={handlePickWatchDir}
                     >

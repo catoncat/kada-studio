@@ -378,7 +378,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                     >
                       偏好设置 ({modLabels.settings})
                     </button>{" "}
-                    查看管理员启用的模型，并可指定本机输出目录，生图完成后自动按客单与工序子文件夹归类保存，免去逐张或打包下载。
+                    查看管理员启用的模型，也可调整默认保存目录；在各工序点「选文件夹」导入原图后，所有成片都会默认自动存进该原图文件夹的「特效」子文件夹，免去逐张下载。
                   </p>
                   <p>
                     2. <strong>载入试手素材</strong>：点顶栏右侧 <BtnTag>载入演示客单</BtnTag>，系统会自动填入演示客片与客户三视图身份卡，零门槛试跑全流程。
@@ -418,7 +418,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                 <StepBlock step="1" title="导入客片并选中要修的图">
                   <p>
                     • 没图试手：点顶栏 <BtnTag>载入演示客单</BtnTag>。<br />
-                    • 传自己的图：把照片直接拖进中间画布，或点底部胶片条的上传按钮批量导入，再点选你要修的客片（支持多选）。
+                    • 传自己的图：点底部胶片条的 <BtnTag>选文件夹</BtnTag> 可直接导入原图并把成片自动存进该文件夹的「特效」子文件夹；也可拖放或点 <BtnTag>添加客片</BtnTag> 导入散图，再点选你要修的客片（支持多选）。
                   </p>
                 </StepBlock>
 
@@ -635,7 +635,7 @@ function UserGuideModalContent({ onClose }: { onClose: () => void }) {
                     ["F", "人脸精修（原图五官本地贴回）"],
                     ["I / C / V", "局部涂抹重绘 / 裁切 / 回到查看"],
                     ["G / E", "在画布多图网格与单张放大间切换"],
-                    [`${modLabels.settings}`, "打开偏好设置（团队模型、本地自动落盘目录和导出）"],
+                    [`${modLabels.settings}`, "打开偏好设置（团队模型、默认保存文件夹与导出格式）"],
                     ["?", "随时打开 / 关闭本使用说明书"],
                     ["Esc", "清空多选、关闭当前弹窗或退出画笔工具"],
                   ].map(([keys, desc]) => (

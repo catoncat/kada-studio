@@ -824,6 +824,9 @@ export async function listImageFilesInDirectory(
   } catch {
     // 权限撤回或目录移动时安全返回空列表
   }
+  files.sort((a, b) =>
+    a.name.localeCompare(b.name, "zh-CN", { numeric: true, sensitivity: "base" })
+  );
   return files;
 }
 
@@ -946,6 +949,25 @@ export function resolveAutoSaveSubdirs(
     case "flat":
       return [];
   }
+}
+
+export function formatAutoSaveSubdirLabel(
+  mode: AutoSaveSubfolderMode,
+  orderName: string,
+  workspace?: WorkspaceId
+): string {
+  const subdirs = resolveAutoSaveSubdirs(mode, orderName, workspace);
+  return subdirs.length > 0 ? subdirs.join("/") : "";
+}
+
+export function formatAutoSaveFolderPath(
+  rootName: string,
+  mode: AutoSaveSubfolderMode,
+  orderName: string,
+  workspace?: WorkspaceId
+): string {
+  const subdirs = resolveAutoSaveSubdirs(mode, orderName, workspace);
+  return [rootName, ...subdirs].join("/");
 }
 
 async function getOrCreateSubdirectory(

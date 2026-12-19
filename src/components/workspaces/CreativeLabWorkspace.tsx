@@ -17,6 +17,7 @@ import {
   Bot,
   Camera,
   FolderInput,
+  FolderOpen,
   ImagePlus,
   Images,
   Play,
@@ -70,6 +71,8 @@ import {
 import {
   createKadaId,
   fileToRawPhotoItem,
+  formatAutoSaveFolderPath,
+  formatAutoSaveSubdirLabel,
   urlToRawPhotoItem,
 } from "@/lib/idb";
 import {
@@ -86,6 +89,7 @@ import {
   type PickedDeliverableItem,
 } from "@/components/ui/dcc-primitives";
 import { StudioReviewStage } from "@/components/canvas/StudioReviewStage";
+import { AutoSaveFolderHint } from "@/components/shell/AutoSaveFolderHint";
 import { SaveAsThemeDialog } from "@/components/canvas/SaveAsThemeDialog";
 import {
   OpticalCameraPopover,
@@ -150,6 +154,7 @@ function remapRefMentionsOnRemove(text: string, removedNum: number): string {
 
 export function CreativeLabWorkspace(): React.JSX.Element {
   const {
+    orderName,
     activeWorkspace,
     settings,
     updateSettings,
@@ -163,6 +168,10 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     pendingCreativeRelay,
     clearPendingCreativeRelay,
     resolveOriginFaceUrl,
+    directoryPickerSupported,
+    outputDirHandle,
+    importPhotosFromFolder,
+    selectOutputDirectory,
   } = useKadaStore();
 
   const [creativeMode, setCreativeMode] =
@@ -629,10 +638,63 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       setOriginals((prev) => [...prev, ...created]);
       setSelectedOrigId(created[0].id);
       setStageSourceMode("preview");
-      toast.success(`已加入 ${valid.length} 张原图`);
+      if (!outputDirHandle && directoryPickerSupported) {
+        const subdirHint =
+          formatAutoSaveSubdirLabel(
+            settings.autoSaveSubfolderMode,
+            orderName,
+            activeWorkspace
+          ) || "当前目录";
+        toast.success(
+          `已加入 ${valid.length} 张原图 · 需授权文件夹才能自动存进「${subdirHint}」`,
+          {
+            id: "kada-folder-hint",
+            action: {
+              label: "选文件夹",
+              onClick: () => {
+                void selectOutputDirectory().then((h) => {
+                  if (h) {
+                    const target = formatAutoSaveFolderPath(
+                      h.name,
+                      settings.autoSaveSubfolderMode,
+                      orderName,
+                      activeWorkspace
+                    );
+                    toast.success(`已设置自动保存至「${target}」`);
+                  }
+                }).catch(() => {});
+              },
+            },
+          }
+        );
+      } else {
+        toast.success(`已加入 ${valid.length} 张原图`);
+      }
     },
-    [setStageSourceMode]
+    [activeWorkspace, directoryPickerSupported, orderName, outputDirHandle, selectOutputDirectory, setStageSourceMode, settings.autoSaveSubfolderMode]
   );
+
+  const handleImportOrigFolder = useCallback(async () => {
+    try {
+      const res = await importPhotosFromFolder({ addToRawPool: true });
+      if (!res || res.items.length === 0) return;
+      const created: CreativeOriginalItem[] = res.items.map((item) => ({
+        id: createKadaId("c-orig"),
+        rawPoolId: item.id,
+        name: item.name,
+        dataUrl: item.dataUrl,
+        width: item.width,
+        height: item.height,
+        customPrompt: "",
+        expanded: false,
+      }));
+      setOriginals((prev) => [...prev, ...created]);
+      setSelectedOrigId(created[0].id);
+      setStageSourceMode("preview");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "选择文件夹失败");
+    }
+  }, [importPhotosFromFolder, setStageSourceMode]);
 
   const handleImportFromRawPool = useCallback(() => {
     if (rawPool.length === 0) {
@@ -1564,6 +1626,26 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                 >
                   从成片中选择 ({deliverables.length})
                 </DccButton>
+                {directoryPickerSupported && (() => {
+                  const subdirHint =
+                    formatAutoSaveSubdirLabel(
+                      settings.autoSaveSubfolderMode,
+                      orderName,
+                      activeWorkspace
+                    ) || "当前目录";
+                  return (
+                    <DccButton
+                      variant="secondary"
+                      size="xs"
+                      className="col-span-2"
+                      icon={<FolderOpen className="h-3 w-3 text-[#C89352]" />}
+                      onClick={() => void handleImportOrigFolder()}
+                      title={`选择原图文件夹：自动导入全部图片，成片默认存进该文件夹的「${subdirHint}」`}
+                    >
+                      选文件夹导入（自动存「{subdirHint}」）
+                    </DccButton>
+                  );
+                })()}
                 <DccButton
                   variant="secondary"
                   size="xs"
@@ -2629,6 +2711,8 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                 请输入文字改图指令或点选左侧常用特效
               </div>
             )}
+
+          <AutoSaveFolderHint workspace="creative" />
 
           <DccButton
             variant="primary"

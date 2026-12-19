@@ -41,10 +41,13 @@ import {
   type ColorTransferParams,
   type EngineImageMime,
 } from "@/lib/engines";
+import { AutoSaveFolderHint } from "@/components/shell/AutoSaveFolderHint";
 import {
   LOSSY_EXPORT_QUALITY,
   createKadaId,
   fileToRawPhotoItem,
+  formatAutoSaveFolderPath,
+  formatAutoSaveSubdirLabel,
   resolveAutoSaveSubdirs,
   saveDataUrlToDirectory,
   triggerBrowserDownload,
@@ -176,6 +179,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
     pendingColorReference,
     clearPendingColorReference,
     outputDirHandle,
+    resolveSaveDirHandle,
   } = useKadaStore();
 
   const [queueSource, setQueueSource] = useState<QueueSourceTab>(() =>
@@ -804,27 +808,40 @@ export function LosslessColorWorkspace(): React.JSX.Element {
         return;
       }
 
-      const writeToDir =
-        mode === "dir" || (mode === "auto" && Boolean(outputDirHandle));
+      const hasAnyDir =
+        Boolean(outputDirHandle) ||
+        queueEntries.some((entry) =>
+          Boolean(resolveSaveDirHandle(entry.deliverable?.originRawId))
+        );
+      const writeToDir = mode === "dir" || (mode === "auto" && hasAnyDir);
       setIsExporting(true);
       const format = settings.outputFormat;
       const mime = formatToMime(format);
       const ext = format;
 
       try {
-        if (writeToDir && outputDirHandle) {
+        if (writeToDir && hasAnyDir) {
           const subdirs = resolveAutoSaveSubdirs(
             settings.autoSaveSubfolderMode,
             orderName,
             "color"
           );
           let savedCount = 0;
-          let lastFolder =
-            subdirs.length > 0
-              ? `${outputDirHandle.name}/${subdirs.join("/")}`
-              : outputDirHandle.name;
+          const savedDirs = new Set<string>();
+          let lastFolder = outputDirHandle
+            ? formatAutoSaveFolderPath(
+                outputDirHandle.name,
+                settings.autoSaveSubfolderMode,
+                orderName,
+                "color"
+              )
+            : "特效";
           for (let i = 0; i < queueEntries.length; i++) {
             const entry = queueEntries[i];
+            const targetDirHandle = resolveSaveDirHandle(
+              entry.deliverable?.originRawId
+            );
+            if (!targetDirHandle) continue;
             const res = await applyColorTransfer(
               entry.baseSourceUrl,
               referenceUrl,
@@ -836,7 +853,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
               }
             );
             const saveRes = await saveDataUrlToDirectory(
-              outputDirHandle,
+              targetDirHandle,
               res.dataUrl,
               `${entry.title}_无损调色`,
               format,
@@ -849,17 +866,23 @@ export function LosslessColorWorkspace(): React.JSX.Element {
             if (saveRes.ok) {
               savedCount += 1;
               if (saveRes.relativePath) {
-                lastFolder = saveRes.relativePath.split("/").slice(0, -1).join("/");
+                const folder = saveRes.relativePath.split("/").slice(0, -1).join("/");
+                savedDirs.add(folder);
+                lastFolder = folder;
               }
             }
           }
           if (savedCount > 0) {
+            const folderText =
+              savedDirs.size > 1
+                ? `各自原图文件夹（共 ${savedDirs.size} 处）`
+                : `「${lastFolder}」`;
             toast.success(
-              `已将 ${savedCount}/${queueEntries.length} 张全分辨率调色成片写入「${lastFolder}」`
+              `已将 ${savedCount}/${queueEntries.length} 张全分辨率调色成片存入${folderText}`
             );
             return;
           }
-          toast.warning("输出目录写入未授权，改为打包下载 ZIP");
+          toast.warning("文件夹写入未授权，改为打包下载 ZIP");
         }
 
         const zip = new JSZip();
@@ -904,6 +927,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
       referenceUrl,
       params,
       outputDirHandle,
+      resolveSaveDirHandle,
       settings.outputFormat,
       settings.autoSaveSubfolderMode,
       orderName,
@@ -1695,11 +1719,11 @@ export function LosslessColorWorkspace(): React.JSX.Element {
 
         {/* Bottom Primary Action Bar */}
         <div className="shrink-0 space-y-2 border-t border-[#0B0B0C] bg-[#151517] p-2.5">
+          <AutoSaveFolderHint workspace="color" />
           <div className="flex items-center justify-between text-[10px] text-[#7E7E86]">
             <span>全分辨率输出上限 4096px</span>
             <span className="dcc-mono uppercase">
               {settings.outputFormat}
-              {outputDirHandle ? " · 目录已挂接" : ""}
             </span>
           </div>
 
@@ -1774,9 +1798,10 @@ export function LosslessColorWorkspace(): React.JSX.Element {
                   loading={isExporting}
                   disabled={!referenceUrl || queueEntries.length === 0 || isCommitting}
                   icon={<FolderOutput className="h-3.5 w-3.5" />}
+                  title={`直接存入「${formatAutoSaveFolderPath(outputDirHandle.name, settings.autoSaveSubfolderMode, orderName, "color")}」`}
                   onClick={() => void handleBatchExport("dir")}
                 >
-                  写回输出目录 ({queueEntries.length})
+                  存入「{formatAutoSaveSubdirLabel(settings.autoSaveSubfolderMode, orderName, "color") || "目录"}」({queueEntries.length})
                 </DccButton>
                 <DccButton
                   size="md"

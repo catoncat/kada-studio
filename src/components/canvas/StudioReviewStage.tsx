@@ -64,6 +64,8 @@ import {
 } from "@/components/ui/dcc-primitives";
 import {
   convertImageUrlToFormatBlob,
+  formatAutoSaveFolderPath,
+  formatAutoSaveSubdirLabel,
   triggerBrowserDownload,
   fileToDataUrl,
 } from "@/lib/idb";
@@ -212,7 +214,9 @@ export function StudioReviewStage(
     rawPool,
     isLoadingSampleOrder,
     loadSampleStudioOrder,
+    directoryPickerSupported,
     outputDirHandle,
+    outputDirPermission,
     saveDeliverableCardsToDirectory,
     settings,
     regenerateDeliverable,
@@ -1725,20 +1729,60 @@ export function StudioReviewStage(
                 </DccButton>
               )}
 
-              {outputDirHandle && (
-                <DccButton
-                  variant="secondary"
-                  size="xs"
-                  loading={savingToDir}
-                  onClick={() => void handleSaveToLocalDirectory()}
-                  icon={<FolderOutput className="h-3 w-3 text-[#7DD6A4]" />}
-                  title={`直接按子文件夹归类写入本地目录「${outputDirHandle.name}」`}
-                >
-                  {selectedDeliverableIds.length > 0
-                    ? `写入目录 (${zipTargetCards.length})`
-                    : "写入目录"}
-                </DccButton>
-              )}
+              {(outputDirHandle || directoryPickerSupported) && (() => {
+                const subdirLabel = formatAutoSaveSubdirLabel(
+                  settings.autoSaveSubfolderMode,
+                  orderName,
+                  activeWorkspace
+                );
+                const shortFolder = subdirLabel || "当前目录";
+                const needsAuth =
+                  Boolean(outputDirHandle) &&
+                  (outputDirPermission === "prompt" ||
+                    outputDirPermission === "denied");
+                const targetPath = outputDirHandle
+                  ? formatAutoSaveFolderPath(
+                      outputDirHandle.name,
+                      settings.autoSaveSubfolderMode,
+                      orderName,
+                      activeWorkspace
+                    )
+                  : "";
+                const countSuffix =
+                  selectedDeliverableIds.length > 0
+                    ? ` (${zipTargetCards.length})`
+                    : "";
+                return (
+                  <DccButton
+                    variant="secondary"
+                    size="xs"
+                    loading={savingToDir}
+                    onClick={() => void handleSaveToLocalDirectory()}
+                    icon={
+                      <FolderOutput
+                        className={`h-3 w-3 ${
+                          outputDirHandle && !needsAuth
+                            ? "text-[#7DD6A4]"
+                            : "text-[#C89352]"
+                        }`}
+                      />
+                    }
+                    title={
+                      outputDirHandle
+                        ? needsAuth
+                          ? `授权并写入「${targetPath}」`
+                          : `直接写入「${targetPath}」`
+                        : `选择原图或输出文件夹，将成片存入里面的「${shortFolder}」`
+                    }
+                  >
+                    {outputDirHandle
+                      ? needsAuth
+                        ? `授权存「${shortFolder}」${countSuffix}`
+                        : `存入「${shortFolder}」${countSuffix}`
+                      : `选目录存「${shortFolder}」${countSuffix}`}
+                  </DccButton>
+                );
+              })()}
 
               {(zipTargetCards.length > 1 || selectedDeliverableIds.length > 0) && (
                 <DccButton

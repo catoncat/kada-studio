@@ -20,6 +20,7 @@ import {
   Download,
   Eye,
   FlipHorizontal2,
+  FolderOpen,
   FolderUp,
   Layers,
   MoreHorizontal,
@@ -84,6 +85,11 @@ import {
   type ThemeOrderStore,
 } from "@/lib/theme-order-storage";
 import { StudioReviewStage } from "@/components/canvas/StudioReviewStage";
+import { AutoSaveFolderHint } from "@/components/shell/AutoSaveFolderHint";
+import {
+  formatAutoSaveFolderPath,
+  formatAutoSaveSubdirLabel,
+} from "@/lib/idb";
 import { ThemePreviewModal } from "@/components/canvas/ThemePreviewModal";
 import { flipImageHorizontalToObjectUrl } from "@/lib/ai-client";
 import {
@@ -335,6 +341,7 @@ function buildFinalPrompt(basePrompt: string, extraInstruction: string): string 
 export function ThemeProductionWorkspace(): React.JSX.Element {
   const {
     activeWorkspace,
+    orderName,
     settings,
     stageSourceMode,
     setStageSourceMode,
@@ -346,6 +353,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     selectedRawIds,
     setSelectedRawIds,
     addRawPhotos,
+    importPhotosFromFolder,
+    directoryPickerSupported,
+    outputDirHandle,
+    selectOutputDirectory,
     removeRawPhoto,
     removeRawPhotos,
     clearRawPhotos,
@@ -1118,11 +1129,60 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       if (files.length === 0) return;
       const added = await addRawPhotos(files);
       if (added.length > 0) {
-        toast.success(`已入池 ${added.length} 张客片原图`);
+        if (!outputDirHandle && directoryPickerSupported) {
+          const subdirHint =
+            formatAutoSaveSubdirLabel(
+              settings.autoSaveSubfolderMode,
+              orderName,
+              activeWorkspace
+            ) || "当前目录";
+          toast.success(
+            `已入池 ${added.length} 张 · 需授权文件夹才能自动存进「${subdirHint}」`,
+            {
+              id: "kada-folder-hint",
+              action: {
+                label: "选文件夹",
+                onClick: () => {
+                  void selectOutputDirectory()
+                    .then((h) => {
+                      if (h) {
+                        const target = formatAutoSaveFolderPath(
+                          h.name,
+                          settings.autoSaveSubfolderMode,
+                          orderName,
+                          activeWorkspace
+                        );
+                        toast.success(`已设置自动保存至「${target}」`);
+                      }
+                    })
+                    .catch(() => {});
+                },
+              },
+            }
+          );
+        } else {
+          toast.success(`已入池 ${added.length} 张客片原图`);
+        }
       }
     },
-    [addRawPhotos]
+    [
+      activeWorkspace,
+      addRawPhotos,
+      directoryPickerSupported,
+      orderName,
+      outputDirHandle,
+      selectOutputDirectory,
+      settings.autoSaveSubfolderMode,
+    ]
   );
+
+  const handleImportRawFolder = useCallback(async () => {
+    try {
+      await importPhotosFromFolder({ addToRawPool: true });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "选择文件夹失败");
+    }
+  }, [importPhotosFromFolder]);
 
   const handleFilmstripInput = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2500,6 +2560,17 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             </>
           )}
 
+          {directoryPickerSupported && (
+            <DccButton
+              size="xs"
+              variant="secondary"
+              icon={<FolderOpen className="h-3 w-3 text-[#C89352]" />}
+              title="选择客片文件夹：导入原图后，所有成片默认自动存进该文件夹的「特效」子文件夹"
+              onClick={() => void handleImportRawFolder()}
+            >
+              选文件夹
+            </DccButton>
+          )}
           <DccButton
             size="xs"
             variant="secondary"
@@ -2537,14 +2608,43 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       {/* Filmstrip Thumbnails Strip */}
       <div className="flex flex-1 min-h-0 items-center gap-1.5 overflow-x-auto px-2.5 py-1.5">
         {rawPool.length === 0 ? (
-          <button
-            type="button"
-            onClick={() => rawFileInputRef.current?.click()}
-            className="flex h-full w-full items-center justify-center gap-2 rounded-[2px] border border-dashed border-[#2A2A2E] bg-[#131315] text-[11px] text-[#7E7E86] hover:border-[#424248] hover:text-[#C8C8D0] transition-colors"
-          >
-            <FolderUp className="h-3.5 w-3.5" />
-            <span>拖放客片图片或文件夹到此处入池（支持 JPG / PNG / WebP）</span>
-          </button>
+          directoryPickerSupported ? (
+            <div className="flex h-full w-full items-center justify-center gap-3 rounded-[2px] border border-dashed border-[#2A2A2E] bg-[#131315] px-3">
+              <button
+                type="button"
+                onClick={() => void handleImportRawFolder()}
+                className="inline-flex h-[32px] items-center gap-1.5 rounded-[2px] border border-[#C89352]/55 bg-[#C89352]/12 px-3 text-[11px] font-medium text-[#E8C088] hover:border-[#C89352] hover:bg-[#C89352]/20 hover:text-[#FFFFFF] transition-colors"
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                <span>
+                  打开客片文件夹（成片自动存进「
+                  {formatAutoSaveSubdirLabel(
+                    settings.autoSaveSubfolderMode,
+                    orderName,
+                    activeWorkspace
+                  ) || "当前目录"}
+                  」）
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => rawFileInputRef.current?.click()}
+                className="inline-flex h-[32px] items-center gap-1.5 rounded-[2px] border border-[#2C2C32] bg-[#18181B] px-2.5 text-[11px] text-[#9E9EA6] hover:border-[#424248] hover:text-[#E4E4E8] transition-colors"
+              >
+                <FolderUp className="h-3.5 w-3.5" />
+                <span>选散图 / 拖放图片</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => rawFileInputRef.current?.click()}
+              className="flex h-full w-full items-center justify-center gap-2 rounded-[2px] border border-dashed border-[#2A2A2E] bg-[#131315] text-[11px] text-[#7E7E86] hover:border-[#424248] hover:text-[#C8C8D0] transition-colors"
+            >
+              <FolderUp className="h-3.5 w-3.5" />
+              <span>拖放客片图片或文件夹到此处入池（支持 JPG / PNG / WebP）</span>
+            </button>
+          )
         ) : visibleRawPool.length === 0 ? (
           <div className="flex h-full w-full items-center justify-center text-[11px] text-[#7E7E86]">
             当前筛选条件下无客片
@@ -3673,6 +3773,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
 
         {/* Fixed Bottom Action Bar: Primary matches selection! */}
         <div className="shrink-0 border-t border-[#0B0B0C] bg-[#18181A] p-2.5 space-y-2">
+          <AutoSaveFolderHint
+            workspace="theme"
+            preferFolderImport={rawPool.length === 0}
+          />
           {activeThemeJobsCount > 0 && (
             <div className="flex items-center justify-between rounded-[2px] border border-[#2C2C32] bg-[#111113] px-2 py-1 text-[10px]">
               <span className="dcc-mono text-[#C89352]">

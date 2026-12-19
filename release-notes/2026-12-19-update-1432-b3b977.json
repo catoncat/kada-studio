@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-19",
+  "time": "14:32",
+  "title": "自由创作文字改图支持单张试生",
+  "items": [
+    "待改底图包含多张照片时，可直接点击右下角「试生当前 #N (1 张)」或列表单张播放按钮仅生成选中的 1 张，不清空其余底图，原有全量批量生成保持不变"
+  ],
+  "nav": "creative",
+  "costCny": 7.66,
+  "costDetail": {
+    "usd": 1.15,
+    "rate": 6.67,
+    "turns": 24,
+    "inputTokens": 116308,
+    "cacheReadTokens": 1506499,
+    "outputTokens": 23186,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 7.66
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-19T06:26:59.000Z",
+    "untilIso": "2026-12-19T06:32:41.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "a5b73ca5-3d1b-4ffe-9e97-19b9a3175c18",
+        "sinceIso": "2026-12-19T06:26:59.000Z",
+        "untilIso": "2026-12-19T06:32:41.000Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 6 分钟"
+  },
+  "commit": "728344e0a2491b9a553d8468ba914f91dac4f914",
+  "watermarkIso": "2026-12-19T06:32:54.324Z"
+}

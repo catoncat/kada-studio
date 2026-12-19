@@ -2,19 +2,29 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-  FilePlus2, HelpCircle, History, MessageSquarePlus, Pencil, Settings, ShieldCheck,
+  AlertTriangle,
+  ChevronDown,
+  FolderOpen,
+  HelpCircle,
+  History,
+  MessageSquarePlus,
+  Pencil,
+  Radio,
+  RefreshCw,
+  Settings,
+  ShieldCheck,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
+import { formatAutoSaveFolderPath } from "@/lib/idb";
 import { WORKSPACE_ITEMS } from "@/types/kada";
-import { DccButton } from "@/components/ui/dcc-primitives";
+import { DccButton, DccCheckbox } from "@/components/ui/dcc-primitives";
 import { JobsQueuePopover } from "@/components/shell/JobsQueuePopover";
-
 import { AccountControls } from "@/components/shell/AccountControls";
 import { useShipboxFeedback } from "@/components/shell/ShipboxFeedbackBridge";
 import type { Account } from "@/lib/server/accounts";
 
-// Right-side toolbar controls share DccButton's ghost/xs look: 22px tall, borderless until hover.
 const TOOL_BASE =
   "relative inline-flex h-[22px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[2px] border border-transparent text-[11px] text-[#A4A4AC] transition-colors hover:bg-[#222226] hover:text-[#E4E4E8] disabled:opacity-45 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]";
 const TOOL_TEXT = `${TOOL_BASE} px-2`;
@@ -37,22 +47,33 @@ export function KadaTopBar({
   const {
     orderName,
     setOrderName,
+    openOrderFolder,
+    rescanOrderFolder,
+    closeOrderSession,
     resetOrderSession,
     persistOrderSession,
     activeWorkspace,
     setActiveWorkspace,
     rawPool,
     deliverables,
+    scratchDeliverables,
+    settings,
+    directoryPickerSupported,
+    outputDirHandle,
+    outputDirPermission,
+    ensureOrderWritePermission,
+    watchFolderActive,
+    setWatchFolderActive,
     setSettingsOpen,
     setGuideOpen,
   } = useKadaStore();
 
+  const [menuOpen, setMenuOpen] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(orderName);
+  const [scanning, setScanning] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
-
-  const [confirmNewOpen, setConfirmNewOpen] = useState(false);
-  const confirmPopoverRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (isEditingName) {
@@ -62,17 +83,18 @@ export function KadaTopBar({
   }, [isEditingName]);
 
   useEffect(() => {
-    if (!confirmNewOpen) return;
+    if (!menuOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (
-        confirmPopoverRef.current &&
-        !confirmPopoverRef.current.contains(e.target as Node)
-      ) {
-        setConfirmNewOpen(false);
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+        setIsEditingName(false);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setConfirmNewOpen(false);
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        setIsEditingName(false);
+      }
     };
     window.addEventListener("mousedown", handleOutside);
     window.addEventListener("keydown", handleEsc);
@@ -80,48 +102,65 @@ export function KadaTopBar({
       window.removeEventListener("mousedown", handleOutside);
       window.removeEventListener("keydown", handleEsc);
     };
-  }, [confirmNewOpen]);
+  }, [menuOpen]);
+
+  const displayOrderName = orderName || outputDirHandle?.name || "";
+  const savePathLabel = outputDirHandle
+    ? formatAutoSaveFolderPath(
+        outputDirHandle.name,
+        settings.autoSaveSubfolderMode,
+        displayOrderName,
+        activeWorkspace
+      )
+    : "";
+  const needsAuth =
+    Boolean(outputDirHandle) &&
+    (outputDirPermission === "prompt" || outputDirPermission === "denied");
+  const isAutoSaveActive =
+    Boolean(outputDirHandle) &&
+    settings.autoSaveToDisk &&
+    outputDirPermission === "granted";
 
   const commitOrderName = () => {
     const trimmed = nameDraft.trim();
-    if (trimmed && trimmed !== orderName) {
+    if (trimmed && trimmed !== displayOrderName) {
       setOrderName(trimmed);
-    } else {
-      setNameDraft(orderName);
     }
     setIsEditingName(false);
   };
 
-  const handleOrderNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commitOrderName();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      setNameDraft(orderName);
-      setIsEditingName(false);
+  const handleOpenFolder = async () => {
+    setMenuOpen(false);
+    try {
+      await openOrderFolder();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "打开客单文件夹失败");
     }
   };
 
-  const handleRequestNewOrder = async () => {
-    const hasSessionData = rawPool.length > 0 || deliverables.length > 0;
-    if (!hasSessionData) {
-      await resetOrderSession();
-      toast.success("已初始化新客单工作区");
-      return;
+  const handleRescan = async () => {
+    setScanning(true);
+    try {
+      await rescanOrderFolder();
+    } finally {
+      setScanning(false);
     }
-    setConfirmNewOpen((v) => !v);
   };
 
-  const handleConfirmResetOrder = async () => {
-    setConfirmNewOpen(false);
+  const handleCloseOrder = async () => {
+    setMenuOpen(false);
+    await closeOrderSession();
+    toast.info("已关闭当前客单，回到临时快修模式");
+  };
+
+  const handleClearUnbound = async () => {
     await resetOrderSession();
-    toast.success("已清空当前客单并新建空白客单");
+    toast.success("已清空临时快修会话");
   };
 
   return (
     <header className="flex h-[34px] shrink-0 items-center justify-between gap-3 border-b border-[#0B0B0C] bg-[#18181A] px-2.5 select-none">
-      {/* Left: Brand + Order Switcher + Flush Workspace Tabs (order name truncates first when tight) */}
+      {/* Left: Brand + Unified Order Session Anchor + Workspace Tabs */}
       <div className="flex min-w-0 items-center h-full">
         {/* Brand mark */}
         <div className="flex shrink-0 items-center gap-1.5 pr-2">
@@ -140,81 +179,204 @@ export function KadaTopBar({
 
         <span className="mx-1 h-3.5 w-[1px] shrink-0 bg-[#262629]" />
 
-        {/* Inline Editable Order Name + New Order Confirm */}
-        <div className="relative flex min-w-0 items-center gap-0.5 px-1">
-          {isEditingName ? (
-            <input
-              ref={nameInputRef}
-              type="text"
-              aria-label="客单名称"
-              value={nameDraft}
-              onChange={(e) => setNameDraft(e.target.value)}
-              onBlur={commitOrderName}
-              onKeyDown={handleOrderNameKeyDown}
-              className="h-[22px] w-[144px] rounded-[2px] border border-[#C89352] bg-[#111113] px-1.5 text-[11px] text-[#E4E4E8] focus:outline-none"
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setNameDraft(orderName);
-                setIsEditingName(true);
-              }}
-              title="点击编辑客单名称"
-              className="group inline-flex h-[22px] min-w-0 max-w-[152px] items-center gap-1 rounded-[2px] px-1.5 text-[11px] text-[#B4B4BC] hover:bg-[#222226] hover:text-[#F0F0F4] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
-            >
-              <span className="truncate">{orderName}</span>
-              <Pencil className="h-2.5 w-2.5 shrink-0 text-[#686870] opacity-0 group-hover:opacity-100 transition-opacity" />
-            </button>
-          )}
-
-          <div ref={confirmPopoverRef} className="relative flex items-center">
-            <button
-              type="button"
-              onClick={handleRequestNewOrder}
-              title="新建 / 清空客单"
-              aria-label="新建或清空客单"
-              className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-[2px] text-[#8E8E96] hover:bg-[#222226] hover:text-[#E4E4E8] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
-            >
-              <FilePlus2 className="h-3.5 w-3.5" />
-            </button>
-
-            {confirmNewOpen && (
-              <div
-                role="dialog"
-                aria-label="确认新建客单"
-                className="absolute left-0 top-[29px] z-50 w-[224px] rounded-[3px] border border-[#2A2A2E] bg-[#1B1B1D] p-2.5 shadow-[0_12px_28px_rgba(0,0,0,0.7)]"
+        {/* Single Global Order Session Anchor */}
+        <div ref={menuRef} className="relative flex min-w-0 items-center gap-1 px-1">
+          {!outputDirHandle ? (
+            <>
+              {directoryPickerSupported ? (
+                <button
+                  type="button"
+                  data-testid="topbar-open-order"
+                  onClick={() => void handleOpenFolder()}
+                  title="打开客单文件夹：自动扫描 1~2 层原片（跳过特效目录），所有工序成片默认存入该文件夹的「特效」"
+                  className="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-[2px] border border-[#C89352]/60 bg-[#C89352]/14 px-2 text-[11px] font-medium text-[#F0CFA0] hover:border-[#C89352] hover:bg-[#C89352]/24 hover:text-[#FFFFFF] transition-colors whitespace-nowrap"
+                >
+                  <FolderOpen className="h-3 w-3 shrink-0" />
+                  <span>打开客单文件夹</span>
+                </button>
+              ) : null}
+              <span
+                data-testid="topbar-scratch-badge"
+                className="inline-flex h-[20px] shrink-0 items-center rounded-[2px] border border-[#2C2C32] bg-[#141416] px-1.5 text-[10px] text-[#8E8E96] whitespace-nowrap"
+                title="未绑定客单文件夹，生成结果仅保留在临时快修画布供手动下载"
               >
-                <div className="text-[11px] font-medium text-[#E4E4E8]">
-                  新建空白客单？
+                临时快修
+              </span>
+              {(rawPool.length > 0 ||
+                deliverables.length > 0 ||
+                scratchDeliverables.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => void handleClearUnbound()}
+                  title="清空当前临时内容"
+                  aria-label="清空临时内容"
+                  className="inline-flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[2px] text-[#7E7E86] hover:bg-[#222226] hover:text-[#E4E4E8]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                data-testid="topbar-order-capsule"
+                onClick={() => setMenuOpen((v) => !v)}
+                title={`当前客单：${displayOrderName} · 保存至「${savePathLabel}」`}
+                className={`inline-flex h-[22px] min-w-0 max-w-[230px] items-center gap-1.5 rounded-[2px] border px-2 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352] ${
+                  needsAuth
+                    ? "border-[#6E4D24] bg-[#2B2014] text-[#F0C284] hover:border-[#C89352]"
+                    : "border-[#2D3D35] bg-[#16211B] text-[#E4E4E8] hover:border-[#3D5E4C]"
+                }`}
+              >
+                <FolderOpen
+                  className={`h-3 w-3 shrink-0 ${
+                    needsAuth ? "text-[#F0C284]" : "text-[#58C48B]"
+                  }`}
+                />
+                <span className="truncate font-medium">{displayOrderName}</span>
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    needsAuth
+                      ? "bg-[#E8BA7E]"
+                      : isAutoSaveActive
+                        ? "bg-[#58C48B]"
+                        : "bg-[#6E6E76]"
+                  }`}
+                />
+                {watchFolderActive && (
+                  <Radio
+                    className="h-2.5 w-2.5 shrink-0 text-[#58C48B]"
+                    aria-label="正在监听新增原片"
+                  />
+                )}
+                <ChevronDown className="h-3 w-3 shrink-0 text-[#8E8E96]" />
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="dialog"
+                  aria-label="客单文件夹管理"
+                  className="absolute left-0 top-[29px] z-50 w-[272px] rounded-[3px] border border-[#2C2C32] bg-[#1B1B1D] p-2.5 shadow-[0_14px_32px_rgba(0,0,0,0.75)] space-y-2"
+                >
+                  <div className="space-y-1 border-b border-[#25252A] pb-2">
+                    <div className="flex items-center justify-between gap-2">
+                      {isEditingName ? (
+                        <input
+                          ref={nameInputRef}
+                          type="text"
+                          aria-label="客单名称"
+                          value={nameDraft}
+                          onChange={(e) => setNameDraft(e.target.value)}
+                          onBlur={commitOrderName}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") commitOrderName();
+                            if (e.key === "Escape") setIsEditingName(false);
+                          }}
+                          className="h-[22px] min-w-0 flex-1 rounded-[2px] border border-[#C89352] bg-[#111113] px-1.5 text-[11px] text-[#E4E4E8] focus:outline-none"
+                        />
+                      ) : (
+                        <div className="flex min-w-0 items-center gap-1">
+                          <span className="truncate text-[11.5px] font-medium text-[#F0F0F4]">
+                            {displayOrderName}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNameDraft(displayOrderName);
+                              setIsEditingName(true);
+                            }}
+                            title="修改显示名称"
+                            className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[2px] text-[#7E7E86] hover:bg-[#26262A] hover:text-[#E4E4E8]"
+                          >
+                            <Pencil className="h-2.5 w-2.5" />
+                          </button>
+                        </div>
+                      )}
+                      <span className="dcc-mono shrink-0 text-[10px] text-[#8E8E96]">
+                        {rawPool.length}P
+                      </span>
+                    </div>
+
+                    <div
+                      className={`dcc-mono truncate text-[10px] ${
+                        needsAuth ? "text-[#F0C284]" : "text-[#8AD2A8]"
+                      }`}
+                      title={savePathLabel}
+                    >
+                      {needsAuth
+                        ? `待授权 · ${savePathLabel}`
+                        : isAutoSaveActive
+                          ? `自动存入：${savePathLabel}`
+                          : `已暂停自动保存 · ${savePathLabel}`}
+                    </div>
+
+                    {needsAuth && (
+                      <DccButton
+                        size="xs"
+                        variant="accent"
+                        icon={<AlertTriangle className="h-3 w-3" />}
+                        className="mt-1 w-full"
+                        onClick={async () => {
+                          const ok = await ensureOrderWritePermission();
+                          if (ok) toast.success(`已恢复「${savePathLabel}」写入授权`);
+                        }}
+                      >
+                        恢复写入授权
+                      </DccButton>
+                    )}
+                  </div>
+
+                  <div className="space-y-1">
+                    <DccButton
+                      size="xs"
+                      variant="secondary"
+                      icon={<FolderOpen className="h-3 w-3 text-[#C89352]" />}
+                      className="w-full justify-start"
+                      onClick={() => void handleOpenFolder()}
+                    >
+                      切换其他客单文件夹
+                    </DccButton>
+                    <DccButton
+                      size="xs"
+                      variant="secondary"
+                      loading={scanning}
+                      icon={<RefreshCw className="h-3 w-3" />}
+                      className="w-full justify-start"
+                      onClick={() => void handleRescan()}
+                    >
+                      重新扫描新增原片
+                    </DccButton>
+                    <div className="rounded-[2px] border border-[#242429] bg-[#141416] px-2 py-1.5">
+                      <DccCheckbox
+                        checked={watchFolderActive}
+                        onChange={(checked) => setWatchFolderActive(checked)}
+                        label="实时监听该目录新增原片（跳过特效）"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-[#25252A] pt-2">
+                    <span className="text-[10px] text-[#7E7E86]">
+                      切换/关闭不影响后台已在跑任务
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCloseOrder()}
+                      className="shrink-0 text-[10.5px] text-[#F0A0A4] hover:text-[#FFCFD1]"
+                    >
+                      关闭客单
+                    </button>
+                  </div>
                 </div>
-                <div className="mt-1 text-[10px] leading-[14px] text-[#8E8E96]">
-                  将清空当前客片池（{rawPool.length}）与成片墙（{deliverables.length}），门店自建主题保留。
-                </div>
-                <div className="mt-2.5 flex items-center justify-end gap-1.5">
-                  <DccButton
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => setConfirmNewOpen(false)}
-                  >
-                    取消
-                  </DccButton>
-                  <DccButton
-                    variant="danger"
-                    size="xs"
-                    onClick={handleConfirmResetOrder}
-                  >
-                    确认新建
-                  </DccButton>
-                </div>
-              </div>
-            )}
-          </div>
+              )}
+            </>
+          )}
         </div>
 
         <span className="mx-1.5 h-3.5 w-[1px] shrink-0 bg-[#262629]" />
 
-        {/* 5 Flush 4-char Workspace Tabs */}
+        {/* Flush Workspace Tabs */}
         <nav
           aria-label="工作台工序切换"
           className="flex h-full items-stretch shrink-0"
@@ -249,11 +411,18 @@ export function KadaTopBar({
         </nav>
       </div>
 
-      {/* Right: status (readout + jobs) | account | help & preferences */}
+      {/* Right: status ledger | account | help & preferences */}
       <div className="flex shrink-0 items-center gap-0.5">
-        {(rawPool.length > 0 || deliverables.length > 0) && (
+        {(rawPool.length > 0 ||
+          deliverables.length > 0 ||
+          scratchDeliverables.length > 0) && (
           <span className="dcc-mono whitespace-nowrap px-1.5 text-[11px] text-[#8E8E96]">
-            客片 {rawPool.length} · 成片 {deliverables.length}
+            {rawPool.length > 0 || deliverables.length > 0
+              ? `客片 ${rawPool.length} · 成片 ${deliverables.length}`
+              : ""}
+            {scratchDeliverables.length > 0
+              ? `${rawPool.length > 0 || deliverables.length > 0 ? " · " : ""}临时 ${scratchDeliverables.length}`
+              : ""}
           </span>
         )}
         <JobsQueuePopover />
@@ -266,7 +435,11 @@ export function KadaTopBar({
             <span>管理后台</span>
           </a>
         )}
-        <AccountControls variant="ghost" username={account.username} beforeSignOut={persistOrderSession} />
+        <AccountControls
+          variant="ghost"
+          username={account.username}
+          beforeSignOut={persistOrderSession}
+        />
 
         <span aria-hidden="true" className={TOOL_DIVIDER} />
 

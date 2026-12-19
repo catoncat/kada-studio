@@ -224,3 +224,235 @@ export function useThumbnailUrl(src?: string, maxSide = 360): string {
   if (cached) return cached;
   return asyncResult?.key === cacheKey ? asyncResult.url : "";
 }
+
+/* -------------------------------------------------------------------------- */
+/* Full-Resolution On-Demand ObjectURL LRU Cache (Zero-Copy Order Folders)     */
+/* -------------------------------------------------------------------------- */
+
+const MAX_FULL_RES_CACHE = 8;
+const fullResLru = new Map<string, string>(); // key -> blob: ObjectURL (insertion order = LRU)
+
+export function getCachedFullResUrl(key: string): string | undefined {
+  const existing = fullResLru.get(key);
+  if (!existing) return undefined;
+  // Refresh recency
+  fullResLru.delete(key);
+  fullResLru.set(key, existing);
+  return existing;
+}
+
+export function setCachedFullResUrl(key: string, blob: Blob): string {
+  if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+    return "";
+  }
+  const prev = fullResLru.get(key);
+  if (prev) {
+    fullResLru.delete(key);
+    try {
+      URL.revokeObjectURL(prev);
+    } catch {
+      // ignore
+    }
+  }
+  const objectUrl = URL.createObjectURL(blob);
+  fullResLru.set(key, objectUrl);
+  while (fullResLru.size > MAX_FULL_RES_CACHE) {
+    const oldestKey = fullResLru.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldestUrl = fullResLru.get(oldestKey);
+    fullResLru.delete(oldestKey);
+    if (oldestUrl) {
+      try {
+        URL.revokeObjectURL(oldestUrl);
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return objectUrl;
+}
+
+export function clearFullResCache(): void {
+  for (const url of fullResLru.values()) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  }
+  fullResLru.clear();
+}
+
+export async function createThumbnailFromFile(
+  file: File,
+  maxSide = 320
+): Promise<{ width: number; height: number; thumbBlob: Blob | null }> {
+  if (typeof document === "undefined") {
+    return { width: 0, height: 0, thumbBlob: null };
+  }
+
+  if (typeof createImageBitmap === "function") {
+    let bitmap: ImageBitmap | null = null;
+    try {
+      bitmap = await createImageBitmap(file);
+      const nw = bitmap.width || 0;
+      const nh = bitmap.height || 0;
+      if (!nw || !nh) {
+        return { width: nw, height: nh, thumbBlob: null };
+      }
+      const scale = Math.min(1, maxSide / Math.max(nw, nh));
+      const tw = Math.max(1, Math.round(nw * scale));
+      const th = Math.max(1, Math.round(nh * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = tw;
+      canvas.height = th;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        releaseCanvas(canvas);
+        return { width: nw, height: nh, thumbBlob: null };
+      }
+      ctx.fillStyle = "#141416";
+      ctx.fillRect(0, 0, tw, th);
+      ctx.drawImage(bitmap, 0, 0, tw, th);
+      const thumbBlob = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob((blob) => resolve(blob), "image/webp", 0.78);
+      }).then((b) =>
+        b
+          ? b
+          : new Promise<Blob | null>((resolve) => {
+              canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.78);
+            })
+      );
+      releaseCanvas(canvas);
+      return { width: nw, height: nh, thumbBlob };
+    } catch {
+      // fall through to Image fallback
+    } finally {
+      try {
+        bitmap?.close();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // Fallback for formats/environments where createImageBitmap fails
+  return new Promise((resolve) => {
+    if (typeof URL === "undefined" || typeof Image === "undefined") {
+      resolve({ width: 0, height: 0, thumbBlob: null });
+      return;
+    }
+    const tempUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      const nw = img.naturalWidth || img.width || 0;
+      const nh = img.naturalHeight || img.height || 0;
+      const scale = nw && nh ? Math.min(1, maxSide / Math.max(nw, nh)) : 1;
+      const tw = Math.max(1, Math.round((nw || maxSide) * scale));
+      const th = Math.max(1, Math.round((nh || maxSide) * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = tw;
+      canvas.height = th;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        releaseCanvas(canvas);
+        URL.revokeObjectURL(tempUrl);
+        resolve({ width: nw, height: nh, thumbBlob: null });
+        return;
+      }
+      ctx.fillStyle = "#141416";
+      ctx.fillRect(0, 0, tw, th);
+      ctx.drawImage(img, 0, 0, tw, th);
+      canvas.toBlob(
+        (blob) => {
+          releaseCanvas(canvas);
+          URL.revokeObjectURL(tempUrl);
+          resolve({ width: nw, height: nh, thumbBlob: blob });
+        },
+        "image/jpeg",
+        0.78
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(tempUrl);
+      resolve({ width: 0, height: 0, thumbBlob: null });
+    };
+    img.src = tempUrl;
+  });
+}
+
+export async function createThumbnailDataUrlFromUrl(
+  src: string,
+  maxSide = 320
+): Promise<string> {
+  if (!src || typeof document === "undefined" || typeof Image === "undefined") {
+    return "";
+  }
+  return new Promise<string>((resolve) => {
+    const img = new Image();
+    if (!src.startsWith("data:") && !src.startsWith("blob:")) {
+      img.crossOrigin = "anonymous";
+    }
+    img.decoding = "async";
+    img.onload = () => {
+      const nw = img.naturalWidth || img.width || 0;
+      const nh = img.naturalHeight || img.height || 0;
+      if (!nw || !nh) {
+        resolve("");
+        return;
+      }
+      const scale = Math.min(1, maxSide / Math.max(nw, nh));
+      const tw = Math.max(1, Math.round(nw * scale));
+      const th = Math.max(1, Math.round(nh * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = tw;
+      canvas.height = th;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        releaseCanvas(canvas);
+        resolve("");
+        return;
+      }
+      ctx.fillStyle = "#141416";
+      ctx.fillRect(0, 0, tw, th);
+      ctx.drawImage(img, 0, 0, tw, th);
+      try {
+        const out = canvas.toDataURL("image/jpeg", 0.72);
+        releaseCanvas(canvas);
+        resolve(out);
+      } catch {
+        releaseCanvas(canvas);
+        resolve("");
+      }
+    };
+    img.onerror = () => resolve("");
+    img.src = src;
+  });
+}
+
+export function useResolvedImageUrl(
+  key: string | undefined,
+  fallbackUrl: string | undefined,
+  resolver: (key?: string, fallback?: string) => Promise<string>,
+  needsResolve = Boolean(key)
+): string {
+  const [resolved, setResolved] = useState<{ key: string; url: string } | null>(null);
+
+  useEffect(() => {
+    if (!key || !needsResolve) return;
+    let cancelled = false;
+    void resolver(key, fallbackUrl).then((url) => {
+      if (!cancelled && url) {
+        setResolved({ key, url });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [key, fallbackUrl, resolver, needsResolve]);
+
+  if (!needsResolve) return fallbackUrl || "";
+  if (key && resolved?.key === key) return resolved.url;
+  return fallbackUrl || "";
+}

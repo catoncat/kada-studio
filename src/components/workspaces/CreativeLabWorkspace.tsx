@@ -17,7 +17,6 @@ import {
   Bot,
   Camera,
   FolderInput,
-  FolderOpen,
   ImagePlus,
   Images,
   Play,
@@ -32,6 +31,10 @@ import { toast } from "sonner";
 import {
   getActiveRevision,
   getDeliveryRevision,
+  type AssetSourceKind,
+  type DeliverableCard,
+  type RawPhotoItem,
+  type TaskScope,
 } from "@/types/kada";
 import {
   T2I_STUDIO_TEMPLATES,
@@ -70,8 +73,6 @@ import {
 import {
   createKadaId,
   fileToRawPhotoItem,
-  formatAutoSaveFolderPath,
-  formatAutoSaveSubdirLabel,
 } from "@/lib/idb";
 import {
   useKadaStore,
@@ -88,6 +89,7 @@ import {
 } from "@/components/ui/dcc-primitives";
 import { StudioReviewStage } from "@/components/canvas/StudioReviewStage";
 import { AutoSaveFolderHint } from "@/components/shell/AutoSaveFolderHint";
+import { CreativeIntakeStage } from "@/components/workspaces/CreativeIntakeStage";
 import { SaveAsThemeDialog } from "@/components/canvas/SaveAsThemeDialog";
 import {
   OpticalCameraPopover,
@@ -114,6 +116,7 @@ interface CreativeOriginalItem {
   targetDeliverableId?: string;
   parentRevId?: string;
   originFaceUrl?: string;
+  sourceKind?: AssetSourceKind;
   name: string;
   dataUrl: string;
   width: number;
@@ -152,8 +155,9 @@ function remapRefMentionsOnRemove(text: string, removedNum: number): string {
 
 export function CreativeLabWorkspace(): React.JSX.Element {
   const {
-    orderName,
     activeWorkspace,
+    orderSessionId,
+    orderName,
     settings,
     updateSettings,
     rawPool,
@@ -166,15 +170,20 @@ export function CreativeLabWorkspace(): React.JSX.Element {
     pendingCreativeRelay,
     clearPendingCreativeRelay,
     resolveOriginFaceUrl,
-    directoryPickerSupported,
     outputDirHandle,
-    importPhotosFromFolder,
-    selectOutputDirectory,
   } = useKadaStore();
+
+  const [assignScratchToOrder, setAssignScratchToOrder] = useState(false);
 
   const [creativeMode, setCreativeMode] =
     useState<CreativeSubMode>("text-edit");
   const [originals, setOriginals] = useState<CreativeOriginalItem[]>([]);
+  const [prevSessionId, setPrevSessionId] = useState(orderSessionId);
+  if (prevSessionId !== orderSessionId) {
+    setPrevSessionId(orderSessionId);
+    setAssignScratchToOrder(false);
+    setOriginals((prev) => prev.filter((item) => item.sourceKind === "external"));
+  }
   const [selectedOrigId, setSelectedOrigId] = useState<string | null>(null);
   const [refSlots, setRefSlots] = useState<CreativeReferenceSlot[]>([]);
   const [refTopology, setRefTopology] = useState<RefTopologyMode>("single");
@@ -625,6 +634,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
 
       const created: CreativeOriginalItem[] = valid.map((item) => ({
         id: createKadaId("c-orig"),
+        sourceKind: "external",
         name: item.name,
         dataUrl: item.dataUrl,
         width: item.width,
@@ -635,63 +645,86 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       setOriginals((prev) => [...prev, ...created]);
       setSelectedOrigId(created[0].id);
       setStageSourceMode("preview");
-      if (!outputDirHandle && directoryPickerSupported) {
-        const subdirHint =
-          formatAutoSaveSubdirLabel(
-            settings.autoSaveSubfolderMode,
-            orderName,
-            activeWorkspace
-          ) || "当前目录";
+      if (outputDirHandle) {
         toast.success(
-          `已加入 ${valid.length} 张原图 · 需授权文件夹才能自动存进「${subdirHint}」`,
-          {
-            id: "kada-folder-hint",
-            action: {
-              label: "选文件夹",
-              onClick: () => {
-                void selectOutputDirectory().then((h) => {
-                  if (h) {
-                    const target = formatAutoSaveFolderPath(
-                      h.name,
-                      settings.autoSaveSubfolderMode,
-                      orderName,
-                      activeWorkspace
-                    );
-                    toast.success(`已设置自动保存至「${target}」`);
-                  }
-                }).catch(() => {});
-              },
-            },
-          }
+          `已加入 ${valid.length} 张外部散图（默认仅留临时画布，不写入「${orderName || outputDirHandle.name}」）`
         );
       } else {
-        toast.success(`已加入 ${valid.length} 张原图`);
+        toast.success(`已加入 ${valid.length} 张原图（临时快修）`);
       }
     },
-    [activeWorkspace, directoryPickerSupported, orderName, outputDirHandle, selectOutputDirectory, setStageSourceMode, settings.autoSaveSubfolderMode]
+    [orderName, outputDirHandle, setStageSourceMode]
   );
 
-  const handleImportOrigFolder = useCallback(async () => {
-    try {
-      const res = await importPhotosFromFolder({ addToRawPool: true });
-      if (!res || res.items.length === 0) return;
-      const created: CreativeOriginalItem[] = res.items.map((item) => ({
-        id: createKadaId("c-orig"),
-        rawPoolId: item.id,
-        name: item.name,
-        dataUrl: item.dataUrl,
-        width: item.width,
-        height: item.height,
-        customPrompt: "",
-        expanded: false,
-      }));
-      setOriginals((prev) => [...prev, ...created]);
-      setSelectedOrigId(created[0].id);
+  const handlePickRawItems = useCallback(
+    (items: RawPhotoItem[]) => {
+      if (items.length === 0) return;
+      const existingRawIds = new Set(
+        originals.map((o) => o.rawPoolId).filter(Boolean)
+      );
+      const fresh = items
+        .filter((r) => !existingRawIds.has(r.id))
+        .map<CreativeOriginalItem>((r) => ({
+          id: createKadaId("c-orig"),
+          rawPoolId: r.id,
+          sourceKind: r.sourceKind ?? "order",
+          name: r.name,
+          dataUrl: r.dataUrl,
+          width: r.width,
+          height: r.height,
+          customPrompt: "",
+          expanded: false,
+        }));
+      if (fresh.length === 0) {
+        toast.info("所选照片已在当前待改队列中");
+        return;
+      }
+      setOriginals((prev) => [...prev, ...fresh]);
+      setSelectedOrigId(fresh[0].id);
       setStageSourceMode("preview");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "选择文件夹失败");
-    }
-  }, [importPhotosFromFolder, setStageSourceMode]);
+      toast.success(`已加入 ${fresh.length} 张待改底图`);
+    },
+    [originals, setStageSourceMode]
+  );
+
+  const handlePickDeliverableCards = useCallback(
+    (cards: DeliverableCard[]) => {
+      if (cards.length === 0) return;
+      const existingTargets = new Set(
+        originals.map((o) => o.targetDeliverableId).filter(Boolean)
+      );
+      const fresh = cards
+        .filter((c) => !existingTargets.has(c.id))
+        .map<CreativeOriginalItem | null>((c) => {
+          const rev = getDeliveryRevision(c);
+          if (!rev?.dataUrl && !rev?.thumbDataUrl) return null;
+          return {
+            id: createKadaId("c-orig"),
+            rawPoolId: c.originRawId,
+            targetDeliverableId: c.id,
+            parentRevId: rev.revId,
+            originFaceUrl: c.originFaceUrl || resolveOriginFaceUrl(c),
+            sourceKind: c.scope === "scratch" ? "external" : "order",
+            name: c.title,
+            dataUrl: rev.dataUrl || rev.thumbDataUrl || "",
+            width: rev.width || 0,
+            height: rev.height || 0,
+            customPrompt: "",
+            expanded: false,
+          };
+        })
+        .filter((x): x is CreativeOriginalItem => x !== null);
+      if (fresh.length === 0) {
+        toast.info("所选成片已在当前待改队列中");
+        return;
+      }
+      setOriginals((prev) => [...prev, ...fresh]);
+      setSelectedOrigId(fresh[0].id);
+      setStageSourceMode("preview");
+      toast.success(`已加入 ${fresh.length} 张成片回炉修改`);
+    },
+    [originals, resolveOriginFaceUrl, setStageSourceMode]
+  );
 
   const handleImportFromRawPool = useCallback(() => {
     if (rawPool.length === 0) {
@@ -711,6 +744,7 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       .map<CreativeOriginalItem>((r) => ({
         id: createKadaId("c-orig"),
         rawPoolId: r.id,
+        sourceKind: r.sourceKind ?? "order",
         name: r.name,
         dataUrl: r.dataUrl,
         width: r.width,
@@ -1200,6 +1234,11 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             sourceName: orig.name,
             workspace: "creative",
             mode: "text-edit",
+            scope:
+              outputDirHandle &&
+              (orig.sourceKind === "order" || assignScratchToOrder)
+                ? "order"
+                : "scratch",
             ...buildOrigLineage(orig, true),
             recipe: {
               workspace: "creative",
@@ -1246,6 +1285,11 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               sourceName: orig.name,
               workspace: "creative",
               mode: "image",
+              scope:
+                outputDirHandle &&
+                (orig.sourceKind === "order" || assignScratchToOrder)
+                  ? "order"
+                  : "scratch",
               ...buildOrigLineage(orig, allowMatrixWriteBack),
               recipe: {
                 workspace: "creative",
@@ -1296,6 +1340,11 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             sourceName: orig.name,
             workspace: "creative",
             mode: "image",
+            scope:
+              outputDirHandle &&
+              (orig.sourceKind === "order" || assignScratchToOrder)
+                ? "order"
+                : "scratch",
             ...buildOrigLineage(orig, true),
             recipe: {
               workspace: "creative",
@@ -1353,6 +1402,11 @@ export function CreativeLabWorkspace(): React.JSX.Element {
             sourceName: orig.name,
             workspace: "creative",
             mode: "image",
+            scope:
+              outputDirHandle &&
+              (orig.sourceKind === "order" || assignScratchToOrder)
+                ? "order"
+                : "scratch",
             ...buildOrigLineage(orig, true),
             recipe: {
               workspace: "creative",
@@ -1402,8 +1456,10 @@ export function CreativeLabWorkspace(): React.JSX.Element {
         : tasks
     );
   }, [
+    assignScratchToOrder,
     creativeMode,
     combinedBasePrompt,
+    outputDirHandle,
     refSlots,
     drawCount,
     settings,
@@ -1566,26 +1622,6 @@ export function CreativeLabWorkspace(): React.JSX.Element {
                 >
                   从成片中选择 ({deliverables.length})
                 </DccButton>
-                {directoryPickerSupported && (() => {
-                  const subdirHint =
-                    formatAutoSaveSubdirLabel(
-                      settings.autoSaveSubfolderMode,
-                      orderName,
-                      activeWorkspace
-                    ) || "当前目录";
-                  return (
-                    <DccButton
-                      variant="secondary"
-                      size="xs"
-                      className="col-span-2"
-                      icon={<FolderOpen className="h-3 w-3 text-[#C89352]" />}
-                      onClick={() => void handleImportOrigFolder()}
-                      title={`选择原图文件夹：自动导入全部图片，成片默认存进该文件夹的「${subdirHint}」`}
-                    >
-                      选文件夹导入（自动存「{subdirHint}」）
-                    </DccButton>
-                  );
-                })()}
               </div>
 
               {originals.length === 0 ? (
@@ -2192,6 +2228,31 @@ export function CreativeLabWorkspace(): React.JSX.Element {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <StudioReviewStage
           disableRawPoolFallback
+          hideExternalImportButton={creativeMode !== "text-to-image"}
+          forceEmptyIntakeView={
+            creativeMode !== "text-to-image" && originals.length === 0
+          }
+          onDropFilesOverride={
+            creativeMode !== "text-to-image"
+              ? (files) => void handleAddOriginalFiles(files)
+              : undefined
+          }
+          dropIntentLabel="松开添加至「自由创作 · 待改底图」"
+          customEmptyView={
+            creativeMode !== "text-to-image" ? (
+              <CreativeIntakeStage
+                creativeMode={creativeMode}
+                orderName={orderName || outputDirHandle?.name || ""}
+                isOrderBound={Boolean(outputDirHandle)}
+                rawPool={rawPool}
+                selectedRawIds={selectedRawIds}
+                deliverables={deliverables}
+                onPickRawItems={handlePickRawItems}
+                onPickDeliverableCards={handlePickDeliverableCards}
+                onDropExternalFiles={(files) => void handleAddOriginalFiles(files)}
+              />
+            ) : undefined
+          }
           emptyHint={
             creativeMode === "text-edit"
               ? "左侧上传底图，右侧输入文字修改指令（如「加星光特效」「雪景特效」）即可生成，无需参考图"
@@ -2668,7 +2729,28 @@ export function CreativeLabWorkspace(): React.JSX.Element {
               </div>
             )}
 
-          <AutoSaveFolderHint workspace="creative" />
+          {(() => {
+            const creativeTaskScope: TaskScope = !outputDirHandle
+              ? "scratch"
+              : creativeMode === "text-to-image" ||
+                  originals.some((o) => o.sourceKind === "order") ||
+                  assignScratchToOrder
+                ? "order"
+                : "scratch";
+            return (
+              <AutoSaveFolderHint
+                workspace="creative"
+                taskScope={creativeTaskScope}
+                hasInput={creativeMode === "text-to-image" || originals.length > 0}
+                assignToOrder={assignScratchToOrder}
+                onToggleAssignToOrder={
+                  outputDirHandle && creativeMode !== "text-to-image"
+                    ? () => setAssignScratchToOrder((v) => !v)
+                    : undefined
+                }
+              />
+            );
+          })()}
 
           {creativeMode === "text-edit" &&
             originals.length > 1 &&

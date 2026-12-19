@@ -61,6 +61,7 @@ import {
   type DeliverableRevision,
   type OutputFormatOption,
   type RawPhotoItem,
+  type TaskScope,
 } from "@/types/kada";
 
 type QueueSourceTab = "deliverables" | "standalone";
@@ -166,6 +167,7 @@ function formatSigned(val: number): string {
 
 export function LosslessColorWorkspace(): React.JSX.Element {
   const {
+    orderSessionId,
     orderName,
     settings,
     deliverables,
@@ -178,8 +180,16 @@ export function LosslessColorWorkspace(): React.JSX.Element {
     pendingColorReference,
     clearPendingColorReference,
     outputDirHandle,
-    resolveSaveDirHandle,
+    ensureOrderWritePermission,
+    resolveDeliverableRevUrl,
   } = useKadaStore();
+
+  const [assignScratchToOrder, setAssignScratchToOrder] = useState(false);
+  const [prevSessionId, setPrevSessionId] = useState(orderSessionId);
+  if (prevSessionId !== orderSessionId) {
+    setPrevSessionId(orderSessionId);
+    setAssignScratchToOrder(false);
+  }
 
   const [queueSource, setQueueSource] = useState<QueueSourceTab>(() =>
     deliverables.length > 0 ? "deliverables" : "standalone"
@@ -300,20 +310,23 @@ export function LosslessColorWorkspace(): React.JSX.Element {
         .map((card): QueueEntry | null => {
           const deliveryIdx = getDeliveryRevIndex(card);
           const rev = getDeliveryRevision(card);
-          if (!rev?.dataUrl) return null;
+          if (!rev || (!rev.dataUrl && !rev.diskSaved && !rev.thumbDataUrl)) {
+            return null;
+          }
+          const revDisplayUrl = rev.dataUrl || rev.thumbDataUrl || "";
           const isColorGraded = rev.stage === "e3-lossless-color";
           const baseSourceUrl = !isColorGraded
-            ? rev.dataUrl
+            ? revDisplayUrl
             : gradedHandlingMode === "regrade"
               ? rev.inputDataUrl ||
                 resolveUngradedBaseRevision(card, deliveryIdx)?.dataUrl ||
-                rev.dataUrl
-              : rev.dataUrl;
+                revDisplayUrl
+              : revDisplayUrl;
           return {
             id: card.id,
             title: card.title,
             sourceName: card.sourceName,
-            url: rev.dataUrl,
+            url: revDisplayUrl,
             baseSourceUrl,
             width: rev.width || 0,
             height: rev.height || 0,
@@ -750,6 +763,11 @@ export function LosslessColorWorkspace(): React.JSX.Element {
     [queueSource, setActiveDeliverableId]
   );
 
+  const colorTaskScope: TaskScope =
+    outputDirHandle && (queueSource === "deliverables" || assignScratchToOrder)
+      ? "order"
+      : "scratch";
+
   // Batch export to local outputDirHandle or ZIP download
   const handleBatchExport = useCallback(
     async (mode: "auto" | "zip" | "dir") => {
@@ -762,42 +780,58 @@ export function LosslessColorWorkspace(): React.JSX.Element {
         return;
       }
 
-      const hasAnyDir =
-        Boolean(outputDirHandle) ||
-        queueEntries.some((entry) =>
-          Boolean(resolveSaveDirHandle(entry.deliverable?.originRawId))
-        );
-      const writeToDir = mode === "dir" || (mode === "auto" && hasAnyDir);
+      const canWriteOrderDir =
+        Boolean(outputDirHandle) && colorTaskScope === "order";
+      let writeToDir =
+        (mode === "dir" || mode === "auto") && canWriteOrderDir;
+
+      // Call permission request synchronously at the start of the click gesture
+      if (writeToDir && outputDirHandle) {
+        const granted = await ensureOrderWritePermission();
+        if (!granted) {
+          toast.warning("文件夹写入未授权，改为打包下载 ZIP");
+          writeToDir = false;
+        }
+      }
+
       setIsExporting(true);
       const format = settings.outputFormat;
       const mime = formatToMime(format);
       const ext = format;
 
+      const resolveEntrySourceUrl = async (
+        entry: QueueEntry
+      ): Promise<string> => {
+        if (entry.baseSourceUrl && entry.deliveryRev?.dataUrl) {
+          return entry.baseSourceUrl;
+        }
+        if (entry.deliveryRev && entry.deliveryRev.diskSaved) {
+          const full = await resolveDeliverableRevUrl(entry.deliveryRev);
+          if (full) return full;
+        }
+        return entry.baseSourceUrl;
+      };
+
       try {
-        if (writeToDir && hasAnyDir) {
+        if (writeToDir && outputDirHandle) {
           const subdirs = resolveAutoSaveSubdirs(
             settings.autoSaveSubfolderMode,
             orderName,
             "color"
           );
           let savedCount = 0;
-          const savedDirs = new Set<string>();
-          let lastFolder = outputDirHandle
-            ? formatAutoSaveFolderPath(
-                outputDirHandle.name,
-                settings.autoSaveSubfolderMode,
-                orderName,
-                "color"
-              )
-            : "特效";
+          let lastFolder = formatAutoSaveFolderPath(
+            outputDirHandle.name,
+            settings.autoSaveSubfolderMode,
+            orderName,
+            "color"
+          );
           for (let i = 0; i < queueEntries.length; i++) {
             const entry = queueEntries[i];
-            const targetDirHandle = resolveSaveDirHandle(
-              entry.deliverable?.originRawId
-            );
-            if (!targetDirHandle) continue;
+            const srcUrl = await resolveEntrySourceUrl(entry);
+            if (!srcUrl) continue;
             const res = await applyColorTransfer(
-              entry.baseSourceUrl,
+              srcUrl,
               referenceUrl,
               params,
               {
@@ -807,44 +841,40 @@ export function LosslessColorWorkspace(): React.JSX.Element {
               }
             );
             const saveRes = await saveDataUrlToDirectory(
-              targetDirHandle,
+              outputDirHandle,
               res.dataUrl,
               `${entry.title}_无损调色`,
               format,
               {
                 subdirs,
                 avoidOverwrite: true,
-                requestPermissionIfNeeded: i === 0,
+                requestPermissionIfNeeded: false,
               }
             );
             if (saveRes.ok) {
               savedCount += 1;
               if (saveRes.relativePath) {
-                const folder = saveRes.relativePath.split("/").slice(0, -1).join("/");
-                savedDirs.add(folder);
-                lastFolder = folder;
+                lastFolder = saveRes.relativePath.split("/").slice(0, -1).join("/");
               }
             }
           }
           if (savedCount > 0) {
-            const folderText =
-              savedDirs.size > 1
-                ? `各自原图文件夹（共 ${savedDirs.size} 处）`
-                : `「${lastFolder}」`;
             toast.success(
-              `已将 ${savedCount}/${queueEntries.length} 张全分辨率调色成片存入${folderText}`
+              `已将 ${savedCount}/${queueEntries.length} 张全分辨率调色成片存入「${lastFolder}」`
             );
             return;
           }
-          toast.warning("文件夹写入未授权，改为打包下载 ZIP");
+          toast.warning("文件夹写入未成功，改为打包下载 ZIP");
         }
 
         const zip = new JSZip();
         const usedNames = new Set<string>();
         for (let i = 0; i < queueEntries.length; i++) {
           const entry = queueEntries[i];
+          const srcUrl = await resolveEntrySourceUrl(entry);
+          if (!srcUrl) continue;
           const res = await applyColorTransfer(
-            entry.baseSourceUrl,
+            srcUrl,
             referenceUrl,
             params,
             {
@@ -881,7 +911,9 @@ export function LosslessColorWorkspace(): React.JSX.Element {
       referenceUrl,
       params,
       outputDirHandle,
-      resolveSaveDirHandle,
+      colorTaskScope,
+      ensureOrderWritePermission,
+      resolveDeliverableRevUrl,
       settings.outputFormat,
       settings.autoSaveSubfolderMode,
       orderName,
@@ -1619,7 +1651,17 @@ export function LosslessColorWorkspace(): React.JSX.Element {
 
         {/* Bottom Primary Action Bar */}
         <div className="shrink-0 space-y-2 border-t border-[#0B0B0C] bg-[#151517] p-2.5">
-          <AutoSaveFolderHint workspace="color" />
+          <AutoSaveFolderHint
+            workspace="color"
+            taskScope={colorTaskScope}
+            hasInput={queueEntries.length > 0}
+            assignToOrder={assignScratchToOrder}
+            onToggleAssignToOrder={
+              outputDirHandle && queueSource === "standalone"
+                ? () => setAssignScratchToOrder((v) => !v)
+                : undefined
+            }
+          />
           <div className="flex items-center justify-between text-[10px] text-[#7E7E86]">
             <span>全分辨率输出上限 4096px</span>
             <span className="dcc-mono uppercase">
@@ -1689,7 +1731,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
           )}
 
           <div className="flex gap-1.5">
-            {outputDirHandle ? (
+            {outputDirHandle && colorTaskScope === "order" ? (
               <>
                 <DccButton
                   size="md"

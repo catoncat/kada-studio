@@ -29,6 +29,7 @@ import {
   SAMPLE_STUDIO_ASSETS,
   type IdentitySlotKey,
   type RawPhotoItem,
+  type TaskScope,
 } from "@/types/kada";
 import { useKadaStore } from "@/store/kada-store";
 import { COMMERCIAL_LIBRARIES } from "@/data/commercial-presets";
@@ -172,6 +173,9 @@ function stripExt(name: string): string {
 
 export function IdentityReplicateWorkspace(): React.JSX.Element {
   const {
+    orderSessionId,
+    outputDirHandle,
+    resolveRawFullUrl,
     identityCard,
     setIdentitySlot,
     assignRawToIdentity,
@@ -185,8 +189,19 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
     clearPendingReplicateSamples,
   } = useKadaStore();
 
+  const [assignScratchToOrder, setAssignScratchToOrder] = useState(false);
+
   // 模块私有目标样片队列（严格隔离，绝不混入全局 rawPool）
   const [targetSamples, setTargetSamples] = useState<TargetSampleItem[]>([]);
+
+  const [prevSessionId, setPrevSessionId] = useState(orderSessionId);
+  if (prevSessionId !== orderSessionId) {
+    setPrevSessionId(orderSessionId);
+    setAssignScratchToOrder(false);
+    setTargetSamples((prev) =>
+      prev.filter((item) => item.originTag !== "deliverable")
+    );
+  }
   const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
   const [extraPrompt, setExtraPrompt] = useState<string>("");
   const [identityLock, setIdentityLock] =
@@ -613,24 +628,29 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
   // 锁脸复刻批量/单张提交（严格对齐 buildSampleReplicationPrompt 槽位契约）
   // ------------------------------------------------------------------------
 
-  const buildIdentityRefs = useCallback(() => {
-    const refs: Array<{ url: string; label: string }> = [];
-    for (const slot of IDENTITY_SLOTS) {
-      const item = identityCard[slot.key];
-      if (item?.dataUrl) {
-        refs.push({
-          url: item.dataUrl,
-          label: slot.compilerLabel,
-        });
-      }
-    }
-    return refs;
-  }, [identityCard]);
+  const hasOrderIdentity = useMemo(
+    () =>
+      IDENTITY_SLOTS.some(
+        (slot) => identityCard[slot.key]?.sourceKind === "order"
+      ),
+    [identityCard]
+  );
+
+  const replicateTaskScope: TaskScope =
+    outputDirHandle && (hasOrderIdentity || assignScratchToOrder)
+      ? "order"
+      : "scratch";
 
   const submitSamples = useCallback(
     async (samplesToRun: TargetSampleItem[], singleSampleId?: string) => {
-      const identityRefs = buildIdentityRefs();
-      if (identityRefs.length === 0) {
+      const slotEntries = IDENTITY_SLOTS.map((slot) => ({
+        slot,
+        item: identityCard[slot.key],
+      })).filter(
+        (entry): entry is { slot: IdentitySlotDescriptor; item: RawPhotoItem } =>
+          Boolean(entry.item?.dataUrl)
+      );
+      if (slotEntries.length === 0) {
         toast.error("请至少传入 1 张客户三视图身份照");
         return;
       }
@@ -645,42 +665,50 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
         setIsSubmittingBatch(true);
       }
 
-      const trimmedPrompt = extraPrompt.trim();
-      const referenceDataUrls = identityRefs.map((r) => r.url);
-      const referenceLabels = identityRefs.map((r) => r.label);
-      // 真脸安全红线：originFaceUrl 严格只取当前客户三视图身份卡，绝不继承样片自带旧人脸
-      const originFaceUrl =
-        identityCard.face?.dataUrl ||
-        identityCard.full?.dataUrl ||
-        identityCard.side?.dataUrl;
-      const originRawId = identityCard.face?.id;
-
-      const tasks = samplesToRun.map((sample) => ({
-        sourceItemId: sample.id,
-        title: `锁脸复刻 · ${stripExt(sample.name)}`,
-        sourceName: sample.name,
-        workspace: "replicate" as const,
-        mode: "sample-replication",
-        originRawId,
-        originFaceUrl,
-        compareBaseUrl: sample.dataUrl,
-        inputDataUrl: sample.dataUrl,
-        stage: "e1-gen" as const,
-        revisionLabel: "锁脸复刻",
-        payload: {
-          mode: "sample-replication",
-          sourceDataUrl: sample.dataUrl,
-          referenceDataUrls,
-          referenceLabels,
-          identityLock,
-          prompt: trimmedPrompt,
-          ratio: settings.ratio,
-          resolution: settings.resolution,
-          modelId: settings.imageModelId,
-        },
-      }));
-
       try {
+        const resolvedRefs = await Promise.all(
+          slotEntries.map(async ({ slot, item }) => ({
+            key: slot.key,
+            url: await resolveRawFullUrl(item.id, item.dataUrl),
+            label: slot.compilerLabel,
+          }))
+        );
+        const trimmedPrompt = extraPrompt.trim();
+        const referenceDataUrls = resolvedRefs.map((r) => r.url);
+        const referenceLabels = resolvedRefs.map((r) => r.label);
+        // 真脸安全红线：originFaceUrl 严格只取当前客户三视图身份卡，绝不继承样片自带旧人脸
+        const originFaceUrl =
+          resolvedRefs.find((r) => r.key === "face")?.url ||
+          resolvedRefs.find((r) => r.key === "full")?.url ||
+          resolvedRefs.find((r) => r.key === "side")?.url;
+        const originRawId = identityCard.face?.id;
+
+        const tasks = samplesToRun.map((sample) => ({
+          sourceItemId: sample.id,
+          title: `锁脸复刻 · ${stripExt(sample.name)}`,
+          sourceName: sample.name,
+          workspace: "replicate" as const,
+          mode: "sample-replication",
+          scope: replicateTaskScope,
+          originRawId,
+          originFaceUrl,
+          compareBaseUrl: sample.dataUrl,
+          inputDataUrl: sample.dataUrl,
+          stage: "e1-gen" as const,
+          revisionLabel: "锁脸复刻",
+          payload: {
+            mode: "sample-replication",
+            sourceDataUrl: sample.dataUrl,
+            referenceDataUrls,
+            referenceLabels,
+            identityLock,
+            prompt: trimmedPrompt,
+            ratio: settings.ratio,
+            resolution: settings.resolution,
+            modelId: settings.imageModelId,
+          },
+        }));
+
         const produced = await enqueueGenerationBatch(tasks);
         if (produced.length === tasks.length) {
           toast.success(`锁脸复刻完成 ${produced.length}/${tasks.length} 张`);
@@ -696,14 +724,12 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
       }
     },
     [
-      buildIdentityRefs,
       enqueueGenerationBatch,
       extraPrompt,
+      identityCard,
       identityLock,
-      identityCard.face?.dataUrl,
-      identityCard.face?.id,
-      identityCard.full?.dataUrl,
-      identityCard.side?.dataUrl,
+      replicateTaskScope,
+      resolveRawFullUrl,
       settings.ratio,
       settings.imageModelId,
       settings.resolution,
@@ -1174,6 +1200,36 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
       <main className="flex-1 min-w-0 min-h-0 flex flex-col">
         <StudioReviewStage
           emptyHint="左侧锁入客户三视图并添加目标样片，一键换人复刻"
+          splitDropZones={{
+            left: {
+              label: "设为人物身份参考",
+              hint: "按正脸 → 全身 → 侧脸顺位填入",
+              onDrop: async (files) => {
+                const img = files.find(isImageFileName);
+                if (!img) {
+                  toast.warning("请拖入 JPG / PNG / WebP 身份照");
+                  return;
+                }
+                const targetSlot =
+                  IDENTITY_SLOTS.find((s) => !identityCard[s.key])?.key ??
+                  "face";
+                try {
+                  await setIdentitySlot(targetSlot, img);
+                } catch (err) {
+                  toast.error(
+                    err instanceof Error ? err.message : "导入身份照失败"
+                  );
+                }
+              },
+            },
+            right: {
+              label: "加入目标样片队列",
+              hint: "仅作构图光影模板，不混入客片池",
+              onDrop: async (files) => {
+                await appendSampleFiles(files);
+              },
+            },
+          }}
           stagePreviewOverride={
             activeSample
               ? {
@@ -1332,7 +1388,17 @@ export function IdentityReplicateWorkspace(): React.JSX.Element {
 
         {/* 底部固定主动作栏 */}
         <div className="shrink-0 border-t border-[#0B0B0C] bg-[#18181A] p-2.5 space-y-1.5">
-          <AutoSaveFolderHint workspace="replicate" />
+          <AutoSaveFolderHint
+            workspace="replicate"
+            taskScope={replicateTaskScope}
+            hasInput={filledSlotCount > 0}
+            assignToOrder={assignScratchToOrder}
+            onToggleAssignToOrder={
+              outputDirHandle && !hasOrderIdentity
+                ? () => setAssignScratchToOrder((v) => !v)
+                : undefined
+            }
+          />
           {activeReplicateJobs.length > 0 && (
             <div className="flex items-center justify-between text-[10px] text-[#C89352] dcc-mono">
               <span>队列运行中</span>

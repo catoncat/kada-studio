@@ -729,7 +729,10 @@ async function readAllDirectoryEntries(
   return entries;
 }
 
+const SKIP_DROP_DIR_NAMES = new Set(["特效", "精修", "导出", "成片", "KADA"]);
+
 async function traverseEntry(entry: FileSystemEntry, out: File[]): Promise<void> {
+  if (entry.name?.startsWith(".")) return;
   if (entry.isFile) {
     const file = await new Promise<File>((resolve, reject) => {
       (entry as FileSystemFileEntry).file(resolve, reject);
@@ -740,6 +743,7 @@ async function traverseEntry(entry: FileSystemEntry, out: File[]): Promise<void>
     return;
   }
   if (entry.isDirectory) {
+    if (SKIP_DROP_DIR_NAMES.has(entry.name)) return;
     const reader = (entry as FileSystemDirectoryEntry).createReader();
     const children = await readAllDirectoryEntries(reader);
     for (const child of children) {
@@ -765,6 +769,84 @@ export function isFileDragTransfer(
     return true;
   }
   return false;
+}
+
+export interface DroppedPayload {
+  dirHandle: FileSystemDirectoryHandle | null;
+  files: File[];
+}
+
+interface DataTransferItemWithHandle extends DataTransferItem {
+  getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
+}
+
+/**
+ * Extracts either a single writable FileSystemDirectoryHandle (when supported) or image File[]
+ * while preserving Transient User Activation on drop.
+ * IMPORTANT: calls getAsFileSystemHandle() and webkitGetAsEntry() synchronously before any await.
+ */
+export async function extractDroppedPayload(
+  dataTransfer: DataTransfer | null | undefined,
+  options?: { requestDirReadWrite?: boolean }
+): Promise<DroppedPayload> {
+  if (!dataTransfer) return { dirHandle: null, files: [] };
+
+  const items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
+  const handlePromises = items.map((rawItem) => {
+    const item = rawItem as DataTransferItemWithHandle;
+    if (typeof item.getAsFileSystemHandle === "function") {
+      try {
+        return item.getAsFileSystemHandle().catch(() => null);
+      } catch {
+        return Promise.resolve(null);
+      }
+    }
+    return Promise.resolve(null);
+  });
+  const entrySnapshot = items
+    .map((item) =>
+      typeof item.webkitGetAsEntry === "function"
+        ? item.webkitGetAsEntry()
+        : null
+    )
+    .filter((entry): entry is FileSystemEntry => entry !== null);
+  const rawFilesSnapshot = Array.from(dataTransfer.files ?? []).filter(isImageFile);
+
+  const handles = (await Promise.all(handlePromises)).filter(
+    (h): h is FileSystemHandle => h !== null
+  );
+  if (handles.length === 1 && handles[0].kind === "directory") {
+    const dirHandle = handles[0] as FileSystemDirectoryHandle;
+    if (options?.requestDirReadWrite) {
+      const ext = dirHandle as FileSystemDirectoryHandle & {
+        requestPermission?: (desc?: { mode?: "read" | "readwrite" }) => Promise<PermissionState>;
+      };
+      try {
+        if (typeof ext.requestPermission === "function") {
+          await ext.requestPermission({ mode: "readwrite" });
+        }
+      } catch {
+        // Caller inspects queryPermission if denied/unsupported
+      }
+    }
+    return { dirHandle, files: [] };
+  }
+
+  if (entrySnapshot.length > 0) {
+    const collected: File[] = [];
+    for (const entry of entrySnapshot) {
+      try {
+        await traverseEntry(entry, collected);
+      } catch {
+        // ignore unreadable individual entries
+      }
+    }
+    if (collected.length > 0) {
+      return { dirHandle: null, files: collected };
+    }
+  }
+
+  return { dirHandle: null, files: rawFilesSnapshot };
 }
 
 /**

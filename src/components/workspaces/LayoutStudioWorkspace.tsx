@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Grid2x2 } from "lucide-react";
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
+import type { TaskScope } from "@/types/kada";
 import {
   BUILTIN_LAYOUT_BLUEPRINTS,
   LAYOUT_TEMPLATE_CATEGORIES,
@@ -62,6 +63,9 @@ const ACCEPTED_IMAGE_RE = /^image\/(jpeg|png|webp)$/i;
 export function LayoutStudioWorkspace(): React.JSX.Element {
   const {
     accountId,
+    orderSessionId,
+    outputDirHandle,
+    resolveRawFullUrl,
     rawPool,
     identityCard,
     deliverables,
@@ -70,6 +74,8 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
     setStageSourceMode,
     enqueueGenerationBatch,
   } = useKadaStore();
+
+  const [assignScratchToOrder, setAssignScratchToOrder] = useState(false);
 
   const [customTemplates, setCustomTemplates] = useState<LayoutTemplateItem[]>([]);
   const [serverTemplates, setServerTemplates] = useState<LayoutTemplateItem[]>([]);
@@ -85,6 +91,12 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
   const [galleryOpen, setGalleryOpen] = useState(false);
 
   const [childPhotos, setChildPhotos] = useState<ChildPhotoSlot[]>([]);
+  const [prevSessionId, setPrevSessionId] = useState(orderSessionId);
+  if (prevSessionId !== orderSessionId) {
+    setPrevSessionId(orderSessionId);
+    setAssignScratchToOrder(false);
+    setChildPhotos((prev) => prev.filter((item) => item.sourceKind === "external"));
+  }
   const [rawPickerMode, setRawPickerMode] = useState<"child" | "transfer" | null>(
     null
   );
@@ -347,7 +359,12 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
         continue;
       }
       const dataUrl = await fileToDataUrl(file);
-      items.push({ id: createKadaId("child"), name: file.name, dataUrl });
+      items.push({
+        id: createKadaId("child"),
+        name: file.name,
+        dataUrl,
+        sourceKind: "external",
+      });
     }
     if (items.length === 0) return;
     setChildPhotos((prev) => {
@@ -380,6 +397,7 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
           name: s.name,
           dataUrl: s.dataUrl,
           rawId: s.id,
+          sourceKind: s.sourceKind ?? "external",
         }));
       return [...prev, ...fresh].slice(0, MAX_CHILD_PHOTOS);
     });
@@ -424,6 +442,16 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
     (identityCard.full ? 1 : 0) +
     (identityCard.side ? 1 : 0);
 
+  const hasOrderChild = useMemo(
+    () => childPhotos.some((p) => p.sourceKind === "order"),
+    [childPhotos]
+  );
+
+  const layoutTaskScope: TaskScope =
+    outputDirHandle && (hasOrderChild || assignScratchToOrder)
+      ? "order"
+      : "scratch";
+
   const handleGenerate = useCallback(async () => {
     if (!selectedTemplate) {
       toast.warning("请先在左栏选择一个特色版参考款式");
@@ -443,9 +471,11 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
     try {
       const layoutSourceUrl = await rasterizeTemplateForApi(selectedTemplate);
       const useTransfer = Boolean(transferRef && transferKinds.length > 0);
-      const childUrls = childPhotos
-        .slice(0, MAX_CHILD_PHOTOS)
-        .map((p) => p.dataUrl);
+      const childUrls = await Promise.all(
+        childPhotos
+          .slice(0, MAX_CHILD_PHOTOS)
+          .map((p) => resolveRawFullUrl(p.rawId, p.dataUrl))
+      );
       const referenceDataUrls = useTransfer
         ? [...childUrls, transferRef!.dataUrl]
         : childUrls;
@@ -477,6 +507,7 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
           sourceName: `${selectedTemplate.name}.png`,
           workspace: "layout-studio",
           mode: "special-layout",
+          scope: layoutTaskScope,
           originRawId: childPhotos[0].rawId,
           // 真脸安全红线：F 擦回真脸严格取孩子首张身份照，绝不取版面参考图原模特
           originFaceUrl: childUrls[0],
@@ -528,11 +559,13 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
     enqueueGenerationBatch,
     extraNotes,
     headline,
+    layoutTaskScope,
     modelSupportsExact2to1,
     outputSpec.imageOutputSize,
     outputSpec.ratio,
     outputSpec.resolution,
     poseDensity,
+    resolveRawFullUrl,
     selectedTemplate,
     settings.imageModelId,
     settings.resolution,
@@ -634,6 +667,22 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
         <StudioReviewStage
           stagePreviewOverride={stagePreviewOverride}
           emptyHint="在左栏挑选 2:1 跨页参考款式，右栏添加 1–5 张孩子多角度照片，即可一键生成特色版。"
+          splitDropZones={{
+            left: {
+              label: "加入孩子照片 (1–5 张)",
+              hint: "拖入同一娃多角度客片",
+              onDrop: async (files) => {
+                await appendChildFiles(files);
+              },
+            },
+            right: {
+              label: "导入排版参考款式",
+              hint: "作为 2:1 跨页版式参考图",
+              onDrop: async (files) => {
+                await handleImportTemplateFiles(files);
+              },
+            },
+          }}
           extraToolbarRight={
             <DccButton
               variant="ghost"
@@ -685,6 +734,13 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
         modelSupportsExact2to1={modelSupportsExact2to1}
         submitting={submitting}
         onGenerate={() => void handleGenerate()}
+        taskScope={layoutTaskScope}
+        assignToOrder={assignScratchToOrder}
+        onToggleAssignToOrder={
+          outputDirHandle && !hasOrderChild
+            ? () => setAssignScratchToOrder((v) => !v)
+            : undefined
+        }
       />
 
       <LayoutTemplateGalleryModal
@@ -719,6 +775,7 @@ export function LayoutStudioWorkspace(): React.JSX.Element {
               name: r.name,
               dataUrl: r.dataUrl,
               rawId: r.id,
+              sourceKind: r.sourceKind ?? "external",
             }))
           )
         }

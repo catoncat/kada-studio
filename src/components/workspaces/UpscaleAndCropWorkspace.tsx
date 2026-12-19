@@ -74,9 +74,11 @@ import {
 import {
   getDeliveryRevIndex,
   getDeliveryRevision,
+  type AssetSourceKind,
   type DeliverableCard,
   type RawPhotoItem,
   type RedrawStrengthTier,
+  type TaskScope,
 } from "@/types/kada";
 
 type SubToolMode = "upscale" | "crop";
@@ -93,6 +95,7 @@ interface UpscaleQueueItem {
   sourceUrl: string;
   width: number;
   height: number;
+  sourceKind?: AssetSourceKind;
   targetDeliverableId?: string;
   parentRevId?: string;
   jobId?: string;
@@ -149,14 +152,18 @@ function deliverableToUpscaleItem(
       ? explicitRevIndex
       : getDeliveryRevIndex(card);
   const rev = card.revisions[deliveryIdx] || card.revisions[0];
-  if (!rev?.dataUrl) return null;
+  if (!rev || (!rev.dataUrl && !rev.diskSaved && !rev.thumbDataUrl)) return null;
 
   // Walk backwards from deliveryIdx to find the nearest non-upscale source revision
   let baseRev = rev;
   if (rev.stage === "e1-upscale") {
     for (let i = deliveryIdx - 1; i >= 0; i--) {
       const candidate = card.revisions[i];
-      if (candidate?.dataUrl && candidate.stage !== "e1-upscale") {
+      if (
+        candidate &&
+        (candidate.dataUrl || candidate.diskSaved || candidate.thumbDataUrl) &&
+        candidate.stage !== "e1-upscale"
+      ) {
         baseRev = candidate;
         break;
       }
@@ -174,9 +181,10 @@ function deliverableToUpscaleItem(
     id: `deliv:${card.id}`,
     title: card.title,
     sourceName: card.sourceName,
-    sourceUrl: baseRev.dataUrl,
+    sourceUrl: baseRev.dataUrl || baseRev.thumbDataUrl || "",
     width: baseRev.width || rev.width || 0,
     height: baseRev.height || rev.height || 0,
+    sourceKind: card.scope === "scratch" ? "external" : "order",
     targetDeliverableId: card.id,
     parentRevId: baseRev.revId,
   };
@@ -185,13 +193,15 @@ function deliverableToUpscaleItem(
 export function UpscaleAndCropWorkspace(): React.JSX.Element {
   const {
     accountId,
+    orderSessionId,
     orderName,
     settings,
     managedModels,
     deliverables,
     jobs,
     outputDirHandle,
-    resolveSaveDirHandle,
+    ensureOrderWritePermission,
+    resolveDeliverableRevUrl,
     setActiveWorkspace,
     addRawPhotos,
     addDeliverablesBatch,
@@ -202,6 +212,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     pendingGridCropSource,
     clearPendingGridCropSource,
   } = useKadaStore();
+
+  const [assignScratchToOrder, setAssignScratchToOrder] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const [subTool, setSubTool] = useState<SubToolMode>("upscale");
@@ -389,6 +401,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       sourceUrl: r.dataUrl,
       width: r.width,
       height: r.height,
+      sourceKind: "external",
     }));
 
     setUpscaleItems((prev) => [...prev, ...added]);
@@ -477,6 +490,13 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     return notDone.length > 0 ? notDone : resolvedUpscaleItems;
   }, [resolvedUpscaleItems]);
 
+  const upscaleTaskScope: TaskScope =
+    outputDirHandle &&
+    (pendingUpscaleTargets.some((i) => i.sourceKind === "order") ||
+      assignScratchToOrder)
+      ? "order"
+      : "scratch";
+
   const handleRunBatchUpscale = useCallback(async () => {
     if (resolvedUpscaleItems.length === 0) {
       toast.warning("请先导入待超清原图或成片");
@@ -509,38 +529,57 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       })
     );
 
-    const tasks: GenerationBatchTask[] = jobAssignments.map(({ item, jobId }) => ({
-      id: jobId,
-      title: `${item.title} (${scaleLabel})`,
-      sourceName: item.sourceName,
-      workspace: "upscale-crop",
-      mode: "high-definition-redraw",
-      targetDeliverableId: item.targetDeliverableId,
-      stage: "e1-upscale",
-      revisionLabel: `超清重绘 ${scaleLabel} · ${strengthLabel}`,
-      compareBaseUrl: item.sourceUrl,
-      inputDataUrl: item.sourceUrl,
-      parentRevId: item.parentRevId,
-      payload: {
-        mode: "high-definition-redraw",
-        sourceDataUrl: item.sourceUrl,
-        scale: scaleTier,
-        redrawStrength,
-        keepFaceFidelity,
-        enhanceTexture,
-        ratio: outputSpec.ratio,
-        size: selectedSize,
-        resolution,
-        modelId: settings.imageModelId,
-      },
-      recipe: {
-        workspace: "upscale-crop",
-        mode: "high-definition-redraw",
-        modelId: settings.imageModelId,
-        ratio: outputSpec.ratio,
-        resolution,
-      },
-    }));
+    const resolvedSourceUrls = await Promise.all(
+      jobAssignments.map(async ({ item }) => {
+        if (!item.targetDeliverableId) return item.sourceUrl;
+        const card = deliverables.find((d) => d.id === item.targetDeliverableId);
+        const rev = card?.revisions.find((r) => r.revId === item.parentRevId);
+        if (rev && !rev.dataUrl && rev.diskSaved) {
+          const full = await resolveDeliverableRevUrl(rev);
+          if (full) return full;
+        }
+        return item.sourceUrl;
+      })
+    );
+
+    const tasks: GenerationBatchTask[] = jobAssignments.map(
+      ({ item, jobId }, idx) => {
+        const sourceUrl = resolvedSourceUrls[idx] || item.sourceUrl;
+        return {
+          id: jobId,
+          title: `${item.title} (${scaleLabel})`,
+          sourceName: item.sourceName,
+          workspace: "upscale-crop",
+          mode: "high-definition-redraw",
+          scope: upscaleTaskScope,
+          targetDeliverableId: item.targetDeliverableId,
+          stage: "e1-upscale",
+          revisionLabel: `超清重绘 ${scaleLabel} · ${strengthLabel}`,
+          compareBaseUrl: sourceUrl,
+          inputDataUrl: sourceUrl,
+          parentRevId: item.parentRevId,
+          payload: {
+            mode: "high-definition-redraw",
+            sourceDataUrl: sourceUrl,
+            scale: scaleTier,
+            redrawStrength,
+            keepFaceFidelity,
+            enhanceTexture,
+            ratio: outputSpec.ratio,
+            size: selectedSize,
+            resolution,
+            modelId: settings.imageModelId,
+          },
+          recipe: {
+            workspace: "upscale-crop",
+            mode: "high-definition-redraw",
+            modelId: settings.imageModelId,
+            ratio: outputSpec.ratio,
+            resolution,
+          },
+        };
+      }
+    );
 
     toast.info(`已提交 ${tasks.length} 张超清重绘任务（${scaleLabel}）`);
     const produced = await enqueueGenerationBatch(tasks);
@@ -574,6 +613,9 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     outputSpec,
     settings.imageModelId,
     enqueueGenerationBatch,
+    deliverables,
+    resolveDeliverableRevUrl,
+    upscaleTaskScope,
   ]);
 
   const completedUpscaleItems = useMemo(
@@ -733,6 +775,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     originDeliverableId?: string;
     originRawId?: string;
     originFaceUrl?: string;
+    sourceKind?: AssetSourceKind;
   } | null>(null);
   const [layoutChoice, setLayoutChoice] = useState<GridLayoutChoice>("auto");
   const [sensitivity, setSensitivity] = useState<number>(56);
@@ -752,6 +795,25 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     axis: "h" | "v";
     index: number;
   } | null>(null);
+
+  const [prevSessionId, setPrevSessionId] = useState(orderSessionId);
+  if (prevSessionId !== orderSessionId) {
+    setPrevSessionId(orderSessionId);
+    setAssignScratchToOrder(false);
+    setUpscaleItems((prev) =>
+      prev.filter((item) => item.sourceKind === "external")
+    );
+    if (gridOriginMeta?.sourceKind === "order") {
+      setGridSourceUrl("");
+      setGridSourceName("");
+      setDetection(null);
+      setSlices([]);
+      setSlicedSignature("");
+      setSelectedSliceIds([]);
+      setSelectedDivider(null);
+      setGridOriginMeta(null);
+    }
+  }
   const [draggingDivider, setDraggingDivider] = useState<{
     axis: "h" | "v";
     index: number;
@@ -787,6 +849,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         originDeliverableId: payload.originDeliverableId,
         originRawId: payload.originRawId,
         originFaceUrl: payload.originFaceUrl,
+        sourceKind: "order",
       });
       setLayoutChoice("auto");
       toast.success(`已载入「${payload.name}」进入宫格切图`);
@@ -917,7 +980,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       setSlicedSignature("");
       setSelectedSliceIds([]);
       setSelectedDivider(null);
-      setGridOriginMeta(null);
+      setGridOriginMeta({ sourceKind: "external" });
       setGridSourceUrl(raw.dataUrl);
       setGridSourceName(raw.name);
       setLayoutChoice("auto");
@@ -944,6 +1007,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         originDeliverableId: card.id,
         originRawId: card.originRawId,
         originFaceUrl: resolveOriginFaceUrl(card),
+        sourceKind: card.scope === "scratch" ? "external" : "order",
       });
       setLayoutChoice("auto");
       toast.success(`已载入「${card.title || card.sourceName}」进入宫格切图`);
@@ -1297,20 +1361,34 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     addRawPhotos,
   ]);
 
+  const cropTaskScope: TaskScope =
+    outputDirHandle &&
+    (gridOriginMeta?.sourceKind === "order" || assignScratchToOrder)
+      ? "order"
+      : "scratch";
+
   const handleExportSlicesZip = useCallback(async () => {
     if (isSlicingOrStale || selectedSlices.length === 0) {
       if (selectedSlices.length === 0) toast.warning("请至少勾选 1 张切片");
       return;
     }
+
+    let writeToDir = Boolean(outputDirHandle) && cropTaskScope === "order";
+    if (writeToDir && outputDirHandle) {
+      const granted = await ensureOrderWritePermission();
+      if (!granted) {
+        toast.warning("文件夹写入未授权，改为打包下载 ZIP");
+        writeToDir = false;
+      }
+    }
+
     setIsExportingSlicesZip(true);
     try {
       const baseName =
         gridSourceName
           .replace(/\.[a-zA-Z0-9]+$/, "")
           .replace(/[\\/:*?"<>|]+/g, "_") || "grid";
-      const targetDirHandle =
-        resolveSaveDirHandle(gridOriginMeta?.originRawId) ?? outputDirHandle;
-      if (targetDirHandle) {
+      if (writeToDir && outputDirHandle) {
         const subdirs = resolveAutoSaveSubdirs(
           settings.autoSaveSubfolderMode,
           orderName,
@@ -1318,7 +1396,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         );
         let savedCount = 0;
         let lastFolder = formatAutoSaveFolderPath(
-          targetDirHandle.name,
+          outputDirHandle.name,
           settings.autoSaveSubfolderMode,
           orderName,
           "upscale-crop"
@@ -1326,14 +1404,14 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         for (let i = 0; i < selectedSlices.length; i++) {
           const s = selectedSlices[i];
           const res = await saveDataUrlToDirectory(
-            targetDirHandle,
+            outputDirHandle,
             s.dataUrl,
             `${baseName}_R${s.row}_C${s.col}`,
             cropFormat,
             {
               subdirs,
               avoidOverwrite: true,
-              requestPermissionIfNeeded: i === 0,
+              requestPermissionIfNeeded: false,
             }
           );
           if (res.ok) {
@@ -1347,7 +1425,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
           toast.success(`已将 ${savedCount} 张宫格切片存入「${lastFolder}」`);
           return;
         }
-        toast.warning("文件夹写入未授权，改为打包下载 ZIP");
+        toast.warning("文件夹写入未成功，改为打包下载 ZIP");
       }
 
       const zip = new JSZip();
@@ -1376,8 +1454,8 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     gridSourceName,
     cropFormat,
     outputDirHandle,
-    resolveSaveDirHandle,
-    gridOriginMeta,
+    cropTaskScope,
+    ensureOrderWritePermission,
     settings.autoSaveSubfolderMode,
     orderName,
   ]);
@@ -1956,7 +2034,18 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
             </div>
 
             <div className="shrink-0 space-y-2 border-t border-[#0B0B0C] bg-[#151517] p-2.5">
-              <AutoSaveFolderHint workspace="upscale-crop" />
+              <AutoSaveFolderHint
+                workspace="upscale-crop"
+                taskScope={upscaleTaskScope}
+                hasInput={pendingUpscaleTargets.length > 0}
+                assignToOrder={assignScratchToOrder}
+                onToggleAssignToOrder={
+                  outputDirHandle &&
+                  !pendingUpscaleTargets.some((i) => i.sourceKind === "order")
+                    ? () => setAssignScratchToOrder((v) => !v)
+                    : undefined
+                }
+              />
               <DccButton
                 size="md"
                 variant="accent"
@@ -2540,7 +2629,17 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
             </div>
 
             <div className="shrink-0 space-y-2 border-t border-[#0B0B0C] bg-[#151517] p-2.5">
-              <AutoSaveFolderHint workspace="upscale-crop" />
+              <AutoSaveFolderHint
+                workspace="upscale-crop"
+                taskScope={cropTaskScope}
+                hasInput={Boolean(gridSourceUrl)}
+                assignToOrder={assignScratchToOrder}
+                onToggleAssignToOrder={
+                  outputDirHandle && gridOriginMeta?.sourceKind !== "order"
+                    ? () => setAssignScratchToOrder((v) => !v)
+                    : undefined
+                }
+              />
               <DccButton
                 size="md"
                 variant="accent"

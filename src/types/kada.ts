@@ -232,6 +232,9 @@ export interface PinnedThemeAssignment {
   flipHorizontal?: boolean;
 }
 
+export type AssetSourceKind = "order" | "external";
+export type TaskScope = "order" | "scratch";
+
 export interface RawPhotoItem {
   id: string;
   name: string;
@@ -240,6 +243,9 @@ export interface RawPhotoItem {
   height: number;
   createdAt: number;
   pinnedAssignment?: PinnedThemeAssignment;
+  sourceKind?: AssetSourceKind;
+  relativePath?: string;
+  hasFileHandle?: boolean;
 }
 
 export interface IdentityCard {
@@ -270,10 +276,18 @@ export interface DeliverableRecipe {
   flipHorizontal?: boolean;
 }
 
+export interface DeliverableDiskSavedMeta {
+  subdirs: string[];
+  filename: string;
+  rootName: string;
+}
+
 export interface DeliverableRevision {
   revId: string;
   stage: RevisionStage;
   dataUrl: string;
+  thumbDataUrl?: string;
+  diskSaved?: DeliverableDiskSavedMeta;
   width?: number;
   height?: number;
   label: string;
@@ -289,6 +303,7 @@ export interface DeliverableCard {
   id: string;
   title: string;
   sourceName: string;
+  scope?: TaskScope;
   originRawId?: string;
   originFaceUrl?: string;
   compareBaseUrl?: string;
@@ -448,10 +463,14 @@ export interface GenerationJob {
 }
 
 export interface KadaSessionSnapshot {
+  sessionId?: string;
   orderName: string;
+  hasOrderDir?: boolean;
+  isWatching?: boolean;
   rawPool: RawPhotoItem[];
   identityCard: IdentityCard;
   deliverables: DeliverableCard[];
+  scratchDeliverables?: DeliverableCard[];
   updatedAt: number;
 }
 

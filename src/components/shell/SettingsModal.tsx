@@ -20,7 +20,6 @@ import {
   type OutputFormatOption,
 } from "@/types/kada";
 import {
-  formatAutoSaveFolderPath,
   formatAutoSaveSubdirLabel,
   getStorageUsageEstimate,
 } from "@/lib/idb";
@@ -70,14 +69,11 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
     outputDirHandle,
     outputDirPermission,
     lastAutoSaveInfo,
-    watchDirHandle,
     watchFolderActive,
     setWatchFolderActive,
-    selectOutputDirectory,
-    requestOutputDirectoryPermission,
-    clearOutputDirectory,
-    selectWatchDirectory,
-    clearWatchDirectory,
+    openOrderFolder,
+    closeOrderSession,
+    ensureOrderWritePermission,
     resetOrderSession,
   } = useKadaStore();
   const modLabels = useModifierLabels();
@@ -128,64 +124,35 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
 
   const handlePickOutputDir = async () => {
     try {
-      const handle = await selectOutputDirectory();
-      if (handle) {
-        const target = formatAutoSaveFolderPath(
-          handle.name,
-          settings.autoSaveSubfolderMode,
-          orderName,
-          activeWorkspace
-        );
-        toast.success(`已设置自动保存：成片将存入「${target}」`);
-      }
+      await openOrderFolder();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "选择输出目录失败");
+      toast.error(err instanceof Error ? err.message : "打开客单文件夹失败");
     }
   };
 
   const handleRestoreOutputPermission = async () => {
-    const granted = await requestOutputDirectoryPermission();
+    const granted = await ensureOrderWritePermission();
     if (granted) {
-      toast.success(`已恢复写入授权: ${outputDirHandle?.name || "所选文件夹"}`);
+      toast.success(`已恢复写入授权: ${outputDirHandle?.name || "客单文件夹"}`);
     } else {
       toast.warning("未获得写入授权，请重新选择文件夹或检查系统权限");
     }
   };
 
+  const displayOrderName = orderName || outputDirHandle?.name || "";
   const subdirLabel = formatAutoSaveSubdirLabel(
     settings.autoSaveSubfolderMode,
-    orderName,
+    displayOrderName,
     activeWorkspace
   );
   const previewPath = [
-    outputDirHandle?.name || "原图文件夹",
+    outputDirHandle?.name || "客单文件夹",
     ...(subdirLabel ? subdirLabel.split("/") : []),
     `客片名_v1_AI初片.${settings.outputFormat}`,
   ].join(" / ");
   const needsOutputReauth =
     Boolean(outputDirHandle) &&
     (outputDirPermission === "prompt" || outputDirPermission === "denied");
-  const isWatchLinked =
-    Boolean(watchDirHandle) &&
-    Boolean(outputDirHandle) &&
-    watchDirHandle?.name === outputDirHandle?.name;
-
-  const handlePickWatchDir = async () => {
-    try {
-      const handle = await selectWatchDirectory();
-      if (handle) {
-        const target = formatAutoSaveFolderPath(
-          handle.name,
-          settings.autoSaveSubfolderMode,
-          orderName,
-          activeWorkspace
-        );
-        toast.success(`已监听「${handle.name}」：新增原图自动入池，成片自动存入「${target}」`);
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "选择监听目录失败");
-    }
-  };
 
   const handleClearSession = async () => {
     if (!confirmClearSession) {
@@ -271,7 +238,7 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 text-[11px] text-[#DCDCE0]">
-                      <span>自动保存到文件夹</span>
+                      <span>当前客单文件夹</span>
                       {outputDirHandle && outputDirPermission === "granted" && settings.autoSaveToDisk && (
                         <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[#2D5943] bg-[#162920] px-1 py-[1px] text-[9.5px] text-[#7DD6A4]">
                           <CheckCircle2 className="h-2.5 w-2.5" />
@@ -287,13 +254,13 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                     </div>
                     <div className="dcc-mono truncate text-[10px] text-[#7E7E86]">
                       {outputDirHandle
-                        ? `已关联: ${outputDirHandle.name}${
+                        ? `已绑定: ${outputDirHandle.name}${
                             lastAutoSaveInfo?.savedCount
                               ? ` · 本次已自动保存 ${lastAutoSaveInfo.savedCount} 张`
                               : ""
                           }`
                         : directoryPickerSupported
-                          ? "未选择 · 导入时点「选文件夹」，成片会自动存进原图文件夹的「特效」里"
+                          ? "未绑定（临时快修模式）· 绑定后所有客单工序成片自动存入「特效」"
                           : "当前浏览器不支持本地直写，将继续使用浏览器下载"}
                     </div>
                   </div>
@@ -315,15 +282,15 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                       icon={<FolderOpen className="h-3 w-3" />}
                       onClick={() => void handlePickOutputDir()}
                     >
-                      {outputDirHandle ? "更换文件夹" : "选择文件夹"}
+                      {outputDirHandle ? "切换客单" : "打开客单文件夹"}
                     </DccButton>
                     {outputDirHandle && (
                       <DccButton
                         variant="ghost"
                         size="xs"
-                        onClick={() => void clearOutputDirectory()}
+                        onClick={() => void closeOrderSession()}
                       >
-                        断开
+                        关闭
                       </DccButton>
                     )}
                   </div>
@@ -385,53 +352,19 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
 
               <div className="h-[1px] bg-[#222226]" />
 
-              {/* Watch directory (unified read + write) */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#DCDCE0]">
-                      <span>监听新增照片（拍完即导）</span>
-                      {isWatchLinked && (
-                        <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[#2D5943] bg-[#162920] px-1 py-[1px] text-[9.5px] text-[#7DD6A4]">
-                          读写同目录
-                        </span>
-                      )}
-                    </div>
-                    <div className="dcc-mono truncate text-[10px] text-[#7E7E86]">
-                      {watchDirHandle
-                        ? `目录: ${watchDirHandle.name} · ${
-                            watchFolderActive ? "监听中" : "已暂停"
-                          }（成片同步写入「${subdirLabel || "当前目录"}」）`
-                        : `选定后自动导入新增原图，并将成片直接写入该文件夹的「${subdirLabel || "当前目录"}」`}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <DccButton
-                      variant="secondary"
-                      size="xs"
-                      disabled={!directoryPickerSupported}
-                      icon={<FolderOpen className="h-3 w-3" />}
-                      onClick={handlePickWatchDir}
-                    >
-                      选择监听目录
-                    </DccButton>
-                    {watchDirHandle && (
-                      <DccButton
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => void clearWatchDirectory()}
-                      >
-                        断开
-                      </DccButton>
-                    )}
-                  </div>
-                </div>
+              {/* Unified live watch switch on the active order folder */}
+              <div className="space-y-1">
                 <DccCheckbox
                   checked={watchFolderActive}
-                  disabled={!watchDirHandle}
+                  disabled={!outputDirHandle || !directoryPickerSupported}
                   onChange={(checked) => setWatchFolderActive(checked)}
-                  label="自动将新增照片导入客片池"
+                  label="实时监听当前客单文件夹的新增原片（拍完即导，自动忽略「特效」等输出目录）"
                 />
+                {!outputDirHandle && directoryPickerSupported && (
+                  <p className="pl-5 text-[10px] text-[#6E6E76]">
+                    请先打开客单文件夹，监听与自动保存共用同一目录，避免双目录混淆。
+                  </p>
+                )}
               </div>
 
               <div className="h-[1px] bg-[#222226]" />

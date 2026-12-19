@@ -52,6 +52,7 @@ import {
   type PinnedThemeAssignment,
   type PoseTag,
   type RawPhotoItem,
+  type TaskScope,
   type ThemeIntentMode,
 } from "@/types/kada";
 import {
@@ -70,7 +71,7 @@ import {
   DccSelect,
   PanelSection,
   SegmentedControl,
-  collectImageFilesFromDataTransfer,
+  extractDroppedPayload,
   type DccContextMenuEntry,
 } from "@/components/ui/dcc-primitives";
 import {
@@ -86,7 +87,6 @@ import {
 import { StudioReviewStage } from "@/components/canvas/StudioReviewStage";
 import { AutoSaveFolderHint } from "@/components/shell/AutoSaveFolderHint";
 import {
-  formatAutoSaveFolderPath,
   formatAutoSaveSubdirLabel,
 } from "@/lib/idb";
 import { ThemePreviewModal } from "@/components/canvas/ThemePreviewModal";
@@ -329,6 +329,7 @@ function buildFinalPrompt(basePrompt: string, extraInstruction: string): string 
 export function ThemeProductionWorkspace(): React.JSX.Element {
   const {
     activeWorkspace,
+    orderSessionId,
     orderName,
     settings,
     stageSourceMode,
@@ -341,10 +342,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     selectedRawIds,
     setSelectedRawIds,
     addRawPhotos,
-    importPhotosFromFolder,
+    resolveRawFullUrl,
+    openOrderFolder,
     directoryPickerSupported,
     outputDirHandle,
-    selectOutputDirectory,
     removeRawPhoto,
     removeRawPhotos,
     clearRawPhotos,
@@ -393,6 +394,12 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
   );
   const [draggedThemeId, setDraggedThemeId] = useState<string | null>(null);
   const [dragOverThemeId, setDragOverThemeId] = useState<string | null>(null);
+  const [assignScratchToOrder, setAssignScratchToOrder] = useState(false);
+  const [prevSessionId, setPrevSessionId] = useState(orderSessionId);
+  if (prevSessionId !== orderSessionId) {
+    setPrevSessionId(orderSessionId);
+    setAssignScratchToOrder(false);
+  }
 
   const rawLibStateRef = useRef<ThemeLibraryContextState>(rawLibState);
   useEffect(() => {
@@ -1147,62 +1154,27 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
   const handleAddRawFiles = useCallback(
     async (files: File[]) => {
       if (files.length === 0) return;
-      const added = await addRawPhotos(files);
+      const added = await addRawPhotos(files, { sourceKind: "external" });
       if (added.length > 0) {
-        if (!outputDirHandle && directoryPickerSupported) {
-          const subdirHint =
-            formatAutoSaveSubdirLabel(
-              settings.autoSaveSubfolderMode,
-              orderName,
-              activeWorkspace
-            ) || "当前目录";
+        if (outputDirHandle) {
           toast.success(
-            `已入池 ${added.length} 张 · 需授权文件夹才能自动存进「${subdirHint}」`,
-            {
-              id: "kada-folder-hint",
-              action: {
-                label: "选文件夹",
-                onClick: () => {
-                  void selectOutputDirectory()
-                    .then((h) => {
-                      if (h) {
-                        const target = formatAutoSaveFolderPath(
-                          h.name,
-                          settings.autoSaveSubfolderMode,
-                          orderName,
-                          activeWorkspace
-                        );
-                        toast.success(`已设置自动保存至「${target}」`);
-                      }
-                    })
-                    .catch(() => {});
-                },
-              },
-            }
+            `已加入 ${added.length} 张外部散图（生成时默认不写入「${orderName || outputDirHandle.name}」）`
           );
         } else {
-          toast.success(`已入池 ${added.length} 张客片原图`);
+          toast.success(`已加入 ${added.length} 张照片（临时快修）`);
         }
       }
     },
-    [
-      activeWorkspace,
-      addRawPhotos,
-      directoryPickerSupported,
-      orderName,
-      outputDirHandle,
-      selectOutputDirectory,
-      settings.autoSaveSubfolderMode,
-    ]
+    [addRawPhotos, orderName, outputDirHandle]
   );
 
   const handleImportRawFolder = useCallback(async () => {
     try {
-      await importPhotosFromFolder({ addToRawPool: true });
+      await openOrderFolder();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "选择文件夹失败");
+      toast.error(err instanceof Error ? err.message : "打开客单文件夹失败");
     }
-  }, [importPhotosFromFolder]);
+  }, [openOrderFolder]);
 
   const handleFilmstripInput = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1242,9 +1214,15 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     e.stopPropagation();
     dragDepthRef.current = 0;
     setIsFilmstripDragOver(false);
-    const files = await collectImageFilesFromDataTransfer(e.dataTransfer);
-    if (files.length > 0) {
-      await handleAddRawFiles(files);
+    const payload = await extractDroppedPayload(e.dataTransfer, {
+      requestDirReadWrite: !outputDirHandle,
+    });
+    if (!outputDirHandle && payload.dirHandle) {
+      await openOrderFolder(payload.dirHandle);
+      return;
+    }
+    if (payload.files.length > 0) {
+      await handleAddRawFiles(payload.files);
     }
   };
 
@@ -1270,6 +1248,11 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       const resolved = await Promise.all(
         photos.map(async (photo, idx): Promise<GenerationBatchTask | null> => {
           const pinned = photo.pinnedAssignment;
+          const taskScope: TaskScope =
+            outputDirHandle && (photo.sourceKind === "order" || assignScratchToOrder)
+              ? "order"
+              : "scratch";
+          const fullSourceUrl = await resolveRawFullUrl(photo.id, photo.dataUrl);
           if (pinned) {
             const finalPrompt = buildFinalPrompt(pinned.prompt, extraInstruction);
             const resolvedRefUrl = await resolveReferenceImageForGeneration(
@@ -1281,14 +1264,15 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
               sourceName: photo.name,
               workspace: "theme",
               mode: pinned.intentMode,
+              scope: taskScope,
               originRawId: photo.id,
-              originFaceUrl: photo.dataUrl,
-              compareBaseUrl: photo.dataUrl,
+              originFaceUrl: fullSourceUrl,
+              compareBaseUrl: fullSourceUrl,
               revisionLabel: `AI初片 · ${pinned.themeName}`,
               payload: {
                 mode: pinned.intentMode,
                 prompt: finalPrompt,
-                sourceDataUrl: photo.dataUrl,
+                sourceDataUrl: fullSourceUrl,
                 referenceDataUrls: resolvedRefUrl ? [resolvedRefUrl] : [],
                 ratio: settings.ratio,
                 resolution: settings.resolution,
@@ -1328,14 +1312,15 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             sourceName: photo.name,
             workspace: "theme",
             mode: fallbackTheme.intentMode,
+            scope: taskScope,
             originRawId: photo.id,
-            originFaceUrl: photo.dataUrl,
-            compareBaseUrl: photo.dataUrl,
+            originFaceUrl: fullSourceUrl,
+            compareBaseUrl: fullSourceUrl,
             revisionLabel: `AI初片 · ${fallbackTheme.name}`,
             payload: {
               mode: fallbackTheme.intentMode,
               prompt: finalPrompt,
-              sourceDataUrl: photo.dataUrl,
+              sourceDataUrl: fullSourceUrl,
               referenceDataUrls: resolvedRefUrl ? [resolvedRefUrl] : [],
               ratio: settings.ratio,
               resolution: settings.resolution,
@@ -1360,8 +1345,11 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
       return resolved.filter((t): t is GenerationBatchTask => t !== null);
     },
     [
+      assignScratchToOrder,
       extraInstruction,
       isActiveLibRefFlipped,
+      outputDirHandle,
+      resolveRawFullUrl,
       roundRobinVariants,
       selectedTheme,
       selectedVariant,
@@ -2580,24 +2568,14 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             </>
           )}
 
-          {directoryPickerSupported && (
-            <DccButton
-              size="xs"
-              variant="secondary"
-              icon={<FolderOpen className="h-3 w-3 text-[#C89352]" />}
-              title="选择客片文件夹：导入原图后，所有成片默认自动存进该文件夹的「特效」子文件夹"
-              onClick={() => void handleImportRawFolder()}
-            >
-              选文件夹
-            </DccButton>
-          )}
           <DccButton
             size="xs"
             variant="secondary"
             icon={<Plus className="h-3 w-3" />}
             onClick={() => rawFileInputRef.current?.click()}
+            title={outputDirHandle ? "添加外部散图（临时快修，不写入本客单目录）" : "添加散图"}
           >
-            添加客片
+            {outputDirHandle ? "加散图" : "添加客片"}
           </DccButton>
         </div>
       </div>
@@ -3770,10 +3748,35 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
 
         {/* Fixed Bottom Action Bar: Primary matches selection! */}
         <div className="shrink-0 border-t border-[#0B0B0C] bg-[#18181A] p-2.5 space-y-2">
-          <AutoSaveFolderHint
-            workspace="theme"
-            preferFolderImport={rawPool.length === 0}
-          />
+          {(() => {
+            const themeTaskScope: TaskScope = !outputDirHandle
+              ? "scratch"
+              : isViewingDeliverable
+                ? targetDeliverableCard?.scope === "scratch" && !assignScratchToOrder
+                  ? "scratch"
+                  : "order"
+                : selectedPhotosForRun.some((p) => p.sourceKind === "order") ||
+                    assignScratchToOrder
+                  ? "order"
+                  : "scratch";
+            return (
+              <AutoSaveFolderHint
+                workspace="theme"
+                taskScope={themeTaskScope}
+                hasInput={
+                  isViewingDeliverable
+                    ? Boolean(targetDeliverableCard)
+                    : selectedPhotosForRun.length > 0
+                }
+                assignToOrder={assignScratchToOrder}
+                onToggleAssignToOrder={
+                  outputDirHandle
+                    ? () => setAssignScratchToOrder((v) => !v)
+                    : undefined
+                }
+              />
+            );
+          })()}
           {activeThemeJobsCount > 0 && (
             <div className="flex items-center justify-between rounded-[2px] border border-[#2C2C32] bg-[#111113] px-2 py-1 text-[10px]">
               <span className="dcc-mono text-[#C89352]">

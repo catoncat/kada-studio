@@ -57,10 +57,11 @@ import {
   DccSelect,
   EmptyDropZone,
   SegmentedControl,
-  collectImageFilesFromDataTransfer,
+  extractDroppedPayload,
   isFileDragTransfer,
   type DccContextMenuEntry,
 } from "@/components/ui/dcc-primitives";
+import { useResolvedImageUrl } from "@/lib/image-memory";
 import {
   convertImageUrlToFormatBlob,
   formatAutoSaveFolderPath,
@@ -101,6 +102,12 @@ export interface StagePreviewOverride {
   relatedDeliverableCount?: number;
 }
 
+export interface SplitDropZoneConfig {
+  label: string;
+  hint: string;
+  onDrop: (files: File[]) => Promise<void> | void;
+}
+
 export interface StudioReviewStageProps {
   emptyHint?: string;
   extraToolbarRight?: React.ReactNode;
@@ -108,6 +115,17 @@ export interface StudioReviewStageProps {
   stagePreviewOverride?: StagePreviewOverride | null;
   hideExternalImportButton?: boolean;
   disableRawPoolFallback?: boolean;
+  forceEmptyIntakeView?: boolean;
+  customEmptyView?: React.ReactNode;
+  onDropFilesOverride?: (
+    files: File[],
+    dirHandle?: FileSystemDirectoryHandle | null
+  ) => Promise<void> | void;
+  dropIntentLabel?: string;
+  splitDropZones?: {
+    left: SplitDropZoneConfig;
+    right: SplitDropZoneConfig;
+  };
 }
 
 type StageUnifiedMode = "preview" | "loupe" | "grid";
@@ -173,6 +191,11 @@ export function StudioReviewStage(
     stagePreviewOverride = null,
     hideExternalImportButton = false,
     disableRawPoolFallback = false,
+    forceEmptyIntakeView = false,
+    customEmptyView,
+    onDropFilesOverride,
+    dropIntentLabel,
+    splitDropZones,
   } = props;
 
   const {
@@ -180,7 +203,11 @@ export function StudioReviewStage(
     activeWorkspace,
     stageSourceMode,
     setStageSourceMode,
-    deliverables,
+    deliverables: orderDeliverables,
+    scratchDeliverables,
+    activeDeliverableScope,
+    setActiveDeliverableScope,
+    promoteScratchToOrder,
     activeDeliverable,
     activeDeliverableId,
     setActiveDeliverableId,
@@ -202,6 +229,9 @@ export function StudioReviewStage(
     removeDeliverables,
     importExternalToDeliverables,
     resolveOriginFaceUrl,
+    resolveRawFullUrl,
+    resolveDeliverableRevUrl,
+    openOrderFolder,
     continueInThemeFromDeliverables,
     sendToCreativeLab,
     sendToReplicateSample,
@@ -219,6 +249,10 @@ export function StudioReviewStage(
     regenerateDeliverable,
     jobs,
   } = useKadaStore();
+  const deliverables =
+    activeDeliverableScope === "scratch"
+      ? scratchDeliverables
+      : orderDeliverables;
   const batchJobs = useMemo(() => unfinishedBatchJobs(jobs, activeWorkspace), [jobs, activeWorkspace]);
 
   const [zoom, setZoom] = useState<ZoomLevel>("fit");
@@ -244,9 +278,17 @@ export function StudioReviewStage(
   const [savingToDir, setSavingToDir] = useState<boolean>(false);
   const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(null);
   const [stageDragOver, setStageDragOver] = useState<boolean>(false);
+  const [splitHoverSide, setSplitHoverSide] = useState<"left" | "right">("left");
   const stageDragDepthRef = useRef<number>(0);
   const stageRootRef = useRef<HTMLDivElement>(null);
   const modLabels = useModifierLabels();
+
+  const resolvedPreviewUrl = useResolvedImageUrl(
+    stagePreviewOverride?.rawPhoto?.id,
+    stagePreviewOverride?.url,
+    resolveRawFullUrl,
+    Boolean(stagePreviewOverride?.rawPhoto?.hasFileHandle)
+  );
 
   const stageDropDisabled =
     canvasToolMode === "face-restore" ||
@@ -407,6 +449,27 @@ export function StudioReviewStage(
     ? getActiveRevIndex(effectiveActiveCard)
     : 0;
   const activeRev = getActiveRevision(effectiveActiveCard);
+  const resolveActiveRevAsync = useCallback(
+    async (_id?: string, fallback?: string) => {
+      const fb = fallback ?? "";
+      if (!activeRev) return fb;
+      if (activeRev.dataUrl) return activeRev.dataUrl;
+      if (activeRev.diskSaved) {
+        const full = await resolveDeliverableRevUrl(activeRev);
+        if (full) return full;
+      }
+      return fb;
+    },
+    [activeRev, resolveDeliverableRevUrl]
+  );
+  const resolvedActiveRevUrl = useResolvedImageUrl(
+    activeRev && !activeRev.dataUrl && activeRev.diskSaved
+      ? activeRev.revId
+      : undefined,
+    activeRev?.dataUrl || activeRev?.thumbDataUrl || "",
+    resolveActiveRevAsync,
+    Boolean(activeRev && !activeRev.dataUrl && activeRev.diskSaved)
+  );
   const deliveryRevIdx = effectiveActiveCard
     ? getDeliveryRevIndex(effectiveActiveCard)
     : 0;
@@ -611,10 +674,16 @@ export function StudioReviewStage(
           ? Math.max(0, Math.min(card.revisions.length - 1, explicitRevIndex))
           : getDeliveryRevIndex(card);
       const rev = card.revisions[revIdx] ?? getDeliveryRevision(card);
-      if (!rev?.dataUrl) return;
+      if (!rev) return;
+      const revUrl = rev.dataUrl
+        ? rev.dataUrl
+        : rev.diskSaved
+          ? await resolveDeliverableRevUrl(rev)
+          : rev.thumbDataUrl || "";
+      if (!revUrl) return;
       try {
         const blob = await convertImageUrlToFormatBlob(
-          rev.dataUrl,
+          revUrl,
           settings.outputFormat
         );
         const blobUrl = URL.createObjectURL(blob);
@@ -631,12 +700,12 @@ export function StudioReviewStage(
         toast.success(`已导出 ${specParts.join(" · ")}`);
       } catch {
         triggerBrowserDownload(
-          rev.dataUrl,
+          revUrl,
           `${sanitizeExportBaseName(card.title)}.png`
         );
       }
     },
-    [settings.outputFormat]
+    [settings.outputFormat, resolveDeliverableRevUrl]
   );
 
   const exportCardsAsZip = useCallback(
@@ -652,7 +721,13 @@ export function StudioReviewStage(
           const card = cards[i];
           const deliveryIdx = getDeliveryRevIndex(card);
           const rev = getDeliveryRevision(card);
-          if (!rev?.dataUrl) continue;
+          if (!rev) continue;
+          const revUrl = rev.dataUrl
+            ? rev.dataUrl
+            : rev.diskSaved
+              ? await resolveDeliverableRevUrl(rev)
+              : rev.thumbDataUrl || "";
+          if (!revUrl) continue;
 
           let base = `${String(i + 1).padStart(2, "0")}_${sanitizeExportBaseName(
             card.title
@@ -663,7 +738,7 @@ export function StudioReviewStage(
           usedNames.add(base);
 
           const blob = await convertImageUrlToFormatBlob(
-            rev.dataUrl,
+            revUrl,
             settings.outputFormat
           );
           zip.file(`${base}.${settings.outputFormat}`, blob, {
@@ -695,7 +770,7 @@ export function StudioReviewStage(
         setZipProgress(null);
       }
     },
-    [exportingZip, orderName, settings.outputFormat]
+    [exportingZip, orderName, settings.outputFormat, resolveDeliverableRevUrl]
   );
 
   const handleExportZip = () => exportCardsAsZip(zipTargetCards);
@@ -1444,7 +1519,7 @@ export function StudioReviewStage(
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
         {/* Left: Unified Stage Mode Switcher + Pick Flag Filter + Optional External Import */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {deliverables.length > 0 ? (
+          {deliverables.length > 0 && !forceEmptyIntakeView ? (
             <SegmentedControl<StageUnifiedMode>
               size="xs"
               value={showingStagePreviewOverride ? "preview" : canvasViewMode}
@@ -1481,12 +1556,39 @@ export function StudioReviewStage(
                 },
               ]}
             />
-          ) : stagePreviewOverride ? (
+          ) : stagePreviewOverride && !forceEmptyIntakeView ? (
             <span className="inline-flex h-[22px] items-center gap-1.5 rounded-[2px] border border-[#2C2C31] bg-[#141416] px-2 text-[11px] font-medium text-[#E4E4E8]">
               <Eye className="h-3 w-3 text-[#C89352]" />
               <span>{stagePreviewOverride.tabLabel || "当前原片"}</span>
             </span>
           ) : null}
+
+          {scratchDeliverables.length > 0 && !forceEmptyIntakeView && (
+            <SegmentedControl<"order" | "scratch">
+              size="xs"
+              value={activeDeliverableScope}
+              onChange={(scope) => {
+                setActiveDeliverableScope(scope);
+                setSelectedDeliverableIds([]);
+                const list =
+                  scope === "scratch" ? scratchDeliverables : orderDeliverables;
+                setActiveDeliverableId(list[0]?.id ?? null);
+                setStageSourceMode("deliverables");
+              }}
+              options={[
+                {
+                  value: "order",
+                  label: `本单 (${orderDeliverables.length})`,
+                  title: "当前客单成片（会写入客单目录）",
+                },
+                {
+                  value: "scratch",
+                  label: `临时快修 (${scratchDeliverables.length})`,
+                  title: "外部散图临时快修成片（不会混入客单批量导出）",
+                },
+              ]}
+            />
+          )}
 
           {deliverables.length > 0 && !showingStagePreviewOverride && (
             <button
@@ -1726,7 +1828,23 @@ export function StudioReviewStage(
                 </DccButton>
               )}
 
-              {(outputDirHandle || directoryPickerSupported) && (() => {
+              {activeDeliverableScope === "scratch" && outputDirHandle && (
+                <DccButton
+                  variant="accent"
+                  size="xs"
+                  onClick={() =>
+                    void promoteScratchToOrder(
+                      zipTargetCards.map((c) => c.id)
+                    )
+                  }
+                  icon={<FolderOutput className="h-3 w-3" />}
+                  title={`将当前临时快修成片归入「${orderName || outputDirHandle.name}」并存入「特效」`}
+                >
+                  归入本单并存特效
+                </DccButton>
+              )}
+
+              {(activeDeliverableScope === "order" && (outputDirHandle || directoryPickerSupported)) && (() => {
                 const subdirLabel = formatAutoSaveSubdirLabel(
                   settings.autoSaveSubfolderMode,
                   orderName,
@@ -1815,9 +1933,7 @@ export function StudioReviewStage(
           }
           e.preventDefault();
           stageDragDepthRef.current += 1;
-          if (deliverables.length > 0) {
-            setStageDragOver(true);
-          }
+          setStageDragOver(true);
         }}
         onDragOver={(e) => {
           if (stageDropDisabled || !isFileDragTransfer(e.dataTransfer)) {
@@ -1825,8 +1941,13 @@ export function StudioReviewStage(
           }
           e.preventDefault();
           e.dataTransfer.dropEffect = "copy";
-          if (deliverables.length > 0 && !stageDragOver) {
+          if (!stageDragOver) {
             setStageDragOver(true);
+          }
+          if (splitDropZones) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const side = e.clientX - rect.left < rect.width / 2 ? "left" : "right";
+            if (side !== splitHoverSide) setSplitHoverSide(side);
           }
         }}
         onDragLeave={(e) => {
@@ -1841,39 +1962,97 @@ export function StudioReviewStage(
           clearStageDragOver();
         }}
         onDrop={async (e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const dropSide = e.clientX - rect.left < rect.width / 2 ? "left" : "right";
           clearStageDragOver();
           if (stageDropDisabled || !isFileDragTransfer(e.dataTransfer)) {
             return;
           }
           e.preventDefault();
-          const files = await collectImageFilesFromDataTransfer(e.dataTransfer);
-          if (files.length > 0) {
+          const allowDirMount =
+            !outputDirHandle && !onDropFilesOverride && !splitDropZones;
+          const payload = await extractDroppedPayload(e.dataTransfer, {
+            requestDirReadWrite: allowDirMount,
+          });
+          if (allowDirMount && payload.dirHandle) {
+            await openOrderFolder(payload.dirHandle);
+            return;
+          }
+          if (splitDropZones && payload.files.length > 0) {
+            await (dropSide === "left"
+              ? splitDropZones.left.onDrop(payload.files)
+              : splitDropZones.right.onDrop(payload.files));
+            return;
+          }
+          if (onDropFilesOverride) {
+            if (payload.files.length > 0 || payload.dirHandle) {
+              await onDropFilesOverride(payload.files, payload.dirHandle);
+            }
+            return;
+          }
+          if (payload.files.length > 0) {
             if (
               !showingStagePreviewOverride &&
               canvasViewMode === "loupe" &&
               canvasToolMode === "compare" &&
               effectiveActiveCard
             ) {
-              await handleUploadCustomCompareBase(files);
+              await handleUploadCustomCompareBase(payload.files);
             } else {
-              await handleImportExternalFiles(files);
+              await handleImportExternalFiles(payload.files);
             }
           }
         }}
         className="relative flex flex-1 min-h-0 flex-col overflow-hidden"
       >
-        {stageDragOver && !stageDropDisabled && deliverables.length > 0 && (
-          <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-[2px] border border-dashed border-[#C89352] bg-[#131315]/80 text-[12px] font-medium text-[#F0D0A8]">
-            {!showingStagePreviewOverride &&
-            canvasViewMode === "loupe" &&
-            canvasToolMode === "compare"
-              ? "松开鼠标：设为当前对比底图"
-              : "松开鼠标：导入外部照片至审片光桌精修"}
-          </div>
+        {stageDragOver && !stageDropDisabled && (
+          splitDropZones ? (
+            <div className="pointer-events-none absolute inset-2 z-30 grid grid-cols-2 gap-2">
+              <div
+                className={`flex flex-col items-center justify-center rounded-[3px] border-2 border-dashed p-4 text-center transition-colors ${
+                  splitHoverSide === "left"
+                    ? "border-[#C89352] bg-[#1A1612]/90 text-[#F4CE98]"
+                    : "border-[#383840] bg-[#131315]/80 text-[#9E9EA6]"
+                }`}
+              >
+                <div className="text-[13px] font-medium">{splitDropZones.left.label}</div>
+                <div className="mt-1 text-[11px] opacity-80">{splitDropZones.left.hint}</div>
+              </div>
+              <div
+                className={`flex flex-col items-center justify-center rounded-[3px] border-2 border-dashed p-4 text-center transition-colors ${
+                  splitHoverSide === "right"
+                    ? "border-[#C89352] bg-[#1A1612]/90 text-[#F4CE98]"
+                    : "border-[#383840] bg-[#131315]/80 text-[#9E9EA6]"
+                }`}
+              >
+                <div className="text-[13px] font-medium">{splitDropZones.right.label}</div>
+                <div className="mt-1 text-[11px] opacity-80">{splitDropZones.right.hint}</div>
+              </div>
+            </div>
+          ) : (
+            <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-[2px] border border-dashed border-[#C89352] bg-[#131315]/84 text-[12px] font-medium text-[#F0D0A8]">
+              {dropIntentLabel
+                ? dropIntentLabel
+                : !showingStagePreviewOverride &&
+                    canvasViewMode === "loupe" &&
+                    canvasToolMode === "compare"
+                  ? "松开鼠标：设为当前对比底图"
+                  : !outputDirHandle
+                    ? "松开鼠标：拖入文件夹绑定客单，或导入散图到临时快修"
+                    : "松开鼠标：导入照片至临时快修画布"}
+            </div>
+          )
         )}
 
-        {/* CASE A0: Contextual Stage Preview Override (from current workspace selection) */}
-        {canvasViewMode === "grid" && !showingStagePreviewOverride && batchJobs.length > 0 ? (
+        {/* CASE A-FORCE: Workspace explicitly requires input intake before showing any unrelated deliverables */}
+        {forceEmptyIntakeView && customEmptyView && !(canvasViewMode === "grid" && batchJobs.length > 0) ? (
+          <div
+            style={{ backgroundColor: canvasBgHex }}
+            className="flex flex-1 min-h-0 flex-col overflow-hidden"
+          >
+            {customEmptyView}
+          </div>
+        ) : canvasViewMode === "grid" && !showingStagePreviewOverride && batchJobs.length > 0 ? (
           <GenerationBatchBoard jobs={batchJobs} />
         ) : showingStagePreviewOverride && stagePreviewOverride ? (
           isPreviewComparing && previewCompareCard && previewCompareRev ? (
@@ -2037,7 +2216,7 @@ export function StudioReviewStage(
 
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={stagePreviewOverride.url}
+                src={resolvedPreviewUrl || stagePreviewOverride.url}
                 alt={stagePreviewOverride.title}
                 draggable={false}
                 className={`max-h-full max-w-full object-contain select-none ${
@@ -2108,9 +2287,17 @@ export function StudioReviewStage(
 
               <EmptyDropZone
                 compact
-                onFiles={(files) => void handleImportExternalFiles(files)}
-                title="拖入外部照片直接进入精修画布"
-                subtitle="支持 JPG · PNG · WebP 批量拖入，直接进入暗房精修工具"
+                onFiles={(files) =>
+                  onDropFilesOverride
+                    ? void onDropFilesOverride(files)
+                    : void handleImportExternalFiles(files)
+                }
+                title={
+                  onDropFilesOverride
+                    ? dropIntentLabel || "拖入照片开始处理"
+                    : "拖入外部照片进入临时快修画布"
+                }
+                subtitle="支持 JPG · PNG · WebP 批量拖入"
               />
             </div>
           </div>
@@ -2624,7 +2811,7 @@ export function StudioReviewStage(
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={activeRev.dataUrl}
+                    src={resolvedActiveRevUrl || activeRev.dataUrl || activeRev.thumbDataUrl || ""}
                     alt={effectiveActiveCard.title}
                     draggable={false}
                     className={`max-h-full max-w-full object-contain select-none ${

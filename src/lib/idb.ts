@@ -22,6 +22,7 @@ import { computeSafeCanvasSize } from "@/lib/engines/_shared";
 import { resolutionTierForSize } from "@/lib/image-output";
 import { AUTO_IMAGE_MODEL_ID, is4kModelVariant } from "@/lib/model-routing";
 import {
+  createThumbnailFromFile,
   dataUrlToBlobSync,
   extractBlobRefId,
   getManagedBlobEntry,
@@ -34,14 +35,16 @@ import {
 } from "@/lib/image-memory";
 
 const DB_NAME = "kada_studio_db";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export const SESSION_STORE_NAME = "kada_session_v1";
 export const IMAGE_BLOBS_STORE_NAME = "kada_image_blobs_v1";
 export const CUSTOM_THEMES_STORE_NAME = "kada_custom_themes_v1";
 export const DIR_HANDLES_STORE_NAME = "kada_dir_handles_v1";
+export const FILE_HANDLES_STORE_NAME = "kada_file_handles_v1";
 export const SETTINGS_STORAGE_KEY = "kada_settings_v1";
 export const JOBS_STORE_NAME = "kada_jobs_v1";
+export const MAX_PERSISTED_SCRATCH_ITEMS = 30;
 
 const persistedBlobIdsByAccount = new Map<string, Set<string>>();
 
@@ -96,6 +99,9 @@ function openKadaDb(accountId: string): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(DIR_HANDLES_STORE_NAME)) {
         db.createObjectStore(DIR_HANDLES_STORE_NAME, { keyPath: "slot" });
+      }
+      if (!db.objectStoreNames.contains(FILE_HANDLES_STORE_NAME)) {
+        db.createObjectStore(FILE_HANDLES_STORE_NAME, { keyPath: "id" });
       }
       if (!db.objectStoreNames.contains(IMAGE_BLOBS_STORE_NAME)) {
         db.createObjectStore(IMAGE_BLOBS_STORE_NAME, { keyPath: "id" });
@@ -177,6 +183,15 @@ function collectBlobRefIds(snapshot: KadaSessionSnapshot): Set<string> {
       add(rev.recipe?.referenceUrl);
     }
   }
+  for (const card of snapshot.scratchDeliverables ?? []) {
+    add(card.originFaceUrl);
+    add(card.compareBaseUrl);
+    for (const rev of card.revisions) {
+      add(rev.dataUrl);
+      add(rev.inputDataUrl);
+      add(rev.recipe?.referenceUrl);
+    }
+  }
   return ids;
 }
 
@@ -209,22 +224,49 @@ export async function saveKadaSession(
   const pendingBlobs = new Map<string, Blob>();
   const dehydrate = (url?: string) => dehydrateImageField(url, pendingBlobs, persistedSet);
 
-  const trimmedDeliverables: DeliverableCard[] = snapshot.deliverables
-    .slice(0, MAX_PERSISTED_DELIVERABLES)
-    .map((card) => ({
-      ...card,
-      originFaceUrl: dehydrate(card.originFaceUrl),
-      compareBaseUrl: dehydrate(card.compareBaseUrl),
-      revisions: card.revisions.map((rev) => ({
+  const dehydrateCard = (card: DeliverableCard, evictToDisk: boolean): DeliverableCard => ({
+    ...card,
+    originFaceUrl: evictToDisk ? undefined : dehydrate(card.originFaceUrl),
+    compareBaseUrl: evictToDisk ? undefined : dehydrate(card.compareBaseUrl),
+    revisions: card.revisions.map((rev) => {
+      const canEvict = evictToDisk && Boolean(rev.diskSaved);
+      return {
         ...rev,
-        dataUrl: dehydrate(rev.dataUrl) || "",
-        inputDataUrl: dehydrate(rev.inputDataUrl),
-        recipe: rev.recipe?.referenceUrl
-          ? { ...rev.recipe, referenceUrl: dehydrate(rev.recipe.referenceUrl) }
-          : rev.recipe,
-      })),
-    }));
+        dataUrl: canEvict ? "" : dehydrate(rev.dataUrl) || "",
+        inputDataUrl: canEvict ? undefined : dehydrate(rev.inputDataUrl),
+        recipe:
+          !canEvict && rev.recipe?.referenceUrl
+            ? { ...rev.recipe, referenceUrl: dehydrate(rev.recipe.referenceUrl) }
+            : rev.recipe,
+      };
+    }),
+  });
 
+  // Keep ALL order deliverable cards in metadata: cards beyond MAX_PERSISTED_DELIVERABLES
+  // that have been written to disk drop their full Blob (retaining thumbDataUrl + diskSaved).
+  const trimmedDeliverables: DeliverableCard[] = [];
+  let nonEvictedCount = 0;
+  for (let i = 0; i < snapshot.deliverables.length; i++) {
+    const card = snapshot.deliverables[i];
+    const hasDiskSaved = card.revisions.some((r) => Boolean(r.diskSaved));
+    if (i < MAX_PERSISTED_DELIVERABLES) {
+      trimmedDeliverables.push(dehydrateCard(card, false));
+      nonEvictedCount += 1;
+    } else if (hasDiskSaved) {
+      trimmedDeliverables.push(dehydrateCard(card, true));
+    } else if (nonEvictedCount < MAX_PERSISTED_DELIVERABLES) {
+      trimmedDeliverables.push(dehydrateCard(card, false));
+      nonEvictedCount += 1;
+    }
+  }
+
+  const trimmedScratchDeliverables: DeliverableCard[] = (
+    snapshot.scratchDeliverables ?? []
+  )
+    .slice(0, MAX_PERSISTED_SCRATCH_ITEMS)
+    .map((card) => dehydrateCard(card, false));
+
+  // External loose raw photos keep blobs capped; zero-copy folder photos only store lightweight 320px thumbs.
   const dehydratedRawPool: RawPhotoItem[] = snapshot.rawPool.map((raw) => ({
     ...raw,
     dataUrl: dehydrate(raw.dataUrl) || "",
@@ -276,10 +318,14 @@ export async function saveKadaSession(
 
   const record = {
     key: "active_order",
+    sessionId: snapshot.sessionId,
     orderName: snapshot.orderName,
+    hasOrderDir: snapshot.hasOrderDir,
+    isWatching: snapshot.isWatching,
     rawPool: dehydratedRawPool,
     identityCard: dehydratedIdentityCard,
     deliverables: trimmedDeliverables,
+    scratchDeliverables: trimmedScratchDeliverables,
     updatedAt: Date.now(),
   };
   await new Promise<void>((resolve, reject) => {
@@ -309,10 +355,16 @@ export async function loadKadaSession(accountId: string): Promise<KadaSessionSna
     if (!row) return null;
 
     const snapshot: KadaSessionSnapshot = {
-      orderName: row.orderName || "未命名客单",
+      sessionId: typeof row.sessionId === "string" ? row.sessionId : undefined,
+      orderName: typeof row.orderName === "string" ? row.orderName : "",
+      hasOrderDir: Boolean(row.hasOrderDir),
+      isWatching: Boolean(row.isWatching),
       rawPool: Array.isArray(row.rawPool) ? row.rawPool : [],
       identityCard: row.identityCard || {},
       deliverables: Array.isArray(row.deliverables) ? row.deliverables : [],
+      scratchDeliverables: Array.isArray(row.scratchDeliverables)
+        ? row.scratchDeliverables
+        : [],
       updatedAt: row.updatedAt || Date.now(),
     };
 
@@ -346,8 +398,25 @@ export async function loadKadaSession(accountId: string): Promise<KadaSessionSna
 
     const rehydrate = (url?: string) => rehydrateImageField(url, loadedBlobs);
 
+    const rehydrateCard = (card: DeliverableCard): DeliverableCard => ({
+      ...card,
+      originFaceUrl: rehydrate(card.originFaceUrl),
+      compareBaseUrl: rehydrate(card.compareBaseUrl),
+      revisions: card.revisions.map((rev) => ({
+        ...rev,
+        dataUrl: rehydrate(rev.dataUrl) || "",
+        inputDataUrl: rehydrate(rev.inputDataUrl),
+        recipe: rev.recipe?.referenceUrl
+          ? { ...rev.recipe, referenceUrl: rehydrate(rev.recipe.referenceUrl) }
+          : rev.recipe,
+      })),
+    });
+
     return {
+      sessionId: snapshot.sessionId,
       orderName: snapshot.orderName,
+      hasOrderDir: snapshot.hasOrderDir,
+      isWatching: snapshot.isWatching,
       rawPool: snapshot.rawPool.map((raw) => ({
         ...raw,
         dataUrl: rehydrate(raw.dataUrl) || "",
@@ -374,19 +443,8 @@ export async function loadKadaSession(accountId: string): Promise<KadaSessionSna
               : undefined,
           }
         : {},
-      deliverables: snapshot.deliverables.map((card) => ({
-        ...card,
-        originFaceUrl: rehydrate(card.originFaceUrl),
-        compareBaseUrl: rehydrate(card.compareBaseUrl),
-        revisions: card.revisions.map((rev) => ({
-          ...rev,
-          dataUrl: rehydrate(rev.dataUrl) || "",
-          inputDataUrl: rehydrate(rev.inputDataUrl),
-          recipe: rev.recipe?.referenceUrl
-            ? { ...rev.recipe, referenceUrl: rehydrate(rev.recipe.referenceUrl) }
-            : rev.recipe,
-        })),
-      })),
+      deliverables: snapshot.deliverables.map(rehydrateCard),
+      scratchDeliverables: (snapshot.scratchDeliverables ?? []).map(rehydrateCard),
       updatedAt: snapshot.updatedAt,
     };
   } catch {
@@ -398,14 +456,21 @@ export async function clearKadaSession(accountId: string): Promise<void> {
   if (typeof indexedDB === "undefined") return;
   const db = await openKadaDb(accountId);
   persistedBlobIdsByAccount.delete(accountId);
-  const storeNames = db.objectStoreNames.contains(IMAGE_BLOBS_STORE_NAME)
-    ? [SESSION_STORE_NAME, IMAGE_BLOBS_STORE_NAME]
-    : [SESSION_STORE_NAME];
+  const storeNames = [SESSION_STORE_NAME];
+  if (db.objectStoreNames.contains(IMAGE_BLOBS_STORE_NAME)) {
+    storeNames.push(IMAGE_BLOBS_STORE_NAME);
+  }
+  if (db.objectStoreNames.contains(FILE_HANDLES_STORE_NAME)) {
+    storeNames.push(FILE_HANDLES_STORE_NAME);
+  }
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(storeNames, "readwrite");
     tx.objectStore(SESSION_STORE_NAME).delete("active_order");
     if (db.objectStoreNames.contains(IMAGE_BLOBS_STORE_NAME)) {
       tx.objectStore(IMAGE_BLOBS_STORE_NAME).clear();
+    }
+    if (db.objectStoreNames.contains(FILE_HANDLES_STORE_NAME)) {
+      tx.objectStore(FILE_HANDLES_STORE_NAME).clear();
     }
     tx.oncomplete = () => resolve();
     tx.onerror = () =>
@@ -546,6 +611,92 @@ export async function clearDirHandle(accountId: string, slot: DirHandleSlot): Pr
     tx.onabort = () =>
       reject(tx.error ?? new Error("IndexedDB 写入事务中止"));
   });
+}
+
+export async function saveRawFileHandles(
+  accountId: string,
+  entries: Array<{ id: string; handle: FileSystemFileHandle }>
+): Promise<void> {
+  if (entries.length === 0 || typeof indexedDB === "undefined") return;
+  const db = await openKadaDb(accountId);
+  if (!db.objectStoreNames.contains(FILE_HANDLES_STORE_NAME)) return;
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(FILE_HANDLES_STORE_NAME, "readwrite");
+    const store = tx.objectStore(FILE_HANDLES_STORE_NAME);
+    const now = Date.now();
+    for (const entry of entries) {
+      store.put({ id: entry.id, handle: entry.handle, updatedAt: now });
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("保存原图文件句柄失败"));
+    tx.onabort = () => reject(tx.error ?? new Error("IndexedDB 事务中止"));
+  });
+}
+
+export async function loadRawFileHandles(
+  accountId: string
+): Promise<Map<string, FileSystemFileHandle>> {
+  const result = new Map<string, FileSystemFileHandle>();
+  try {
+    const db = await openKadaDb(accountId);
+    if (!db.objectStoreNames.contains(FILE_HANDLES_STORE_NAME)) return result;
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(FILE_HANDLES_STORE_NAME, "readonly");
+      const req = tx.objectStore(FILE_HANDLES_STORE_NAME).getAll();
+      req.onsuccess = () => {
+        const rows = (req.result as Array<{ id?: string; handle?: FileSystemFileHandle }>) || [];
+        for (const row of rows) {
+          if (row?.id && row?.handle) {
+            result.set(row.id, row.handle);
+          }
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    // ignore
+  }
+  return result;
+}
+
+export async function deleteRawFileHandles(
+  accountId: string,
+  ids: string[]
+): Promise<void> {
+  if (ids.length === 0 || typeof indexedDB === "undefined") return;
+  try {
+    const db = await openKadaDb(accountId);
+    if (!db.objectStoreNames.contains(FILE_HANDLES_STORE_NAME)) return;
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(FILE_HANDLES_STORE_NAME, "readwrite");
+      const store = tx.objectStore(FILE_HANDLES_STORE_NAME);
+      for (const id of ids) store.delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function clearRawFileHandles(accountId: string): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  try {
+    const db = await openKadaDb(accountId);
+    if (!db.objectStoreNames.contains(FILE_HANDLES_STORE_NAME)) return;
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(FILE_HANDLES_STORE_NAME, "readwrite");
+      tx.objectStore(FILE_HANDLES_STORE_NAME).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    // ignore
+  }
 }
 
 const CURRENT_SETTINGS_VERSION = 6;
@@ -848,6 +999,138 @@ export async function listImageFilesInDirectory(
     a.name.localeCompare(b.name, "zh-CN", { numeric: true, sensitivity: "base" })
   );
   return files;
+}
+
+export const DEFAULT_SKIP_DIR_NAMES = new Set([
+  "特效",
+  "精修",
+  "导出",
+  "成片",
+  "KADA",
+]);
+
+export interface ScannedOrderFile {
+  file: File;
+  handle: FileSystemFileHandle;
+  relativePath: string;
+}
+
+export async function scanOrderDirectory(
+  rootHandle: FileSystemDirectoryHandle,
+  options?: { maxDepth?: number; extraSkipDirs?: string[] }
+): Promise<ScannedOrderFile[]> {
+  const maxDepth = options?.maxDepth ?? 2;
+  const skipNames = new Set(DEFAULT_SKIP_DIR_NAMES);
+  for (const extra of options?.extraSkipDirs ?? []) {
+    const seg = extra.trim();
+    if (seg) skipNames.add(seg);
+  }
+  const results: ScannedOrderFile[] = [];
+
+  const walk = async (
+    dir: FileSystemDirectoryHandle,
+    prefix: string,
+    depth: number
+  ): Promise<void> => {
+    const ext = dir as ExtendedDirectoryHandle;
+    if (typeof ext.values !== "function") return;
+    try {
+      for await (const entry of ext.values()) {
+        const name = entry.name || "";
+        if (!name || name.startsWith(".")) continue;
+        const relPath = prefix ? `${prefix}/${name}` : name;
+        if (entry.kind === "file" && /\.(jpe?g|png|webp)$/i.test(name)) {
+          try {
+            const fileHandle = entry as FileSystemFileHandle;
+            const file = await fileHandle.getFile();
+            results.push({ file, handle: fileHandle, relativePath: relPath });
+          } catch {
+            // Skip unreadable individual files
+          }
+        } else if (
+          entry.kind === "directory" &&
+          depth < maxDepth &&
+          !skipNames.has(name)
+        ) {
+          await walk(entry as FileSystemDirectoryHandle, relPath, depth + 1);
+        }
+      }
+    } catch {
+      // Directory permission revoked or moved
+    }
+  };
+
+  await walk(rootHandle, "", 0);
+  results.sort((a, b) =>
+    a.relativePath.localeCompare(b.relativePath, "zh-CN", {
+      numeric: true,
+      sensitivity: "base",
+    })
+  );
+  return results;
+}
+
+export async function fileHandleToZeroCopyRawPhotoItem(
+  file: File,
+  handle: FileSystemFileHandle,
+  relativePath: string
+): Promise<{ item: RawPhotoItem; handle: FileSystemFileHandle }> {
+  const { width, height, thumbBlob } = await createThumbnailFromFile(file, 320);
+  const thumbUrl = thumbBlob
+    ? registerManagedBlob(thumbBlob)
+    : registerManagedBlob(file);
+  const item: RawPhotoItem = {
+    id: createKadaId("raw"),
+    name: file.name,
+    dataUrl: thumbUrl,
+    width,
+    height,
+    createdAt: Date.now(),
+    sourceKind: "order",
+    relativePath,
+    hasFileHandle: true,
+  };
+  return { item, handle };
+}
+
+export async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const count = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(
+    Array.from({ length: count }, async () => {
+      while (cursor < items.length) {
+        const idx = cursor;
+        cursor += 1;
+        results[idx] = await worker(items[idx], idx);
+      }
+    })
+  );
+  return results;
+}
+
+export async function readFileFromDirectory(
+  dirHandle: FileSystemDirectoryHandle,
+  subdirs: string[],
+  filename: string
+): Promise<File | null> {
+  try {
+    let current = dirHandle;
+    for (const rawSeg of subdirs) {
+      const seg = sanitizePathSegment(rawSeg, "");
+      if (!seg) continue;
+      current = await current.getDirectoryHandle(seg, { create: false });
+    }
+    const fileHandle = await current.getFileHandle(filename, { create: false });
+    return await fileHandle.getFile();
+  } catch {
+    return null;
+  }
 }
 
 export async function convertImageUrlToFormatBlob(

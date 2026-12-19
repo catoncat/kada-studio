@@ -17,6 +17,8 @@ import {
   ImageOutputControls,
   type ImageOutputValue,
 } from "@/components/ui/ImageOutputControls";
+import { AutoSaveFolderHint } from "@/components/shell/AutoSaveFolderHint";
+import type { AssetSourceKind, TaskScope } from "@/types/kada";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 
 export interface ChildPhotoSlot {
@@ -24,6 +26,7 @@ export interface ChildPhotoSlot {
   name: string;
   dataUrl: string;
   rawId?: string;
+  sourceKind?: AssetSourceKind;
 }
 
 export interface TransferRefSlot {
@@ -66,6 +69,9 @@ export interface LayoutControlSidebarProps {
   modelSupportsExact2to1: boolean;
   submitting: boolean;
   onGenerate: () => void;
+  taskScope: TaskScope;
+  assignToOrder?: boolean;
+  onToggleAssignToOrder?: () => void;
 }
 
 export function LayoutControlSidebar({
@@ -103,6 +109,9 @@ export function LayoutControlSidebar({
   modelSupportsExact2to1,
   submitting,
   onGenerate,
+  taskScope,
+  assignToOrder = false,
+  onToggleAssignToOrder,
 }: LayoutControlSidebarProps) {
   const [isChildDragOver, setIsChildDragOver] = useState(false);
 
@@ -441,6 +450,13 @@ export function LayoutControlSidebar({
       </div>
 
       <div className="shrink-0 space-y-1.5 border-t border-[#0B0B0C] bg-[#1B1B1D] p-2.5">
+        <AutoSaveFolderHint
+          workspace="layout-studio"
+          taskScope={taskScope}
+          hasInput={childPhotos.length > 0}
+          assignToOrder={assignToOrder}
+          onToggleAssignToOrder={onToggleAssignToOrder}
+        />
         <DccButton
           variant="primary"
           size="md"

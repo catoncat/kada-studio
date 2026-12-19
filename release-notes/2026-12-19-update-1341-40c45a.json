@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-19",
+  "time": "13:41",
+  "title": "主题成片支持点选底栏原图直接对比成片",
+  "items": [
+    "在主题成片的当前客片视图中，点击底部已有成片的客片原图即可直接在当前画布进行原片与特效成片的拉线/双联对比，并支持按 \\ 键或工具栏按钮一键切换，无需每次点击右上角跳转。"
+  ],
+  "nav": "theme",
+  "costCny": 11.51,
+  "costDetail": {
+    "usd": 1.73,
+    "rate": 6.67,
+    "turns": 23,
+    "inputTokens": 157840,
+    "cacheReadTokens": 2235005,
+    "outputTokens": 38732,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 11.51
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-19T05:34:12.000Z",
+    "untilIso": "2026-12-19T05:40:59.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "5c21ec40-6c85-4628-90e6-ac2596ee8b27",
+        "sinceIso": "2026-12-19T05:34:12.000Z",
+        "untilIso": "2026-12-19T05:40:59.000Z"
+      }
+    ],
+    "note": "自动反馈 · 历时 7 分钟"
+  },
+  "commit": "dabea5d6887ba39d77c1958824d8421cce7fcbb4",
+  "watermarkIso": "2026-12-19T05:41:12.023Z"
+}

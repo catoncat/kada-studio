@@ -96,6 +96,7 @@ export interface StagePreviewOverride {
   tabLabel?: string;
   rawPhoto?: RawPhotoItem;
   relatedDeliverableId?: string | null;
+  relatedDeliverableIds?: string[];
   relatedDeliverableCount?: number;
 }
 
@@ -225,6 +226,9 @@ export function StudioReviewStage(
   const [compareSelectionByCard, setCompareSelectionByCard] = useState<
     Record<string, CompareBaseSelection>
   >({});
+  const [previewCompareTargetId, setPreviewCompareTargetId] = useState<
+    string | null
+  >(null);
   const [saveThemeContext, setSaveThemeContext] = useState<{
     card: DeliverableCard | null;
     revIndex?: number;
@@ -291,6 +295,74 @@ export function StudioReviewStage(
   const showingStagePreviewOverride = Boolean(
     stagePreviewOverride &&
       ((deliverables.length === 0 && batchJobs.length === 0) || stageSourceMode === "preview")
+  );
+
+  const previewRelatedDeliverables = useMemo(() => {
+    if (!stagePreviewOverride) return [];
+    const ids = stagePreviewOverride.relatedDeliverableIds?.length
+      ? stagePreviewOverride.relatedDeliverableIds
+      : stagePreviewOverride.relatedDeliverableId
+        ? [stagePreviewOverride.relatedDeliverableId]
+        : [];
+    if (ids.length === 0) return [];
+    const byId = new Map(deliverables.map((d) => [d.id, d]));
+    return ids
+      .map((id) => byId.get(id))
+      .filter((card): card is DeliverableCard => Boolean(card));
+  }, [deliverables, stagePreviewOverride]);
+
+  const previewCompareIdx = useMemo(() => {
+    if (previewRelatedDeliverables.length === 0) return -1;
+    if (previewCompareTargetId) {
+      const idx = previewRelatedDeliverables.findIndex(
+        (d) => d.id === previewCompareTargetId
+      );
+      if (idx >= 0) return idx;
+    }
+    return 0;
+  }, [previewRelatedDeliverables, previewCompareTargetId]);
+
+  const previewCompareCard =
+    previewCompareIdx >= 0
+      ? (previewRelatedDeliverables[previewCompareIdx] ?? null)
+      : null;
+  const previewCompareRevIdx = previewCompareCard
+    ? getDeliveryRevIndex(previewCompareCard)
+    : 0;
+  const previewCompareRev = previewCompareCard
+    ? getDeliveryRevision(previewCompareCard)
+    : null;
+  const canComparePreview = Boolean(
+    showingStagePreviewOverride &&
+      stagePreviewOverride &&
+      previewCompareCard &&
+      previewCompareRev
+  );
+  const isPreviewComparing = canComparePreview && canvasToolMode === "compare";
+
+  const stepPreviewDeliverable = useCallback(
+    (delta: -1 | 1) => {
+      if (previewRelatedDeliverables.length <= 1 || previewCompareIdx < 0) {
+        return;
+      }
+      const nextIdx =
+        (previewCompareIdx + delta + previewRelatedDeliverables.length) %
+        previewRelatedDeliverables.length;
+      const nextCard = previewRelatedDeliverables[nextIdx];
+      if (nextCard) {
+        setPreviewCompareTargetId(nextCard.id);
+      }
+    },
+    [previewCompareIdx, previewRelatedDeliverables]
+  );
+
+  const openPreviewDeliverableInLoupe = useCallback(
+    (deliverableId: string) => {
+      setActiveDeliverableId(deliverableId);
+      setCanvasToolMode("view");
+      setCanvasViewMode("loupe");
+    },
+    [setActiveDeliverableId, setCanvasToolMode, setCanvasViewMode]
   );
 
   const starredCount = useMemo(
@@ -1448,6 +1520,48 @@ export function StudioReviewStage(
           )}
         </div>
 
+        {/* Center: Preview Inline Compare Toggle (when raw/sample already has deliverables) */}
+        {canComparePreview && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <SegmentedControl<"view" | "compare">
+              size="xs"
+              value={isPreviewComparing ? "compare" : "view"}
+              onChange={(mode) => setCanvasToolMode(mode)}
+              options={[
+                {
+                  value: "view",
+                  label: "原片 V",
+                  icon: <Eye className="h-3 w-3" />,
+                  title: "仅查看当前原片 (V)",
+                },
+                {
+                  value: "compare",
+                  label: "对比 \\",
+                  icon: <SplitSquareHorizontal className="h-3 w-3" />,
+                  title: "在当前画布直接对比原片与已出成片 (\\)",
+                },
+              ]}
+            />
+
+            {isPreviewComparing && (
+              <DccSelect
+                value={String(zoom)}
+                onChange={(v) =>
+                  setZoom(v === "fit" ? "fit" : (Number(v) as 1 | 1.5 | 2))
+                }
+                ariaLabel="画布缩放倍率"
+                className="w-[74px] [&_select]:h-[22px]"
+                options={[
+                  { value: "fit", label: "适应" },
+                  { value: "1", label: "100%" },
+                  { value: "1.5", label: "150%" },
+                  { value: "2", label: "200%" },
+                ]}
+              />
+            )}
+          </div>
+        )}
+
         {/* Center: Connected In-Place Precision Retouch Toolbar + Zoom (Active in Loupe with Deliverable) */}
         {!showingStagePreviewOverride &&
           canvasViewMode === "loupe" &&
@@ -1694,6 +1808,7 @@ export function StudioReviewStage(
           const files = await collectImageFilesFromDataTransfer(e.dataTransfer);
           if (files.length > 0) {
             if (
+              !showingStagePreviewOverride &&
               canvasViewMode === "loupe" &&
               canvasToolMode === "compare" &&
               effectiveActiveCard
@@ -1708,7 +1823,9 @@ export function StudioReviewStage(
       >
         {stageDragOver && !stageDropDisabled && deliverables.length > 0 && (
           <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-[2px] border border-dashed border-[#C89352] bg-[#131315]/80 text-[12px] font-medium text-[#F0D0A8]">
-            {canvasViewMode === "loupe" && canvasToolMode === "compare"
+            {!showingStagePreviewOverride &&
+            canvasViewMode === "loupe" &&
+            canvasToolMode === "compare"
               ? "松开鼠标：设为当前对比底图"
               : "松开鼠标：导入外部照片至审片光桌精修"}
           </div>
@@ -1718,64 +1835,178 @@ export function StudioReviewStage(
         {canvasViewMode === "grid" && !showingStagePreviewOverride && batchJobs.length > 0 ? (
           <GenerationBatchBoard jobs={batchJobs} />
         ) : showingStagePreviewOverride && stagePreviewOverride ? (
-          <div
-            style={{ backgroundColor: canvasBgHex }}
-            onContextMenu={(e) => {
-              if (!stagePreviewOverride.rawPhoto) return;
-              e.preventDefault();
-              setContextMenu({
-                kind: "raw-preview",
-                x: e.clientX,
-                y: e.clientY,
-                raw: stagePreviewOverride.rawPhoto,
-                relatedDeliverableId: stagePreviewOverride.relatedDeliverableId,
-                relatedDeliverableCount:
-                  stagePreviewOverride.relatedDeliverableCount ?? 0,
-              });
-            }}
-            className="relative flex flex-1 min-h-0 flex-col items-center justify-center overflow-hidden p-4"
-          >
-            <div className="dcc-mono pointer-events-none absolute left-3 top-3 z-10 inline-flex max-w-[65%] items-center gap-1.5 truncate rounded-[2px] border border-[#C89352]/40 bg-[#111113]/85 px-2 py-0.5 text-[10px] text-[#F0D0A8]">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C89352]" />
-              <span className="truncate">
-                {stagePreviewOverride.badge ||
-                  stagePreviewOverride.tabLabel ||
-                  "当前原片"}{" "}
-                · {stagePreviewOverride.title}
-              </span>
+          isPreviewComparing && previewCompareCard && previewCompareRev ? (
+            <div
+              data-testid="preview-inline-compare"
+              className="flex flex-1 min-h-0 flex-col overflow-hidden"
+            >
+              <CompareCanvasTool
+                card={previewCompareCard}
+                activeRev={previewCompareRev}
+                activeRevIdx={previewCompareRevIdx}
+                zoom={zoom}
+                canvasBgHex={canvasBgHex}
+                resolvedCompareInfo={{
+                  url: stagePreviewOverride.url,
+                  label: `${
+                    stagePreviewOverride.badge ||
+                    stagePreviewOverride.tabLabel ||
+                    "原片"
+                  } · ${stagePreviewOverride.title}`,
+                  identicalSingleImport: false,
+                  activeMode: "origin-raw",
+                  revIndex: -1,
+                }}
+                directInputLabel={stagePreviewOverride.title}
+                originRawUrl={stagePreviewOverride.url}
+                rawPool={rawPool}
+                onSelectCompareBase={() => {}}
+                onClickUploadCustomBase={() => {}}
+                onOpenContextMenu={(x, y) => {
+                  if (!stagePreviewOverride.rawPhoto) return;
+                  setContextMenu({
+                    kind: "raw-preview",
+                    x,
+                    y,
+                    raw: stagePreviewOverride.rawPhoto,
+                    relatedDeliverableId: previewCompareCard.id,
+                    relatedDeliverableCount:
+                      stagePreviewOverride.relatedDeliverableCount ??
+                      previewRelatedDeliverables.length,
+                  });
+                }}
+                onAlignModeChange={setCompareAlignEditing}
+                rightControls={
+                  <>
+                    {previewRelatedDeliverables.length > 1 && (
+                      <div className="inline-flex items-center rounded-[2px] border border-[#262629] bg-[#111113]">
+                        <button
+                          type="button"
+                          onClick={() => stepPreviewDeliverable(-1)}
+                          title="上一张关联成片"
+                          aria-label="上一张关联成片"
+                          className="flex h-[20px] w-[20px] items-center justify-center text-[#9E9EA6] hover:bg-[#222226] hover:text-[#E4E4E8]"
+                        >
+                          <ChevronLeft className="h-3 w-3" />
+                        </button>
+                        <span
+                          data-testid="preview-compare-counter"
+                          className="dcc-mono px-1.5 text-[10px] text-[#B4B4BC]"
+                        >
+                          {previewCompareIdx + 1}/
+                          {previewRelatedDeliverables.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => stepPreviewDeliverable(1)}
+                          title="下一张关联成片"
+                          aria-label="下一张关联成片"
+                          className="flex h-[20px] w-[20px] items-center justify-center text-[#9E9EA6] hover:bg-[#222226] hover:text-[#E4E4E8]"
+                        >
+                          <ChevronRight className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
+                    <span
+                      title={previewCompareCard.title}
+                      className="max-w-[150px] truncate text-[10px] text-[#B4B4BC]"
+                    >
+                      {previewCompareCard.title}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openPreviewDeliverableInLoupe(previewCompareCard.id)
+                      }
+                      className="inline-flex h-[20px] items-center gap-1 rounded-[2px] border border-[#C89352]/50 bg-[#181512]/90 px-2 text-[10px] font-medium text-[#F0D0A8] transition-colors hover:border-[#C89352] hover:bg-[#241E18]"
+                    >
+                      <span>
+                        查看已出成片 (
+                        {stagePreviewOverride.relatedDeliverableCount ??
+                          previewRelatedDeliverables.length}
+                        )
+                      </span>
+                      <ChevronRight className="h-3 w-3" />
+                    </button>
+                  </>
+                }
+              />
             </div>
+          ) : (
+            <div
+              style={{ backgroundColor: canvasBgHex }}
+              onContextMenu={(e) => {
+                if (!stagePreviewOverride.rawPhoto) return;
+                e.preventDefault();
+                setContextMenu({
+                  kind: "raw-preview",
+                  x: e.clientX,
+                  y: e.clientY,
+                  raw: stagePreviewOverride.rawPhoto,
+                  relatedDeliverableId: stagePreviewOverride.relatedDeliverableId,
+                  relatedDeliverableCount:
+                    stagePreviewOverride.relatedDeliverableCount ?? 0,
+                });
+              }}
+              className="relative flex flex-1 min-h-0 flex-col items-center justify-center overflow-hidden p-4"
+            >
+              <div className="dcc-mono pointer-events-none absolute left-3 top-3 z-10 inline-flex max-w-[55%] items-center gap-1.5 truncate rounded-[2px] border border-[#C89352]/40 bg-[#111113]/85 px-2 py-0.5 text-[10px] text-[#F0D0A8]">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C89352]" />
+                <span className="truncate">
+                  {stagePreviewOverride.badge ||
+                    stagePreviewOverride.tabLabel ||
+                    "当前原片"}{" "}
+                  · {stagePreviewOverride.title}
+                </span>
+              </div>
 
-            {stagePreviewOverride.relatedDeliverableId &&
-              (stagePreviewOverride.relatedDeliverableCount ?? 0) > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveDeliverableId(
-                      stagePreviewOverride.relatedDeliverableId!
-                    );
-                    setCanvasViewMode("loupe");
-                  }}
-                  className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-[2px] border border-[#C89352]/50 bg-[#181512]/90 px-2 py-0.5 text-[11px] font-medium text-[#F0D0A8] shadow-md transition-colors hover:border-[#C89352] hover:bg-[#241E18]"
-                >
-                  <span>
-                    查看已出成片 ({stagePreviewOverride.relatedDeliverableCount})
-                  </span>
-                  <ChevronRight className="h-3 w-3" />
-                </button>
-              )}
+              {stagePreviewOverride.relatedDeliverableId &&
+                (stagePreviewOverride.relatedDeliverableCount ?? 0) > 0 && (
+                  <div className="absolute right-3 top-3 z-10 flex items-center gap-1.5">
+                    {canComparePreview && (
+                      <button
+                        type="button"
+                        data-testid="preview-open-compare-btn"
+                        onClick={() => setCanvasToolMode("compare")}
+                        title="在当前画布直接对比原片与已出成片 (\\)"
+                        className="inline-flex items-center gap-1 rounded-[2px] border border-[#34343B] bg-[#161619]/92 px-2 py-0.5 text-[11px] font-medium text-[#E4E4E8] shadow-md transition-colors hover:border-[#C89352] hover:text-[#F0D0A8]"
+                      >
+                        <SplitSquareHorizontal className="h-3 w-3 text-[#C89352]" />
+                        <span>对比成片 \</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openPreviewDeliverableInLoupe(
+                          previewCompareCard?.id ??
+                            stagePreviewOverride.relatedDeliverableId!
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-[2px] border border-[#C89352]/50 bg-[#181512]/90 px-2 py-0.5 text-[11px] font-medium text-[#F0D0A8] shadow-md transition-colors hover:border-[#C89352] hover:bg-[#241E18]"
+                    >
+                      <span>
+                        查看已出成片 (
+                        {stagePreviewOverride.relatedDeliverableCount})
+                      </span>
+                      <ChevronRight className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
 
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={stagePreviewOverride.url}
-              alt={stagePreviewOverride.title}
-              draggable={false}
-              className={`max-h-full max-w-full object-contain select-none ${
-                isLightCanvas
-                  ? "shadow-[0_6px_24px_rgba(0,0,0,0.18)]"
-                  : "shadow-[0_8px_32px_rgba(0,0,0,0.48)]"
-              }`}
-            />
-          </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={stagePreviewOverride.url}
+                alt={stagePreviewOverride.title}
+                draggable={false}
+                className={`max-h-full max-w-full object-contain select-none ${
+                  isLightCanvas
+                    ? "shadow-[0_6px_24px_rgba(0,0,0,0.18)]"
+                    : "shadow-[0_8px_32px_rgba(0,0,0,0.48)]"
+                }`}
+              />
+            </div>
+          )
         ) : deliverables.length === 0 && rawPool.length > 0 && !disableRawPoolFallback ? (
           /* CASE A1: No Deliverables yet, but Raw Pool has photos -> High-res Darkroom Preview */
           <div

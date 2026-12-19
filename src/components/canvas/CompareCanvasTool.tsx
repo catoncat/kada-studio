@@ -71,6 +71,7 @@ export interface CompareCanvasToolProps {
   onClickUploadCustomBase: () => void;
   onOpenContextMenu: (x: number, y: number) => void;
   onAlignModeChange?: (active: boolean) => void;
+  rightControls?: React.ReactNode;
 }
 
 type AlignSource = "identity" | "auto" | "manual";
@@ -305,6 +306,7 @@ export function CompareCanvasTool({
   onClickUploadCustomBase,
   onOpenContextMenu,
   onAlignModeChange,
+  rightControls,
 }: CompareCanvasToolProps): React.JSX.Element {
   const [compareLayout, setCompareLayout] = useState<CompareLayoutMode>("split");
   const [splitPct, setSplitPct] = useState<number>(50);
@@ -1016,6 +1018,11 @@ export function CompareCanvasTool({
           )}
         </div>
 
+        {rightControls !== undefined ? (
+          <div className="flex shrink-0 items-center gap-1.5 text-[11px]">
+            {rightControls}
+          </div>
+        ) : (
         <div className="flex shrink-0 items-center gap-1 text-[11px]">
           <span className="mr-0.5 text-[#7E7E86]">对比底图:</span>
           <button
@@ -1076,6 +1083,7 @@ export function CompareCanvasTool({
             指定底图
           </DccButton>
         </div>
+        )}
       </div>
 
       {/* Row 2: Slim Non-Obstructive Alignment Micro-Adjust Strip (docked above canvas) */}

@@ -58,6 +58,7 @@ function KadaStudioViewport({
     activeWorkspace,
     setActiveWorkspace,
     persistOrderSession,
+    stageSourceMode,
     canvasToolMode,
     setCanvasViewMode,
     setCanvasToolMode,
@@ -185,14 +186,18 @@ function KadaStudioViewport({
         setCanvasViewMode("loupe");
       } else if (lower === "v") {
         e.preventDefault();
-        setCanvasViewMode("loupe");
+        if (stageSourceMode !== "preview") {
+          setCanvasViewMode("loupe");
+        }
         setCanvasToolMode("view");
       } else if (e.key === "\\" || e.code === "Backslash") {
         e.preventDefault();
         if (canvasToolMode === "compare") {
           setCanvasToolMode("view");
         } else {
-          setCanvasViewMode("loupe");
+          if (stageSourceMode !== "preview") {
+            setCanvasViewMode("loupe");
+          }
           setCanvasToolMode("compare");
         }
       } else if (lower === "f") {
@@ -218,6 +223,7 @@ function KadaStudioViewport({
     settingsOpen,
     setSettingsOpen,
     releaseNotesOpen,
+    stageSourceMode,
     canvasToolMode,
     setActiveWorkspace,
     setCanvasViewMode,

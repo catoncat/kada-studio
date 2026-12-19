@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-19",
+  "time": "13:37",
+  "title": "自由创作未选底图时主画布保持空白",
+  "items": [
+    "进入或切回「自由创作」（含文字改图、多图生图、文生图）且当前尚未添加底图时，中间主画布不再自动显示客片池里的当前客片，而是显示空白操作提示，避免误以为已载入底图；拖入底图、从客片池引入或从成片中选择后，主画布正常展示所选底图。"
+  ],
+  "nav": "creative",
+  "costCny": 1.45,
+  "costDetail": {
+    "usd": 0.22,
+    "rate": 6.67,
+    "turns": 15,
+    "inputTokens": 79245,
+    "cacheReadTokens": 705045,
+    "outputTokens": 6178,
+    "models": [
+      {
+        "name": "Gemini Helium",
+        "cny": 1.45
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-19T05:35:41.000Z",
+    "untilIso": "2026-12-19T05:37:20.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "49e2c553-45c9-4ecd-b222-2ebeb11dad9e",
+        "sinceIso": "2026-12-19T05:35:41.000Z",
+        "untilIso": "2026-12-19T05:37:20.000Z"
+      }
+    ],
+    "note": "自动反馈（经济档） · 历时 2 分钟"
+  },
+  "commit": "dabea5d6887ba39d77c1958824d8421cce7fcbb4",
+  "watermarkIso": "2026-12-19T05:37:26.590Z"
+}

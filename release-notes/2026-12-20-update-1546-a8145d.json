@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-20",
+  "time": "15:46",
+  "title": "修复管理后台读取模型目录失败",
+  "items": [
+    "管理后台拉取网关模型目录时，如主网关地址无法访问会自动改用可用线路，管理员可正常发现并接入最新模型。"
+  ],
+  "nav": "replicate",
+  "costCny": 0.45,
+  "costDetail": {
+    "usd": 0.07,
+    "rate": 6.67,
+    "turns": 17,
+    "inputTokens": 15597,
+    "cacheReadTokens": 452567,
+    "outputTokens": 4961,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 0.45
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-20T07:43:53.161Z",
+    "untilIso": "2026-12-20T07:46:15.402Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a29267-c9a2-707b-bbf6-af844baa04ac",
+        "sinceIso": "2026-12-20T07:43:53.161Z",
+        "untilIso": "2026-12-20T07:46:15.402Z"
+      }
+    ],
+    "note": "人工开发 · 历时 2 分钟"
+  },
+  "commit": "388dd73d01bbe6ca268fc94cb9499d57e6b08d5a",
+  "watermarkIso": "2026-12-20T07:46:15.545Z"
+}

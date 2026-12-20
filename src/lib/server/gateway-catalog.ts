@@ -1,4 +1,5 @@
 import { isOpenAiImagesModel } from "@/lib/prompt-compiler";
+import { gatewayFallbackBaseUrls } from "@/lib/server/gateway-mirrors";
 import type { GatewayModel } from "@/types/gateway";
 
 type RecordValue = Record<string, unknown>;
@@ -59,32 +60,40 @@ function readModel(value: unknown): GatewayModel | undefined {
 export class GatewayCatalogError extends Error {}
 
 export async function fetchGatewayCatalog(baseUrl: string, apiKey: string, signal: AbortSignal) {
-  let response: Response;
-  try {
-    response = await fetch(`${baseUrl}/models`, {
-      headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
-    });
-  } catch {
-    throw new GatewayCatalogError("无法读取网关模型目录，请检查地址和网络后重试。");
-  }
-  if (!response.ok) {
-    await response.body?.cancel();
-    const detail = response.status === 401 || response.status === 403
-      ? "网关拒绝了目录访问，请核对 API Key 或权限。"
-      : `网关未返回模型目录（HTTP ${response.status}）。`;
-    throw new GatewayCatalogError(detail);
-  }
+  let lastError = new GatewayCatalogError("无法读取网关模型目录，请检查地址和网络后重试。");
+  for (const candidate of [baseUrl, ...gatewayFallbackBaseUrls(baseUrl)]) {
+    let response: Response;
+    try {
+      response = await fetch(`${candidate}/models`, {
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+      });
+    } catch {
+      continue;
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      lastError = new GatewayCatalogError(response.status === 401 || response.status === 403
+        ? "网关拒绝了目录访问，请核对 API Key 或权限。"
+        : `网关未返回模型目录（HTTP ${response.status}）。`);
+      if (response.status !== 401 && response.status !== 403) continue;
+      throw lastError;
+    }
 
-  const payload = object(await response.json().catch(() => null));
-  if (!Array.isArray(payload.data)) throw new GatewayCatalogError("网关没有返回 OpenAI 兼容的模型列表。");
+    const payload = object(await response.json().catch(() => null));
+    if (!Array.isArray(payload.data)) {
+      lastError = new GatewayCatalogError("网关没有返回 OpenAI 兼容的模型列表。");
+      continue;
+    }
 
-  const models = new Map<string, GatewayModel>();
-  for (const value of payload.data) {
-    const model = readModel(value);
-    if (model && !models.has(model.id)) models.set(model.id, model);
+    const models = new Map<string, GatewayModel>();
+    for (const value of payload.data) {
+      const model = readModel(value);
+      if (model && !models.has(model.id)) models.set(model.id, model);
+    }
+    return Array.from(models.values());
   }
-  return Array.from(models.values());
+  throw lastError;
 }

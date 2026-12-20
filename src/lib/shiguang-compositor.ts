@@ -1,12 +1,14 @@
 import {
   getShiguangCopyByNo,
   getShiguangFrameById,
+  type ShiguangCutoutPreviewBg,
   type ShiguangOrderState,
 } from "@/data/shiguang-catalog";
 import { releaseCanvas } from "@/lib/image-memory";
 import {
   computeSceneGeometry,
   hexToRgbTuple,
+  mapMainPhotoPointToCanvas,
   rgbLuma,
   type MountedLayerBounds,
   type RenderSceneResult,
@@ -19,6 +21,7 @@ export {
   computeGazeVectorSummary,
   computeSceneGeometry,
   mapHorizonY,
+  mapMainPhotoPointToCanvas,
   runShiguangPreflight,
   type MountedLayerBounds,
   type PreflightCheckItem,
@@ -49,27 +52,12 @@ function drawWallBackground(
   const cutY = Math.round(h * toHorizon);
 
   ctx.drawImage(wallImg, srcX, srcY, srcW, sh * fromHorizon, 0, 0, w, cutY);
-  ctx.drawImage(
-    wallImg,
-    srcX,
-    srcY + sh * fromHorizon,
-    srcW,
-    sh * (1 - fromHorizon),
-    0,
-    cutY,
-    w,
-    h - cutY,
-  );
+  ctx.drawImage(wallImg, srcX, srcY + sh * fromHorizon, srcW, sh * (1 - fromHorizon), 0, cutY, w, h - cutY);
 }
 
-function drawGalleryFrameAndPhoto(
-  ctx: CanvasRenderingContext2D,
-  g: SceneGeometry,
-  order: ShiguangOrderState,
-  mainPhotoImg: HTMLImageElement | null,
-): void {
+function drawGalleryFrameAndPhoto(ctx: CanvasRenderingContext2D, g: SceneGeometry, order: ShiguangOrderState, mainPhotoImg: HTMLImageElement | null): void {
   const preset = getShiguangFrameById(order.framePresetId);
-  const { fx, fy, fw, fh, side, innerX, innerY, innerW, innerH, photoX, photoY, photoW, photoH, height: h } = g;
+  const { fx, fy, fw, fh, side, innerX, innerY, innerW, innerH, photoX, photoY, photoW, photoH, photoSrcX, photoSrcY, photoSrcW, photoSrcH, height: h } = g;
 
   // Frame drop shadow on wall
   ctx.save();
@@ -91,7 +79,6 @@ function drawGalleryFrameAndPhoto(
   ctx.lineTo(fx - side, fy + fh + side);
   ctx.closePath();
   ctx.fill();
-
   ctx.fillStyle = "#12100F";
   ctx.globalAlpha = 0.85;
   ctx.beginPath();
@@ -111,12 +98,19 @@ function drawGalleryFrameAndPhoto(
 
   if (mainPhotoImg) {
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(innerX, innerY, innerW, innerH);
+    ctx.clip();
+    const sx = photoSrcW > 0 ? photoSrcX : 0;
+    const sy = photoSrcH > 0 ? photoSrcY : 0;
+    const sw = photoSrcW > 0 ? photoSrcW : mainPhotoImg.naturalWidth || mainPhotoImg.width;
+    const sh = photoSrcH > 0 ? photoSrcH : mainPhotoImg.naturalHeight || mainPhotoImg.height;
     if (order.faceDirection === "left") {
       ctx.translate(photoX + photoW, photoY);
       ctx.scale(-1, 1);
-      ctx.drawImage(mainPhotoImg, 0, 0, photoW, photoH);
+      ctx.drawImage(mainPhotoImg, sx, sy, sw, sh, 0, 0, photoW, photoH);
     } else {
-      ctx.drawImage(mainPhotoImg, photoX, photoY, photoW, photoH);
+      ctx.drawImage(mainPhotoImg, sx, sy, sw, sh, photoX, photoY, photoW, photoH);
     }
     ctx.restore();
   } else {
@@ -139,6 +133,7 @@ function drawOutsideFigureAndShadows(
   g: SceneGeometry,
   order: ShiguangOrderState,
   cutoutImg: HTMLImageElement | null,
+  skipShadows = false,
 ): void {
   if (order.figureSource === "none" || !cutoutImg || g.figW <= 0 || g.figH <= 0) return;
 
@@ -176,7 +171,7 @@ function drawOutsideFigureAndShadows(
     const castSign = style.lightSide === "right" ? -1 : 1;
 
     // 1. Wall soft ambient shadow
-    if (wallStrength > 0) {
+    if (!skipShadows && wallStrength > 0) {
       ctx.save();
       ctx.globalAlpha = (wallStrength / 100) * 0.42;
       ctx.filter = `blur(${Math.max(2, h * 0.014)}px)`;
@@ -194,21 +189,18 @@ function drawOutsideFigureAndShadows(
       releaseCanvas(shadowSilhouette);
       ctx.restore();
     }
-
     // 2. Directional floor cast shadow
-    if (castStrength > 0) {
+    if (!skipShadows && castStrength > 0) {
       ctx.save();
       ctx.filter = `blur(${Math.max(2, h * 0.011)}px)`;
       ctx.fillStyle = `rgba(16, 10, 6, ${(castStrength / 100) * 0.42})`;
       ctx.beginPath();
-      const cx = figX + figW * (0.5 + castSign * 0.18);
-      ctx.ellipse(cx, footY + h * 0.005, figW * 0.52, Math.max(3, h * 0.014), 0, 0, Math.PI * 2);
+      ctx.ellipse(figX + figW * (0.5 + castSign * 0.18), footY + h * 0.005, figW * 0.52, Math.max(3, h * 0.014), 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
-
     // 3. Grounded shoe-sole AO contact shadow
-    if (contactStrength > 0) {
+    if (!skipShadows && contactStrength > 0) {
       ctx.save();
       ctx.filter = `blur(${Math.max(1.2, h * 0.0045)}px)`;
       ctx.fillStyle = `rgba(10, 6, 4, ${(contactStrength / 100) * 0.72})`;
@@ -217,20 +209,13 @@ function drawOutsideFigureAndShadows(
       ctx.fill();
       ctx.restore();
     }
-
-    // Crisp figure foreground
     ctx.drawImage(sprite, figX, figY);
   } finally {
     releaseCanvas(sprite);
   }
 }
 
-function resolveAutoInkHex(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  shiftNorm: number,
-): string {
+function resolveAutoInkHex(ctx: CanvasRenderingContext2D, w: number, h: number, shiftNorm: number): string {
   const sx = Math.max(0, Math.min(w - 4, Math.round((0.17 + shiftNorm) * w)));
   const sy = Math.round(h * 0.22);
   const sw = Math.max(4, Math.min(w - sx, Math.round(w * 0.14)));
@@ -242,40 +227,25 @@ function resolveAutoInkHex(
     sum += (54 * data[i] + 183 * data[i + 1] + 19 * data[i + 2]) / 256;
     count += 1;
   }
-  const avg = count > 0 ? sum / count : 160;
-  return avg > 131 ? "#201812" : "#FFF2DD";
+  return (count > 0 ? sum / count : 160) > 131 ? "#201812" : "#FFF2DD";
 }
 
-function tintCopyOrSigLayer(
-  srcImg: HTMLImageElement,
-  drawW: number,
-  drawH: number,
-  inkHex: string,
-  tint: boolean,
-): HTMLCanvasElement {
+function tintCopyOrSigLayer(srcImg: HTMLImageElement, drawW: number, drawH: number, inkHex: string, tint: boolean): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(drawW));
   c.height = Math.max(1, Math.round(drawH));
   const q = c.getContext("2d", { willReadFrequently: true });
   if (!q) return c;
-
   q.drawImage(srcImg, 0, 0, c.width, c.height);
   if (!tint) return c;
-
-  const isLightInk = rgbLuma(hexToRgbTuple(inkHex)) > 155;
-  if (isLightInk) {
-    // Optical gamma boost for pale strokes when rendering light ink on dark gallery walls
+  if (rgbLuma(hexToRgbTuple(inkHex)) > 155) {
     const id = q.getImageData(0, 0, c.width, c.height);
     const d = id.data;
     for (let i = 3; i < d.length; i += 4) {
-      const a = d[i];
-      if (a >= 4) {
-        d[i] = Math.min(255, Math.round(255 * (1 - Math.pow(1 - a / 255, 2.5))));
-      }
+      if (d[i] >= 4) d[i] = Math.min(255, Math.round(255 * (1 - Math.pow(1 - d[i] / 255, 2.5))));
     }
     q.putImageData(id, 0, 0);
   } else {
-    // V4.2 two-pass boost so delicate English subtext stays crisp
     q.globalAlpha = 0.88;
     q.drawImage(srcImg, 0, 0, c.width, c.height);
     q.globalAlpha = 1;
@@ -295,6 +265,10 @@ function drawLeftWallMount(
 ): MountedLayerBounds[] {
   const { width: w, height: h, style } = g;
   const shiftNorm = order.mount.shiftPct / 100;
+  const verticalShiftNorm = (order.mount.verticalShiftPct ?? 0) / 100;
+  const sigOffsetXNorm = (order.mount.sigOffsetXPct ?? 0) / 100;
+  const sigOffsetYNorm = (order.mount.sigOffsetYPct ?? 0) / 100;
+  const sigScale = (order.mount.sigScalePct ?? 100) / 100;
   const rad = (order.mount.angleDeg * Math.PI) / 180;
   const zoom = order.mount.scalePct / 100;
 
@@ -313,35 +287,16 @@ function drawLeftWallMount(
   const bounds: MountedLayerBounds[] = [];
 
   ctx.save();
-  ctx.translate(ax + shiftNorm * w, ay);
+  ctx.translate(ax + shiftNorm * w, ay + verticalShiftNorm * h);
   ctx.rotate(rad);
 
-  const paintLayer = (
-    kind: "copy" | "signature",
-    img: HTMLImageElement,
-    x: number,
-    y: number,
-    dw: number,
-    dh: number,
-    tint: boolean,
-  ) => {
+  const paintLayer = (kind: "copy" | "signature", img: HTMLImageElement, x: number, y: number, dw: number, dh: number, tint: boolean) => {
     const lx = x - ax;
     const ly = y - ay;
-    const corners = [
-      [lx, ly],
-      [lx + dw, ly],
-      [lx, ly + dh],
-      [lx + dw, ly + dh],
-    ];
+    const corners = [[lx, ly], [lx + dw, ly], [lx, ly + dh], [lx + dw, ly + dh]];
     const xs = corners.map(([u, v]) => ax + shiftNorm * w + u * cos - v * sin);
-    const ys = corners.map(([u, v]) => ay + u * sin + v * cos);
-    bounds.push({
-      kind,
-      leftNorm: Math.min(...xs) / w,
-      rightNorm: Math.max(...xs) / w,
-      topNorm: Math.min(...ys) / h,
-      bottomNorm: Math.max(...ys) / h,
-    });
+    const ys = corners.map(([u, v]) => ay + verticalShiftNorm * h + u * sin + v * cos);
+    bounds.push({ kind, leftNorm: Math.min(...xs) / w, rightNorm: Math.max(...xs) / w, topNorm: Math.min(...ys) / h, bottomNorm: Math.max(...ys) / h });
 
     const tintedCanvas = tintCopyOrSigLayer(img, dw, dh, inkHex, tint);
     try {
@@ -378,12 +333,11 @@ function drawLeftWallMount(
   if (order.signature.kind !== "none" && assets.signatureImg) {
     const sw = Math.max(1, assets.signatureImg.naturalWidth || assets.signatureImg.width);
     const sh = Math.max(1, assets.signatureImg.naturalHeight || assets.signatureImg.height);
-    const sc = Math.min((0.103 * w) / sw, (0.066 * h) / sh);
+    const sc = Math.min((0.103 * w) / sw, (0.066 * h) / sh) * sigScale;
     const dw = sw * sc;
     const dh = sh * sc;
     const rightEnd = (isArch19 ? 0.348 : 0.362) * w;
-    const tintSig = order.signature.followCopyInk;
-    paintLayer("signature", assets.signatureImg, rightEnd - dw, 0.732 * h - dh / 2, dw, dh, tintSig);
+    paintLayer("signature", assets.signatureImg, rightEnd - dw + sigOffsetXNorm * w, 0.732 * h - dh / 2 + sigOffsetYNorm * h, dw, dh, order.signature.followCopyInk);
   }
 
   ctx.restore();
@@ -398,6 +352,7 @@ export function renderShiguangSceneToCanvas(
   options?: {
     showSeamGuide?: boolean;
     showGazeGuide?: boolean;
+    previewBg?: ShiguangCutoutPreviewBg;
   },
 ): RenderSceneResult {
   const w = canvas.width;
@@ -406,14 +361,23 @@ export function renderShiguangSceneToCanvas(
   const geometry = computeSceneGeometry(w, h, order, assets);
   if (!ctx) return { geometry, mountedLayers: [] };
 
+  const previewBg = options?.previewBg ?? "wall";
+  const isEdgeInspectBg = previewBg === "black" || previewBg === "white";
+
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.clearRect(0, 0, w, h);
 
-  drawWallBackground(ctx, geometry, assets.wallImg);
+  if (isEdgeInspectBg) {
+    ctx.fillStyle = previewBg === "black" ? "#141418" : "#FFFFFF";
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    drawWallBackground(ctx, geometry, assets.wallImg);
+  }
+
   const mountedLayers =
-    kind === "crosspage" ? drawLeftWallMount(ctx, geometry, order, assets) : [];
-  drawOutsideFigureAndShadows(ctx, geometry, order, assets.cutoutImg);
+    kind === "crosspage" && !isEdgeInspectBg ? drawLeftWallMount(ctx, geometry, order, assets) : [];
+  drawOutsideFigureAndShadows(ctx, geometry, order, assets.cutoutImg, isEdgeInspectBg);
   drawGalleryFrameAndPhoto(ctx, geometry, order, assets.mainPhotoImg);
 
   // Non-export viewport auxiliary guides
@@ -421,22 +385,40 @@ export function renderShiguangSceneToCanvas(
     const seamX = w / 2;
     const safeOffset = (108 / 7200) * w;
     ctx.save();
-    ctx.fillStyle = "rgba(184, 92, 56, 0.12)";
+    ctx.fillStyle = "rgba(210, 56, 42, 0.22)";
     ctx.fillRect(seamX - safeOffset, 0, safeOffset * 2, h);
-    ctx.strokeStyle = "rgba(184, 92, 56, 0.72)";
-    ctx.setLineDash([6, 5]);
-    ctx.lineWidth = Math.max(1, w / 900);
+    ctx.strokeStyle = "#D2382A";
+    ctx.setLineDash([7, 5]);
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(seamX, 0);
-    ctx.lineTo(seamX, h);
+    ctx.moveTo(seamX - safeOffset, 0);
+    ctx.lineTo(seamX - safeOffset, h);
+    ctx.moveTo(seamX + safeOffset, 0);
+    ctx.lineTo(seamX + safeOffset, h);
     ctx.stroke();
+
+    const fontPx = Math.max(11, Math.round(h * 0.022));
+    const label = "中缝 ±108px 禁入区";
+    ctx.font = `600 ${fontPx}px sans-serif`;
+    const pillW = ctx.measureText(label).width + fontPx * 1.4;
+    const pillH = Math.round(fontPx * 1.75);
+    const pillY = Math.round(h * 0.022);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#D2382A";
+    ctx.beginPath();
+    ctx.roundRect(seamX - pillW / 2, pillY, pillW, pillH, pillH / 2);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, seamX, pillY + pillH / 2);
     ctx.restore();
   }
 
   if (options?.showGazeGuide && order.eyesIn) {
-    const uIn = order.faceDirection === "left" ? 1 - order.eyesIn.u : order.eyesIn.u;
-    const inX = geometry.photoX + uIn * geometry.photoW;
-    const inY = geometry.photoY + order.eyesIn.v * geometry.photoH;
+    const ptIn = mapMainPhotoPointToCanvas(order, assets, geometry, order.eyesIn);
+    const inX = ptIn.x;
+    const inY = ptIn.y;
     const r = Math.max(5, h * 0.011);
 
     ctx.save();
@@ -444,7 +426,6 @@ export function renderShiguangSceneToCanvas(
       const uOut = order.placement.mirror ? 1 - order.eyesOut.u : order.eyesOut.u;
       const outX = geometry.figX + uOut * geometry.figW;
       const outY = geometry.figY + order.eyesOut.v * geometry.figH;
-
       ctx.strokeStyle = "rgba(255, 234, 173, 0.92)";
       ctx.lineWidth = Math.max(2, h * 0.003);
       ctx.setLineDash([8, 6]);

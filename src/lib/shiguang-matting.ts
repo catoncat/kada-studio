@@ -1,4 +1,4 @@
-import type { NormalizedPoint } from "@/data/shiguang-catalog";
+import type { NormalizedPoint, ShiguangEdgeRefine } from "@/data/shiguang-catalog";
 import { releaseCanvas } from "@/lib/image-memory";
 
 export function loadHtmlImage(srcUrl: string): Promise<HTMLImageElement> {
@@ -326,5 +326,149 @@ export async function cropPolygonLassoCutout(
   } finally {
     releaseCanvas(maskCanvas);
     releaseCanvas(outCanvas);
+  }
+}
+
+/**
+ * 对抠图边缘执行精修：先按 shrinkPx 腐蚀 Alpha 去掉白底毛边，再对边缘像素去白边色污，最后按 featherPx 羽化 Alpha。
+ */
+export async function applyCutoutEdgeRefine(
+  rawCutoutUrl: string,
+  refine: ShiguangEdgeRefine,
+): Promise<string> {
+  const shrink = Math.min(6, Math.max(0, Math.round(refine.shrinkPx || 0)));
+  const feather = Math.min(6, Math.max(0, Number(refine.featherPx || 0)));
+  if (shrink <= 0 && feather <= 0) return rawCutoutUrl;
+
+  const img = await loadHtmlImage(rawCutoutUrl);
+  const natW = Math.max(1, img.naturalWidth || img.width);
+  const natH = Math.max(1, img.naturalHeight || img.height);
+  const scale = Math.min(1, 1600 / Math.max(natW, natH));
+  const w = Math.max(1, Math.round(natW * scale));
+  const h = Math.max(1, Math.round(natH * scale));
+
+  const work = document.createElement("canvas");
+  work.width = w;
+  work.height = h;
+  const ctx = work.getContext("2d", { willReadFrequently: true });
+  if (!ctx) {
+    releaseCanvas(work);
+    return rawCutoutUrl;
+  }
+
+  try {
+    ctx.drawImage(img, 0, 0, w, h);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+
+    // 1. Separable morphological alpha erosion
+    if (shrink > 0) {
+      const srcAlpha = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i += 1) srcAlpha[i] = data[i * 4 + 3];
+      const tempAlpha = new Uint8Array(w * h);
+
+      for (let y = 0; y < h; y += 1) {
+        const row = y * w;
+        for (let x = 0; x < w; x += 1) {
+          let m = 255;
+          const x0 = Math.max(0, x - shrink);
+          const x1 = Math.min(w - 1, x + shrink);
+          for (let kx = x0; kx <= x1; kx += 1) {
+            const a = srcAlpha[row + kx];
+            if (a < m) m = a;
+            if (m === 0) break;
+          }
+          tempAlpha[row + x] = m;
+        }
+      }
+
+      for (let y = 0; y < h; y += 1) {
+        const y0 = Math.max(0, y - shrink);
+        const y1 = Math.min(h - 1, y + shrink);
+        for (let x = 0; x < w; x += 1) {
+          let m = 255;
+          for (let ky = y0; ky <= y1; ky += 1) {
+            const a = tempAlpha[ky * w + x];
+            if (a < m) m = a;
+            if (m === 0) break;
+          }
+          data[(y * w + x) * 4 + 3] = m;
+        }
+      }
+    }
+
+    // 2. Decontaminate semi-transparent & border RGB from nearby interior opaque pixels
+    const rad = Math.max(2, Math.min(4, shrink + 1));
+    const copyRgb = new Uint8ClampedArray(data);
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const i4 = (y * w + x) * 4;
+        const a = copyRgb[i4 + 3];
+        if (a === 0 || a >= 250) continue;
+        let rSum = 0;
+        let gSum = 0;
+        let bSum = 0;
+        let cnt = 0;
+        const y0 = Math.max(0, y - rad);
+        const y1 = Math.min(h - 1, y + rad);
+        const x0 = Math.max(0, x - rad);
+        const x1 = Math.min(w - 1, x + rad);
+        for (let ky = y0; ky <= y1; ky += 1) {
+          for (let kx = x0; kx <= x1; kx += 1) {
+            const k4 = (ky * w + kx) * 4;
+            if (copyRgb[k4 + 3] >= 245) {
+              rSum += copyRgb[k4];
+              gSum += copyRgb[k4 + 1];
+              bSum += copyRgb[k4 + 2];
+              cnt += 1;
+            }
+          }
+        }
+        if (cnt > 0) {
+          data[i4] = Math.round(rSum / cnt);
+          data[i4 + 1] = Math.round(gSum / cnt);
+          data[i4 + 2] = Math.round(bSum / cnt);
+        }
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+
+    // 3. Feather alpha edge while preserving decontaminated RGB
+    if (feather > 0) {
+      const alphaMask = document.createElement("canvas");
+      alphaMask.width = w;
+      alphaMask.height = h;
+      const mctx = alphaMask.getContext("2d");
+      const blurredMask = document.createElement("canvas");
+      blurredMask.width = w;
+      blurredMask.height = h;
+      const bctx = blurredMask.getContext("2d", { willReadFrequently: true });
+      if (mctx && bctx) {
+        try {
+          mctx.drawImage(work, 0, 0);
+          bctx.filter = `blur(${(feather * 0.65).toFixed(2)}px)`;
+          bctx.drawImage(alphaMask, 0, 0);
+          const bData = bctx.getImageData(0, 0, w, h).data;
+          const outData = ctx.getImageData(0, 0, w, h);
+          const od = outData.data;
+          for (let i = 3; i < od.length; i += 4) {
+            const ba = bData[i];
+            od[i] = ba < 4 ? 0 : Math.min(od[i], ba);
+          }
+          ctx.putImageData(outData, 0, 0);
+        } finally {
+          releaseCanvas(alphaMask);
+          releaseCanvas(blurredMask);
+        }
+      } else {
+        releaseCanvas(alphaMask);
+        releaseCanvas(blurredMask);
+      }
+    }
+
+    return work.toDataURL("image/png");
+  } finally {
+    releaseCanvas(work);
   }
 }

@@ -47,6 +47,27 @@ export function describeProtagonist(order: ShiguangOrderState): string {
 }
 
 /**
+ * 构建工作台内嵌「AI 锁姿精抠」提示词（对应 figureSource === "ai-matting"）：
+ * 100% 锁定原图人物五官、头身比例、站姿动作、白纱层次与双鞋，仅移除影棚背景与地垫。
+ */
+export function buildInAppStrictMattingPrompt(order: ShiguangOrderState): string {
+  const who = describeProtagonist(order);
+  const parts = [
+    "【时光对望 · 原片锁姿高保真精抠】",
+    `目标主体：${who}。`,
+    "任务要求：只做高保真背景剥离与边缘精修，输出纯透明背景（RGBA 透明底）独立 PNG。严禁重绘、改姿、换脸、美化拉伸或增减任何身体部位。",
+    "一、100% 锁姿与身份保真：严格锁定原片本人的脸型五官、眼神方向、真实头身比例、发型发丝、肩颈手臂角度、站立姿态、服装款式颜色（尤其是白色婚纱/礼服薄纱层级、蕾丝镂空与褶皱透光质感）以及双脚与鞋底轮廓；不得改变站姿或重画衣物。",
+    "二、彻底清除棚拍背景与地垫：干净剥离纯色/实景影棚背景墙、地垫、地面反光、脚下投影、道具杂物与多余环境色溢，发丝、头纱及裙摆边缘自然过渡，无白边、灰边、黑线或棋盘格残留。",
+    "三、完整保留主体：从头顶发饰到双脚鞋底完整保留在画面内，四周预留干净透明边距；严禁输出画框、文字、签名或任何背景色块。",
+  ];
+  const extra = order.extraFigureNotes.trim();
+  if (extra) {
+    parts.push(`四、本单补充精抠要求：${extra}`);
+  }
+  return parts.join("\n");
+}
+
+/**
  * 构建工作台内嵌直连 KADA 生图网关的「框外完整全身对望人物」提示词（对应 mode="shiguang-cutout"）。
  */
 export function buildInAppOutsideFigurePrompt(
@@ -54,6 +75,9 @@ export function buildInAppOutsideFigurePrompt(
   gaze: GazeVectorSummary | null,
   hasSecondPhoto: boolean,
 ): string {
+  if (order.figureSource === "ai-matting") {
+    return buildInAppStrictMattingPrompt(order);
+  }
   const who = describeProtagonist(order);
   const pitch = gaze ? gaze.pitchLabel : "向左上方看";
   const pose = order.poseInstruction || "侧身站立，凝望画中本人的眼睛";
@@ -134,6 +158,9 @@ export function buildOrderPromptDocument(
         : `本单透明原签（${order.signature.sourceName}）`;
 
   if (kind === "outside-fullbody") {
+    if (order.figureSource === "ai-matting") {
+      return buildInAppStrictMattingPrompt(order);
+    }
     return buildInAppOutsideFigurePrompt(order, gaze, Boolean(order.secondRefUrl));
   }
   if (kind === "gaze-fix") {

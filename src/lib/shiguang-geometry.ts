@@ -2,6 +2,7 @@ import {
   getShiguangCopyByNo,
   getShiguangFrameById,
   getShiguangStyleById,
+  type NormalizedPoint,
   type ShiguangOrderState,
   type ShiguangWallStyle,
 } from "@/data/shiguang-catalog";
@@ -36,6 +37,10 @@ export interface SceneGeometry {
   readonly photoY: number;
   readonly photoW: number;
   readonly photoH: number;
+  readonly photoSrcX: number;
+  readonly photoSrcY: number;
+  readonly photoSrcW: number;
+  readonly photoSrcH: number;
   readonly figX: number;
   readonly figY: number;
   readonly figW: number;
@@ -108,15 +113,45 @@ export function computeSceneGeometry(
 
   let photoW = innerW;
   let photoH = innerH;
+  let photoX = innerX;
+  let photoY = innerY;
+  let photoSrcX = 0;
+  let photoSrcY = 0;
+  let photoSrcW = 0;
+  let photoSrcH = 0;
+
   if (assets.mainPhotoImg) {
     const mw = Math.max(1, assets.mainPhotoImg.naturalWidth || assets.mainPhotoImg.width);
     const mh = Math.max(1, assets.mainPhotoImg.naturalHeight || assets.mainPhotoImg.height);
-    const fitScale = Math.min(innerW / mw, innerH / mh);
-    photoW = Math.max(1, Math.round(mw * fitScale));
-    photoH = Math.max(1, Math.round(mh * fitScale));
+    if (order.frameFit === "cover") {
+      photoX = innerX;
+      photoY = innerY;
+      photoW = innerW;
+      photoH = innerH;
+      const targetAspect = innerW / innerH;
+      const baseSrcW = mw / mh > targetAspect ? mh * targetAspect : mw;
+      const baseSrcH = mw / mh > targetAspect ? mh : mw / targetAspect;
+      const zoom = Math.max(1, order.frameCrop.zoom || 1);
+      photoSrcW = Math.max(1, Math.min(mw, baseSrcW / zoom));
+      photoSrcH = Math.max(1, Math.min(mh, baseSrcH / zoom));
+      const maxPanX = Math.max(0, mw - photoSrcW);
+      const maxPanY = Math.max(0, mh - photoSrcH);
+      const panXNorm = Math.max(-1, Math.min(1, order.frameCrop.panX || 0));
+      const panYNorm = Math.max(-1, Math.min(1, order.frameCrop.panY || 0));
+      photoSrcX = Math.max(0, Math.min(maxPanX, maxPanX * (0.5 + panXNorm * 0.5)));
+      photoSrcY = Math.max(0, Math.min(maxPanY, maxPanY * (0.5 + panYNorm * 0.5)));
+    } else {
+      const fitScale = Math.min(innerW / mw, innerH / mh);
+      photoW = Math.max(1, Math.round(mw * fitScale));
+      photoH = Math.max(1, Math.round(mh * fitScale));
+      photoX = innerX + Math.round((innerW - photoW) / 2);
+      photoY = innerY + Math.round((innerH - photoH) / 2);
+      photoSrcX = 0;
+      photoSrcY = 0;
+      photoSrcW = mw;
+      photoSrcH = mh;
+    }
   }
-  const photoX = innerX + Math.round((innerW - photoW) / 2);
-  const photoY = innerY + Math.round((innerH - photoH) / 2);
 
   const baseFoot = isCustomWall ? 0.929 : style.foot;
   const footNorm = Math.min(
@@ -165,11 +200,36 @@ export function computeSceneGeometry(
     photoY,
     photoW,
     photoH,
+    photoSrcX,
+    photoSrcY,
+    photoSrcW,
+    photoSrcH,
     figX,
     figY,
     figW,
     figH,
     footY,
+  };
+}
+
+export function mapMainPhotoPointToCanvas(
+  order: ShiguangOrderState,
+  assets: ResolvedShiguangAssets,
+  g: SceneGeometry,
+  pt: NormalizedPoint,
+): { x: number; y: number } {
+  let cropU = pt.u;
+  let cropV = pt.v;
+  if (assets.mainPhotoImg && g.photoSrcW > 0 && g.photoSrcH > 0) {
+    const mw = Math.max(1, assets.mainPhotoImg.naturalWidth || assets.mainPhotoImg.width);
+    const mh = Math.max(1, assets.mainPhotoImg.naturalHeight || assets.mainPhotoImg.height);
+    cropU = (pt.u * mw - g.photoSrcX) / g.photoSrcW;
+    cropV = (pt.v * mh - g.photoSrcY) / g.photoSrcH;
+  }
+  const uEff = order.faceDirection === "left" ? 1 - cropU : cropU;
+  return {
+    x: g.photoX + uEff * g.photoW,
+    y: g.photoY + cropV * g.photoH,
   };
 }
 
@@ -181,16 +241,8 @@ export function computeGazeVectorSummary(
   const gVert = computeSceneGeometry(2400, 3000, order, assets);
   const gCross = computeSceneGeometry(7200, 3600, order, assets);
 
-  const mapIn = (g: SceneGeometry) => {
-    const uEff = order.faceDirection === "left" ? 1 - order.eyesIn!.u : order.eyesIn!.u;
-    return {
-      x: g.photoX + uEff * g.photoW,
-      y: g.photoY + order.eyesIn!.v * g.photoH,
-    };
-  };
-
-  const vIn = mapIn(gVert);
-  const cIn = mapIn(gCross);
+  const vIn = mapMainPhotoPointToCanvas(order, assets, gVert, order.eyesIn);
+  const cIn = mapMainPhotoPointToCanvas(order, assets, gCross, order.eyesIn);
 
   const vLeft = ((vIn.x / 2400) * 100).toFixed(1) + "%";
   const vTop = ((vIn.y / 3000) * 100).toFixed(1) + "%";
@@ -235,6 +287,10 @@ export function computeCrossPageMountedBounds(
     order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
   );
   const shiftNorm = order.mount.shiftPct / 100;
+  const verticalShiftNorm = (order.mount.verticalShiftPct ?? 0) / 100;
+  const sigOffsetXNorm = (order.mount.sigOffsetXPct ?? 0) / 100;
+  const sigOffsetYNorm = (order.mount.sigOffsetYPct ?? 0) / 100;
+  const sigScale = (order.mount.sigScalePct ?? 100) / 100;
   const rad = (order.mount.angleDeg * Math.PI) / 180;
   const zoom = order.mount.scalePct / 100;
   const ax = 0.245 * width;
@@ -254,7 +310,7 @@ export function computeCrossPageMountedBounds(
       [lx + dw, ly + dh],
     ];
     const xs = corners.map(([u, v]) => ax + shiftNorm * width + u * cos - v * sin);
-    const ys = corners.map(([u, v]) => ay + u * sin + v * cos);
+    const ys = corners.map(([u, v]) => ay + verticalShiftNorm * height + u * sin + v * cos);
     bounds.push({
       kind,
       leftNorm: Math.min(...xs) / width,
@@ -293,11 +349,17 @@ export function computeCrossPageMountedBounds(
   if (hasActiveSig && assets.signatureImg) {
     const sw = Math.max(1, assets.signatureImg.naturalWidth || assets.signatureImg.width);
     const sh = Math.max(1, assets.signatureImg.naturalHeight || assets.signatureImg.height);
-    const sc = Math.min((0.103 * width) / sw, (0.066 * height) / sh);
+    const sc = Math.min((0.103 * width) / sw, (0.066 * height) / sh) * sigScale;
     const dw = sw * sc;
     const dh = sh * sc;
-    const rightEnd = (isArch19 ? 0.35 : 0.362) * width;
-    addBox("signature", rightEnd - dw, 0.735 * height - dh / 2, dw, dh);
+    const rightEnd = (isArch19 ? 0.348 : 0.362) * width;
+    addBox(
+      "signature",
+      rightEnd - dw + sigOffsetXNorm * width,
+      0.732 * height - dh / 2 + sigOffsetYNorm * height,
+      dw,
+      dh,
+    );
   }
 
   return bounds;

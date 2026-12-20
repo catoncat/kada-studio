@@ -5,6 +5,8 @@ import React, { useEffect, useState } from "react";
 import { Check, Copy, X } from "lucide-react";
 import { toast } from "sonner";
 import {
+  formatSignatureCardCode,
+  getShiguangStyleById,
   SHIGUANG_COPY_TEMPLATES,
   SHIGUANG_SIGNATURE_FONTS,
   SHIGUANG_SIGNATURE_PRESETS,
@@ -15,10 +17,10 @@ import {
   type ShiguangSignaturePresetId,
   type ShiguangWallGroup,
 } from "@/data/shiguang-catalog";
+import { hexToRgbTuple, rgbLuma } from "@/lib/shiguang-geometry";
 import { ensureSignatureFontLoaded } from "@/lib/shiguang-typography";
 import {
   buildOrderPromptDocument,
-  isShiguangPromptKind,
   SHIGUANG_PROMPT_KIND_OPTIONS,
   type GazeVectorSummary,
   type ShiguangPromptKind,
@@ -41,30 +43,36 @@ function PromptsModalBody({
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   return (
-    <div className="flex max-h-[88vh] w-full max-w-[820px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
+    <div className="flex max-h-[88vh] w-full max-w-[860px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
       <div className="flex items-center justify-between border-b border-[#E5DDD2] px-6 py-4">
         <h3 className="text-[18px] font-semibold text-[#241A14]">本单标准提示词与质检规范</h3>
-        <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]">
+        <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]" aria-label="关闭">
           <X className="h-5 w-5" />
         </button>
       </div>
       <div className="p-6 space-y-4 overflow-y-auto">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <select
-            value={promptKind}
-            onChange={(e) => {
-              if (isShiguangPromptKind(e.target.value)) {
-                setPromptKind(e.target.value);
-              }
-            }}
-            className="h-9 rounded-[6px] border border-[#D4C8BA] bg-[#FFFFFF] px-3 text-[13.5px] font-medium text-[#2E221B]"
+          <div
+            role="tablist"
+            aria-label="提示词类别"
+            className="inline-flex flex-wrap items-center gap-1 rounded-[8px] border border-[#DCD2C4] bg-[#EFEAE2] p-1"
           >
-            {SHIGUANG_PROMPT_KIND_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            {SHIGUANG_PROMPT_KIND_OPTIONS.map((opt) => {
+              const active = promptKind === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPromptKind(opt.value)}
+                  className={`rounded-[6px] px-3 py-1.5 text-[13px] font-medium transition-colors whitespace-nowrap ${active ? "bg-[#FDFBF8] text-[#261B14] shadow-[0_1px_3px_rgba(38,27,20,0.08)]" : "text-[#6B5B50] hover:text-[#261B14]"}`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
           <button
             type="button"
             onClick={async () => {
@@ -74,7 +82,7 @@ function PromptsModalBody({
               toast.success("已复制本单提示词");
               setTimeout(() => setCopiedPrompt(false), 1800);
             }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[#38261B] px-4 text-[13px] font-medium text-[#FDFBF8] hover:bg-[#4B3426]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[#38261B] px-4 text-[13px] font-medium text-[#FDFBF8] hover:bg-[#4B3426] shrink-0"
           >
             {copiedPrompt ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
             <span>{copiedPrompt ? "已复制" : "复制全文"}</span>
@@ -140,13 +148,17 @@ export function ShiguangPickerModals({
 
   if (kind === "walls") {
     return (
-      <div className="flex max-h-[88vh] w-full max-w-[1120px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
+      <div className="flex max-h-[88vh] w-full max-w-[1140px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#E5DDD2] px-6 py-4">
           <div>
             <h3 className="text-[18px] font-semibold text-[#241A14]">选择原色光影墙（21 款）</h3>
-            <p className="text-[13px] text-[#6E5E53]">切换墙体保持样片原色与光效，可按需点击「用同款官配文案」同步文案。</p>
+            <p className="text-[13px] text-[#6E5E53]">
+              {order.mainPhotoUrl
+                ? "已将本单客片缩略入框，方便一屏比对哪款墙色最契合。"
+                : "切换墙体保持样片原色与光效，可按需同步官配文案。"}
+            </p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]">
+          <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]" aria-label="关闭">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -169,7 +181,7 @@ export function ShiguangPickerModals({
             </button>
           ))}
         </div>
-        <div className="grid flex-1 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 overflow-y-auto p-6 bg-[#F6F3EE]">
+        <div className="grid flex-1 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 overflow-y-auto p-6 bg-[#F6F3EE]">
           {SHIGUANG_WALL_STYLES.filter((s) => wallGroup === "all" || s.group === wallGroup).map((st) => {
             const active = order.wall.kind === "builtin" && order.wall.styleId === st.id;
             return (
@@ -180,15 +192,32 @@ export function ShiguangPickerModals({
                   onSelectWallStyle(st.id);
                   onClose();
                 }}
-                className={`overflow-hidden rounded-[8px] border text-left transition-colors ${active ? "border-[#895533] bg-[#F9F2E9] ring-1 ring-[#895533]" : "border-[#E3DBD0] bg-[#FDFBF8] hover:border-[#B89F88]"}`}
+                className={`group flex flex-col overflow-hidden rounded-[9px] border text-left transition-all ${active ? "border-[#895533] bg-[#F9F2E9] ring-2 ring-[#895533]" : "border-[#E3DBD0] bg-[#FDFBF8] hover:border-[#B89F88]"}`}
               >
-                <img src={st.thumbUrl} alt={st.label} className="aspect-[2/1] w-full object-cover" />
-                <div className="p-3 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[14px] font-semibold text-[#261B14]">{st.id}　{st.label}</span>
-                    <span className="text-[13px] text-[#847264]">{st.group}</span>
-                  </div>
-                  <p className="text-[13px] text-[#66564A] line-clamp-1">{st.hint}</p>
+                <div className="relative aspect-[2/1] w-full shrink-0 overflow-hidden bg-[#EAE2D6]">
+                  <img src={st.thumbUrl} alt={`${st.id} ${st.label}`} className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]" />
+                  {order.mainPhotoUrl && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-[14%] left-[56.5%] w-[21%] aspect-[2/3] overflow-hidden rounded-[1px] border-[2px] border-[#1E1A18] bg-[#EAE2D6] shadow-[-3px_4px_10px_rgba(0,0,0,0.42)]"
+                    >
+                      <img
+                        src={order.mainPhotoUrl}
+                        alt=""
+                        className="h-full w-full object-cover object-top"
+                        style={order.faceDirection === "left" ? { transform: "scaleX(-1)" } : undefined}
+                      />
+                    </div>
+                  )}
+                  <span className="absolute left-2 top-2 rounded-[4px] bg-[#241A14]/78 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-[#FDFBF8]">
+                    {st.id} {st.label}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+                  <span className="truncate text-[13px] text-[#66564A]">{st.hint}</span>
+                  <span className="shrink-0 rounded-[4px] border border-[#E5DDD2] bg-[#F5F0E8] px-1.5 py-0.5 text-[13px] text-[#7A685B]">
+                    {st.group}
+                  </span>
                 </div>
               </button>
             );
@@ -206,7 +235,7 @@ export function ShiguangPickerModals({
             <h3 className="text-[18px] font-semibold text-[#241A14]">看图选相册文案（整版原稿）</h3>
             <p className="text-[13px] text-[#6E5E53]">《镜遇》与《仰望我的光》请留意区分孩子版与女性版；整版等比置入，不拆字重排。</p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]">
+          <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]" aria-label="关闭">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -236,22 +265,33 @@ export function ShiguangPickerModals({
     );
   }
 
+  const activeStyle = getShiguangStyleById(
+    order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
+  );
+  const activeInkHex =
+    order.mount.inkChoice === "preset" || order.mount.inkChoice === "auto"
+      ? activeStyle.ink
+      : order.mount.inkChoice;
+  const isLightInk = rgbLuma(hexToRgbTuple(activeInkHex)) > 155;
+  const sampleBgHex = isLightInk ? "#322923" : "#F1ECE4";
+
   return (
-    <div className="flex max-h-[86vh] w-full max-w-[920px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
+    <div className="flex max-h-[86vh] w-full max-w-[960px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
       <div className="flex items-center justify-between border-b border-[#E5DDD2] px-6 py-4">
         <div>
           <h3 className="text-[18px] font-semibold text-[#241A14]">签名选款（4 款手写字体 × 4 种章法）</h3>
           <p className="text-[13px] text-[#6E5E53]">
-            点击任意实样卡片即可套用到本单签名，{fontsReady ? "手写字库已就绪" : "正在加载手写字库..."}
+            按当前墙面墨色预览，{fontsReady ? "手写字库已就绪" : "正在加载手写字库..."}
           </p>
         </div>
-        <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]">
+        <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]" aria-label="关闭">
           <X className="h-5 w-5" />
         </button>
       </div>
       <div className="grid flex-1 grid-cols-2 sm:grid-cols-4 gap-3.5 overflow-y-auto p-6 bg-[#F6F3EE]">
-        {SHIGUANG_SIGNATURE_FONTS.flatMap((font) =>
-          SHIGUANG_SIGNATURE_PRESETS.map((preset) => {
+        {SHIGUANG_SIGNATURE_FONTS.flatMap((font, fontIdx) =>
+          SHIGUANG_SIGNATURE_PRESETS.map((preset, presetIdx) => {
+            const cardCode = formatSignatureCardCode(fontIdx, presetIdx);
             const sampleName =
               order.signature.kind === "font" && order.signature.text.trim()
                 ? order.signature.text.trim()
@@ -268,23 +308,31 @@ export function ShiguangPickerModals({
                   onSelectSignatureStyle(font.id, preset.id);
                   onClose();
                 }}
-                className={`flex flex-col justify-between rounded-[8px] border p-3.5 text-left transition-colors ${isSelected ? "border-[#895533] bg-[#F7EFE5] ring-1 ring-[#895533]" : "border-[#E3DBD0] bg-[#FDFBF8] hover:border-[#B89F88]"}`}
+                className={`flex flex-col justify-between rounded-[8px] border p-3 text-left transition-colors ${isSelected ? "border-[#895533] bg-[#F7EFE5] ring-2 ring-[#895533]" : "border-[#E3DBD0] bg-[#FDFBF8] hover:border-[#B89F88]"}`}
               >
-                <div className="flex h-20 w-full items-center justify-center rounded-[5px] bg-[#F1ECE4] px-2 overflow-hidden">
+                <div
+                  className="relative flex h-20 w-full items-center justify-center rounded-[5px] px-2 overflow-hidden"
+                  style={{ backgroundColor: sampleBgHex }}
+                >
+                  <span
+                    className={`absolute left-1.5 top-1 text-[13px] font-semibold tabular-nums ${isLightInk ? "text-[#F3E6D3]/75" : "text-[#6E5E53]"}`}
+                  >
+                    {cardCode}
+                  </span>
                   <span
                     style={{
+                      color: activeInkHex,
                       fontFamily: `"${font.family}", cursive`,
                       transform: `rotate(${preset.slantDeg}deg) scale(${preset.scaleBoost})`,
                       letterSpacing: `${preset.letterSpacingEm}em`,
                     }}
-                    className="text-[28px] text-[#281C15] whitespace-nowrap"
+                    className="text-[28px] whitespace-nowrap"
                   >
                     {sampleName}
                   </span>
                 </div>
-                <div className="mt-2.5">
-                  <div className="text-[13.5px] font-semibold text-[#261B14]">{preset.label}</div>
-                  <div className="text-[13px] text-[#7A685B]">{font.name}</div>
+                <div className="mt-2 truncate text-[13px] font-medium text-[#261B14]">
+                  {font.name} · {preset.label}
                 </div>
               </button>
             );

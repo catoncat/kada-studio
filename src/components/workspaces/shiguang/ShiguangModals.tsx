@@ -36,6 +36,7 @@ export interface ShiguangModalsProps {
   ) => void;
   readonly onUpdateEyes: (eyesIn: NormalizedPoint | null, eyesOut: NormalizedPoint | null) => void;
   readonly onApplyLassoPoints: (sourceUrl: string, points: readonly NormalizedPoint[]) => Promise<void>;
+  readonly onApplyMaskedCutout?: (cutoutDataUrl: string, label: string) => Promise<void>;
 }
 
 export function ShiguangModals(props: ShiguangModalsProps) {
@@ -75,6 +76,7 @@ export function ShiguangModals(props: ShiguangModalsProps) {
           onClose={onClose}
           onUpdateEyes={props.onUpdateEyes}
           onApplyLassoPoints={props.onApplyLassoPoints}
+          onApplyMaskedCutout={props.onApplyMaskedCutout}
         />
       )}
     </div>

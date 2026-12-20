@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import React, { useEffect, useRef, useState } from "react";
-import { RotateCcw, Undo2, X } from "lucide-react";
+import { RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 import type { NormalizedPoint, ShiguangOrderState } from "@/data/shiguang-catalog";
 import {
@@ -10,138 +10,117 @@ import {
   renderShiguangSceneToCanvas,
   type ResolvedShiguangAssets,
 } from "@/lib/shiguang-compositor";
-import { loadHtmlImage } from "@/lib/shiguang-matting";
 import type { GazeVectorSummary } from "@/lib/shiguang-prompts";
+import { ShiguangLassoModal } from "./ShiguangLassoModal";
 
-function LassoModalBody({
-  sourceUrl,
-  sourceTitle,
+type ZoomMode = "fit" | "100" | "200";
+
+function ZoomLightboxBody({
+  title,
+  imageUrl,
+  darkChecker,
   onClose,
-  onApplyLassoPoints,
 }: {
-  readonly sourceUrl: string;
-  readonly sourceTitle: string;
+  readonly title: string;
+  readonly imageUrl: string;
+  readonly darkChecker?: boolean;
   readonly onClose: () => void;
-  readonly onApplyLassoPoints: (sourceUrl: string, points: readonly NormalizedPoint[]) => Promise<void>;
 }) {
-  const lassoCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [lassoPoints, setLassoPoints] = useState<NormalizedPoint[]>([]);
-  const [lassoSubmitting, setLassoSubmitting] = useState(false);
+  const [zoomMode, setZoomMode] = useState<ZoomMode>("fit");
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
 
-  useEffect(() => {
-    const c = lassoCanvasRef.current;
-    if (!c) return;
-    let cancelled = false;
-    loadHtmlImage(sourceUrl)
-      .then((img) => {
-        if (cancelled) return;
-        const maxSide = 880;
-        const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-        c.width = Math.max(1, Math.round(img.naturalWidth * scale));
-        c.height = Math.max(1, Math.round(img.naturalHeight * scale));
-        const ctx = c.getContext("2d");
-        if (!ctx) return;
-        ctx.clearRect(0, 0, c.width, c.height);
-        ctx.drawImage(img, 0, 0, c.width, c.height);
+  const isPannable = zoomMode !== "fit";
 
-        if (lassoPoints.length > 0) {
-          ctx.save();
-          ctx.strokeStyle = "#FFE19C";
-          ctx.lineWidth = 2.2;
-          ctx.fillStyle = "rgba(255, 225, 156, 0.18)";
-          ctx.beginPath();
-          lassoPoints.forEach((pt, idx) => {
-            const x = pt.u * c.width;
-            const y = pt.v * c.height;
-            if (idx === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          });
-          if (lassoPoints.length >= 3) {
-            ctx.closePath();
-            ctx.fill();
-          }
-          ctx.stroke();
-          lassoPoints.forEach((pt, idx) => {
-            ctx.fillStyle = idx === 0 ? "#4E8B57" : "#FDFBF8";
-            ctx.strokeStyle = "#261B14";
-            ctx.beginPath();
-            ctx.arc(pt.u * c.width, pt.v * c.height, 4.5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-          });
-          ctx.restore();
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [sourceUrl, lassoPoints]);
+  const handleChangeMode = (next: ZoomMode) => {
+    setZoomMode(next);
+    setPan({ x: 0, y: 0 });
+  };
 
   return (
-    <div className="flex max-h-[90vh] w-full max-w-[820px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
-      <div className="flex items-center justify-between border-b border-[#E5DDD2] px-6 py-4">
-        <div>
-          <h3 className="text-[18px] font-semibold text-[#241A14]">手动圈选轮廓取人 · {sourceTitle}</h3>
-          <p className="text-[13px] text-[#6E5E53]">沿目标人物外缘依次点击（至少 3 个点），系统将自动抠除背景边缘。</p>
+    <div className="flex max-h-[92vh] w-full max-w-[1360px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DDD2] px-5 py-3">
+        <h3 className="text-[16px] font-semibold text-[#241A14] truncate">{title}</h3>
+        <div className="flex items-center gap-3">
+          <div className="inline-flex items-center rounded-[7px] border border-[#DCD2C4] bg-[#EFEAE2] p-0.5 gap-0.5">
+            {([
+              { id: "fit", label: "适应窗口" },
+              { id: "100", label: "100% 原寸像素" },
+              { id: "200", label: "200% 放大" },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleChangeMode(opt.id)}
+                className={`rounded-[5px] px-2.5 py-1 text-[13px] font-medium transition-colors whitespace-nowrap ${zoomMode === opt.id ? "bg-[#FDFBF8] text-[#261B14] shadow-sm" : "text-[#6B5B50] hover:text-[#261B14]"}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]" aria-label="关闭">
+            <X className="h-5 w-5" />
+          </button>
         </div>
-        <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]">
-          <X className="h-5 w-5" />
-        </button>
       </div>
-      <div className="flex-1 overflow-auto bg-[#221C18] p-5 flex items-center justify-center">
-        <canvas
-          ref={lassoCanvasRef}
-          onClick={(e) => {
-            const c = lassoCanvasRef.current;
-            if (!c) return;
-            const rect = c.getBoundingClientRect();
-            const u = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-            const v = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-            setLassoPoints((prev) => [...prev, { u, v }]);
-          }}
-          className="max-h-[62vh] w-auto max-w-full cursor-crosshair rounded-[4px]"
+      <div
+        onPointerDown={(e) => {
+          if (!isPannable) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          dragRef.current = {
+            startX: e.clientX,
+            startY: e.clientY,
+            originX: pan.x,
+            originY: pan.y,
+          };
+        }}
+        onPointerMove={(e) => {
+          const d = dragRef.current;
+          if (!d) return;
+          setPan({
+            x: d.originX + (e.clientX - d.startX),
+            y: d.originY + (e.clientY - d.startY),
+          });
+        }}
+        onPointerUp={() => {
+          dragRef.current = null;
+        }}
+        onPointerCancel={() => {
+          dragRef.current = null;
+        }}
+        className={`relative flex-1 min-h-[420px] overflow-hidden p-5 flex items-center justify-center select-none ${darkChecker ? "bg-[#B9AFA5]" : "bg-[#221C18]"} ${isPannable ? "cursor-grab active:cursor-grabbing" : ""}`}
+      >
+        <img
+          src={imageUrl}
+          alt={title}
+          draggable={false}
+          style={
+            zoomMode === "fit"
+              ? undefined
+              : {
+                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoomMode === "200" ? 2 : 1})`,
+                  transformOrigin: "center center",
+                  maxWidth: "none",
+                  maxHeight: "none",
+                }
+          }
+          className={
+            zoomMode === "fit"
+              ? "max-h-[76vh] w-auto max-w-full rounded-[4px] shadow-lg object-contain"
+              : "rounded-[4px] shadow-lg"
+          }
         />
       </div>
-      <div className="flex items-center justify-between border-t border-[#E5DDD2] px-6 py-3.5 bg-[#FDFBF8]">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={lassoPoints.length === 0}
-            onClick={() => setLassoPoints((p) => p.slice(0, -1))}
-            className="inline-flex h-9 items-center gap-1 rounded-[6px] border border-[#D4C8BA] px-3 text-[13px] text-[#4E3E34] disabled:opacity-40"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-            <span>撤销上一点（已点 {lassoPoints.length} 点）</span>
-          </button>
-          <button
-            type="button"
-            disabled={lassoPoints.length === 0}
-            onClick={() => setLassoPoints([])}
-            className="inline-flex h-9 items-center rounded-[6px] border border-[#D4C8BA] px-3 text-[13px] text-[#4E3E34] disabled:opacity-40"
-          >
-            清空重画
-          </button>
+      {isPannable && (
+        <div className="border-t border-[#E5DDD2] bg-[#FAF7F2] px-5 py-2 text-center text-[13px] text-[#6E5E53]">
+          按住画面拖拽即可平移查看局部细节
         </div>
-        <button
-          type="button"
-          disabled={lassoPoints.length < 3 || lassoSubmitting}
-          onClick={async () => {
-            setLassoSubmitting(true);
-            try {
-              await onApplyLassoPoints(sourceUrl, lassoPoints);
-              onClose();
-            } catch (err) {
-              toast.error(err instanceof Error ? err.message : "手动取人失败");
-            } finally {
-              setLassoSubmitting(false);
-            }
-          }}
-          className="inline-flex h-9 items-center rounded-[6px] bg-[#38261B] px-5 text-[13.5px] font-medium text-[#FDFBF8] hover:bg-[#4B3426] disabled:opacity-45"
-        >
-          {lassoSubmitting ? "正在提取..." : "提取选区内人物"}
-        </button>
-      </div>
+      )}
     </div>
   );
 }
@@ -154,6 +133,7 @@ export function ShiguangCanvasModals({
   onClose,
   onUpdateEyes,
   onApplyLassoPoints,
+  onApplyMaskedCutout,
 }: {
   readonly modal:
     | { readonly kind: "eye" }
@@ -165,8 +145,11 @@ export function ShiguangCanvasModals({
   readonly onClose: () => void;
   readonly onUpdateEyes: (eyesIn: NormalizedPoint | null, eyesOut: NormalizedPoint | null) => void;
   readonly onApplyLassoPoints: (sourceUrl: string, points: readonly NormalizedPoint[]) => Promise<void>;
+  readonly onApplyMaskedCutout?: (cutoutDataUrl: string, label: string) => Promise<void>;
 }) {
   const eyeCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const draggingHandleRef = useRef<"in" | "out" | null>(null);
+  const [cursorStyle, setCursorStyle] = useState<"crosshair" | "grab" | "grabbing">("crosshair");
 
   useEffect(() => {
     if (modal.kind !== "eye" || !eyeCanvasRef.current) return;
@@ -177,51 +160,88 @@ export function ShiguangCanvasModals({
 
   if (modal.kind === "lasso") {
     return (
-      <LassoModalBody
+      <ShiguangLassoModal
         key={modal.sourceUrl}
         sourceUrl={modal.sourceUrl}
         sourceTitle={modal.sourceTitle}
         onClose={onClose}
         onApplyLassoPoints={onApplyLassoPoints}
+        onApplyMaskedCutout={onApplyMaskedCutout}
       />
     );
   }
 
   if (modal.kind === "zoom") {
     return (
-      <div className="flex max-h-[92vh] w-full max-w-[1360px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#E5DDD2] px-6 py-3.5">
-          <h3 className="text-[16px] font-semibold text-[#241A14]">{modal.title}</h3>
-          <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <div
-          className={`flex-1 overflow-auto p-6 flex items-center justify-center ${modal.darkChecker ? "bg-[#B9AFA5]" : "bg-[#221C18]"}`}
-        >
-          <img
-            src={modal.imageUrl}
-            alt={modal.title}
-            className="max-h-[78vh] w-auto max-w-full rounded-[4px] shadow-lg object-contain"
-          />
-        </div>
-      </div>
+      <ZoomLightboxBody
+        key={modal.imageUrl}
+        title={modal.title}
+        imageUrl={modal.imageUrl}
+        darkChecker={modal.darkChecker}
+        onClose={onClose}
+      />
     );
   }
 
-  const handleEyeCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const getCanvasCoords = (clientX: number, clientY: number) => {
     const c = eyeCanvasRef.current;
-    if (!c) return;
+    if (!c) return null;
     const rect = c.getBoundingClientRect();
-    const px = ((e.clientX - rect.left) * c.width) / rect.width;
-    const py = ((e.clientY - rect.top) * c.height) / rect.height;
-    const g = computeSceneGeometry(c.width, c.height, order, assets);
+    const px = ((clientX - rect.left) * c.width) / Math.max(1, rect.width);
+    const py = ((clientY - rect.top) * c.height) / Math.max(1, rect.height);
+    return { c, px, py };
+  };
 
-    if (px >= g.photoX && px <= g.photoX + g.photoW && py >= g.photoY && py <= g.photoY + g.photoH) {
+  const hitTestHandle = (px: number, py: number, g: ReturnType<typeof computeSceneGeometry>): "in" | "out" | null => {
+    const hitR = 32;
+    if (order.eyesOut && g.figW > 0 && g.figH > 0) {
+      const uOut = order.placement.mirror ? 1 - order.eyesOut.u : order.eyesOut.u;
+      const outX = g.figX + uOut * g.figW;
+      const outY = g.figY + order.eyesOut.v * g.figH;
+      if (Math.hypot(px - outX, py - outY) <= hitR) return "out";
+    }
+    if (order.eyesIn) {
+      const uIn = order.faceDirection === "left" ? 1 - order.eyesIn.u : order.eyesIn.u;
+      const inX = g.photoX + uIn * g.photoW;
+      const inY = g.photoY + order.eyesIn.v * g.photoH;
+      if (Math.hypot(px - inX, py - inY) <= hitR) return "in";
+    }
+    return null;
+  };
+
+  const applyEyeCoord = (target: "in" | "out", px: number, py: number, g: ReturnType<typeof computeSceneGeometry>) => {
+    if (target === "in") {
       const rawU = (px - g.photoX) / Math.max(1, g.photoW);
       const u = order.faceDirection === "left" ? 1 - rawU : rawU;
       const v = (py - g.photoY) / Math.max(1, g.photoH);
       onUpdateEyes({ u: Math.min(1, Math.max(0, u)), v: Math.min(1, Math.max(0, v)) }, order.eyesOut);
+    } else if (g.figW > 0 && g.figH > 0) {
+      const rawU = (px - g.figX) / Math.max(1, g.figW);
+      const u = order.placement.mirror ? 1 - rawU : rawU;
+      const v = (py - g.figY) / Math.max(1, g.figH);
+      onUpdateEyes(order.eyesIn, { u: Math.min(1, Math.max(0, u)), v: Math.min(1, Math.max(0, v)) });
+    }
+  };
+
+  const handleEyePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const info = getCanvasCoords(e.clientX, e.clientY);
+    if (!info) return;
+    const { c, px, py } = info;
+    const g = computeSceneGeometry(c.width, c.height, order, assets);
+
+    const handle = hitTestHandle(px, py, g);
+    if (handle) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      draggingHandleRef.current = handle;
+      setCursorStyle("grabbing");
+      return;
+    }
+
+    if (px >= g.photoX && px <= g.photoX + g.photoW && py >= g.photoY && py <= g.photoY + g.photoH) {
+      applyEyeCoord("in", px, py, g);
+      e.currentTarget.setPointerCapture(e.pointerId);
+      draggingHandleRef.current = "in";
+      setCursorStyle("grabbing");
       return;
     }
 
@@ -237,14 +257,34 @@ export function ShiguangCanvasModals({
         toast.warning("请先点击左侧画框内指定主角的双眼中点，再点框外人物眼睛");
         return;
       }
-      const rawU = (px - g.figX) / Math.max(1, g.figW);
-      const u = order.placement.mirror ? 1 - rawU : rawU;
-      const v = (py - g.figY) / Math.max(1, g.figH);
-      onUpdateEyes(order.eyesIn, { u: Math.min(1, Math.max(0, u)), v: Math.min(1, Math.max(0, v)) });
+      applyEyeCoord("out", px, py, g);
+      e.currentTarget.setPointerCapture(e.pointerId);
+      draggingHandleRef.current = "out";
+      setCursorStyle("grabbing");
       return;
     }
 
-    toast.info("请点击画框内主角的眼睛，或右侧框外人物的眼睛");
+    toast.info("请点击或拖拽画框内主角的暖金锚点，或右侧框外人物的青蓝锚点");
+  };
+
+  const handleEyePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const info = getCanvasCoords(e.clientX, e.clientY);
+    if (!info) return;
+    const { c, px, py } = info;
+    const g = computeSceneGeometry(c.width, c.height, order, assets);
+
+    if (draggingHandleRef.current) {
+      applyEyeCoord(draggingHandleRef.current, px, py, g);
+      return;
+    }
+
+    const over = hitTestHandle(px, py, g);
+    setCursorStyle(over ? "grab" : "crosshair");
+  };
+
+  const handleEyePointerUp = () => {
+    draggingHandleRef.current = null;
+    setCursorStyle("crosshair");
   };
 
   return (
@@ -253,10 +293,10 @@ export function ShiguangCanvasModals({
         <div>
           <h3 className="text-[18px] font-semibold text-[#241A14]">视线对望定位</h3>
           <p className="text-[13px] text-[#6E5E53]">
-            先点左侧画框内主角的双眼中点（暖金点），再点右侧框外真人的眼睛（青蓝点）。导出成片绝不含标线。
+            点击或直接拖拽锚点微调：暖金点为框内主角眼中点，青蓝点为框外人物眼睛。导出成片不含标线。
           </p>
         </div>
-        <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]">
+        <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]" aria-label="关闭">
           <X className="h-5 w-5" />
         </button>
       </div>
@@ -265,11 +305,17 @@ export function ShiguangCanvasModals({
           ref={eyeCanvasRef}
           width={960}
           height={1200}
-          onClick={handleEyeCanvasClick}
-          className="max-h-[60vh] w-auto cursor-crosshair rounded-[6px] border border-[#D4C8BA] shadow-md"
+          onPointerDown={handleEyePointerDown}
+          onPointerMove={handleEyePointerMove}
+          onPointerUp={handleEyePointerUp}
+          onPointerCancel={handleEyePointerUp}
+          style={{ cursor: cursorStyle }}
+          className="max-h-[60vh] w-auto rounded-[6px] border border-[#D4C8BA] shadow-md touch-none"
         />
         {gazeSummary && (
-          <p className="mt-3 text-[13px] text-[#5C4B3F]">{gazeSummary.summaryLine}</p>
+          <p className="mt-3 text-[13px] text-[#5C4B3F]">
+            期望视线：{gazeSummary.pitchLabel}（夹角约 {Math.abs(gazeSummary.angleDeg)}°）
+          </p>
         )}
       </div>
       <div className="flex items-center justify-between border-t border-[#E5DDD2] px-6 py-3.5 bg-[#FDFBF8]">

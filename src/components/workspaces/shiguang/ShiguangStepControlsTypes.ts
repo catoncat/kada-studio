@@ -1,16 +1,18 @@
 import type {
+  ShiguangEdgeRefine,
   ShiguangOrderState,
   ShiguangSignatureFontId,
   ShiguangSignaturePresetId,
   ShiguangWizardStepId,
 } from "@/data/shiguang-catalog";
+import type { ShiguangJevOrderState } from "@/types/shiguang-jev";
 import type { RawPhotoItem } from "@/types/kada";
 import type { PreflightCheckItem } from "@/lib/shiguang-compositor";
 import type { GazeVectorSummary } from "@/lib/shiguang-prompts";
 
-export const SECTION_LABEL = "block text-[13px] font-medium text-[#4A3A30] mb-1.5";
+export const SECTION_LABEL = "block text-[13px] font-medium text-[#4A3A30] mb-1";
 export const INPUT_FIELD =
-  "w-full rounded-[6px] border border-[#D8CEC1] bg-[#FFFFFF] px-3 py-2 text-[13.5px] text-[#261B14] focus:border-[#895533] focus:outline-none";
+  "w-full rounded-[6px] border border-[#D8CEC1] bg-[#FFFFFF] px-3 py-1.5 text-[13.5px] text-[#261B14] focus:border-[#895533] focus:outline-none";
 
 export interface ShiguangStepControlsProps {
   readonly stepId: ShiguangWizardStepId;
@@ -54,4 +56,15 @@ export interface ShiguangStepControlsProps {
   readonly onExportZip: () => void;
   readonly onExportSingleJpg: (kind: "vertical" | "crosspage") => void;
   readonly onSaveToKadaDeliverables: () => void;
+  // V2 optional props
+  readonly jevState?: ShiguangJevOrderState;
+  readonly onRunAiStrictMatting?: () => void;
+  readonly rawCutoutExists?: boolean;
+  readonly onChangeEdgeRefine?: (next: ShiguangEdgeRefine) => void;
+  readonly showSeamGuide?: boolean;
+  readonly onToggleSeamGuide?: (next: boolean) => void;
+  readonly riskAckChecked?: boolean;
+  readonly onToggleRiskAck?: (checked: boolean) => void;
+  readonly lastExportReceipt?: string | null;
+  readonly onNextCustomerWithRecipe?: () => void;
 }

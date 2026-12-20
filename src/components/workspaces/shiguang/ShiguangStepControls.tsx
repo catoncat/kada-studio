@@ -12,7 +12,10 @@ export function ShiguangStepControls(props: ShiguangStepControlsProps) {
     props.stepId === "photo" || props.stepId === "wall-copy" || props.stepId === "figure";
 
   return (
-    <aside className="w-full md:w-[348px] shrink-0 overflow-y-auto border-r border-[#E3DBD0] bg-[#FDFBF8] p-5 text-[#2E221B] space-y-5">
+    <aside
+      style={{ colorScheme: "light" }}
+      className="w-full md:w-[344px] shrink-0 overflow-y-auto border-r border-[#E3DBD0] bg-[#FDFBF8] p-4 text-[#2E221B] space-y-4"
+    >
       {isEarly ? (
         <ShiguangStepEarlyControls {...props} />
       ) : (

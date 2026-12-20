@@ -3,6 +3,7 @@ import {
   SHIGUANG_WALL_STYLES, type NormalizedPoint, type ShiguangFaceDirection,
   type ShiguangOutsideFigureSource, type ShiguangPeopleKind,
 } from "@/data/shiguang-catalog";
+import { getAiGatewayConfig, normalizeSystemOneUrl as sharedNormalizeSystemOneUrl } from "@/lib/server/ai-gateway";
 import type {
   ShiguangJevCutoutQcResponse, ShiguangJevGazeQcResponse, ShiguangJevPhotoPrefillResponse,
   ShiguangJevResponsePayload, ShiguangJevStylingMood, ShiguangJevSubjectProfile, ShiguangWallRecommendationItem,
@@ -52,18 +53,11 @@ function setCached(key: string, value: ShiguangJevResponsePayload): void {
   responseCache.set(key, value);
 }
 
-export function normalizeSystemOneUrl(rawBaseUrl: string): string {
-  const clean = rawBaseUrl.trim().replace(/\/+$/, "");
-  if (!clean) return "";
-  if (/\/v1\/systemone$/i.test(clean)) return clean;
-  if (/\/v1$/i.test(clean)) return `${clean}/systemone`;
-  return `${clean}/v1/systemone`;
-}
+export const normalizeSystemOneUrl = sharedNormalizeSystemOneUrl;
 
 function getJevRuntimeConfig(): { readonly endpoint: string; readonly apiKey: string } | null {
-  const endpoint = normalizeSystemOneUrl(process.env.KADA_JEV_BASE_URL ?? "");
-  const apiKey = (process.env.KADA_JEV_API_KEY ?? "").trim();
-  return endpoint && apiKey ? { endpoint, apiKey } : null;
+  const cfg = getAiGatewayConfig();
+  return cfg ? { endpoint: cfg.systemOneUrl, apiKey: cfg.apiKey } : null;
 }
 
 function decodeDataUrl(dataUrl: unknown): DecodedImage | null {

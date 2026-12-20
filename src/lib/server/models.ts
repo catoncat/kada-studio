@@ -101,12 +101,13 @@ export function findModel(kind: ModelKind, modelId = ""): UpstreamModel | undefi
 
 export function resolveImageModel(
   requestedModelId = "",
-  options?: { resolution?: string; ratio?: string },
+  options?: { resolution?: string; ratio?: string; mode?: string },
 ): UpstreamModel | undefined {
   const resolved = resolveImageModelForSpec({
     requestedModelId,
     resolution: options?.resolution,
     ratio: options?.ratio,
+    mode: options?.mode,
     models: listEnabledModels(),
   });
   return resolved ? findModel("image", resolved.modelId) : undefined;

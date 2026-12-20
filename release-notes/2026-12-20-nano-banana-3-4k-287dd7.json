@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-20",
+  "time": "18:18",
+  "title": "修复 Nano Banana 3 真 4K 追光并优化儿童人像提示词防误拒",
+  "items": [
+    "修复 Nano Banana 3 (Gemini) 生成报参数错误的问题，现已直连原生真 4K 通道，AI 追光等工序可输出约 3504×4672 清晰度",
+    "4K 超清自动匹配优先选用 Nano Banana 3，透明抠图与 2:1 跨页排版自动匹配对应擅长模型，并修复底部状态栏模型显示",
+    "优化内置默认提示词与自定义提示词防审核误判处理（命中敏感表述时自动保意润色，遇安全拦截自动重试一次），减少儿童人像等场景误拒"
+  ],
+  "nav": "theme",
+  "costCny": 57.96,
+  "costDetail": {
+    "usd": 8.69,
+    "rate": 6.67,
+    "turns": 44,
+    "inputTokens": 939650,
+    "cacheReadTokens": 8805791,
+    "outputTokens": 110276,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 51.42
+      },
+      {
+        "name": "Gemini Helium",
+        "cny": 6.55
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-20T09:51:45.000Z",
+    "untilIso": "2026-12-20T10:18:23.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "507efc20-393f-4639-a0ef-77a80f26d544",
+        "sinceIso": "2026-12-20T09:51:45.000Z",
+        "untilIso": "2026-12-20T10:18:23.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 57.96,
+          "turns": 44
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 27 分钟 · 打包 3 项更新"
+  },
+  "commit": "e15ea92bf17bd82124ac253fd25ffe56091d0168",
+  "watermarkIso": "2026-12-20T10:18:29.147Z"
+}

@@ -1,7 +1,7 @@
 import { isCreativeFaceLockEnabled, promptExplicitlyRequestsColorShift } from "@/lib/creative-guardrails";
 import { resolutionTierForSize } from "@/lib/image-output";
 import { imageInputToBlob } from "@/lib/direct-assets";
-import { buildOpenAiImagesEditPrompt, type CompileGenerationRequest } from "@/lib/prompt-compiler";
+import { buildOpenAiImagesEditPrompt, type ChatCompletionMessage, type CompileGenerationRequest } from "@/lib/prompt-compiler";
 import type { ImageCall } from "@/lib/direct-generate";
 export const UNSUPPORTED_INPUT_FIDELITY_RE =
   /input_fidelity.*(?:unknown|unrecognized|unsupported|not\s+supported|invalid|unexpected|extra\s+inputs)|(?:unknown|unrecognized|unsupported|invalid|unexpected)\s+(?:parameter|field|argument)[^.\n]*input_fidelity/i;
@@ -116,6 +116,18 @@ export function isGeminiImageModel(modelId: string): boolean {
   return /gemini|nano-?banana|imagen/i.test(modelId);
 }
 
+export function geminiGenerateContentEndpoint(modelId: string): string {
+  return `/v1beta/models/${encodeURIComponent(modelId.trim())}:generateContent`;
+}
+
+export function shouldFallbackGeminiNativeToChat(status: number, errorText: string): boolean {
+  if (status === 404 || status === 405) return true;
+  if (status === 400 && /not supported on|unknown endpoint|unsupported path/i.test(errorText || "")) {
+    return true;
+  }
+  return false;
+}
+
 function resolveGeminiImageSize(modelId: string, resolution?: string): "1K" | "2K" | "4K" {
   const rawResolution = (resolution || "").toUpperCase();
   if (rawResolution === "1K" || rawResolution === "2K" || rawResolution === "4K") {
@@ -123,6 +135,50 @@ function resolveGeminiImageSize(modelId: string, resolution?: string): "1K" | "2
   }
   const prefers4k = /nano-?banana-?(?:2\.?1|3|pro)|gemini-3/i.test(modelId);
   return prefers4k ? "4K" : "1K";
+}
+
+export function buildGeminiGenerateContentBody(
+  modelId: string,
+  messages: ChatCompletionMessage[],
+  compileInput: ImageCall["compileInput"],
+): Record<string, unknown> {
+  const parts: Array<Record<string, unknown>> = [];
+  for (const msg of messages) {
+    if (typeof msg.content === "string") {
+      if (msg.content.trim()) parts.push({ text: msg.content });
+      continue;
+    }
+    if (!Array.isArray(msg.content)) continue;
+    for (const part of msg.content) {
+      if (part.type === "text") {
+        if (part.text.trim()) parts.push({ text: part.text });
+      } else if (part.type === "image_url") {
+        const url = part.image_url?.url || "";
+        const match = /^data:(image\/[\w.+-]+);base64,([\s\S]+)$/.exec(url);
+        if (match) {
+          parts.push({
+            inline_data: {
+              mime_type: match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase(),
+              data: match[2].replace(/\s+/g, ""),
+            },
+          });
+        }
+      }
+    }
+  }
+
+  const imageSize = resolveGeminiImageSize(modelId, compileInput.resolution);
+  const imageConfig: Record<string, string> = { imageSize };
+  const ratio = (compileInput.ratio || "").trim();
+  if (ratio && ratio !== "auto") imageConfig.aspectRatio = ratio;
+
+  return {
+    contents: [{ role: "user", parts }],
+    generationConfig: {
+      responseModalities: ["TEXT", "IMAGE"],
+      imageConfig,
+    },
+  };
 }
 
 export function buildChatCompletionBody(

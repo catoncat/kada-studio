@@ -94,21 +94,21 @@ export const LOCAL_EDIT_MARK_PALETTE: { hex: string; name: string }[] = [
 
 export const MODE_SYSTEM_PROMPTS: Record<string, string> = {
   "smart-blend":
-    "【输入角色】第1张图为待融合原图主体，第2张图为目标场景参考图。\n【核心要求】以第1张原图为唯一主体基准：严格保留人物身份、骨相脸型、五官比例、发型发际线、表情神态、头身比例、姿势动作与身体朝向、服饰细节与原构图景别不变，不擅自改景别或拉远成全身。\n【姿态与直立朝向锁定】以第1张原图人物的身体中轴与重心为唯一基准：严格保持原图人物的直立/坐立朝向、身体轴线角度、头肩胯相对位置、站姿坐姿、手势与肢体动作完全不变；人物保持自然直立，严禁后仰、侧倾、歪斜、扭转或驼背；第2张参考图只提供场景、光线、色彩与氛围，严禁把参考图人物的姿态、倾斜角度或动作迁移到原图人物身上。\n去掉第2张参考图中的原有人物、文字与水印（保留参考场景中的自然景物、宠物动物与环境道具），将原图主体自然融入第2张图的真实三维空间环境中（若参考背景有平面贴纸质感需转为写实立体空间景深），并精准匹配参考场景的主光方向、光比、明暗层次、环境反光、地面接触阴影与色温氛围。精细还原真实皮肤毛孔质感与自然发丝边缘，禁止抠图感、边缘白边或发灰；严禁继承第2张参考图的低清噪点、柔焦模糊或画质发虚，确保主体与焦内细节保持商业摄影级光学锐度。",
+    "【输入角色】第1张图为待融合原图主体，第2张图为目标场景参考图。\n【核心要求】以第1张原图为唯一主体基准：原位保留人物身份、脸型轮廓、五官比例、发型发际线、表情神态、自然人物比例、姿态动作与身体朝向、服饰细节及原构图景别不变。\n【姿态与直立朝向锁定】以第1张原图人物的身体中轴与重心为基准：保持原图人物的朝向、站姿坐姿、手势与姿态结构不变；第2张参考图仅提供场景、光线、色彩与氛围，不迁移参考图人物姿态或动作。\n移除第2张参考图中的原有人物、文字与水印（保留场景中的自然景物与环境道具），将原图主体自然融入第2张图的三维空间环境中，并匹配参考场景的主光方向、光比、明暗层次、环境反光、地面接触阴影与色温氛围。保留自然肤质纹理与清晰发丝边缘，不继承参考图的低清噪点或柔焦发虚，保持主体商业摄影级光学锐度。",
   "one-click":
-    "【输入角色】第1张图为待处理原图主体，第2张图为同款效果参考样片。\n【核心要求】严格锁定第1张原图人物的身份特征、脸部五官、表情神态、发型配饰、衣服版型材质、姿势动作与身体朝向、身体比例与原始景别（除非用户要求，不擅自拉远或改为全身）。\n【姿态与直立朝向锁定】以第1张原图人物的身体中轴与重心为唯一基准：严格保持原图人物的直立/坐立朝向、身体轴线角度、头肩胯相对位置、站姿坐姿、手势与肢体动作完全不变；人物保持自然直立，严禁后仰、侧倾、歪斜、扭转或驼背；第2张参考样片只提供场景、光线、色彩与氛围，严禁把参考样片人物的姿态、倾斜角度或动作迁移到原图人物身上。\n去掉第2张参考图中的原有人物、文字、Logo与水印，将原图主体自然融入第2张图同款的场景氛围中，完整复刻其光线种类（逆光/侧光/轮廓光）、光比、明暗层次、光效辉光氛围与商业摄影色彩风格。若有平面布景元素需转为写实立体空间，严禁将参考样片的柔焦雾化、低清压缩或局部模糊迁移到人物主体上，完整保留商业摄影级光学锐度、真实皮肤肌理与根根分明发丝，避免生硬贴图感、涂抹发虚或塑料皮肤。",
+    "【输入角色】第1张图为待处理原图主体，第2张图为同款效果参考样片。\n【核心要求】保持第1张原图人物的身份特征、脸部五官、表情神态、发型配饰、衣服版型材质、姿态动作与自然人物比例及原始景别一致。\n【姿态与直立朝向锁定】以第1张原图人物的身体中轴与重心为基准：保持原图人物的朝向、站姿坐姿、手势与姿态结构不变；第2张参考样片仅提供场景、光线、色彩与氛围，不迁移参考样片人物姿态或动作。\n移除第2张参考图中的原有人物、文字、Logo与水印，将原图主体自然融入第2张图同款的场景氛围中，完整复刻其光线种类（逆光/侧光/轮廓光）、光比、明暗层次、光效辉光氛围与商业摄影色彩风格。若有平面布景元素需转为写实立体空间，不继承参考样片的柔焦雾化或低清压缩，保留商业摄影级光学锐度、自然肤质纹理与清晰发丝细节。",
   "light-color-match":
-    "【输入角色】第1张图是待追光原图，是画面内容、构图与清晰度的唯一基准；第2张图只提供光线。\n【任务】读出第2张图的光：主光方向与高度、光质软硬、逆光与轮廓光、明暗光比、光的冷暖；把这套光按真实光路打到第1张图已有的人物、服装、道具与背景上。\n【只改光，不改物】第1张图中每个物体的固有颜色、材质、形状、位置与整体构图保持不变，画面变化只能来自光：受光与背光的明暗、光色染色、高光、阴影与投影。只迁移第2张图中实际存在的光，不新增参考图里没有的光源或光效；第2张图中的人物、物体、背景、颜色与图案都不属于光，不得进入结果。\n【人物与几何】第1张图中每一位人物的脸型五官、表情眼神、发型、肢体比例与手脚形态，以及所有物体的轮廓与位置，都与原图保持像素级一致；不缩放、不裁切、不拉伸。\n【画质】保留第1张图的光学锐度与真实肌理（眉眼、皮肤纹理、发丝、织物），不继承第2张图的柔焦、雾化、噪点或低清画质，不磨皮涂抹。",
+    "【输入角色】第1张图是待追光原图，是画面内容、构图与清晰度的唯一基准；第2张图只提供光线。\n【任务】读出第2张图的光：主光方向与高度、光质软硬、逆光与轮廓光、明暗光比、光的冷暖；把这套光按真实光路打到第1张图已有的人物、服装、道具与背景上。\n【只改光，不改物】第1张图中每个物体的固有颜色、材质、形状、位置与整体构图保持不变，画面变化只能来自光：受光与背光的明暗、光色染色、高光、阴影与投影。只迁移第2张图中实际存在的光，不新增参考图里没有的光源或光效；第2张图中的人物、物体、背景、颜色与图案都不属于光，不得进入结果。\n【人物与几何】第1张图中每一位人物主体的脸型五官、表情眼神、发型、自然姿态与服饰材质，以及所有物体的轮廓与位置，都与原图保持原位一致；不缩放、不裁切、不拉伸。\n【画质】保留第1张原片的光学锐度、真实肌理与清晰发丝织物细节，不迁移第2张图的柔焦、雾化或噪点。",
   "color-match":
-    "【输入角色】第1张图为待追色高清原图，第2张图为色调参考图。\n【核心要求】以第1张原图为主体、构图、人物五官身份、服装细节、背景物体、既有光影方向与光学锐度完全不变的基准，严禁迁移第2张图中的人物、景物、柔焦模糊或改变原图布光结构。仅提取并迁移第2张参考图的商业调色矩阵：包括整体色温冷暖、影调反差曲线、高光与阴影分离色调、胶片/商业质感及色彩饱和度关系；同时做好肤色保护与清晰度保真，确保人物面部肤色通透洁净自然、无脏色或异常偏色，完整保留原片皮肤肌理、发丝与织物锐利细节，杜绝画质发虚或涂抹模糊。",
+    "【输入角色】第1张图为待追色高清原图，第2张图为色调参考图。\n【核心要求】以第1张原图为主体、构图、人物五官身份、服装细节、背景物体、既有光影方向与光学锐度保持不变，不迁移第2张图中的人物、景物或柔焦效果。仅提取并迁移第2张参考图的商业调色矩阵：整体色温冷暖、影调反差曲线、高光与阴影分离色调、胶片质感及色彩饱和度关系；保护人物面部肤色通透自然、无偏色脏色，完整保留原片清晰发丝、织物与自然肤质细节。",
   "high-definition-redraw":
-    "【输入角色】第1张图为待高清重绘的原图。\n【核心要求】严格锁定原图的构图裁切、人物身份骨相、五官比例与神态（严禁放大眼睛、垫高鼻梁、瘦脸或任何整容式五官变形）、发型轮廓、服饰款型、原始光影方向与色彩基调完全不变。在此基础上执行商业精修级超清纹理重建：彻底消除低清模糊、马赛克、噪点与压缩伪影，高保真还原真实人类皮肤毛孔与细微肌理（禁止磨皮塑料感、蜡像感与过度锐化白边）、根根分明的自然发丝与碎发边缘、清澈眼神光以及织物金属皮革等真实物理材质细节。",
+    "【输入角色】第1张图为待高清重绘的原图。\n【核心要求】严格保持原图构图、人物五官神态、发型服饰与既有光影色温一致，执行商业精修级超清光学纹理重建，消除低清模糊、噪点与压缩伪影，还原清晰眼神、自然肤质纹理、细腻发丝与真实织物材质，保持自然真实摄影质感。",
   "text-edit":
-    "【输入角色】第1张图为待修改的高清原图底片（无参考图，仅按下方文字指令执行原位无损编辑）。\n【原位像素锁定】将第1张原图中每位人物（含单人、亲子/多人合影中的成人与儿童、远景/全身小脸）的头部与面部视为严格冻结的不可编辑像素区：1:1 逐像素保持原图骨相脸型、眉眼形状与视线方向、鼻部轮廓、唇部轮廓、嘴唇闭合状态、嘴角弧度、原始微表情、面部妆容贴饰与发际线完全不变，严禁重绘人脸、改变嘴型开合或擅自改写神态。\n【编辑边界】仅在面部以外的环境道具、前后景空间或用户明确指定的局部执行文字指令，匹配原图主光方向、立体透视与景深层次；新增雪花、星光、光斑、花瓣等氛围元素仅位于面部之外的前后景空间，严禁遮挡或覆盖人脸，完整保留原片商业摄影级光学锐度与真实肌理；除文字明确要求改色调外，保持原图整体白平衡、冷暖色温与人物肤色基准一致。",
+    "【输入角色】第1张图为待修改的高清原图底片（无参考图，仅按下方文字指令执行原位无损编辑）。\n【原位保真】原位保留第1张原片中每位人物主体的面部轮廓、眉眼眼神、原始表情神态与发型服饰不变。\n【编辑边界】仅在人物面部以外的环境、前后景或指定局部执行编辑，匹配原图主光方向、景深层次与商业摄影光学锐度；新增雪花、星光、光斑、花瓣等氛围元素仅位于面部之外的前后景空间，保持面部清晰完整；除文字明确要求改色调外，保持原图整体白平衡、冷暖色温与人物肤色基准一致。",
 };
 
 const TEXT_EDIT_UNLOCKED_SYSTEM_PROMPT =
-  "【输入角色】第1张图为待修改的高清原图底片（无需参考图，仅依据下方文字指令直接改图）。\n【核心要求】以第1张原图为构图景别、主体比例与光学清晰度的基准，精准执行下方用户文字修改指令（允许按指令调整人物表情、妆容、光影色调、氛围特效、背景环境或指定局部），同时保持未提及区域的服饰材质、动作姿态与背景细节自然一致，严禁施加全局柔焦或涂抹模糊，保留商业摄影级光学锐度与真实质感。";
+  "【输入角色】第1张图为待修改的高清原图底片（无需参考图，仅依据下方文字指令直接改图）。\n【核心要求】以第1张原图为构图景别、主体比例与光学清晰度的基准，精准执行下方用户文字修改指令（允许按指令调整人物表情、妆容、光影色调、氛围特效、背景环境或指定局部），同时保持未提及区域的服饰材质、动作姿态与背景细节自然一致，保留商业摄影级光学锐度与真实质感。";
 
 const THEME_GENERATION_MODES: ReadonlySet<string> = new Set([
   "one-click",
@@ -117,18 +117,22 @@ const THEME_GENERATION_MODES: ReadonlySet<string> = new Set([
   "color-match",
 ]);
 
+const THEME_SUBJECT_GUARDRAIL_MODES: ReadonlySet<string> = new Set([
+  "one-click",
+  "smart-blend",
+]);
+
 const THEME_REFERENCE_SCALE_CONFLICT_RE =
   /[\s，,；;]*人物比例为参考图(?=[，,。；;\s]|$)/g;
 
 /**
  * 上游主题词里的「人物比例为参考图」常与同句「保持身体比例不变」冲突：
- * 借鉴成人样片时会把儿童等比拉长、改头身比例甚至重绘五官。
  * 统一改写为只参考画面占位大小、必须保持原片人物自身比例。
  */
 export function normalizeThemeSubjectPrompt(prompt: string): string {
   return prompt.replace(
     THEME_REFERENCE_SCALE_CONFLICT_RE,
-    "，人物在画面中的占位大小可参考参考图构图等比缩放，但必须保持原片人物的头身比例、肢体比例、年龄特征与五官不变"
+    "，人物在画面中的占位大小可参考参考图构图等比缩放，同时保持原片人物的自然人物比例、姿态结构与五官神态不变"
   );
 }
 
@@ -136,21 +140,21 @@ export function buildThemeSubjectFidelityGuardrail(
   hasReference = true
 ): string {
   const referenceClause = hasReference
-    ? "参考图只提供场景环境、背景、光线、色彩与氛围，其中的人物必须彻底去除：严禁复刻参考图人物的脸、发型、体型、头身比与年龄特征，严禁为贴合参考图构图而拉伸、压扁或非等比缩放原片人物。"
+    ? "参考图仅提供场景环境、背景、光线、色彩与氛围，不包含参考图人物身份，不拉伸或压扁原片人物。"
     : "";
   return (
-    "【原片人物五官与比例保真约束】" +
-    "第1张原片是人物身份、五官与体型的唯一基准：严格 1:1 保持原片每位人物（含儿童与远景/全身小脸）的脸型骨相、眉眼形状与间距、眼神朝向、鼻唇轮廓、表情神态、肤色与年龄特征，以及头身比例、四肢长短与手脚形态；严禁重绘改脸、换脸、改变年龄感、拉长或压短身材。" +
+    "【原片人物保真约束】" +
+    "第1张原片是人物身份的唯一基准：严格保持第1张原片每位人物主体的面部轮廓、五官神态、自然体态比例与真实身份一致。" +
     ANTI_BEAUTY_FACE_CLAUSE +
     "。" +
-    "主题可调整姿势、动作、服装与配饰，也可为构图等比缩放人物占位大小，但不得改变五官身份、年龄特征、头身比例或四肢长短。" +
+    "主题可按需求调整动作与场景氛围，始终保持原片人物自然比例与身份一致。" +
     referenceClause
   );
 }
 
 export function buildPortraitFaceFidelityGuardrail(): string {
   return (
-    "【人像五官与原始嘴型锁定】生成前逐一核对第1张原图中每位人物（含多人/亲子合影与远景全身小脸）的面部区域：1:1 保持原图骨相脸型、眉眼瞳孔视线、鼻部轮廓、唇部闭合状态、嘴角弧度、原始微表情与妆容贴饰完全不变，严禁重绘人脸或改变嘴型开合与神态；所有特效与改动仅作用于面部之外的环境与前后景；" +
+    "【人像五官与神态保真】原位保留第1张原片每位人物主体的面部轮廓、眉眼眼神、原始微表情与妆饰细节一致，特效仅作用于面部之外的环境与前后景；" +
     ANTI_BEAUTY_FACE_CLAUSE +
     "。"
   );
@@ -238,7 +242,7 @@ export function buildOpenAiImagesEditPrompt(options: {
         ? `第1张图为高清商业人像底片（保持原图整体白平衡与冷暖色温基准不变）；${finalPrompt}`
         : finalPrompt;
     }
-    return `第1张图为原位无损编辑底片（每位人物含远景小脸的头部与面部区域严格逐像素冻结：1:1 保持原图五官、眼神、唇部闭合状态、嘴角弧度与原始微表情完全不变，严禁重绘人脸或改变嘴型开合${colorClause}，仅按指令编辑面部以外的环境或局部）；${finalPrompt}`;
+    return `第1张图为原位无损编辑底片（每位人物的面部轮廓、眼神、原始微表情与神态细节保持原位一致${colorClause}，仅按指令编辑面部以外的环境或局部）；${finalPrompt}`;
   }
 
   if (mode === "sample-replication" && hasSource && refCount > 0) {
@@ -267,7 +271,7 @@ export function buildOpenAiImagesEditPrompt(options: {
     if (!faceLockEnabled) {
       return `第1张图为原片主体基准，${refRange}为场景/光线/色彩氛围参考图；${finalPrompt}`;
     }
-    return `第1张图为唯一人物与原片基准（严格 1:1 保持原片人物五官骨相、年龄特征、头身与肢体比例及手脚形态，姿势动作可按主题要求调整但不得改变五官身份或身材比例，严禁重绘变形或移植参考图人物），${refRange}仅为场景、光线与色彩氛围参考图（参考图中的原有人物及其体型比例必须彻底移除，不得参与生成，严禁继承参考图的低清模糊或柔焦发虚）；${finalPrompt}`;
+    return `第1张图为唯一人物与原片基准（严格保持原片人物五官轮廓、自然体态比例与真实身份一致），${refRange}仅为场景、光线与色彩氛围参考图（不包含参考图人物身份，不继承参考图的低清模糊或柔焦发虚）；${finalPrompt}`;
   }
 
   if (hasSource && refCount > 0) {
@@ -686,7 +690,7 @@ export function compileGenerationMessages(
     hasSource &&
     !isLocalEdit &&
     !isSelfContainedStructuredMode &&
-    isThemeMode &&
+    THEME_SUBJECT_GUARDRAIL_MODES.has(mode) &&
     faceLockEnabled
   ) {
     instructionParts.push(buildThemeSubjectFidelityGuardrail(cleanRefs.length > 0));
@@ -1218,9 +1222,97 @@ export function extractImageFromContent(content: unknown): string {
   return "";
 }
 
+export function extractGeminiNativeImageResult(data: unknown): {
+  image: string;
+  blockReason?: string;
+  finishReason?: string;
+  detail?: string;
+} {
+  if (!data || typeof data !== "object") {
+    return { image: "" };
+  }
+  const root = data as Record<string, unknown>;
+  const promptFeedback =
+    root.promptFeedback && typeof root.promptFeedback === "object"
+      ? (root.promptFeedback as Record<string, unknown>)
+      : undefined;
+  const blockReason =
+    typeof promptFeedback?.blockReason === "string" && promptFeedback.blockReason.trim()
+      ? promptFeedback.blockReason.trim()
+      : undefined;
+  const blockMessage =
+    typeof promptFeedback?.blockReasonMessage === "string" && promptFeedback.blockReasonMessage.trim()
+      ? promptFeedback.blockReasonMessage.trim()
+      : undefined;
+
+  const candidates = Array.isArray(root.candidates) ? root.candidates : [];
+  const firstCandidate =
+    candidates[0] && typeof candidates[0] === "object"
+      ? (candidates[0] as Record<string, unknown>)
+      : undefined;
+  const finishReason =
+    typeof firstCandidate?.finishReason === "string" && firstCandidate.finishReason.trim()
+      ? firstCandidate.finishReason.trim()
+      : undefined;
+  const finishMessage =
+    typeof firstCandidate?.finishMessage === "string" && firstCandidate.finishMessage.trim()
+      ? firstCandidate.finishMessage.trim()
+      : undefined;
+
+  const content =
+    firstCandidate?.content && typeof firstCandidate.content === "object"
+      ? (firstCandidate.content as Record<string, unknown>)
+      : undefined;
+  const parts = Array.isArray(content?.parts) ? content.parts : [];
+
+  const textFallback: string[] = [];
+  for (const rawPart of parts) {
+    if (!rawPart || typeof rawPart !== "object") continue;
+    const part = rawPart as Record<string, unknown>;
+    const inline = (part.inlineData ?? part.inline_data) as Record<string, unknown> | undefined;
+    if (inline && typeof inline === "object" && typeof inline.data === "string" && inline.data.trim()) {
+      const mime =
+        typeof inline.mimeType === "string" && inline.mimeType.startsWith("image/")
+          ? inline.mimeType
+          : typeof inline.mime_type === "string" && inline.mime_type.startsWith("image/")
+            ? inline.mime_type
+            : "image/png";
+      return {
+        image: `data:${mime};base64,${inline.data.replace(/[\r\n\s]+/g, "")}`,
+        blockReason,
+        finishReason,
+      };
+    }
+    if (part.thought !== true && typeof part.text === "string" && part.text.trim()) {
+      const embedded = extractImageFromContent(part.text);
+      if (embedded) {
+        return { image: embedded, blockReason, finishReason };
+      }
+      textFallback.push(part.text.trim());
+    }
+  }
+
+  const detail = [
+    blockReason ? `blockReason=${blockReason}` : "",
+    blockMessage || "",
+    finishReason && finishReason !== "STOP" ? `finishReason=${finishReason}` : "",
+    finishMessage || "",
+    textFallback.join(" ").slice(0, 200),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return { image: "", blockReason, finishReason, detail: detail || undefined };
+}
+
 export function extractImageFromCompletion(data: unknown): string {
   if (!data || typeof data !== "object") return "";
   const root = data as Record<string, unknown>;
+
+  if (Array.isArray(root.candidates)) {
+    const gemini = extractGeminiNativeImageResult(root);
+    if (gemini.image) return gemini.image;
+  }
 
   const choices = Array.isArray(root.choices) ? root.choices : [];
   const firstChoice =

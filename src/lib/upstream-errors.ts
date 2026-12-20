@@ -5,7 +5,7 @@ export class UpstreamTimeoutError extends Error {
   }
 }
 
-export type UpstreamEndpointKind = "images" | "chat";
+export type UpstreamEndpointKind = "images" | "chat" | "gemini";
 
 export type UpstreamAttemptResult =
   | {
@@ -29,7 +29,11 @@ export type UpstreamAttemptResult =
 const RETRYABLE_UPSTREAM_STATUSES = new Set([429, 500, 502, 503, 504, 520, 522, 524]);
 
 const CONTENT_POLICY_RE =
-  /safety|content[_\s-]?policy|moderation|policy[_\s-]?violation|prohibited|blocked|nsfw|sensitive|违规|敏感|安全审核|内容安全|防护限制|内容政策|违反了?(?:关于|我们)?.*(?:限制|政策|规范)/i;
+  /safety|image_safety|image_prohibited_content|prohibited_content|recitation|block_reason|blocked_reason|content[_\s-]?policy|moderation|policy[_\s-]?violation|prohibited|blocked|nsfw|sensitive|违规|敏感|安全审核|内容安全|防护限制|内容政策|违反了?(?:关于|我们)?.*(?:限制|政策|规范)/i;
+
+export function isContentPolicyError(detail?: string): boolean {
+  return Boolean(detail && CONTENT_POLICY_RE.test(detail));
+}
 
 const PAYLOAD_TOO_LARGE_RE =
   /payload\s+too\s+large|request\s+entity\s+too\s+large|body\s+size|too\s+large|exceeds?\s+.*limit|文件过大|体积过大/i;

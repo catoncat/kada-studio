@@ -1,7 +1,7 @@
 import type { CreativeTransferKind } from "@/lib/layout-studio-prompts";
 
 export const ANTI_BEAUTY_FACE_CLAUSE =
-  "严禁任何美颜式改写：不放大眼睛、不垫高鼻梁、不瘦脸缩脸、不收窄下颌线，不改变五官大小与间距和面部骨相，不生成陌生人脸";
+  "保持原片人物自然面部比例、五官结构与真实身份特征一致，不做夸张美颜或面部轮廓改写";
 
 export type CreativeGuardrailId =
   | "lock-face"
@@ -29,9 +29,9 @@ export const CREATIVE_GUARDRAILS: readonly CreativeGuardrailSpec[] = [
     label: "锁定五官",
     shortLabel: "五官防变形",
     description:
-      "基础默认开启：1:1 锁定每位人物的面部原像素、眉眼眼神、唇部闭合与原始神态（含亲子多人与远景小脸防重绘变形、防擅自改嘴型表情）；仅在主动改表情或妆容时关闭",
+      "基础默认开启：1:1 锁定每位人物的面部轮廓、眼神方向与原始神态（含合影与全景人物）；仅在主动改表情或妆容时关闭",
     promptClause:
-      "【锁定五官与原始嘴型】将第1张原图中每位人物（含单人、亲子/多人合影中的成人与儿童、远景/全身小脸）的头部与面部区域视为严格冻结的不可编辑像素区，1:1 保留原图骨相脸型、眉眼形状与视线方向、鼻梁鼻翼、唇部轮廓、嘴唇闭合状态、嘴角弧度、原始微表情、面部妆容贴饰与发际线完全不变；严禁重绘人脸、改变嘴型开合或擅自改写神态，特效严禁遮挡面部；" +
+      "【锁定五官与神态】原位保留第1张原图中每位人物主体（含单人、合影及全景画面中的每一位人物）的面部轮廓、眉眼眼神方向、五官特征、原始微表情、妆饰与发际线一致；效果仅作用于画面环境与背景空间，不遮挡或改写面部；" +
       ANTI_BEAUTY_FACE_CLAUSE,
     conflictsWithTraits: [],
     conflictsWithQuickEffects: [],
@@ -43,7 +43,7 @@ export const CREATIVE_GUARDRAILS: readonly CreativeGuardrailSpec[] = [
     description:
       "基础默认开启：继承自商业追光/高清重绘红线，保留真实皮肤肌理、根根分明发丝与织物纹理，杜绝全局柔焦与涂抹塑料感",
     promptClause:
-      "【防柔焦发虚】完整保留原片商业摄影级光学锐度、真实皮肤毛孔肌理、根根分明发丝与织物细节，仅允许前景/背景焦外氛围元素自然虚化，严禁对人物主体施加全局柔焦、磨皮涂抹、塑料感或低清重采样发虚",
+      "【防柔焦发虚】保留原片商业摄影级光学锐度、自然肤质纹理、清晰发丝与织物细节，仅允许前景/背景焦外氛围元素自然虚化，避免主体柔焦发虚或涂抹失真",
     conflictsWithTraits: [],
     conflictsWithQuickEffects: [],
   },
@@ -54,7 +54,7 @@ export const CREATIVE_GUARDRAILS: readonly CreativeGuardrailSpec[] = [
     description:
       "锁定原图人物的发型轮廓、服饰款式面料、配饰、动作姿势与身体比例不变（与迁移「穿搭/姿态」互斥）",
     promptClause:
-      "【锁定穿搭姿态】严格保持第1张原图人物的发型轮廓、服装款式与面料纹理、配饰细节、动作姿势及头身比例不变，不擅自换衣、改姿态或改变人物身材比例",
+      "【锁定穿搭姿态】原图人物的发型轮廓、服装款式面料、配饰细节、动作姿态与自然构图比例保持一致，不改变原有穿搭造型与站姿坐姿",
     conflictsWithTraits: ["clothing", "hair", "pose"],
     conflictsWithQuickEffects: [],
   },

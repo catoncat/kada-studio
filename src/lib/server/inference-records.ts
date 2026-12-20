@@ -12,9 +12,16 @@ interface UsageRow {
   parent_id: number | null; started_at: number; status: string; context_json: string | null;
 }
 
+export function isAllowedInferenceEndpoint(endpoint: string): boolean {
+  return (
+    ["/images/generations", "/images/edits", "/chat/completions"].includes(endpoint) ||
+    /^\/v1beta\/models\/[a-zA-Z0-9._-]+:generateContent$/.test(endpoint)
+  );
+}
+
 export function beginInferenceAttempt(account: Account, parentId: unknown, attemptKey: unknown, endpoint: unknown) {
   if (!Number.isSafeInteger(parentId) || typeof attemptKey !== "string" || !/^[a-zA-Z0-9_-]{16,100}$/.test(attemptKey)
-    || !["/images/generations", "/images/edits", "/chat/completions"].includes(String(endpoint))) {
+    || !isAllowedInferenceEndpoint(String(endpoint))) {
     throw new RequestInputError("调用参数无效");
   }
   return transaction((connection) => {

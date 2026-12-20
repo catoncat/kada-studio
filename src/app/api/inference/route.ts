@@ -18,8 +18,13 @@ export async function POST(req: NextRequest) {
     const requestedModelId = typeof input.modelId === "string" ? input.modelId : "";
     const resolution = typeof input.resolution === "string" ? input.resolution : undefined;
     const ratio = typeof input.ratio === "string" ? input.ratio : undefined;
+    const mode = typeof input.mode === "string"
+      ? input.mode
+      : (input.context && typeof input.context === "object" && typeof (input.context as Record<string, unknown>).mode === "string"
+        ? String((input.context as Record<string, unknown>).mode)
+        : undefined);
     const model = input.kind === "image"
-      ? resolveImageModel(requestedModelId, { resolution, ratio })
+      ? resolveImageModel(requestedModelId, { resolution, ratio, mode })
       : findModel("agent", requestedModelId);
     if (!model) return input.kind === "agent" ? json({ model: null }) : json({ error: "该模型不可用，请重新选择" }, 400);
     const traceId = createRequestId();

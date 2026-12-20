@@ -103,10 +103,10 @@ async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): 
 
 export async function openDirectSession(kind: "image" | "agent", modelId = "", signal?: AbortSignal,
   context?: InferenceContext, onStatusChange?: (status: string) => void,
-  spec?: { resolution?: string; ratio?: string }): Promise<DirectSession | null> {
+  spec?: { resolution?: string; ratio?: string; mode?: string }): Promise<DirectSession | null> {
   const response = await sessionFetch("/api/inference", {
     method: "POST", signal, cache: "no-store", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind, modelId, resolution: spec?.resolution, ratio: spec?.ratio, context }),
+    body: JSON.stringify({ kind, modelId, resolution: spec?.resolution, ratio: spec?.ratio, mode: spec?.mode ?? context?.mode, context }),
   });
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error(data.error || "无法连接模型"), { requestId: data.requestId });
@@ -123,14 +123,25 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
       inTransport = arguments.length < 2;
       report.durationMs = Math.round(performance.now() - started);
       report.upstreamStatus = upstream.status;
-      const result = payload as { id?: unknown; error?: { message?: unknown } | string; usage?: Record<string, unknown> } | null;
+      const result = payload as {
+        id?: unknown;
+        error?: { message?: unknown } | string;
+        usage?: Record<string, unknown>;
+        usageMetadata?: Record<string, unknown>;
+      } | null;
       report.requestId = upstream.headers.get("x-request-id") || upstream.headers.get("request-id") || (typeof result?.id === "string" ? result.id : "");
       if (!upstream.ok) report.error = safeText(typeof result?.error === "string" ? result.error : result?.error?.message) || `HTTP ${upstream.status}`;
       const usage = result?.usage;
+      const geminiUsage = result?.usageMetadata;
       if (usage) {
         report.inputTokens = safeCount(usage.prompt_tokens ?? usage.input_tokens);
         report.outputTokens = safeCount(usage.completion_tokens ?? usage.output_tokens);
         report.totalTokens = safeCount(usage.total_tokens) ?? (report.inputTokens !== undefined && report.outputTokens !== undefined
+          ? safeCount(report.inputTokens + report.outputTokens) : undefined);
+      } else if (geminiUsage) {
+        report.inputTokens = safeCount(geminiUsage.promptTokenCount);
+        report.outputTokens = safeCount(geminiUsage.candidatesTokenCount);
+        report.totalTokens = safeCount(geminiUsage.totalTokenCount) ?? (report.inputTokens !== undefined && report.outputTokens !== undefined
           ? safeCount(report.inputTokens + report.outputTokens) : undefined);
       }
     },
@@ -155,7 +166,10 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
     elapsedMs: () => elapsed + (report?.durationMs || 0),
     async fetch(url, init, timeoutMs) {
       if (report && (report.id !== data.id || report.upstreamStatus !== undefined || report.error)) await seal();
-      const endpoint = ["/images/generations", "/images/edits", "/chat/completions"].find((path) => new URL(url).pathname.endsWith(path));
+      const pathname = new URL(url).pathname;
+      const openaiEndpoint = ["/images/generations", "/images/edits", "/chat/completions"].find((path) => pathname.endsWith(path));
+      const geminiMatch = !openaiEndpoint ? pathname.match(/\/v1beta\/models\/[a-zA-Z0-9._-]+:generateContent$/) : null;
+      const endpoint = openaiEndpoint ?? geminiMatch?.[0];
       if (!endpoint) throw new Error("不支持的模型接口");
       const attemptKey = crypto.randomUUID();
       let retries = 0;
@@ -197,7 +211,11 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
       const headers = new Headers(init.headers);
       headers.set("Authorization", `Bearer ${model.apiKey}`);
       try {
-        const upstream = await fetch(targetBaseUrl + endpoint, { ...init, headers, credentials: "omit", redirect: "error",
+        const normalizedBase = targetBaseUrl.replace(/\/+$/, "");
+        const upstreamUrl = endpoint.startsWith("/v1beta/")
+          ? `${normalizedBase.replace(/\/v1(?:beta)?$/i, "")}${endpoint}`
+          : `${normalizedBase}${endpoint}`;
+        const upstream = await fetch(upstreamUrl, { ...init, headers, credentials: "omit", redirect: "error",
           signal: AbortSignal.any([...(signal ? [signal] : []), timeoutSignal]) });
         if (upstream.status === 429) markGatewayUnavailable(model, targetBaseUrl);
         return upstream;

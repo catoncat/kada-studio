@@ -1,5 +1,15 @@
 import type { InferenceContext } from "@/lib/inference-types";
-import { UNSUPPORTED_INPUT_FIDELITY_RE, UNSUPPORTED_QUALITY_RE, buildOpenAiImagesRequest, buildChatCompletionBody, isGeminiImageModel, type GptImageQualityFlags } from "@/lib/direct-requests";
+import {
+  UNSUPPORTED_INPUT_FIDELITY_RE,
+  UNSUPPORTED_QUALITY_RE,
+  buildChatCompletionBody,
+  buildGeminiGenerateContentBody,
+  buildOpenAiImagesRequest,
+  geminiGenerateContentEndpoint,
+  isGeminiImageModel,
+  shouldFallbackGeminiNativeToChat,
+  type GptImageQualityFlags,
+} from "@/lib/direct-requests";
 import {
   imageRatio,
   nearestGeminiAspectRatio,
@@ -17,6 +27,7 @@ import {
 } from "@/lib/direct-assets";
 import {
   formatUpstreamFailureResponse,
+  isContentPolicyError,
   isRetryableNetworkError,
   isRetryableUpstreamStatus,
   sanitizeUpstreamDetail,
@@ -25,14 +36,17 @@ import {
   type UpstreamAttemptResult,
   type UpstreamEndpointKind,
 } from "@/lib/upstream-errors";
+import { optimizePromptForSafety, promptNeedsSafetyOptimization } from "@/lib/prompt-safety";
 import {
   compileGenerationMessages,
+  extractGeminiNativeImageResult,
   extractImageFromCompletion,
   extractImageFromOpenAiImagesResponse,
   extractTextFromChoiceContent,
   extractUpstreamErrorMessage,
   isOpenAiImagesModel,
   shouldRerouteChatErrorToImagesApi,
+  type ChatCompletionMessage,
   type CompileGenerationRequest,
   type CompiledGenerationPayload,
 } from "@/lib/prompt-compiler";
@@ -289,13 +303,88 @@ async function callChatCompletionsUpstream(options: ImageCall): Promise<Upstream
   }
 }
 
+async function callGeminiNativeUpstream(options: ImageCall): Promise<UpstreamAttemptResult> {
+  const { account, model, compiled, compileInput, reqSignal } = options;
+  const timeoutMs = IMAGE_GENERATION_TIMEOUT_MS;
+  const signal = reqSignal;
+  const endpoint = geminiGenerateContentEndpoint(model.modelId);
+  try {
+    const meter = account.meter;
+    const upstreamRes = await account.fetch(`${model.baseUrl}${endpoint}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${model.apiKey}` },
+      signal,
+      redirect: "error",
+      body: JSON.stringify(buildGeminiGenerateContentBody(model.modelId, compiled.messages, compileInput)),
+    }, timeoutMs);
+    const { rawText, data } = await readUpstreamResponse(upstreamRes, meter);
+    if (!upstreamRes.ok) return upstreamFailure(upstreamRes, rawText, "gemini");
+
+    const extracted = extractGeminiNativeImageResult(data);
+    if (!extracted.image) {
+      const reasonDetail = extracted.detail || extractUpstreamErrorMessage(rawText, upstreamRes.status);
+      const blocked = isContentPolicyError(extracted.blockReason) || isContentPolicyError(extracted.finishReason) || isContentPolicyError(reasonDetail);
+      return {
+        ok: false,
+        status: blocked ? 422 : 502,
+        error: blocked ? "触发上游内容安全审核" : "模型未返回图像数据",
+        rawErrorText: reasonDetail,
+        endpoint: "gemini",
+        retryable: false,
+      };
+    }
+    const resultUrl = await inlineRemoteImageAsDataUrl(extracted.image, signal);
+    const validated = validateOutput(resultUrl, compileInput.size);
+    meter.complete(1);
+    return {
+      ok: true,
+      resultUrl,
+      imageBlob: validated.blob,
+      imageMime: validated.mime,
+      endpoint: "gemini",
+    };
+  } catch (error) {
+    account.meter.failure(error);
+    if (error instanceof Error && error.name === "TimeoutError" && !reqSignal.aborted) throw new UpstreamTimeoutError();
+    throw error;
+  }
+}
+
 async function runSingleProtocolAttempt(options: ImageCall): Promise<UpstreamAttemptResult> {
   if (isOpenAiImagesModel(options.model.modelId)) return callOpenAiImagesUpstream(options);
+  if (isGeminiImageModel(options.model.modelId)) {
+    const nativeRes = await callGeminiNativeUpstream(options);
+    if (
+      !nativeRes.ok &&
+      !options.reqSignal.aborted &&
+      shouldFallbackGeminiNativeToChat(nativeRes.status, nativeRes.rawErrorText)
+    ) {
+      return callChatCompletionsUpstream(options);
+    }
+    return nativeRes;
+  }
   const chat = await callChatCompletionsUpstream(options);
   if (!chat.ok && !options.reqSignal.aborted && shouldRerouteChatErrorToImagesApi(chat.status, chat.rawErrorText)) {
     return callOpenAiImagesUpstream(options);
   }
   return chat;
+}
+
+function replaceCompiledPromptText(
+  compiled: CompiledGenerationPayload,
+  nextFinalPrompt: string,
+): CompiledGenerationPayload {
+  const nextMessages: ChatCompletionMessage[] = compiled.messages.map((msg) => {
+    if (msg.role !== "user") return msg;
+    if (typeof msg.content === "string") return { ...msg, content: nextFinalPrompt };
+    return {
+      ...msg,
+      content: msg.content.map((part) =>
+        part.type === "text" ? { type: "text", text: nextFinalPrompt } : part,
+      ),
+    };
+  });
+  return { ...compiled, finalPrompt: nextFinalPrompt, messages: nextMessages };
 }
 
 async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAttemptResult> {
@@ -367,7 +456,7 @@ export async function generateDirect(input: CompileGenerationRequest, reqSignal:
     reqSignal,
     { ...context, mode: input.mode },
     onStatusChange,
-    { resolution: input.resolution, ratio: input.ratio },
+    { resolution: input.resolution, ratio: input.ratio, mode: input.mode },
   );
   if (!account) throw new Error("暂无可用生图模型");
   try {
@@ -376,15 +465,80 @@ export async function generateDirect(input: CompileGenerationRequest, reqSignal:
     const resolvedRefs = input.referenceDataUrls || [];
     const mode = resolveEffectiveGenerationMode(input.mode, Boolean(resolvedSource), resolvedRefs.length);
     const output = resolveOutput({ ...input, mode }, model, resolvedSource || resolvedRefs[0]);
-    const compileInput = { ...input, ...output, mode, modelId: model.modelId };
-    const compiled = compileGenerationMessages(compileInput);
-    const attempt = await executeWithDualProtocol({ account, model, resolvedSource, resolvedRefs, compiled, compileInput, reqSignal, onStatusChange });
+    let effectivePrompt = input.prompt;
+    if (effectivePrompt?.trim() && promptNeedsSafetyOptimization(effectivePrompt, model.modelId)) {
+      onStatusChange?.("正在优化提示词防审核误判");
+      const optimized = await optimizePromptForSafety({
+        prompt: effectivePrompt,
+        modelId: model.modelId,
+        mode,
+        strength: "standard",
+        signal: reqSignal,
+      });
+      if (optimized.changed) {
+        effectivePrompt = optimized.prompt;
+      }
+    }
+    let compileInput: CompileGenerationRequest = {
+      ...input,
+      ...output,
+      prompt: effectivePrompt,
+      mode,
+      modelId: model.modelId,
+    };
+    let compiled = compileGenerationMessages(compileInput);
+    let attempt = await executeWithDualProtocol({ account, model, resolvedSource, resolvedRefs, compiled, compileInput, reqSignal, onStatusChange });
+
+    // Single automatic strict safety-rewrite retry when upstream rejects for content/image safety.
+    if (
+      !attempt.ok &&
+      !reqSignal.aborted &&
+      isContentPolicyError(attempt.rawErrorText || attempt.error)
+    ) {
+      const hasCustomPrompt = Boolean(compileInput.prompt?.trim());
+      const rewriteSource = hasCustomPrompt ? compileInput.prompt! : compiled.finalPrompt;
+      const optimized = await optimizePromptForSafety({
+        prompt: rewriteSource,
+        modelId: model.modelId,
+        mode,
+        strength: "strict",
+        safetyBlockReason: sanitizeUpstreamDetail(attempt.rawErrorText || attempt.error, 120),
+        signal: reqSignal,
+      });
+      if (optimized.changed && !reqSignal.aborted) {
+        onStatusChange?.("触发安全审核，正在优化提示词并重试");
+        if (hasCustomPrompt) {
+          compileInput = { ...compileInput, prompt: optimized.prompt };
+          compiled = compileGenerationMessages(compileInput);
+        } else {
+          compiled = replaceCompiledPromptText(compiled, optimized.prompt);
+        }
+        const retryResult = await runSingleProtocolAttempt({
+          account,
+          model,
+          resolvedSource,
+          resolvedRefs,
+          compiled,
+          compileInput,
+          reqSignal,
+          onStatusChange,
+        });
+        attempt = { ...retryResult, attempts: (attempt.attempts ?? 1) + 1 };
+      }
+    }
+
     if (!attempt.ok) {
       const formatted = formatUpstreamFailureResponse({
         upstreamStatus: attempt.status, baseError: attempt.error, rawErrorText: attempt.rawErrorText,
         modelId: model.modelId, mode, endpoint: attempt.endpoint, attempts: attempt.attempts,
       });
-      throw Object.assign(new Error(formatted.userMessage), { resultUnknown: attempt.status === 504 || attempt.status === 524 });
+      const safetyHint =
+        isGeminiImageModel(model.modelId) && isContentPolicyError(attempt.rawErrorText || attempt.error)
+          ? "（Gemini 对儿童/人像场景审核较严，已自动优化重试一次仍被拦截；可精简描述或切至 GPT Image 2.6 再试）"
+          : "";
+      throw Object.assign(new Error(`${formatted.userMessage}${safetyHint}`), {
+        resultUnknown: attempt.status === 504 || attempt.status === 524,
+      });
     }
     return { ...attempt, model: model.modelId, finalPrompt: compiled.finalPrompt, requestId: account.traceId };
   } catch (error) {

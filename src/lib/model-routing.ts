@@ -3,11 +3,14 @@ import type { ManagedModelOption, ResolutionOption } from "@/types/kada";
 
 export const AUTO_IMAGE_MODEL_ID = "auto";
 
-// Verified against https://api.centos.hk/v1 on 2026-12-19:
-// - Base gpt-image-2.6-sunburst & gpt-image-2.6-flare return exact 2448x3264 PNG (~8MP).
+// Verified against https://api.centos.hk/v1 on 2026-12-20:
+// - gemini-nano-banana-3 via native /v1beta/models/gemini-nano-banana-3:generateContent
+//   returns true 4K 3504x4672 (~16.4MP), 2K 1752x2336, 1K 864x1152 (supports WebP refs).
+// - Base gpt-image-2.6-sunburst & gpt-image-2.6-flare return exact 2448x3264 PNG (~8MP)
+//   and are used for transparent cutouts (shiguang-cutout) and exact 2:1 album spreads.
 // - *-4k variants reject quality/input_fidelity with HTTP 400 and fall back to 1024x1024.
-// - gemini-nano-banana-2.1 currently returns 896x1200 regardless of image_config.
 const AUTO_4K_PRIORITY = [
+  "gemini-nano-banana-3",
   "gpt-image-2.6-sunburst",
   "gpt-image-2.6-flare",
   "gpt-image-2.5-sunburst",
@@ -17,11 +20,14 @@ const AUTO_4K_PRIORITY = [
 
 const AUTO_FAST_PRIORITY = [
   "gpt-image-2.6-flare",
+  "gemini-nano-banana-3",
   "gpt-image-2.6-sunburst",
   "gpt-image-2.5-flare",
   "gpt-image-2.5-sunburst",
   "gpt-image-2",
 ] as const;
+
+const GPT_IMAGE_MODEL_RE = /(?:^|\/)gpt-image-/i;
 
 const BROKEN_4K_SUFFIX_RE = /(?:^|\/)gpt-image-.*-4k(?:-\d{4}-\d{2}-\d{2})?$/i;
 const STRIP_4K_SUFFIX_RE = /-4k(?=(?:-\d{4}-\d{2}-\d{2})?$)/i;
@@ -90,12 +96,29 @@ export function resolveImageModelForSpec(options: {
   requestedModelId?: string;
   resolution?: string;
   ratio?: string;
+  mode?: string;
   models: ManagedModelOption[];
 }): ManagedModelOption | undefined {
   const images = options.models.filter((m) => m.kind === "image");
   if (!images.length) return undefined;
 
   const tier = normalizeResolutionTier(options.resolution);
+
+  // Transparent RGBA cutouts require OpenAI gpt-image-* native background=transparent support.
+  if (options.mode === "shiguang-cutout") {
+    const gptImages = images.filter((m) => GPT_IMAGE_MODEL_RE.test(m.modelId));
+    if (gptImages.length > 0) {
+      if (!isAutoImageModelId(options.requestedModelId)) {
+        const requested = options.requestedModelId!.trim();
+        const candidateId = is4kModelVariant(requested) ? strip4kSuffix(requested) : requested;
+        const matched = gptImages.find(
+          (m) => m.modelId.trim().toLowerCase() === candidateId.toLowerCase(),
+        );
+        if (matched) return matched;
+      }
+      return pickBestAutoModel(gptImages, tier);
+    }
+  }
 
   if (!isAutoImageModelId(options.requestedModelId)) {
     const requested = options.requestedModelId!.trim();

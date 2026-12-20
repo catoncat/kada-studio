@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-20",
+  "time": "15:54",
+  "title": "改进网关模型接入体验",
+  "items": [
+    "管理后台接入模型时可搜索、按用途筛选可用模型，支持一键选择全部生图模型；重新刷新目录不再丢失已选模型，接入按钮固定在底部随时可见。"
+  ],
+  "nav": "replicate",
+  "costCny": 1.32,
+  "costDetail": {
+    "usd": 0.2,
+    "rate": 6.67,
+    "turns": 25,
+    "inputTokens": 34479,
+    "cacheReadTokens": 1152990,
+    "outputTokens": 18707,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 1.32
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-20T07:46:22.477Z",
+    "untilIso": "2026-12-20T07:54:58.584Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a29267-c9a2-707b-bbf6-af844baa04ac",
+        "sinceIso": "2026-12-20T07:46:22.477Z",
+        "untilIso": "2026-12-20T07:54:58.584Z"
+      }
+    ],
+    "note": "人工开发 · 历时 9 分钟"
+  },
+  "commit": "16548b98578f526fa6dd1659977ff1baf6379b22",
+  "watermarkIso": "2026-12-20T07:54:58.660Z"
+}

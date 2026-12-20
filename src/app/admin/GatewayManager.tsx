@@ -17,6 +17,7 @@ interface Connection {
 
 type ConnectionInput = { connectionId: string } | { baseUrl: string; apiKey: string };
 type Directory = { models: GatewayModel[]; error?: string };
+type CatalogFilter = "all" | "unregistered" | "image" | "agent";
 
 const panel = "rounded-[3px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] p-4 sm:p-5";
 const subtle = "text-[var(--kada-text-secondary)]";
@@ -24,6 +25,19 @@ const field = "kada-account-input mt-1.5 block w-full";
 const kindLabel = { image: "生图", agent: "视觉助手" } as const;
 const imageChoice = <option value="image">生图</option>;
 const agentChoice = <option value="agent">视觉助手</option>;
+const filterLabels: Record<CatalogFilter, string> = {
+  all: "全部",
+  unregistered: "未接入",
+  image: "可生图",
+  agent: "可做助手",
+};
+function chipClass(active: boolean) {
+  return `rounded-[2px] border px-2 py-1 text-[11px] transition-colors ${
+    active
+      ? "border-[var(--kada-amber)] text-[var(--kada-amber)]"
+      : "border-[var(--kada-border)] text-[var(--kada-text-secondary)] hover:text-[var(--kada-text)]"
+  }`;
+}
 
 function ModelSpecs({ model }: { model: GatewayModel }) {
   const details = [
@@ -98,6 +112,7 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
   const [directory, setDirectory] = useState<Directory>();
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<CatalogFilter>("all");
   const [choices, setChoices] = useState<Record<string, ModelKind | "">>({});
   const [manual, setManual] = useState(false);
   const [modelId, setModelId] = useState("");
@@ -118,6 +133,7 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
     lastLookup.current = null;
     setDirectory(undefined);
     setSearch("");
+    setFilter("all");
     setChoices({});
     setLoading(false);
     setError("");
@@ -145,11 +161,13 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
     const last = lastLookup.current;
     if (!force && last && "baseUrl" in last && "baseUrl" in input &&
       last.baseUrl === input.baseUrl && last.apiKey === input.apiKey) return;
-    resetLookup();
+    request.current?.abort();
     lastLookup.current = input;
     const controller = new AbortController();
     request.current = controller;
     setLoading(true);
+    setError("");
+    setDirectory((previous) => previous ? { ...previous, error: undefined } : previous);
     try {
       const response = await sessionFetch("/api/admin/models/discover", {
         method: "POST",
@@ -159,11 +177,21 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
       });
       const data = await response.json().catch(() => null);
       if (controller.signal.aborted) return;
-      setDirectory(response.ok && Array.isArray(data?.models)
-        ? { models: data.models }
-        : { models: [], error: data?.error || "无法获取模型目录" });
+      if (response.ok && Array.isArray(data?.models)) {
+        setDirectory({ models: data.models });
+        setChoices((previous) => Object.fromEntries(
+          Object.entries(previous).filter(([id]) => data.models.some((model: GatewayModel) => model.id === id)),
+        ));
+      } else {
+        const message = data?.error || "无法获取模型目录";
+        setDirectory((previous) => previous?.models.length ? { ...previous, error: message } : { models: [], error: message });
+      }
     } catch {
-      if (!controller.signal.aborted) setDirectory({ models: [], error: "连接失败，请重试" });
+      if (!controller.signal.aborted) {
+        setDirectory((previous) => previous?.models.length
+          ? { ...previous, error: "连接失败，请重试" }
+          : { models: [], error: "连接失败，请重试" });
+      }
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -177,9 +205,41 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
     if (input && "baseUrl" in input && /^https?:\/\/[^\s]+$/i.test(input.baseUrl)) void discover(input);
   }
 
-  const visibleModels = directory?.models.filter((model) =>
-    `${model.id} ${model.name ?? ""}`.toLowerCase().includes(search.trim().toLowerCase())
-  ) ?? [];
+  function capabilities(model: GatewayModel) {
+    const imageRegistered = registered.has(`image:${model.id}`);
+    const agentRegistered = registered.has(`agent:${model.id}`);
+    const inputs = model.inputModalities?.map((kind) => kind.toLowerCase());
+    const outputs = model.outputModalities?.map((kind) => kind.toLowerCase());
+    const imagePossible = outputs?.includes("image") ?? model.suggestedUse !== "agent";
+    const agentPossible = (inputs?.includes("image") ?? true) &&
+      (outputs?.includes("text") ?? model.suggestedUse !== "image");
+    return {
+      imageRegistered,
+      agentRegistered,
+      imagePossible,
+      agentPossible,
+      canImage: imagePossible && !imageRegistered,
+      canAgent: agentPossible && !agentRegistered,
+    };
+  }
+
+  const catalog = directory?.models ?? [];
+  const query = search.trim().toLowerCase();
+  const visibleModels = catalog.filter((model) => {
+    if (!`${model.id} ${model.name ?? ""}`.toLowerCase().includes(query)) return false;
+    if (filter === "all") return true;
+    const caps = capabilities(model);
+    if (filter === "unregistered") return !caps.imageRegistered && !caps.agentRegistered;
+    if (filter === "image") return caps.imagePossible;
+    return caps.agentPossible;
+  });
+  const filterCounts: Record<CatalogFilter, number> = { all: catalog.length, unregistered: 0, image: 0, agent: 0 };
+  for (const model of catalog) {
+    const caps = capabilities(model);
+    if (!caps.imageRegistered && !caps.agentRegistered) filterCounts.unregistered += 1;
+    if (caps.imagePossible) filterCounts.image += 1;
+    if (caps.agentPossible) filterCounts.agent += 1;
+  }
 
   const selected = directory?.models.flatMap((model) => {
     const kind = Object.hasOwn(choices, model.id) ? choices[model.id] : "";
@@ -188,6 +248,16 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
   const modelSelection = manual
     ? (modelId.trim() ? [{ modelId: modelId.trim(), name: modelId.trim().slice(0, 100), kind: manualKind }] : [])
     : selected;
+
+  function selectAllImageModels() {
+    setChoices((previous) => {
+      const next = { ...previous };
+      for (const model of catalog) {
+        if (capabilities(model).canImage) next[model.id] = "image";
+      }
+      return next;
+    });
+  }
 
   async function addModels(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -234,6 +304,7 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
                     <input type="url" autoComplete="url" value={baseUrl} required maxLength={512}
                       onChange={(event) => { resetLookup(); setBaseUrl(event.target.value); }} onBlur={autoDiscover}
                       placeholder="https://gateway.example.com/v1" className={field} />
+                    <span className="mt-1 block text-[11px]">填写 OpenAI 兼容地址，通常以 /v1 结尾。</span>
                   </label>
                   <label className={subtle}>API Key
                     <input type="password" autoComplete="new-password" value={apiKey} required maxLength={2048}
@@ -242,41 +313,68 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
                   </label>
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <DccButton variant="secondary" loading={loading} disabled={!credentials()} icon={<RefreshCw size={12} />}
                   onClick={() => { const input = credentials(); if (input) void discover(input, true); }}>
-                  {directory ? "重新获取目录" : "获取模型目录"}
+                  {directory ? "重新测试并刷新目录" : "测试连接并获取目录"}
                 </DccButton>
                 {loading && <span role="status" className={subtle}>正在查询此 Key 可用的模型…</span>}
                 {!directory && !loading && editor === "new" && <span className={subtle}>填好地址和 Key 后自动查询。</span>}
+                {credentials() && (
+                  <label className={`inline-flex items-center gap-2 ${subtle}`}>
+                    <input type="checkbox" checked={manual} onChange={(event) => setManual(event.target.checked)}
+                      className="accent-[var(--kada-amber)]" /> 手动填写模型 ID
+                  </label>
+                )}
               </div>
               {directory?.error && <p role="alert" className="text-rose-300">{directory.error}</p>}
-              {directory && !directory.error && (
+              {manual && (
+                <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
+                  <label className={subtle}>模型 ID
+                    <input value={modelId} maxLength={200} required onChange={(event) => setModelId(event.target.value)} className={field} />
+                  </label>
+                  <label className={subtle}>用途
+                    <select value={manualKind} onChange={(event) => setManualKind(event.target.value as ModelKind)} className={field}>
+                      {imageChoice}{agentChoice}
+                    </select>
+                  </label>
+                </div>
+              )}
+              {catalog.length > 0 && (
                 <div>
-                  <h4 className="mb-2 font-medium">可用模型（{directory.models.length}）</h4>
-                  {directory.models.length > 0 && (
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-medium">
+                      可用模型（{catalog.length}）
+                      {!manual && selected.length > 0 && <span className={subtle}> · 已选 {selected.length}</span>}
+                    </h4>
+                    {!manual && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <DccButton size="xs" disabled={filterCounts.unregistered === 0 && !catalog.some((model) => capabilities(model).canImage)}
+                          onClick={selectAllImageModels}>选择全部可生图</DccButton>
+                        <DccButton size="xs" disabled={selected.length === 0} onClick={() => setChoices({})}>清空选择</DccButton>
+                      </div>
+                    )}
+                  </div>
+                  {!manual && (
                     <p className={`mb-2 ${subtle}`}>给要启用的模型选用途。视觉助手需要能读图片、输出文字。</p>
                   )}
-                  {directory.models.length > 10 && (
-                    <input type="search" aria-label="搜索可用模型" className={`${field} mb-2`}
-                      placeholder="搜索模型名称或 ID" value={search} onChange={(event) => setSearch(event.target.value)} />
-                  )}
-                  {directory.models.length === 0 && <p className={subtle}>这个 Key 的目录为空。</p>}
-                  {directory.models.length > 0 && visibleModels.length === 0 && <p className={subtle}>未找到匹配的模型。</p>}
+                  <input type="search" aria-label="搜索可用模型" className={`${field} mb-2`}
+                    placeholder="搜索模型名称或 ID" value={search} onChange={(event) => setSearch(event.target.value)} />
+                  <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="筛选可用模型">
+                    {(Object.keys(filterLabels) as CatalogFilter[]).map((key) => (
+                      <button key={key} type="button" aria-pressed={filter === key} className={chipClass(filter === key)}
+                        onClick={() => setFilter(key)}>
+                        {filterLabels[key]}（{filterCounts[key]}）
+                      </button>
+                    ))}
+                  </div>
+                  {visibleModels.length === 0 && <p className={subtle}>没有符合筛选条件的模型。</p>}
                   <ul className="max-h-[360px] overflow-auto divide-y divide-[var(--kada-border)] rounded-[2px] border border-[var(--kada-border)] bg-[var(--kada-recessed)]">
                     {visibleModels.map((model) => {
-                      const imageRegistered = registered.has(`image:${model.id}`);
-                      const agentRegistered = registered.has(`agent:${model.id}`);
-                      const inputs = model.inputModalities?.map((kind) => kind.toLowerCase());
-                      const outputs = model.outputModalities?.map((kind) => kind.toLowerCase());
-                      const imagePossible = outputs?.includes("image") ?? model.suggestedUse !== "agent";
-                      const agentPossible = (inputs?.includes("image") ?? true) &&
-                        (outputs?.includes("text") ?? model.suggestedUse !== "image");
-                      const canImage = imagePossible && !imageRegistered;
-                      const canAgent = agentPossible && !agentRegistered;
+                      const { imageRegistered, agentRegistered, imagePossible, agentPossible, canImage, canAgent } = capabilities(model);
                       const choice = Object.hasOwn(choices, model.id) ? choices[model.id] : "";
                       return (
-                        <li key={model.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+                        <li key={model.id} className={`flex flex-wrap items-center justify-between gap-3 p-3 ${choice && !manual ? "bg-[var(--kada-panel)]" : ""}`}>
                           <div className="min-w-0 flex-1">
                             <p className="break-all font-medium">{model.name || model.id}</p>
                             {model.name && model.name !== model.id && <p className={`break-all text-[11px] ${subtle}`}>{model.id}</p>}
@@ -299,34 +397,21 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
                   </ul>
                 </div>
               )}
-              {credentials() && (
-                <div>
-                  <label className={`inline-flex items-center gap-2 ${subtle}`}>
-                    <input type="checkbox" checked={manual} onChange={(event) => setManual(event.target.checked)}
-                      className="accent-[var(--kada-amber)]" /> 手动填写模型 ID
-                  </label>
-                  {manual && (
-                    <div className="mt-2 grid gap-3 sm:grid-cols-[1fr_140px]">
-                      <label className={subtle}>模型 ID
-                        <input value={modelId} maxLength={200} required onChange={(event) => setModelId(event.target.value)} className={field} />
-                      </label>
-                      <label className={subtle}>用途
-                        <select value={manualKind} onChange={(event) => setManualKind(event.target.value as ModelKind)} className={field}>
-                          {imageChoice}{agentChoice}
-                        </select>
-                      </label>
-                    </div>
-                  )}
-                </div>
+              {directory && !directory.error && catalog.length === 0 && (
+                <p className={subtle}>这个 Key 的目录为空，可勾选“手动填写模型 ID”。</p>
               )}
             </fieldset>
             {modelSelection.some(({ kind }) => kind === "agent") && currentAgent && <p className={subtle}>接入后会替换当前视觉助手「{currentAgent.name}」。</p>}
             {error && <p role="alert" className="text-rose-300">{error}</p>}
-            {modelSelection.length > 0 && (
-              <DccButton type="submit" variant="accent" size="md" loading={saving} disabled={loading}>
-                接入 {modelSelection.length} 个模型
+            <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] px-3 py-2">
+              <span className={subtle}>
+                {modelSelection.length > 0 ? `已选择 ${modelSelection.length} 个模型` : manual ? "填写模型 ID 后接入" : "选择模型用途后接入"}
+              </span>
+              <DccButton type="submit" variant="accent" size="md" loading={saving}
+                disabled={loading || !credentials() || modelSelection.length === 0}>
+                接入 {modelSelection.length > 0 ? `${modelSelection.length} 个模型` : "模型"}
               </DccButton>
-            )}
+            </div>
           </form>
         </section>
       )}

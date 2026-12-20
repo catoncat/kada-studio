@@ -99,8 +99,8 @@ export function ModelEditor({ model }: { model?: ManagedModel }) {
       </label>
       <label className="text-sm text-[var(--kada-text-secondary)]">模型用途
         <select name="kind" defaultValue={model?.kind || "image"} className={input}>
-          <option value="image">图像生成</option>
-          <option value="agent">创意助手</option>
+          <option value="image">生图</option>
+          <option value="agent">视觉助手</option>
         </select>
       </label>
       <label className="text-sm text-[var(--kada-text-secondary)]">上游 Base URL
@@ -116,7 +116,7 @@ export function ModelEditor({ model }: { model?: ManagedModel }) {
         <input name="enabled" type="checkbox" defaultChecked={!model || model.enabled === 1} className="accent-[var(--kada-amber)]" />
         启用
       </label>
-      <p className="text-xs text-[var(--kada-text-secondary)] sm:col-span-2">生图模型可同时启用多个。启用新的助手模型会自动停用原助手模型。</p>
+      <p className="text-xs text-[var(--kada-text-secondary)] sm:col-span-2">生图模型可同时启用多个。启用新的视觉助手模型会自动停用原助手模型。</p>
     </Editor>
   );
 }

@@ -84,8 +84,8 @@ function resolveOutput(
   model: UpstreamModel,
   referenceImageDataUrl?: string,
 ) {
-  if (input.mode === "region-crop-edit") {
-    return { ratio: "auto", size: undefined };
+  if (input.mode === "region-crop-edit" || input.mode === "shiguang-cutout") {
+    return { ratio: input.mode === "shiguang-cutout" ? "2:3" : "auto", size: undefined };
   }
   const ratio = input.ratio || "auto";
   const allowed = model.outputSizes ?? [];

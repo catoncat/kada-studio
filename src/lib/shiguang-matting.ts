@@ -1,0 +1,330 @@
+import type { NormalizedPoint } from "@/data/shiguang-catalog";
+import { releaseCanvas } from "@/lib/image-memory";
+
+export function loadHtmlImage(srcUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    if (!srcUrl.startsWith("data:") && !srcUrl.startsWith("blob:")) {
+      img.crossOrigin = "anonymous";
+    }
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("图片读取失败，请更换清晰的 JPG / PNG / WebP 文件。"));
+    img.src = srcUrl;
+  });
+}
+
+export async function samplePhotoAverageRgb(
+  srcUrl: string,
+): Promise<readonly [number, number, number]> {
+  const img = await loadHtmlImage(srcUrl);
+  const canvas = document.createElement("canvas");
+  canvas.width = 24;
+  canvas.height = 24;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) {
+    releaseCanvas(canvas);
+    return [179, 147, 110];
+  }
+  try {
+    ctx.drawImage(img, 0, 0, 24, 24);
+    const { data } = ctx.getImageData(0, 0, 24, 24);
+    let rSum = 0;
+    let gSum = 0;
+    let bSum = 0;
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 128) continue;
+      const luma = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+      if (luma < 14 || luma > 246) continue;
+      rSum += data[i];
+      gSum += data[i + 1];
+      bSum += data[i + 2];
+      count += 1;
+    }
+    if (count === 0) return [179, 147, 110];
+    return [Math.round(rSum / count), Math.round(gSum / count), Math.round(bSum / count)];
+  } finally {
+    releaseCanvas(canvas);
+  }
+}
+
+export interface CutoutResult {
+  readonly dataUrl: string;
+  readonly width: number;
+  readonly height: number;
+  readonly aspectRatio: number;
+  readonly hasGroundedFeet: boolean;
+  readonly needsAiCompletion: boolean;
+  readonly reasonSummary: string;
+}
+
+function inspectFeetAndCompleteness(
+  rgba: Uint8ClampedArray,
+  w: number,
+  h: number,
+): { hasGroundedFeet: boolean; needsAiCompletion: boolean; reasonSummary: string } {
+  const aspect = h / Math.max(1, w);
+  const bottomBandStart = Math.max(0, Math.floor(h * 0.92));
+  let bottomOpaque = 0;
+  let midOpaque = 0;
+  const midRow = Math.floor(h * 0.55);
+  for (let x = 0; x < w; x += 1) {
+    if (rgba[(midRow * w + x) * 4 + 3] > 80) midOpaque += 1;
+  }
+  for (let y = bottomBandStart; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      if (rgba[(y * w + x) * 4 + 3] > 80) bottomOpaque += 1;
+    }
+  }
+  const avgBottomRowWidth = bottomOpaque / Math.max(1, h - bottomBandStart);
+  // Half-body cutouts typically span wide across the very bottom edge and have low height/width ratio
+  const looksTruncatedWaist = avgBottomRowWidth > Math.max(12, midOpaque * 0.72) && aspect < 1.85;
+  const tooShort = aspect < 1.42;
+  const hasGroundedFeet = !looksTruncatedWaist && !tooShort;
+  const needsAiCompletion = !hasGroundedFeet;
+  const reasonSummary = needsAiCompletion
+    ? looksTruncatedWaist
+      ? "检测到下半身疑似半身截断，建议点击「AI 补齐全身对望人物」自动补腿配鞋并转向画框"
+      : "人物竖向比例偏短，建议用 AI 补齐完整站立全身与对望眼神"
+    : "已具备完整站立全身比例，可直接调节站位或微调对望视线";
+  return { hasGroundedFeet, needsAiCompletion, reasonSummary };
+}
+
+function floodMatteBorderBackdrop(rgba: Uint8ClampedArray, w: number, h: number): void {
+  // Sample border pixels to estimate seamless backdrop RGB
+  const rSamples: number[] = [];
+  const gSamples: number[] = [];
+  const bSamples: number[] = [];
+  const stepX = Math.max(1, Math.floor(w / 40));
+  const stepY = Math.max(1, Math.floor(h / 40));
+  for (let x = 0; x < w; x += stepX) {
+    const topIdx = x * 4;
+    rSamples.push(rgba[topIdx]);
+    gSamples.push(rgba[topIdx + 1]);
+    bSamples.push(rgba[topIdx + 2]);
+  }
+  for (let y = 0; y < h; y += stepY) {
+    const leftIdx = y * w * 4;
+    const rightIdx = (y * w + (w - 1)) * 4;
+    rSamples.push(rgba[leftIdx], rgba[rightIdx]);
+    gSamples.push(rgba[leftIdx + 1], rgba[rightIdx + 1]);
+    bSamples.push(rgba[leftIdx + 2], rgba[rightIdx + 2]);
+  }
+  rSamples.sort((a, b) => a - b);
+  gSamples.sort((a, b) => a - b);
+  bSamples.sort((a, b) => a - b);
+  const mid = Math.floor(rSamples.length / 2);
+  const bgR = rSamples[mid] ?? 245;
+  const bgG = gSamples[mid] ?? 245;
+  const bgB = bSamples[mid] ?? 245;
+
+  const visited = new Uint8Array(w * h);
+  const queue = new Int32Array(w * h);
+  let head = 0;
+  let tail = 0;
+
+  const colorDist = (idx4: number) => {
+    const dr = rgba[idx4] - bgR;
+    const dg = rgba[idx4 + 1] - bgG;
+    const db = rgba[idx4 + 2] - bgB;
+    return Math.sqrt(dr * dr * 0.3 + dg * dg * 0.5 + db * db * 0.2);
+  };
+
+  const trySeed = (px: number, py: number) => {
+    const p = py * w + px;
+    if (visited[p]) return;
+    if (colorDist(p * 4) <= 44) {
+      visited[p] = 1;
+      queue[tail] = p;
+      tail += 1;
+    }
+  };
+
+  for (let x = 0; x < w; x += 1) {
+    trySeed(x, 0);
+    trySeed(x, h - 1);
+  }
+  for (let y = 0; y < h; y += 1) {
+    trySeed(0, y);
+    trySeed(w - 1, y);
+  }
+
+  while (head < tail) {
+    const p = queue[head];
+    head += 1;
+    const idx4 = p * 4;
+    const d = colorDist(idx4);
+    if (d <= 24) {
+      rgba[idx4 + 3] = 0;
+    } else {
+      const ramp = Math.min(1, Math.max(0, (d - 24) / 22));
+      rgba[idx4 + 3] = Math.round(rgba[idx4 + 3] * ramp);
+    }
+
+    if (d <= 38) {
+      const x = p % w;
+      const y = (p - x) / w;
+      if (x > 0 && !visited[p - 1] && colorDist((p - 1) * 4) <= 46) {
+        visited[p - 1] = 1;
+        queue[tail++] = p - 1;
+      }
+      if (x + 1 < w && !visited[p + 1] && colorDist((p + 1) * 4) <= 46) {
+        visited[p + 1] = 1;
+        queue[tail++] = p + 1;
+      }
+      if (y > 0 && !visited[p - w] && colorDist((p - w) * 4) <= 46) {
+        visited[p - w] = 1;
+        queue[tail++] = p - w;
+      }
+      if (y + 1 < h && !visited[p + w] && colorDist((p + w) * 4) <= 46) {
+        visited[p + w] = 1;
+        queue[tail++] = p + w;
+      }
+    }
+  }
+}
+
+/**
+ * 标准化框外人物素材：若已是透明 PNG 直接去毛刺裁紧边界；若为纯色棚拍背景则执行边缘连通抠图并评估全身完整性。
+ */
+export async function normalizeOutsideCutout(
+  srcUrl: string,
+  options?: { forceBackdropMatte?: boolean },
+): Promise<CutoutResult> {
+  const img = await loadHtmlImage(srcUrl);
+  const natW = Math.max(1, img.naturalWidth || img.width);
+  const natH = Math.max(1, img.naturalHeight || img.height);
+  const scale = Math.min(1, 1600 / Math.max(natW, natH));
+  const w = Math.max(1, Math.round(natW * scale));
+  const h = Math.max(1, Math.round(natH * scale));
+
+  const work = document.createElement("canvas");
+  work.width = w;
+  work.height = h;
+  const ctx = work.getContext("2d", { willReadFrequently: true });
+  if (!ctx) {
+    releaseCanvas(work);
+    throw new Error("浏览器画布不可用。");
+  }
+
+  try {
+    ctx.drawImage(img, 0, 0, w, h);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const { data } = imgData;
+
+    let transparentCount = 0;
+    const totalPixels = w * h;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 242) transparentCount += 1;
+    }
+    const alreadyTransparent = transparentCount > totalPixels * 0.025;
+    if (!alreadyTransparent || options?.forceBackdropMatte) {
+      floodMatteBorderBackdrop(data, w, h);
+    }
+
+    let minX = w;
+    let minY = h;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const i4 = (y * w + x) * 4;
+        if (data[i4 + 3] < 12) {
+          data[i4 + 3] = 0;
+        } else if (data[i4 + 3] >= 24) {
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+
+    if (maxX < minX || maxY < minY) {
+      throw new Error("未检测到有效人物主体，请换用主体清晰的照片或使用「AI 生成全身人物」。");
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+    const cw = maxX - minX + 1;
+    const ch = maxY - minY + 1;
+    const cropped = document.createElement("canvas");
+    cropped.width = cw;
+    cropped.height = ch;
+    const cctx = cropped.getContext("2d", { willReadFrequently: true });
+    if (!cctx) {
+      releaseCanvas(cropped);
+      throw new Error("无法创建裁切画布。");
+    }
+    try {
+      cctx.drawImage(work, minX, minY, cw, ch, 0, 0, cw, ch);
+      const croppedData = cctx.getImageData(0, 0, cw, ch).data;
+      const check = inspectFeetAndCompleteness(croppedData, cw, ch);
+      return {
+        dataUrl: cropped.toDataURL("image/png"),
+        width: cw,
+        height: ch,
+        aspectRatio: Number((ch / Math.max(1, cw)).toFixed(3)),
+        ...check,
+      };
+    } finally {
+      releaseCanvas(cropped);
+    }
+  } finally {
+    releaseCanvas(work);
+  }
+}
+
+/**
+ * 手动多边形轮廓取人（对应「在原片/第二张上取人」），带轻微边缘柔化。
+ */
+export async function cropPolygonLassoCutout(
+  srcUrl: string,
+  points: readonly NormalizedPoint[],
+): Promise<CutoutResult> {
+  if (points.length < 3) {
+    throw new Error("请至少点击 3 个轮廓点以闭合选区。");
+  }
+  const img = await loadHtmlImage(srcUrl);
+  const natW = Math.max(1, img.naturalWidth || img.width);
+  const natH = Math.max(1, img.naturalHeight || img.height);
+  const scale = Math.min(1, 1600 / Math.max(natW, natH));
+  const w = Math.max(1, Math.round(natW * scale));
+  const h = Math.max(1, Math.round(natH * scale));
+
+  const maskCanvas = document.createElement("canvas");
+  maskCanvas.width = w;
+  maskCanvas.height = h;
+  const mctx = maskCanvas.getContext("2d");
+  const outCanvas = document.createElement("canvas");
+  outCanvas.width = w;
+  outCanvas.height = h;
+  const octx = outCanvas.getContext("2d");
+  if (!mctx || !octx) {
+    releaseCanvas(maskCanvas);
+    releaseCanvas(outCanvas);
+    throw new Error("无法初始化轮廓抠图画布。");
+  }
+
+  try {
+    mctx.filter = "blur(1.2px)";
+    mctx.fillStyle = "#ffffff";
+    mctx.beginPath();
+    points.forEach((pt, idx) => {
+      const px = pt.u * w;
+      const py = pt.v * h;
+      if (idx === 0) mctx.moveTo(px, py);
+      else mctx.lineTo(px, py);
+    });
+    mctx.closePath();
+    mctx.fill();
+
+    octx.drawImage(img, 0, 0, w, h);
+    octx.globalCompositeOperation = "destination-in";
+    octx.drawImage(maskCanvas, 0, 0);
+    const rawPng = outCanvas.toDataURL("image/png");
+    return await normalizeOutsideCutout(rawPng);
+  } finally {
+    releaseCanvas(maskCanvas);
+    releaseCanvas(outCanvas);
+  }
+}

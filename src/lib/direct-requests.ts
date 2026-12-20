@@ -46,8 +46,15 @@ export function buildOpenAiImagesRequest(
     if (compileInput.mode === "region-crop-edit") {
       fd.set("background", "opaque");
       fd.set("output_format", "png");
+    } else if (compileInput.mode === "shiguang-cutout") {
+      fd.set("background", "transparent");
+      fd.set("output_format", "png");
     }
-    if (compileInput.size) fd.append("size", compileInput.size);
+    if (compileInput.size) {
+      fd.append("size", compileInput.size);
+    } else if (compileInput.mode === "shiguang-cutout" && isGptImageModel) {
+      fd.append("size", "1024x1536");
+    }
     if (isGptImageModel) {
       fd.set("output_format", "png");
       if (qualityFlags.quality) {
@@ -89,10 +96,13 @@ export function buildOpenAiImagesRequest(
   const body = JSON.stringify({
     model: modelId,
     prompt: compiled.finalPrompt,
-    size: compileInput.size,
+    size:
+      compileInput.size ??
+      (compileInput.mode === "shiguang-cutout" && isGptImageModel ? "1024x1536" : undefined),
     ...(isGptImageModel
       ? {
           output_format: "png",
+          ...(compileInput.mode === "shiguang-cutout" ? { background: "transparent" } : {}),
           ...(qualityFlags.quality ? { quality: requestedQuality } : {}),
         }
       : {}),

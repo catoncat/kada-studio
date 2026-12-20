@@ -18,6 +18,7 @@ import { CreativeLabWorkspace } from "@/components/workspaces/CreativeLabWorkspa
 import { LosslessColorWorkspace } from "@/components/workspaces/LosslessColorWorkspace";
 import { UpscaleAndCropWorkspace } from "@/components/workspaces/UpscaleAndCropWorkspace";
 import { LayoutStudioWorkspace } from "@/components/workspaces/LayoutStudioWorkspace";
+import { ShiguangStudioWorkspace } from "@/components/workspaces/shiguang/ShiguangStudioWorkspace";
 
 const WORKSPACE_SHORTCUT_MAP: Record<string, WorkspaceId> = {
   Digit1: "theme",
@@ -26,12 +27,14 @@ const WORKSPACE_SHORTCUT_MAP: Record<string, WorkspaceId> = {
   Digit4: "color",
   Digit5: "upscale-crop",
   Digit6: "layout-studio",
+  Digit7: "shiguang",
   "1": "theme",
   "2": "replicate",
   "3": "creative",
   "4": "color",
   "5": "upscale-crop",
   "6": "layout-studio",
+  "7": "shiguang",
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -81,6 +84,7 @@ function KadaStudioViewport({
     color: false,
     "upscale-crop": false,
     "layout-studio": false,
+    shiguang: false,
   });
 
   useEffect(() => {
@@ -173,7 +177,7 @@ function KadaStudioViewport({
         return;
       }
 
-      if (e.metaKey || e.ctrlKey || e.altKey) {
+      if (e.metaKey || e.ctrlKey || e.altKey || activeWorkspace === "shiguang") {
         return;
       }
 
@@ -223,6 +227,7 @@ function KadaStudioViewport({
     settingsOpen,
     setSettingsOpen,
     releaseNotesOpen,
+    activeWorkspace,
     stageSourceMode,
     canvasToolMode,
     setActiveWorkspace,
@@ -327,6 +332,18 @@ function KadaStudioViewport({
             }
           >
             <LayoutStudioWorkspace />
+          </div>
+        )}
+
+        {(visitedWorkspaces.shiguang || activeWorkspace === "shiguang") && (
+          <div
+            className={
+              activeWorkspace === "shiguang"
+                ? "flex flex-1 min-h-0 min-w-0"
+                : "hidden"
+            }
+          >
+            <ShiguangStudioWorkspace />
           </div>
         )}
       </main>

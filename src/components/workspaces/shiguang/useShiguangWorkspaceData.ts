@@ -1,0 +1,138 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  getShiguangCopyByNo,
+  getShiguangStyleById,
+  recommendWallStyleIdsForRgb,
+  type ShiguangOrderState,
+} from "@/data/shiguang-catalog";
+import type { ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
+import {
+  listShiguangProjects,
+  type SavedShiguangProjectSummary,
+} from "@/lib/shiguang-idb";
+import { loadHtmlImage, samplePhotoAverageRgb } from "@/lib/shiguang-matting";
+
+/**
+ * 异步加载 HTMLImageElement，切换或清空 URL 时同步返回 null，不在 useEffect 同步调用 setState。
+ */
+export function useLoadedHtmlImage(srcUrl: string): HTMLImageElement | null {
+  const [loaded, setLoaded] = useState<{ readonly src: string; readonly img: HTMLImageElement } | null>(null);
+
+  useEffect(() => {
+    if (!srcUrl) return;
+    let cancelled = false;
+    loadHtmlImage(srcUrl)
+      .then((img) => {
+        if (!cancelled) {
+          setLoaded({ src: srcUrl, img });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoaded(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [srcUrl]);
+
+  if (!srcUrl || !loaded || loaded.src !== srcUrl) return null;
+  return loaded.img;
+}
+
+export function useShiguangResolvedAssets(order: ShiguangOrderState): {
+  readonly assets: ResolvedShiguangAssets;
+  readonly copySrcUrl: string;
+  readonly sigSrcUrl: string;
+} {
+  const wallSrcUrl =
+    order.wall.kind === "custom" && order.wall.customWallUrl
+      ? order.wall.customWallUrl
+      : getShiguangStyleById(
+          order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
+        ).wallUrl;
+
+  const cutoutSrcUrl = order.figureSource === "none" ? "" : order.cutoutDataUrl;
+
+  const copySrcUrl =
+    order.copy.kind === "stock"
+      ? getShiguangCopyByNo(order.copy.copyNo).maskUrl
+      : order.copy.kind === "custom"
+        ? order.copy.maskDataUrl
+        : "";
+
+  const sigSrcUrl =
+    order.signature.kind === "font"
+      ? order.signature.renderedDataUrl
+      : order.signature.kind === "uploaded"
+        ? order.signature.imageDataUrl
+        : "";
+
+  const wallImg = useLoadedHtmlImage(wallSrcUrl);
+  const mainPhotoImg = useLoadedHtmlImage(order.mainPhotoUrl);
+  const cutoutImg = useLoadedHtmlImage(cutoutSrcUrl);
+  const copyMaskImg = useLoadedHtmlImage(copySrcUrl);
+  const signatureImg = useLoadedHtmlImage(sigSrcUrl);
+
+  const assets = useMemo<ResolvedShiguangAssets>(
+    () => ({ wallImg, mainPhotoImg, cutoutImg, copyMaskImg, signatureImg }),
+    [wallImg, mainPhotoImg, cutoutImg, copyMaskImg, signatureImg],
+  );
+
+  return { assets, copySrcUrl, sigSrcUrl };
+}
+
+export function useRecommendedWallIds(sampleTargetUrl: string): readonly string[] {
+  const [recState, setRecState] = useState<{
+    readonly src: string;
+    readonly ids: readonly string[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!sampleTargetUrl) return;
+    let cancelled = false;
+    samplePhotoAverageRgb(sampleTargetUrl)
+      .then((rgb) => {
+        if (!cancelled) {
+          setRecState({ src: sampleTargetUrl, ids: recommendWallStyleIdsForRgb(rgb) });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [sampleTargetUrl]);
+
+  if (!sampleTargetUrl || !recState || recState.src !== sampleTargetUrl) return [];
+  return recState.ids;
+}
+
+export function useSavedShiguangProjects(accountId: string) {
+  const [projects, setProjects] = useState<SavedShiguangProjectSummary[]>([]);
+
+  const refreshProjects = useCallback(async () => {
+    try {
+      const list = await listShiguangProjects(accountId);
+      setProjects(list);
+    } catch {
+      // Ignore IDB errors in restricted environments
+    }
+  }, [accountId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    listShiguangProjects(accountId)
+      .then((list) => {
+        if (!cancelled) setProjects(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId]);
+
+  return { projects, refreshProjects };
+}

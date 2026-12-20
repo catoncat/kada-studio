@@ -4,7 +4,8 @@ export type WorkspaceId =
   | "creative"
   | "color"
   | "upscale-crop"
-  | "layout-studio";
+  | "layout-studio"
+  | "shiguang";
 
 export type ThemeIntentMode =
   | "smart-blend"
@@ -64,6 +65,7 @@ export const WORKSPACE_FOLDER_NAME: Record<WorkspaceId, string> = {
   color: "无损调色",
   "upscale-crop": "超清切图",
   "layout-studio": "特色排版",
+  shiguang: "时光对望",
 };
 
 export type PoseTag = "standing" | "sitting" | "closeup" | "any";
@@ -127,6 +129,12 @@ export const WORKSPACE_ITEMS: WorkspaceDescriptor[] = [
     label: "特色排版",
     shortDesc: "1–5张娃照 × 2:1跨页版式 × 迁移参考，一键出多美姿与文案特色版",
     shortcut: "6",
+  },
+  {
+    id: "shiguang",
+    label: "时光对望",
+    shortDesc: "21款原色光影墙 × 跨时空对望双图印刷专案（20×25 摆台 + 60×30 相册跨页）",
+    shortcut: "7",
   },
 ];
 

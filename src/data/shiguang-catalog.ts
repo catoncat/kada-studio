@@ -1,0 +1,427 @@
+export type ShiguangWallGroup =
+  | "舞台光影"
+  | "青绿自然"
+  | "粉紫柔光"
+  | "蓝调清透"
+  | "暖棕金调"
+  | "灰调简约";
+
+export const SHIGUANG_WALL_GROUPS: readonly ShiguangWallGroup[] = [
+  "舞台光影",
+  "青绿自然",
+  "粉紫柔光",
+  "蓝调清透",
+  "暖棕金调",
+  "灰调简约",
+] as const;
+
+export type ShiguangWizardStepId =
+  | "photo"
+  | "wall-copy"
+  | "figure"
+  | "gaze-shadow"
+  | "signature-mount"
+  | "export";
+
+export interface ShiguangWizardStepMeta {
+  readonly id: ShiguangWizardStepId;
+  readonly index: number;
+  readonly shortLabel: string;
+  readonly panelTitle: string;
+  readonly footerGuide: string;
+}
+
+export const SHIGUANG_WIZARD_STEPS: readonly ShiguangWizardStepMeta[] = [
+  {
+    id: "photo",
+    index: 1,
+    shortLabel: "原片",
+    panelTitle: "框内原片与主角朝向",
+    footerGuide: "导入与样片光影相符的原片，确认人数与主角脸朝向",
+  },
+  {
+    id: "wall-copy",
+    index: 2,
+    shortLabel: "墙与文案",
+    panelTitle: "原色光影墙、文案与画框",
+    footerGuide: "核对原色墙面、左墙整版文案原稿与画框材质",
+  },
+  {
+    id: "figure",
+    index: 3,
+    shortLabel: "人物",
+    panelTitle: "框外全身对望人物",
+    footerGuide: "用 AI 补齐全身对望人物，或从客片抠取透明人物",
+  },
+  {
+    id: "gaze-shadow",
+    index: 4,
+    shortLabel: "视线与投影",
+    panelTitle: "对望视线定位与三层投影",
+    footerGuide: "标定框内主角双眼中点，调节脚底实影、斜影与环境融光",
+  },
+  {
+    id: "signature-mount",
+    index: 5,
+    shortLabel: "签名与排版",
+    panelTitle: "艺术签名与左墙透视贴合",
+    footerGuide: "选择书法手写或纸面提墨签名，核对左墙倾角与中缝安全距",
+  },
+  {
+    id: "export",
+    index: 6,
+    shortLabel: "质检导出",
+    panelTitle: "印刷质检与双图直出",
+    footerGuide: "逐项核验无误后，一键导出 20×25 摆台与 60×30 相册跨页双图",
+  },
+] as const;
+
+export interface ShiguangWallStyle {
+  readonly id: string;
+  readonly label: string;
+  readonly group: ShiguangWallGroup;
+  readonly title: string;
+  readonly recommendedCopyNo: string;
+  readonly angle: number;
+  readonly ink: string;
+  readonly foot: number;
+  readonly horizon: number;
+  readonly lightSide: "left" | "right";
+  readonly wallToneRgb: readonly [number, number, number];
+  readonly hint: string;
+  readonly desc: string;
+  readonly wallUrl: string;
+  readonly thumbUrl: string;
+  readonly sampleUrl: string;
+}
+
+function makeStyle(
+  item: Omit<ShiguangWallStyle, "wallUrl" | "thumbUrl" | "sampleUrl">,
+): ShiguangWallStyle {
+  return {
+    ...item,
+    wallUrl: `/shiguang/walls/${item.id}.webp`,
+    thumbUrl: `/shiguang/walls-thumb/${item.id}.webp`,
+    sampleUrl: `/shiguang/samples/${item.id}.webp`,
+  };
+}
+
+export const SHIGUANG_WALL_STYLES: readonly ShiguangWallStyle[] = [
+  makeStyle({ id: "01", label: "珊瑚皇冠", group: "舞台光影", title: "镜遇", recommendedCopyNo: "05", angle: -1.6, ink: "#391A19", foot: 0.936, horizon: 0.831, lightSide: "right", wallToneRgb: [225, 135, 113], hint: "适合红色礼服、皇冠和节庆人像。", desc: "微砂折角墙，左上点光连成冠形，斜光掠过右墙，地面映出薄薄光带" }),
+  makeStyle({ id: "02", label: "黑金追光", group: "舞台光影", title: "第三帧的我", recommendedCopyNo: "14", angle: -1.1, ink: "#FBE7C3", foot: 0.95, horizon: 0.894, lightSide: "right", wallToneRgb: [56, 44, 34], hint: "适合黑色礼服、金属配饰与舞台造型。", desc: "哑光折角墙，左上细线勾出冠形，右墙一束顶光，地面仅留窄反光" }),
+  makeStyle({ id: "03", label: "青柠蝶影", group: "青绿自然", title: "遇见另一个我", recommendedCopyNo: "06", angle: -1.4, ink: "#232613", foot: 0.948, horizon: 0.913, lightSide: "right", wallToneRgb: [218, 220, 184], hint: "适合浅色纱裙、花仙子和蝶翼主题写真。", desc: "细腻折角墙，左墙投出一对朦胧蝶翼，右墙平行斜光轻落至地面" }),
+  makeStyle({ id: "04", label: "橄榄晨光", group: "青绿自然", title: "时光对望", recommendedCopyNo: "01", angle: 0, ink: "#2C210D", foot: 0.921, horizon: 0.872, lightSide: "left", wallToneRgb: [163, 155, 91], hint: "适合向日葵、棉麻白裙和自然光写真。", desc: "细砂折角墙，左侧宽幅斜光与右侧柔和光晕呼应，墙脚有漫反射" }),
+  makeStyle({ id: "05", label: "杏色追光", group: "粉紫柔光", title: "仰望我的光", recommendedCopyNo: "12", angle: -1.5, ink: "#3B2118", foot: 0.958, horizon: 0.856, lightSide: "right", wallToneRgb: [199, 155, 134], hint: "适合暖白芭蕾裙与杏色、裸粉色舞蹈写真。", desc: "浅纹折角墙，左墙圆形追光渐隐，右上斜光穿过，地面散落柔光" }),
+  makeStyle({ id: "06", label: "石青远山", group: "蓝调清透", title: "仰望我的光", recommendedCopyNo: "12", angle: -0.7, ink: "#E7F2F4", foot: 0.936, horizon: 0.9, lightSide: "right", wallToneRgb: [48, 83, 110], hint: "适合蓝白长裙、水墨与新中式人像。", desc: "圆角弧墙，左下隐约可见远山轮廓，墙脚与地面交接处映出细碎水光" }),
+  makeStyle({ id: "07", label: "青瓷弧墙", group: "青绿自然", title: "与己赴约", recommendedCopyNo: "13", angle: -1.8, ink: "#243122", foot: 0.922, horizon: 0.834, lightSide: "right", wallToneRgb: [166, 168, 135], hint: "适合青绿色礼服、花艺与油画风写真。", desc: "细釉质感弧墙，左侧漫射柔光，右上斜光顺着弧度落在磨石地面" }),
+  makeStyle({ id: "08", label: "雾紫半拱", group: "粉紫柔光", title: "遇见另一个我", recommendedCopyNo: "06", angle: 0.45, ink: "#30152B", foot: 0.934, horizon: 0.898, lightSide: "right", wallToneRgb: [185, 142, 150], hint: "适合紫粉色纱裙、梦幻礼服与花朵造型。", desc: "左侧半拱墙沿弧线收边，两侧斜光相接，地面带有细长的拱边倒影" }),
+  makeStyle({ id: "09", label: "香槟暖光", group: "暖棕金调", title: "悦己", recommendedCopyNo: "15", angle: -1.2, ink: "#341E12", foot: 0.943, horizon: 0.878, lightSide: "right", wallToneRgb: [191, 149, 112], hint: "适合白纱、香槟礼服和暖调人像。", desc: "柔砂弧墙，转弯处勾出一道弧形亮边，右上斜光与左侧地面柔光呼应" }),
+  makeStyle({ id: "10", label: "玫瑰茶棕", group: "暖棕金调", title: "阅己", recommendedCopyNo: "03", angle: -1.9, ink: "#311B16", foot: 0.926, horizon: 0.852, lightSide: "left", wallToneRgb: [141, 104, 82], hint: "适合藕粉绸缎、复古长裙与花束写真。", desc: "细腻哑光弧墙，左侧一道竖向柔光衬出弧度，右墙留静，地面微微反光" }),
+  makeStyle({ id: "11", label: "岩灰侧光", group: "灰调简约", title: "镜遇", recommendedCopyNo: "10", angle: -1.1, ink: "#2D1F19", foot: 0.935, horizon: 0.854, lightSide: "left", wallToneRgb: [147, 130, 111], hint: "适合黑白西装与干练的职业肖像。", desc: "矿物质感弧墙，左侧大面积漫射光，右上方窄斜光，地面倒影柔和" }),
+  makeStyle({ id: "12", label: "蝶翼投光", group: "舞台光影", title: "阅己", recommendedCopyNo: "03", angle: -0.7, ink: "#FFEBCB", foot: 0.922, horizon: 0.865, lightSide: "right", wallToneRgb: [109, 84, 66], hint: "适合有蝴蝶、纱裙或金色细节的肖像。", desc: "细纹折角墙，左侧细线勾勒蝶翼轮廓，右侧双束顶光与斜影交叠" }),
+  makeStyle({ id: "13", label: "青瓷油画", group: "青绿自然", title: "与己赴约", recommendedCopyNo: "13", angle: -1.7, ink: "#142521", foot: 0.926, horizon: 0.863, lightSide: "left", wallToneRgb: [140, 141, 130], hint: "适合薄荷绿纱裙、花艺与复古肖像。", desc: "带油画笔触的弧墙，左侧晨光斜入，转角阴影柔和，地面呈朦胧倒影" }),
+  makeStyle({ id: "14", label: "蜜桃细砂", group: "粉紫柔光", title: "恰好十岁", recommendedCopyNo: "08", angle: -1, ink: "#361C15", foot: 0.933, horizon: 0.869, lightSide: "right", wallToneRgb: [189, 141, 118], hint: "适合生日纪念与暖粉色礼服。", desc: "细砂弧墙，左墙柔光渐隐，右上纱影透光，地面有一片开阔的光晕" }),
+  makeStyle({ id: "15", label: "蔷薇柔光", group: "粉紫柔光", title: "仰望我的光", recommendedCopyNo: "12", angle: -1, ink: "#341323", foot: 0.928, horizon: 0.863, lightSide: "left", wallToneRgb: [190, 125, 124], hint: "适合芭蕾、舞台与浅粉色礼服。", desc: "油画肌理弧墙，左侧柔光铺开，右墙连片斜影起伏，漫反射沿墙脚延伸" }),
+  makeStyle({ id: "16", label: "暖棕弧墙", group: "暖棕金调", title: "家的样子", recommendedCopyNo: "09", angle: -1, ink: "#FCE7C5", foot: 0.929, horizon: 0.859, lightSide: "right", wallToneRgb: [78, 54, 37], hint: "适合全家福与黑金礼服，衬出温暖的团聚感。", desc: "哑光抹灰弧墙，右侧宽幅窗光斜入，左下留淡影，地面有柔和的反光" }),
+  makeStyle({ id: "17", label: "暖灰窗影", group: "灰调简约", title: "回声", recommendedCopyNo: "07", angle: -1.15, ink: "#30211D", foot: 0.923, horizon: 0.882, lightSide: "right", wallToneRgb: [168, 150, 141], hint: "适合红黑穿搭和简洁的少年肖像。", desc: "细砂弧墙，右上窗影疏落，左面均匀受光，地面保留少量柔和光斑" }),
+  makeStyle({ id: "18", label: "冰蓝折光", group: "蓝调清透", title: "自叙", recommendedCopyNo: "11", angle: -1.05, ink: "#11283D", foot: 0.925, horizon: 0.869, lightSide: "right", wallToneRgb: [150, 172, 215], hint: "适合白西装、蓝色系与清透感写真。", desc: "细纹弧墙，右上折射光如棱镜般散开，左墙柔光过渡，地面映出水纹" }),
+  makeStyle({ id: "19", label: "杏金拱廊", group: "暖棕金调", title: "观己", recommendedCopyNo: "02", angle: -1.5, ink: "#381D0F", foot: 0.918, horizon: 0.852, lightSide: "right", wallToneRgb: [202, 147, 93], hint: "适合银杏、白裙与秋日暖色人像。", desc: "左侧内凹拱廊，弧顶和侧壁形成深浅层次，斜光扫过右墙，地面微亮" }),
+  makeStyle({ id: "20", label: "琥珀斜阳", group: "舞台光影", title: "仰望我的光", recommendedCopyNo: "04", angle: 0, ink: "#FFF1D7", foot: 0.925, horizon: 0.87, lightSide: "right", wallToneRgb: [129, 90, 52], hint: "适合飞行员、运动与成长主题。", desc: "两片错层哑光墙以窄立柱相接，斜阳掠过右墙，在地面留下细长光带" }),
+  makeStyle({ id: "21", label: "暖砂映光", group: "暖棕金调", title: "阅己", recommendedCopyNo: "03", angle: -0.8, ink: "#3C2419", foot: 0.922, horizon: 0.855, lightSide: "left", wallToneRgb: [179, 154, 133], hint: "适合白裙、浅色人像与花艺写真。", desc: "矿物灰泥墙，左侧弧光顺墙面展开，右侧两束纱帘般的斜光延伸至地面" }),
+] as const;
+
+export interface ShiguangCopyTemplate {
+  readonly no: string;
+  readonly label: string;
+  readonly filename: string;
+  readonly cropLeft: number;
+  readonly cropTop: number;
+  readonly cropW: number;
+  readonly cropH: number;
+  readonly maskUrl: string;
+  readonly audienceNote: string;
+}
+
+function makeCopy(
+  no: string,
+  label: string,
+  filename: string,
+  cropLeft: number,
+  cropTop: number,
+  cropW: number,
+  cropH: number,
+  audienceNote: string,
+): ShiguangCopyTemplate {
+  return {
+    no,
+    label,
+    filename,
+    cropLeft,
+    cropTop,
+    cropW,
+    cropH,
+    maskUrl: `/shiguang/copies/${no}.webp`,
+    audienceNote,
+  };
+}
+
+export const SHIGUANG_COPY_TEMPLATES: readonly ShiguangCopyTemplate[] = [
+  makeCopy("01", "时光对望", "时光对望.jpg", 942, 492, 513, 1068, "经典通用"),
+  makeCopy("02", "观己", "观己.jpg", 963, 529, 512, 980, "肖像通用"),
+  makeCopy("03", "阅己", "阅己.jpg", 972, 510, 568, 1000, "人像通用"),
+  makeCopy("04", "仰望我的光（孩子版）", "仰望我的光-孩子.jpg", 827, 637, 788, 798, "儿童成长"),
+  makeCopy("05", "镜遇（孩子版）", "镜遇-孩子.jpg", 932, 552, 570, 1003, "儿童写真"),
+  makeCopy("06", "遇见另一个我", "遇见另一个我.jpg", 816, 573, 620, 944, "奇幻/少女"),
+  makeCopy("07", "回声", "回声.jpg", 973, 537, 658, 976, "少年/纪实"),
+  makeCopy("08", "恰好十岁", "恰好十岁.jpg", 885, 531, 643, 872, "十岁成长礼"),
+  makeCopy("09", "家的样子", "家的样子.jpg", 872, 529, 618, 863, "全家福/亲子"),
+  makeCopy("10", "镜遇（女性版）", "镜遇-女性.jpg", 932, 552, 569, 1003, "女性肖像"),
+  makeCopy("11", "自叙", "自叙.jpg", 973, 523, 615, 959, "清透个人志"),
+  makeCopy("12", "仰望我的光（女性版）", "仰望我的光-女性.jpg", 861, 637, 720, 798, "女性/舞蹈"),
+  makeCopy("13", "与己赴约", "与己赴约.jpg", 1061, 492, 513, 1040, "花艺/复古"),
+  makeCopy("14", "第三帧的我", "第三帧的我.jpg", 920, 679, 580, 828, "舞台/个性"),
+  makeCopy("15", "悦己（09号配套）", "悦己.webp", 972, 508, 588, 972, "09香槟暖光配套"),
+] as const;
+
+export interface ShiguangFramePreset {
+  readonly id: string;
+  readonly name: string;
+  readonly desc: string;
+  readonly frontHex: string;
+  readonly sideHex: string;
+  readonly matHex: string;
+  readonly rimScale: number;
+}
+
+export const SHIGUANG_FRAME_PRESETS: readonly ShiguangFramePreset[] = [
+  { id: "matte_black", name: "极简哑黑金属（标准）", desc: "标准细哑黑金属框，端正利落", frontHex: "#181716", sideHex: "#272524", matHex: "#302A26", rimScale: 1 },
+  { id: "champagne_brush", name: "柔香槟金拉丝", desc: "适合礼服、暖光与轻奢肖像", frontHex: "#C9B496", sideHex: "#9F8A6D", matHex: "#F2ECE3", rimScale: 1.15 },
+  { id: "ivory_matte", name: "柔雾象牙白", desc: "适合浅色纱裙、花艺与清新写真", frontHex: "#EAE4DA", sideHex: "#C5BDB1", matHex: "#FAF7F2", rimScale: 1.2 },
+  { id: "warm_oak", name: "浅暖白橡木", desc: "适合棉麻自然光、亲子与全家福", frontHex: "#C5A884", sideHex: "#9B7E5C", matHex: "#F3EDE4", rimScale: 1.35 },
+  { id: "art_plaster", name: "艺术石膏浅灰", desc: "适合极简灰调与美术馆肖像", frontHex: "#C9C5BE", sideHex: "#9E9A93", matHex: "#F2F0EC", rimScale: 1.25 },
+  { id: "walnut_grain", name: "胡桃木深纹", desc: "适合复古油画与暖棕色调", frontHex: "#583D2E", sideHex: "#3D291E", matHex: "#EBE2D7", rimScale: 1.4 },
+] as const;
+
+export type ShiguangSignatureFontId =
+  | "zhimangxing"
+  | "liujianmaocao"
+  | "longcang"
+  | "mashanzheng";
+
+export interface ShiguangSignatureFontMeta {
+  readonly id: ShiguangSignatureFontId;
+  readonly name: string;
+  readonly family: string;
+  readonly url: string;
+  readonly desc: string;
+}
+
+export const SHIGUANG_SIGNATURE_FONTS: readonly ShiguangSignatureFontMeta[] = [
+  { id: "zhimangxing", name: "志莽行书", family: "ShiguangZhiMangXing", url: "/shiguang/fonts/zhimangxing.woff2", desc: "行书牵丝 · 自然流畅（推荐）" },
+  { id: "liujianmaocao", name: "刘建毛草", family: "ShiguangLiuJianMaoCao", url: "/shiguang/fonts/liujianmaocao.woff2", desc: "洒脱草书 · 艺术张力强" },
+  { id: "longcang", name: "龙藏手写", family: "ShiguangLongCang", url: "/shiguang/fonts/longcang.woff2", desc: "随性清隽 · 少年与文艺风" },
+  { id: "mashanzheng", name: "马善政楷书", family: "ShiguangMaShanZheng", url: "/shiguang/fonts/mashanzheng.woff2", desc: "端稳毛笔 · 家庭与庄重风" },
+] as const;
+
+export type ShiguangSignaturePresetId = "A01" | "A02" | "A03" | "A04";
+
+export interface ShiguangSignaturePreset {
+  readonly id: ShiguangSignaturePresetId;
+  readonly label: string;
+  readonly slantDeg: number;
+  readonly letterSpacingEm: number;
+  readonly scaleBoost: number;
+}
+
+export const SHIGUANG_SIGNATURE_PRESETS: readonly ShiguangSignaturePreset[] = [
+  { id: "A01", label: "A01 清雅平签", slantDeg: -1.5, letterSpacingEm: 0.04, scaleBoost: 0.94 },
+  { id: "A02", label: "A02 微扬行签", slantDeg: -5.5, letterSpacingEm: 0.01, scaleBoost: 1.0 },
+  { id: "A03", label: "A03 舒展横签", slantDeg: -3.0, letterSpacingEm: 0.10, scaleBoost: 1.08 },
+  { id: "A04", label: "A04 凝练连签", slantDeg: -4.0, letterSpacingEm: -0.04, scaleBoost: 0.96 },
+] as const;
+
+export const SHIGUANG_INK_OPTIONS = [
+  { value: "preset", label: "样片官配墨色（推荐）" },
+  { value: "auto", label: "按墙面明暗自动反差" },
+  { value: "#342118", label: "深棕浓墨" },
+  { value: "#FFF1D7", label: "暖象牙金" },
+  { value: "#132535", label: "松烟墨蓝" },
+  { value: "#F1D499", label: "柔香槟金" },
+] as const;
+
+export const SHIGUANG_POSE_OPTIONS = [
+  "侧身站立，凝望画中本人的眼睛",
+  "微微俯身，注视画中本人的眼睛",
+  "含笑停步，看着画中本人的眼睛",
+  "手指轻触框缘，目光仍停在画中本人的眼睛",
+  "双手自然轻握身前，柔和凝望画中本人的眼睛",
+] as const;
+
+export type ShiguangPeopleKind = "single" | "group";
+export type ShiguangFaceDirection = "" | "left" | "right" | "front";
+
+export function isShiguangPeopleKind(v: string): v is ShiguangPeopleKind {
+  return v === "single" || v === "group";
+}
+
+export function isShiguangFaceDirection(v: string): v is ShiguangFaceDirection {
+  return v === "" || v === "left" || v === "right" || v === "front";
+}
+
+export function isShiguangOutsideSource(v: string): v is ShiguangOutsideFigureSource {
+  return v === "ai" || v === "second" || v === "first" || v === "none";
+}
+
+export function isShiguangSignatureFontId(v: string): v is ShiguangSignatureFontId {
+  return SHIGUANG_SIGNATURE_FONTS.some((f) => f.id === v);
+}
+
+export function isShiguangSignaturePresetId(v: string): v is ShiguangSignaturePresetId {
+  return SHIGUANG_SIGNATURE_PRESETS.some((p) => p.id === v);
+}
+
+export interface NormalizedPoint {
+  readonly u: number;
+  readonly v: number;
+}
+
+export type ShiguangWallConfig =
+  | { readonly kind: "builtin"; readonly styleId: string }
+  | { readonly kind: "custom"; readonly baseStyleId: string; readonly customWallUrl: string; readonly customWallName: string; readonly customMood: string };
+
+export type ShiguangCopyConfig =
+  | { readonly kind: "stock"; readonly copyNo: string }
+  | { readonly kind: "custom"; readonly maskDataUrl: string; readonly sourceName: string; readonly width: number; readonly height: number }
+  | { readonly kind: "none" };
+
+export type ShiguangOutsideFigureSource = "ai" | "second" | "first" | "none";
+
+export interface ShiguangOutsidePlacement {
+  readonly heightPct: number;
+  readonly gapPct: number;
+  readonly footOffsetPct: number;
+  readonly mirror: boolean;
+}
+
+export interface ShiguangShadowSettings {
+  readonly contactStrength: number;
+  readonly castStrength: number;
+  readonly wallStrength: number;
+  readonly ambientTintStrength: number;
+}
+
+export type ShiguangSignatureConfig =
+  | { readonly kind: "none" }
+  | { readonly kind: "font"; readonly text: string; readonly fontId: ShiguangSignatureFontId; readonly presetId: ShiguangSignaturePresetId; readonly renderedDataUrl: string; readonly followCopyInk: boolean }
+  | { readonly kind: "uploaded"; readonly imageDataUrl: string; readonly sourceName: string; readonly followCopyInk: boolean };
+
+export interface ShiguangLeftMountSettings {
+  readonly inkChoice: string;
+  readonly angleDeg: number;
+  readonly shiftPct: number;
+  readonly scalePct: number;
+}
+
+export interface ShiguangOrderState {
+  readonly projectId: string;
+  readonly title: string;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+  readonly mainPhotoUrl: string;
+  readonly mainPhotoName: string;
+  readonly mainPhotoRawId?: string;
+  readonly peopleKind: ShiguangPeopleKind;
+  readonly faceDirection: ShiguangFaceDirection;
+  readonly groupProtagonistNote: string;
+  readonly wall: ShiguangWallConfig;
+  readonly framePresetId: string;
+  readonly copy: ShiguangCopyConfig;
+  readonly figureSource: ShiguangOutsideFigureSource;
+  readonly secondRefUrl: string;
+  readonly secondRefName: string;
+  readonly poseInstruction: string;
+  readonly extraFigureNotes: string;
+  readonly cutoutDataUrl: string;
+  readonly cutoutSourceLabel: string;
+  readonly placement: ShiguangOutsidePlacement;
+  readonly eyesIn: NormalizedPoint | null;
+  readonly eyesOut: NormalizedPoint | null;
+  readonly shadows: ShiguangShadowSettings;
+  readonly signature: ShiguangSignatureConfig;
+  readonly mount: ShiguangLeftMountSettings;
+}
+
+export function getShiguangStyleById(styleId: string): ShiguangWallStyle {
+  return SHIGUANG_WALL_STYLES.find((s) => s.id === styleId) ?? SHIGUANG_WALL_STYLES[0];
+}
+
+export function getShiguangCopyByNo(copyNo: string): ShiguangCopyTemplate {
+  return SHIGUANG_COPY_TEMPLATES.find((c) => c.no === copyNo) ?? SHIGUANG_COPY_TEMPLATES[0];
+}
+
+export function getShiguangFrameById(frameId: string): ShiguangFramePreset {
+  return SHIGUANG_FRAME_PRESETS.find((f) => f.id === frameId) ?? SHIGUANG_FRAME_PRESETS[0];
+}
+
+export function createInitialShiguangOrder(styleId = "01", projectId = `sg_${Date.now().toString(36)}`): ShiguangOrderState {
+  const style = getShiguangStyleById(styleId);
+  const now = Date.now();
+  return {
+    projectId,
+    title: `${style.id} ${style.label}`,
+    createdAt: now,
+    updatedAt: now,
+    mainPhotoUrl: "",
+    mainPhotoName: "",
+    peopleKind: styleId === "16" ? "group" : "single",
+    faceDirection: "",
+    groupProtagonistNote: "",
+    wall: { kind: "builtin", styleId: style.id },
+    framePresetId: "matte_black",
+    copy: { kind: "stock", copyNo: style.recommendedCopyNo },
+    figureSource: "ai",
+    secondRefUrl: "",
+    secondRefName: "",
+    poseInstruction: SHIGUANG_POSE_OPTIONS[0],
+    extraFigureNotes: "",
+    cutoutDataUrl: "",
+    cutoutSourceLabel: "",
+    placement: { heightPct: 52, gapPct: 1.5, footOffsetPct: 0, mirror: false },
+    eyesIn: null,
+    eyesOut: null,
+    shadows: { contactStrength: 82, castStrength: 68, wallStrength: 55, ambientTintStrength: 7 },
+    signature: {
+      kind: "font",
+      text: "",
+      fontId: "zhimangxing",
+      presetId: "A03",
+      renderedDataUrl: "",
+      followCopyInk: true,
+    },
+    mount: {
+      inkChoice: "preset",
+      angleDeg: style.angle,
+      shiftPct: 0,
+      scalePct: 100,
+    },
+  };
+}
+
+/**
+ * 依据客片平均色温和明度推荐最契合的 3 款原色光影墙（只做选款辅助，绝不重染样片墙面）。
+ */
+export function recommendWallStyleIdsForRgb(rgb: readonly [number, number, number]): string[] {
+  const [r, g, b] = rgb;
+  return [...SHIGUANG_WALL_STYLES]
+    .map((style) => {
+      const [wr, wg, wb] = style.wallToneRgb;
+      const dr = r - wr;
+      const dg = g - wg;
+      const db = b - wb;
+      const dist = Math.sqrt(dr * dr * 0.35 + dg * dg * 0.45 + db * db * 0.2);
+      return { id: style.id, dist };
+    })
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, 3)
+    .map((x) => x.id);
+}

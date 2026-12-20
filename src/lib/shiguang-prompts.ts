@@ -1,0 +1,193 @@
+import {
+  getShiguangCopyByNo,
+  getShiguangStyleById,
+  type ShiguangOrderState,
+} from "@/data/shiguang-catalog";
+
+export type ShiguangPromptKind =
+  | "outside-fullbody"
+  | "gaze-fix"
+  | "main-dual"
+  | "vertical-only"
+  | "crosspage-only"
+  | "custom-wall"
+  | "qc-checklist";
+
+export function isShiguangPromptKind(v: string): v is ShiguangPromptKind {
+  return SHIGUANG_PROMPT_KIND_OPTIONS.some((o) => o.value === v);
+}
+
+export const SHIGUANG_PROMPT_KIND_OPTIONS: ReadonlyArray<{
+  readonly value: ShiguangPromptKind;
+  readonly label: string;
+}> = [
+  { value: "outside-fullbody", label: "框外完整人物提示词（补全身·配鞋·修眼神）" },
+  { value: "gaze-fix", label: "只修框外视线纠偏提示词" },
+  { value: "main-dual", label: "整单双图制作提示词（原片保护）" },
+  { value: "vertical-only", label: "无字竖版摆台提示词（20×25cm）" },
+  { value: "crosspage-only", label: "相册跨页提示词（60×30cm）" },
+  { value: "custom-wall", label: "生成 2:1 自定义空墙提示词" },
+  { value: "qc-checklist", label: "每单交付前质检提示词" },
+] as const;
+
+export interface GazeVectorSummary {
+  readonly verticalTargetPct: { readonly left: string; readonly top: string };
+  readonly crossTargetPct: { readonly left: string; readonly top: string };
+  readonly pitchLabel: "向左上方看" | "向左近乎平视" | "向左下方看";
+  readonly angleDeg: number;
+  readonly summaryLine: string;
+}
+
+export function describeProtagonist(order: ShiguangOrderState): string {
+  if (order.peopleKind === "group") {
+    const note = order.groupProtagonistNote.trim();
+    return note ? `合影中指定主角（${note}）` : "合影中指定的主角本人（请先注明位置与穿着）";
+  }
+  return "单人照中的本人";
+}
+
+/**
+ * 构建工作台内嵌直连 KADA 生图网关的「框外完整全身对望人物」提示词（对应 mode="shiguang-cutout"）。
+ */
+export function buildInAppOutsideFigurePrompt(
+  order: ShiguangOrderState,
+  gaze: GazeVectorSummary | null,
+  hasSecondPhoto: boolean,
+): string {
+  const who = describeProtagonist(order);
+  const pitch = gaze ? gaze.pitchLabel : "向左上方看";
+  const pose = order.poseInstruction || "侧身站立，凝望画中本人的眼睛";
+  const imageRole = hasSecondPhoto
+    ? `第1张图为框外人物身份与服装基准照，第2张图为左侧画框内主照片（用于锁定同一人物身份：${who}）。`
+    : `第1张图为人物身份与服装唯一基准照（目标对象：${who}）。`;
+
+  const parts = [
+    "【时光对望 · 框外完整全身透明人物制作】",
+    imageRole,
+    "只制作框外单人独立透明背景素材（RGBA 透明底），严禁输出画框、背景墙面、地面、投影、文字、签名或其他多余人物。",
+    "一、身份与服饰高保真：严格保留指定本人的脸型骨相、眼距、眉眼、鼻唇、下颌线、真实年龄（儿童保持真实头身比例，严禁成人化或拉长双腿）、发型妆造，以及原有服装的款式、颜色、面料质感与褶皱；严禁换脸。",
+    "二、完整全身站立与配鞋：人物必须是完整全身站立姿态，头顶至双脚鞋底完整包含在画面内，上下左右预留干净透明边距；若输入照片为半身、七分身、坐姿或下摆截断，请按人体自然比例向下延伸补全双腿（或裙摆裤装）并配齐与该套服装风格一致的左右双鞋，双脚自然平稳站在水平地面上，严禁半身漂浮或截断脚踝鞋底。",
+    `三、体态与对望视线（核心要求）：采用「${pose}」的自然站姿，身体微侧向画面左侧，肩胯放松；人物头部自然转向左侧，微调下巴俯仰，双目虹膜与瞳孔精准协同「${pitch}」，专注、柔和、安静地凝视左侧画框中自己的眼睛，保留自然眼白；严禁直视正前方镜头，严禁头转而眼珠仍看镜头，严禁生硬斜瞟。`,
+    "四、干净边缘：保留自然发丝、手指、衣摆与鞋底清晰边缘，无白边、黑线、灰白棋盘格或贴纸描边。",
+  ];
+
+  const extra = order.extraFigureNotes.trim();
+  if (extra) {
+    parts.push(`五、本单补充微调要求：${extra}`);
+  }
+  return parts.join("\n");
+}
+
+/**
+ * 构建工作台内嵌「只修框外人物对望视线」提示词（输入当前框外人物抠图，只修转头与眼神方向）。
+ */
+export function buildInAppGazeFixPrompt(
+  order: ShiguangOrderState,
+  gaze: GazeVectorSummary | null,
+): string {
+  const pitch = gaze ? gaze.pitchLabel : "向左上方看";
+  const coordHint = gaze ? `（${gaze.summaryLine}）` : "";
+  return [
+    "【时光对望 · 框外人物视线定向纠偏】",
+    "第1张图为当前已生成的框外全身站立人物素材。请在严格保持人物脸型五官、真实年龄、发型配饰、全身站姿、服装款式颜色与双鞋完全不变的前提下，仅修正头部朝向与双目注视方向：",
+    `1. 让人物脸部自然微转向画面左侧，协调下巴高低，使可见眼睛的虹膜与瞳孔精准「${pitch}」${coordHint}，专注柔和地凝视左侧画框内主角的双眼中点，保留自然眼白。`,
+    "2. 彻底纠正看镜头、看手指、看地面或只平移黑眼珠造成的生硬斜视。",
+    "3. 保持完整全身从头顶到双脚鞋底清晰无截断，输出干净透明背景独立人物 PNG（严禁添加背景、画框、文字或辅助标线）。",
+  ].join("\n");
+}
+
+/**
+ * 构建「本单提示词」弹窗中的 7 类完整提示词文案（兼容复制给外部工具或质检复核）。
+ */
+export function buildOrderPromptDocument(
+  kind: ShiguangPromptKind,
+  order: ShiguangOrderState,
+  gaze: GazeVectorSummary | null,
+): string {
+  const style = getShiguangStyleById(
+    order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
+  );
+  const who = describeProtagonist(order);
+  const dirText =
+    order.faceDirection === "left"
+      ? "原片主角脸朝左，入框时整张原片单独水平镜像一次使其朝右（左墙文案与签名绝不翻转）"
+      : order.faceDirection === "right"
+        ? "原片主角脸朝右，保持原向完整入框"
+        : order.faceDirection === "front"
+          ? "原片主角正面朝向，保持原向完整入框"
+          : "请先确认原片主角面部朝向（朝左整图镜像一次，朝右或正面不翻）";
+
+  const copyLabel =
+    order.copy.kind === "stock"
+      ? `${order.copy.copyNo} 号《${getShiguangCopyByNo(order.copy.copyNo).label}》整版原稿`
+      : order.copy.kind === "custom"
+        ? `本单自备排版定稿（${order.copy.sourceName}）`
+        : "不排文案（左页留白）";
+
+  const sigLabel =
+    order.signature.kind === "none"
+      ? "不署名"
+      : order.signature.kind === "font"
+        ? order.signature.text.trim()
+          ? `手写署名「${order.signature.text.trim()}」`
+          : "手写签名（待填姓名）"
+        : `本单透明原签（${order.signature.sourceName}）`;
+
+  if (kind === "outside-fullbody") {
+    return buildInAppOutsideFigurePrompt(order, gaze, Boolean(order.secondRefUrl));
+  }
+  if (kind === "gaze-fix") {
+    return buildInAppGazeFixPrompt(order, gaze);
+  }
+  if (kind === "custom-wall") {
+    const mood =
+      order.wall.kind === "custom" && order.wall.customMood.trim()
+        ? order.wall.customMood.trim()
+        : `${style.label}（${style.desc}）`;
+    return [
+      "《时光对望》2:1 横版艺术展厅空墙生成指令",
+      `结构与光向：${mood}。`,
+      "画面要求：只交一张横向 2:1 高清无字空场景（优先 4320×2160 或 7200×3600 像素），墙脚线位于距顶约 88%–89% 处，底部留出连续真实的展厅地面与柔和漫反射。",
+      "左半页保留开阔平整墙面供后续贴合主题文案，右半页预留挂画与人物站立空间。严禁出现人物、画框、文字、签名、家具、灯具或水印。",
+    ].join("\n\n");
+  }
+  if (kind === "qc-checklist") {
+    return [
+      "《时光对望》交付前六项硬核质检清单",
+      `本单摘要：${style.id} ${style.label} ｜ ${who} ｜ ${copyLabel} ｜ ${sigLabel}`,
+      "1. 画外人在看谁：缩小看整图能一眼认出框外真人在看画框内指定主角的双眼中点；放大核查转头、下巴俯仰与双目瞳孔协同，无看镜头、斜眼或辅助线残留。",
+      "2. 框内原片保真与朝向：第一张原片等比完整入框，无裁切、无重绘换脸；朝左已单层镜像，合影全员位置表情完整保留。",
+      "3. 框外人物与落地光影：全身站立比例真实（高度约占画布 50%–54%），双脚与配鞋完整着地，具备鞋底接触暗影、顺光斜影与墙面侧影，无抠图白边。",
+      "4. 画框几何：2400×3000 竖版外框左上角 (84, 420)、宽高 1440×2160（严格 2:3）；7200×3600 跨页外框位于右页 (4061, 504)、宽高 1728×2592。",
+      "5. 左墙文案与签名：竖版绝对无字无签名；横版文案整版等比贴合左墙，顺应透视倾角（" + order.mount.angleDeg.toFixed(1) + "°），相册中缝左右各留至少 108px 安全距。",
+      "6. 印刷文件参数：两张独立 sRGB JPG，每厘米 120 像素（304.8 PPI），尺寸精确为 2400×3000 与 7200×3600。",
+    ].join("\n\n");
+  }
+
+  const targetLine = gaze ? `视线定位参数：${gaze.summaryLine}` : "视线要求：框外真人转头并协调瞳孔，专注凝视画框内指定本人双眼中点。";
+  const commonCore = [
+    `本单配置：主角【${who}】｜朝向【${dirText}】｜墙面【${style.id} ${style.label}（保持样片原色与光影：${style.desc}）】。`,
+    targetLine,
+    "框内保护：第一张原片作为独立图层等比完整嵌入 2:3 画框内，空隙留内衬，严禁裁切或重绘画中人脸与合影成员。",
+  ];
+
+  if (kind === "vertical-only") {
+    return [
+      "《时光对望》无字竖版摆台提示词（20×25cm / 2400×3000px）",
+      ...commonCore,
+      "竖版规范：画布 4:5（2400×3000 像素，sRGB，120 像素/厘米），外框距左 3.5%、距顶 14%、宽 60%、高 72%，严禁添加任何文案、签名或水印。",
+    ].join("\n\n");
+  }
+  if (kind === "crosspage-only") {
+    return [
+      "《时光对望》横版相册跨页提示词（60×30cm / 7200×3600px）",
+      ...commonCore,
+      `左页排版：文案采用【${copyLabel}】，签名采用【${sigLabel}】，整体顺应左墙 ${order.mount.angleDeg.toFixed(1)}° 透视倾角，避开墙角折线，距相册中缝（X=3600）左右至少留空 108 像素。`,
+    ].join("\n\n");
+  }
+  return [
+    "《时光对望》双图标准制作提示词（竖版 2400×3000 + 跨页 7200×3600）",
+    ...commonCore,
+    `相册左页：文案【${copyLabel}】整版置入不拆字重排，签名【${sigLabel}】，随墙倾角 ${order.mount.angleDeg.toFixed(1)}°，中缝两侧各留 ≥108px；竖版保持无字无签名。`,
+  ].join("\n\n");
+}

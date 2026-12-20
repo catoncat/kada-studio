@@ -1,0 +1,82 @@
+"use client";
+
+import React from "react";
+import type {
+  NormalizedPoint,
+  ShiguangOrderState,
+  ShiguangSignatureFontId,
+  ShiguangSignaturePresetId,
+} from "@/data/shiguang-catalog";
+import type { ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
+import type { GazeVectorSummary, ShiguangPromptKind } from "@/lib/shiguang-prompts";
+import { ShiguangPickerModals } from "./ShiguangPickerModals";
+import { ShiguangCanvasModals } from "./ShiguangCanvasModals";
+
+export type ActiveShiguangModal =
+  | { readonly kind: "none" }
+  | { readonly kind: "walls" }
+  | { readonly kind: "copies" }
+  | { readonly kind: "sig-presets" }
+  | { readonly kind: "prompts"; readonly initialKind?: ShiguangPromptKind }
+  | { readonly kind: "eye" }
+  | { readonly kind: "lasso"; readonly sourceUrl: string; readonly sourceTitle: string }
+  | { readonly kind: "zoom"; readonly title: string; readonly imageUrl: string; readonly darkChecker?: boolean };
+
+export interface ShiguangModalsProps {
+  readonly modal: ActiveShiguangModal;
+  readonly order: ShiguangOrderState;
+  readonly assets: ResolvedShiguangAssets;
+  readonly gazeSummary: GazeVectorSummary | null;
+  readonly onClose: () => void;
+  readonly onSelectWallStyle: (styleId: string) => void;
+  readonly onSelectCopyNo: (copyNo: string) => void;
+  readonly onSelectSignatureStyle: (
+    fontId: ShiguangSignatureFontId,
+    presetId: ShiguangSignaturePresetId,
+  ) => void;
+  readonly onUpdateEyes: (eyesIn: NormalizedPoint | null, eyesOut: NormalizedPoint | null) => void;
+  readonly onApplyLassoPoints: (sourceUrl: string, points: readonly NormalizedPoint[]) => Promise<void>;
+}
+
+export function ShiguangModals(props: ShiguangModalsProps) {
+  const { modal, onClose } = props;
+  if (modal.kind === "none") return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      data-kada-overlay="true"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A130E]/65 p-4 backdrop-blur-[2px]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {modal.kind === "walls" ||
+      modal.kind === "copies" ||
+      modal.kind === "sig-presets" ||
+      modal.kind === "prompts" ? (
+        <ShiguangPickerModals
+          kind={modal.kind}
+          initialPromptKind={modal.kind === "prompts" ? modal.initialKind : undefined}
+          order={props.order}
+          gazeSummary={props.gazeSummary}
+          onClose={onClose}
+          onSelectWallStyle={props.onSelectWallStyle}
+          onSelectCopyNo={props.onSelectCopyNo}
+          onSelectSignatureStyle={props.onSelectSignatureStyle}
+        />
+      ) : (
+        <ShiguangCanvasModals
+          modal={modal}
+          order={props.order}
+          assets={props.assets}
+          gazeSummary={props.gazeSummary}
+          onClose={onClose}
+          onUpdateEyes={props.onUpdateEyes}
+          onApplyLassoPoints={props.onApplyLassoPoints}
+        />
+      )}
+    </div>
+  );
+}

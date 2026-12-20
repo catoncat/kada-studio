@@ -223,7 +223,8 @@ export function buildOpenAiImagesEditPrompt(options: {
     mode === "special-layout" ||
     mode === "layout-copy-edit" ||
     mode === "layout-palette-edit" ||
-    mode === "region-crop-edit"
+    mode === "region-crop-edit" ||
+    mode === "shiguang-cutout"
   ) {
     return finalPrompt;
   }
@@ -575,7 +576,8 @@ export function compileGenerationMessages(
     mode === "special-layout" ||
     mode === "layout-copy-edit" ||
     mode === "layout-palette-edit" ||
-    mode === "region-crop-edit";
+    mode === "region-crop-edit" ||
+    mode === "shiguang-cutout";
 
   if (isSelfContainedStructuredMode) {
     // 特色排版、改文案、调配色与本地坐标裁切编辑自带精确的 1-based 图片角色与约束说明
@@ -690,7 +692,7 @@ export function compileGenerationMessages(
     instructionParts.push(buildThemeSubjectFidelityGuardrail(cleanRefs.length > 0));
   }
 
-  if (mode !== "region-crop-edit") {
+  if (mode !== "region-crop-edit" && mode !== "shiguang-cutout") {
     if (ratio && ratio !== "auto") {
       instructionParts.push(`输出画幅比例：${ratio}。`);
     }

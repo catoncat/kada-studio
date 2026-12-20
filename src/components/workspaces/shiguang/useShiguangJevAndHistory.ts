@@ -46,7 +46,6 @@ export function useShiguangJevAndHistory({
   const [future, setFuture] = useState<ShiguangOrderState[]>([]);
   const [rawCutoutUrl, setRawCutoutUrl] = useState("");
   const [jevState, setJevState] = useState<ShiguangJevOrderState>(INITIAL_SHIGUANG_JEV_STATE);
-  const [riskAckChecked, setRiskAckChecked] = useState(false);
 
   const lastPatchAtRef = useRef(0);
   const manualFieldsRef = useRef<Set<string>>(new Set());
@@ -56,7 +55,6 @@ export function useShiguangJevAndHistory({
     lastPatchAtRef.current = 0;
     setPast([]);
     setFuture([]);
-    setRiskAckChecked(false);
     setRawCutoutUrl(nextRawCutout || nextOrder.cutoutDataUrl);
     setJevState(INITIAL_SHIGUANG_JEV_STATE);
     setOrder(nextOrder);
@@ -71,7 +69,6 @@ export function useShiguangJevAndHistory({
       if ("eyesIn" in patch) manualFieldsRef.current.add("eyesIn");
       if ("figureSource" in patch) manualFieldsRef.current.add("figureSource");
     }
-    setRiskAckChecked(false);
     const now = Date.now();
     const shouldCoalesce = now - lastPatchAtRef.current < COALESCE_WINDOW_MS;
     lastPatchAtRef.current = now;
@@ -278,7 +275,5 @@ export function useShiguangJevAndHistory({
     handleRedo,
     jevState,
     recommendationReasons,
-    riskAckChecked,
-    setRiskAckChecked,
   };
 }

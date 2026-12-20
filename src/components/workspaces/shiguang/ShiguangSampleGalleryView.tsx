@@ -240,7 +240,6 @@ export function ShiguangSampleGalleryView({
             >
               点一款样片，直接进入制作
             </h1>
-            <span className="text-[13px] text-[#7A685B]">21 款原色光影墙</span>
           </div>
 
           <button

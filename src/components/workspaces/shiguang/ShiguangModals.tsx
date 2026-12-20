@@ -7,13 +7,16 @@ import type {
   ShiguangSignatureFontId,
   ShiguangSignaturePresetId,
 } from "@/data/shiguang-catalog";
+import type { RawPhotoItem } from "@/types/kada";
 import type { ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
 import type { GazeVectorSummary, ShiguangPromptKind } from "@/lib/shiguang-prompts";
 import { ShiguangPickerModals } from "./ShiguangPickerModals";
 import { ShiguangCanvasModals } from "./ShiguangCanvasModals";
+import { ShiguangRawPickerModal } from "./ShiguangRawPickerModal";
 
 export type ActiveShiguangModal =
   | { readonly kind: "none" }
+  | { readonly kind: "raw-picker"; readonly target: "main" | "second" }
   | { readonly kind: "walls" }
   | { readonly kind: "copies" }
   | { readonly kind: "sig-presets" }
@@ -25,9 +28,12 @@ export type ActiveShiguangModal =
 export interface ShiguangModalsProps {
   readonly modal: ActiveShiguangModal;
   readonly order: ShiguangOrderState;
+  readonly rawPool: readonly RawPhotoItem[];
   readonly assets: ResolvedShiguangAssets;
   readonly gazeSummary: GazeVectorSummary | null;
   readonly onClose: () => void;
+  readonly onPickRawPhoto: (target: "main" | "second", raw: RawPhotoItem) => void;
+  readonly onUploadPhotoFile: (target: "main" | "second", file: File) => void;
   readonly onSelectWallStyle: (styleId: string) => void;
   readonly onSelectCopyNo: (copyNo: string) => void;
   readonly onSelectSignatureStyle: (
@@ -36,7 +42,7 @@ export interface ShiguangModalsProps {
   ) => void;
   readonly onUpdateEyes: (eyesIn: NormalizedPoint | null, eyesOut: NormalizedPoint | null) => void;
   readonly onApplyLassoPoints: (sourceUrl: string, points: readonly NormalizedPoint[]) => Promise<void>;
-  readonly onApplyMaskedCutout?: (cutoutDataUrl: string, label: string) => Promise<void>;
+  readonly onApplyMaskedCutout?: (cutoutUrl: string, label: string) => Promise<void>;
 }
 
 export function ShiguangModals(props: ShiguangModalsProps) {
@@ -53,10 +59,19 @@ export function ShiguangModals(props: ShiguangModalsProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      {modal.kind === "walls" ||
-      modal.kind === "copies" ||
-      modal.kind === "sig-presets" ||
-      modal.kind === "prompts" ? (
+      {modal.kind === "raw-picker" ? (
+        <ShiguangRawPickerModal
+          target={modal.target}
+          rawPool={props.rawPool}
+          selectedRawId={modal.target === "main" ? props.order.mainPhotoRawId : undefined}
+          onPickRaw={(raw) => props.onPickRawPhoto(modal.target, raw)}
+          onUploadLocalFile={(file) => props.onUploadPhotoFile(modal.target, file)}
+          onClose={onClose}
+        />
+      ) : modal.kind === "walls" ||
+        modal.kind === "copies" ||
+        modal.kind === "sig-presets" ||
+        modal.kind === "prompts" ? (
         <ShiguangPickerModals
           kind={modal.kind}
           initialPromptKind={modal.kind === "prompts" ? modal.initialKind : undefined}

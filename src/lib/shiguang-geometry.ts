@@ -405,11 +405,7 @@ export function runShiguangPreflight(
 
   // 1. Main photo & face direction
   if (!order.mainPhotoUrl || !assets.mainPhotoImg) {
-    items.push({ id: "photo", label: "框内原片与主角朝向", status: "block", detail: "请先在「01 原片」放入第一张高清客片。" });
-  } else if (!order.faceDirection) {
-    items.push({ id: "photo", label: "框内原片与主角朝向", status: "block", detail: "请选择原片主角的面部朝向（朝左自动水平镜像一次，朝右或正面保持原向）。" });
-  } else if (order.peopleKind === "group" && !order.groupProtagonistNote.trim()) {
-    items.push({ id: "photo", label: "框内原片与主角朝向", status: "block", detail: "合影模式请注明哪一位是主角（如：左侧穿红裙女孩）。" });
+    items.push({ id: "photo", label: "尚未放入框内原片", status: "block", detail: "请在「1 原片」选择一张照片放入画框。" });
   } else {
     const mw = assets.mainPhotoImg.naturalWidth || assets.mainPhotoImg.width;
     const mh = assets.mainPhotoImg.naturalHeight || assets.mainPhotoImg.height;
@@ -428,7 +424,7 @@ export function runShiguangPreflight(
   if (order.figureSource === "none") {
     items.push({ id: "figure", label: "框外人物与落地光影", status: "pass", detail: "本单已选「不放框外人物」，画面无残影。" });
   } else if (!order.cutoutDataUrl || !assets.cutoutImg) {
-    items.push({ id: "figure", label: "框外人物与落地光影", status: "block", detail: "请生成或导入框外透明全身人物（或切换为不放框外人物）。" });
+    items.push({ id: "figure", label: "尚未放入框外人物", status: "block", detail: "请在「3 人物」生成人物，或切换为「不放人物」。" });
   } else {
     items.push({
       id: "figure",

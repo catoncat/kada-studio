@@ -70,7 +70,7 @@ export const SHIGUANG_WIZARD_STEPS: readonly ShiguangWizardStepMeta[] = [
   {
     id: "export",
     index: 6,
-    shortLabel: "质检导出",
+    shortLabel: "导出",
     panelTitle: "风险质检与双图直出",
     footerGuide: "无高风险项可直接一键导出 20×25 摆台与 60×30 相册跨页印刷双图",
   },

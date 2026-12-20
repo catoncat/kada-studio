@@ -201,11 +201,12 @@ export function ShiguangDualStage(props: ShiguangDualStageProps) {
         },
       });
     } else if (d.kind === "frame-crop") {
+      const xSign = s.faceDirection === "left" ? 1 : -1;
       onPatchOrder({
         frameCrop: {
           ...s.frameCrop,
-          panX: clamp(Number((s.frameCrop.panX + dxNorm * 2.2).toFixed(3)), -1, 1),
-          panY: clamp(Number((s.frameCrop.panY + dyNorm * 2.2).toFixed(3)), -1, 1),
+          panX: clamp(Number((s.frameCrop.panX + xSign * dxNorm * 2.2).toFixed(3)), -1, 1),
+          panY: clamp(Number((s.frameCrop.panY - dyNorm * 2.2).toFixed(3)), -1, 1),
         },
       });
     } else if (d.kind === "signature") {
@@ -275,7 +276,7 @@ export function ShiguangDualStage(props: ShiguangDualStageProps) {
         <div className={isMockup ? "grid grid-cols-1 lg:grid-cols-12 gap-5 items-end rounded-[12px] border border-[#DFD5C8] bg-gradient-to-b from-[#EDE6DC] via-[#E8DFD2] to-[#DDD2C2] p-5 shadow-inner" : "grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"}>
           <figure className={!showVertical ? "hidden" : viewMode === "vertical" ? "lg:col-span-12 mx-auto w-full max-w-[560px] space-y-2" : "lg:col-span-4 space-y-2"}>
             <div role="button" tabIndex={0} onClick={() => openZoomSafe("vertical")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpenZoom("vertical"); } }} aria-label="查看或拖拽竖版摆台" className={isMockup ? "group relative mx-auto rounded-[4px] border-[10px] border-[#2C241F] bg-[#EAE2D6] p-1 shadow-[0_18px_36px_rgba(32,20,12,0.34),0_3px_8px_rgba(0,0,0,0.22)] ring-1 ring-[#D9CBB8]/40" : "group relative overflow-hidden rounded-[6px] border border-[#DDD3C6] bg-[#EAE2D6] shadow-[0_8px_24px_rgba(46,34,27,0.08)]"}>
-              <canvas ref={verticalCanvasRef} width={800} height={1000} onPointerDown={(e) => handlePointerDown(e, "vertical")} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} className={`block w-full h-auto touch-none ${onPatchOrder ? "cursor-move" : "cursor-zoom-in"}`} />
+              <canvas ref={verticalCanvasRef} width={1440} height={1800} onPointerDown={(e) => handlePointerDown(e, "vertical")} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} className={`block w-full h-auto touch-none ${onPatchOrder ? "cursor-move" : "cursor-zoom-in"}`} />
               <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-[4px] bg-[#241A14]/72 px-2 py-1 text-[13px] text-[#FDFBF8] opacity-0 transition-opacity group-hover:opacity-100"><Maximize2 className="h-3.5 w-3.5" /><span>放大</span></span>
             </div>
             <figcaption className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[13px]">
@@ -287,7 +288,7 @@ export function ShiguangDualStage(props: ShiguangDualStageProps) {
           <figure className={!showCross ? "hidden" : viewMode === "crosspage" ? "lg:col-span-12 space-y-2" : "lg:col-span-8 space-y-2"}>
             <div role="button" tabIndex={0} onClick={() => openZoomSafe("crosspage")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpenZoom("crosspage"); } }} aria-label="查看或拖拽横版相册跨页" className={isMockup ? "group relative overflow-hidden rounded-[3px] border border-[#CFC3B2] bg-[#FAF6F0] p-1.5 pb-2.5 shadow-[0_20px_38px_rgba(32,20,12,0.30),0_4px_10px_rgba(0,0,0,0.18)]" : "group relative overflow-hidden rounded-[6px] border border-[#DDD3C6] bg-[#EAE2D6] shadow-[0_8px_24px_rgba(46,34,27,0.08)]"}>
               <div className="relative">
-                <canvas ref={crossCanvasRef} width={1600} height={800} onPointerDown={(e) => handlePointerDown(e, "crosspage")} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} className={`block w-full h-auto touch-none ${onPatchOrder ? "cursor-move" : "cursor-zoom-in"}`} />
+                <canvas ref={crossCanvasRef} width={3200} height={1600} onPointerDown={(e) => handlePointerDown(e, "crosspage")} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} className={`block w-full h-auto touch-none ${onPatchOrder ? "cursor-move" : "cursor-zoom-in"}`} />
                 {isMockup && (
                   <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1/2 w-[28px] -translate-x-1/2" style={{ background: "linear-gradient(90deg, rgba(20,12,6,0) 0%, rgba(20,12,6,0.20) 46%, rgba(12,6,2,0.34) 50%, rgba(20,12,6,0.18) 54%, rgba(20,12,6,0) 100%)" }} />
                 )}

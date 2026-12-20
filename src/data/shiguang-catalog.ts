@@ -173,22 +173,26 @@ function makeCopy(
   };
 }
 
+export const SHIGUANG_COPY_MASTER_WIDTH = 10000;
+export const SHIGUANG_COPY_ANCHOR_X = 2450;
+export const SHIGUANG_COPY_ANCHOR_Y = 2100;
+
 export const SHIGUANG_COPY_TEMPLATES: readonly ShiguangCopyTemplate[] = [
-  makeCopy("01", "时光对望", "01.webp", 1008, 535, 432, 903, "经典通用", "general"),
-  makeCopy("02", "观己", "02.webp", 956, 553, 482, 835, "肖像通用", "general"),
-  makeCopy("03", "阅己", "03.webp", 961, 548, 498, 840, "人像通用", "general"),
-  makeCopy("04", "仰望我的光（孩子版）", "04.webp", 906, 548, 639, 650, "儿童成长", "child"),
-  makeCopy("05", "镜遇（孩子版）", "05.webp", 953, 551, 481, 837, "儿童写真", "child"),
-  makeCopy("06", "遇见另一个我", "06.webp", 945, 552, 543, 756, "奇幻/少女", "general"),
-  makeCopy("07", "回声", "07.webp", 961, 555, 488, 836, "少年/纪实", "general"),
-  makeCopy("08", "恰好十岁", "08.webp", 940, 558, 595, 775, "十岁成长礼", "child"),
-  makeCopy("09", "家的样子", "09.webp", 948, 560, 520, 786, "全家福/亲子", "family"),
-  makeCopy("10", "镜遇（女性版）", "10.webp", 953, 551, 472, 837, "女性肖像", "adult_woman"),
-  makeCopy("11", "自叙", "11.webp", 961, 550, 452, 801, "清透个人志", "general"),
-  makeCopy("12", "仰望我的光（女性版）", "12.webp", 917, 548, 578, 650, "女性/舞蹈", "adult_woman"),
-  makeCopy("13", "与己赴约", "13.webp", 1025, 533, 400, 902, "花艺/复古", "general"),
-  makeCopy("14", "第三帧的我", "14.webp", 946, 574, 518, 702, "舞台/个性", "general"),
-  makeCopy("15", "悦己（09号配套）", "15.webp", 956, 549, 536, 802, "09香槟暖光配套", "adult_woman"),
+  makeCopy("01", "时光对望", "01.webp", 2049, 1104, 800, 1582, "经典通用", "general"),
+  makeCopy("02", "观己", "02.webp", 1916, 1148, 904, 1478, "肖像通用", "general"),
+  makeCopy("03", "阅己", "03.webp", 1916, 1139, 803, 1487, "人像通用", "general"),
+  makeCopy("04", "仰望我的光（孩子版）", "04.webp", 1854, 1110, 1142, 1252, "儿童成长", "child"),
+  makeCopy("05", "镜遇（孩子版）", "05.webp", 1917, 1144, 1000, 1482, "儿童写真", "child"),
+  makeCopy("06", "遇见另一个我", "06.webp", 1894, 1147, 906, 1347, "奇幻/少女", "general"),
+  makeCopy("07", "回声", "07.webp", 1916, 1150, 846, 1483, "少年/纪实", "general"),
+  makeCopy("08", "恰好十岁", "08.webp", 1886, 1159, 1047, 1377, "十岁成长礼", "child"),
+  makeCopy("09", "家的样子", "09.webp", 1900, 1162, 904, 1415, "全家福/亲子", "family"),
+  makeCopy("10", "镜遇（女性版）", "10.webp", 1916, 1144, 971, 1482, "女性肖像", "adult_woman"),
+  makeCopy("11", "自叙", "11.webp", 1916, 1142, 812, 1418, "清透个人志", "general"),
+  makeCopy("12", "仰望我的光（女性版）", "12.webp", 1854, 1110, 1132, 1252, "女性/舞蹈", "adult_woman"),
+  makeCopy("13", "与己赴约", "13.webp", 2082, 1101, 736, 1585, "花艺/复古", "general"),
+  makeCopy("14", "第三帧的我", "14.webp", 1896, 1187, 849, 1263, "舞台/个性", "general"),
+  makeCopy("15", "悦己（09号配套）", "15.webp", 1915, 1140, 981, 1425, "09香槟暖光配套", "adult_woman"),
 ] as const;
 
 export interface ShiguangFramePreset {

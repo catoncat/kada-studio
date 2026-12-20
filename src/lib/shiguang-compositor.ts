@@ -1,6 +1,9 @@
 import {
   getShiguangCopyByNo,
   getShiguangFrameById,
+  SHIGUANG_COPY_ANCHOR_X,
+  SHIGUANG_COPY_ANCHOR_Y,
+  SHIGUANG_COPY_MASTER_WIDTH,
   type ShiguangCutoutPreviewBg,
   type ShiguangOrderState,
 } from "@/data/shiguang-catalog";
@@ -20,6 +23,7 @@ export {
   computeCrossPageMountedBounds,
   computeGazeVectorSummary,
   computeSceneGeometry,
+  mapCanvasPointToMainPhoto,
   mapHorizonY,
   mapMainPhotoPointToCanvas,
   runShiguangPreflight,
@@ -230,16 +234,34 @@ function resolveAutoInkHex(ctx: CanvasRenderingContext2D, w: number, h: number, 
   return (count > 0 ? sum / count : 160) > 131 ? "#201812" : "#FFF2DD";
 }
 
-function tintCopyOrSigLayer(srcImg: HTMLImageElement, drawW: number, drawH: number, inkHex: string, tint: boolean): HTMLCanvasElement {
+const tintedLayerCache = new WeakMap<
+  HTMLImageElement,
+  { readonly key: string; readonly canvas: HTMLCanvasElement }
+>();
+
+function getNativeTintedLayer(
+  srcImg: HTMLImageElement,
+  inkHex: string,
+  tint: boolean,
+): HTMLImageElement | HTMLCanvasElement {
+  if (!tint) return srcImg;
+  const cacheKey = `${inkHex}|${srcImg.naturalWidth}x${srcImg.naturalHeight}`;
+  const hit = tintedLayerCache.get(srcImg);
+  if (hit && hit.key === cacheKey) return hit.canvas;
+
+  const natW = Math.max(1, srcImg.naturalWidth || srcImg.width);
+  const natH = Math.max(1, srcImg.naturalHeight || srcImg.height);
   const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(drawW));
-  c.height = Math.max(1, Math.round(drawH));
+  c.width = natW;
+  c.height = natH;
   const q = c.getContext("2d", { willReadFrequently: true });
   if (!q) return c;
-  q.drawImage(srcImg, 0, 0, c.width, c.height);
-  if (!tint) return c;
+  q.imageSmoothingEnabled = true;
+  q.imageSmoothingQuality = "high";
+  q.drawImage(srcImg, 0, 0, natW, natH);
+
   if (rgbLuma(hexToRgbTuple(inkHex)) > 155) {
-    const id = q.getImageData(0, 0, c.width, c.height);
+    const id = q.getImageData(0, 0, natW, natH);
     const d = id.data;
     for (let i = 3; i < d.length; i += 4) {
       if (d[i] >= 4) d[i] = Math.min(255, Math.round(255 * (1 - Math.pow(1 - d[i] / 255, 2.5))));
@@ -247,13 +269,14 @@ function tintCopyOrSigLayer(srcImg: HTMLImageElement, drawW: number, drawH: numb
     q.putImageData(id, 0, 0);
   } else {
     q.globalAlpha = 0.88;
-    q.drawImage(srcImg, 0, 0, c.width, c.height);
+    q.drawImage(srcImg, 0, 0, natW, natH);
     q.globalAlpha = 1;
   }
 
   q.globalCompositeOperation = "source-in";
   q.fillStyle = inkHex;
-  q.fillRect(0, 0, c.width, c.height);
+  q.fillRect(0, 0, natW, natH);
+  tintedLayerCache.set(srcImg, { key: cacheKey, canvas: c });
   return c;
 }
 
@@ -298,28 +321,26 @@ function drawLeftWallMount(
     const ys = corners.map(([u, v]) => ay + verticalShiftNorm * h + u * sin + v * cos);
     bounds.push({ kind, leftNorm: Math.min(...xs) / w, rightNorm: Math.max(...xs) / w, topNorm: Math.min(...ys) / h, bottomNorm: Math.max(...ys) / h });
 
-    const tintedCanvas = tintCopyOrSigLayer(img, dw, dh, inkHex, tint);
-    try {
-      ctx.save();
-      ctx.shadowColor = "rgba(24, 14, 6, 0.20)";
-      ctx.shadowBlur = h * 0.0009;
-      ctx.shadowOffsetY = h * 0.0006;
-      ctx.globalAlpha = kind === "signature" && !tint ? 1 : 0.96;
-      ctx.drawImage(tintedCanvas, lx, ly, dw, dh);
-      ctx.restore();
-    } finally {
-      releaseCanvas(tintedCanvas);
-    }
+    const tintedSource = getNativeTintedLayer(img, inkHex, tint);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.shadowColor = "rgba(24, 14, 6, 0.20)";
+    ctx.shadowBlur = h * 0.0009;
+    ctx.shadowOffsetY = h * 0.0006;
+    ctx.globalAlpha = kind === "signature" && !tint ? 1 : 0.96;
+    ctx.drawImage(tintedSource, lx, ly, dw, dh);
+    ctx.restore();
   };
 
   if (order.copy.kind === "stock" && assets.copyMaskImg) {
     const meta = getShiguangCopyByNo(order.copy.copyNo);
-    const sc = (zoom * w) / 5000;
+    const sc = (zoom * w) / SHIGUANG_COPY_MASTER_WIDTH;
     const dw = meta.cropW * sc;
     const dh = meta.cropH * sc;
-    let x = ax + (meta.cropLeft - 1225) * sc;
+    let x = ax + (meta.cropLeft - SHIGUANG_COPY_ANCHOR_X) * sc;
     if (isArch19) x = Math.max(0.152 * w, x);
-    const y = ay + (meta.cropTop - 1050) * sc;
+    const y = ay + (meta.cropTop - SHIGUANG_COPY_ANCHOR_Y) * sc;
     paintLayer("copy", assets.copyMaskImg, x, y, dw, dh, true);
   } else if (order.copy.kind === "custom" && assets.copyMaskImg) {
     const cw = Math.max(1, assets.copyMaskImg.naturalWidth || assets.copyMaskImg.width);

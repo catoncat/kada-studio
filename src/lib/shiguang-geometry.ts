@@ -2,6 +2,9 @@ import {
   getShiguangCopyByNo,
   getShiguangFrameById,
   getShiguangStyleById,
+  SHIGUANG_COPY_ANCHOR_X,
+  SHIGUANG_COPY_ANCHOR_Y,
+  SHIGUANG_COPY_MASTER_WIDTH,
   type NormalizedPoint,
   type ShiguangOrderState,
   type ShiguangWallStyle,
@@ -233,6 +236,27 @@ export function mapMainPhotoPointToCanvas(
   };
 }
 
+export function mapCanvasPointToMainPhoto(
+  order: ShiguangOrderState,
+  assets: ResolvedShiguangAssets,
+  g: SceneGeometry,
+  px: number,
+  py: number,
+): NormalizedPoint {
+  const rawU = Math.min(1, Math.max(0, (px - g.photoX) / Math.max(1, g.photoW)));
+  const rawV = Math.min(1, Math.max(0, (py - g.photoY) / Math.max(1, g.photoH)));
+  const cropU = order.faceDirection === "left" ? 1 - rawU : rawU;
+  if (assets.mainPhotoImg && g.photoSrcW > 0 && g.photoSrcH > 0) {
+    const mw = Math.max(1, assets.mainPhotoImg.naturalWidth || assets.mainPhotoImg.width);
+    const mh = Math.max(1, assets.mainPhotoImg.naturalHeight || assets.mainPhotoImg.height);
+    return {
+      u: Math.min(1, Math.max(0, (g.photoSrcX + cropU * g.photoSrcW) / mw)),
+      v: Math.min(1, Math.max(0, (g.photoSrcY + rawV * g.photoSrcH) / mh)),
+    };
+  }
+  return { u: cropU, v: rawV };
+}
+
 export function computeGazeVectorSummary(
   order: ShiguangOrderState,
   assets: ResolvedShiguangAssets,
@@ -325,11 +349,11 @@ export function computeCrossPageMountedBounds(
     const ch = Math.max(1, assets.copyMaskImg.naturalHeight || assets.copyMaskImg.height);
     if (order.copy.kind === "stock") {
       const meta = getShiguangCopyByNo(order.copy.copyNo);
-      const sc = (zoom * width) / 5000;
-      const dw = cw * sc;
-      const dh = ch * sc;
-      let x = ax + (meta.cropLeft - 1225) * sc;
-      const y = ay + (meta.cropTop - 1050) * sc;
+      const sc = (zoom * width) / SHIGUANG_COPY_MASTER_WIDTH;
+      const dw = meta.cropW * sc;
+      const dh = meta.cropH * sc;
+      let x = ax + (meta.cropLeft - SHIGUANG_COPY_ANCHOR_X) * sc;
+      const y = ay + (meta.cropTop - SHIGUANG_COPY_ANCHOR_Y) * sc;
       if (isArch19) x = Math.max(0.15 * width, x);
       addBox("copy", x, y, dw, dh);
     } else {

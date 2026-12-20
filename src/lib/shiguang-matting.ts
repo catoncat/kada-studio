@@ -194,7 +194,7 @@ export async function normalizeOutsideCutout(
   const img = await loadHtmlImage(srcUrl);
   const natW = Math.max(1, img.naturalWidth || img.width);
   const natH = Math.max(1, img.naturalHeight || img.height);
-  const scale = Math.min(1, 1600 / Math.max(natW, natH));
+  const scale = Math.min(1, 2400 / Math.max(natW, natH));
   const w = Math.max(1, Math.round(natW * scale));
   const h = Math.max(1, Math.round(natH * scale));
 
@@ -287,7 +287,7 @@ export async function cropPolygonLassoCutout(
   const img = await loadHtmlImage(srcUrl);
   const natW = Math.max(1, img.naturalWidth || img.width);
   const natH = Math.max(1, img.naturalHeight || img.height);
-  const scale = Math.min(1, 1600 / Math.max(natW, natH));
+  const scale = Math.min(1, 2400 / Math.max(natW, natH));
   const w = Math.max(1, Math.round(natW * scale));
   const h = Math.max(1, Math.round(natH * scale));
 
@@ -343,7 +343,7 @@ export async function applyCutoutEdgeRefine(
   const img = await loadHtmlImage(rawCutoutUrl);
   const natW = Math.max(1, img.naturalWidth || img.width);
   const natH = Math.max(1, img.naturalHeight || img.height);
-  const scale = Math.min(1, 1600 / Math.max(natW, natH));
+  const scale = Math.min(1, 2400 / Math.max(natW, natH));
   const w = Math.max(1, Math.round(natW * scale));
   const h = Math.max(1, Math.round(natH * scale));
 

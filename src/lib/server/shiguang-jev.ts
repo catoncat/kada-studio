@@ -9,7 +9,7 @@ import type {
 } from "@/types/shiguang-jev";
 
 const JEV_MODEL = "typesafe/jev-latest";
-const JEV_TIMEOUT_MS = 3_500;
+const JEV_TIMEOUT_MS = 5_500;
 const MAX_CACHE_ENTRIES = 250;
 const MAX_IMAGE_BYTES = 1_500_000;
 const REF_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";

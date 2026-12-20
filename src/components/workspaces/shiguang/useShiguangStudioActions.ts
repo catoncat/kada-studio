@@ -1,0 +1,329 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { toast } from "sonner";
+import type { CreateDeliverableInput } from "@/store/kada-store";
+import type { DeliverableCard, KadaSettings, RawPhotoItem, TaskScope } from "@/types/kada";
+import { fileToDataUrl } from "@/lib/idb";
+import {
+  createDefaultLeftMount,
+  getShiguangStyleById,
+  type ShiguangOrderState,
+  type ShiguangSignatureFontId,
+  type ShiguangSignaturePresetId,
+  type ShiguangWizardStepId,
+} from "@/data/shiguang-catalog";
+import type { ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
+import { normalizeOutsideCutout } from "@/lib/shiguang-matting";
+import type { GazeVectorSummary } from "@/lib/shiguang-prompts";
+import {
+  extractCustomCopyMask,
+  extractPaperSignatureToPng,
+  renderFontSignatureToPng,
+} from "@/lib/shiguang-typography";
+import {
+  applyShopRecipeToOrder,
+  buildShiguangDeliverableInputs,
+  buildShopRecipeFromOrder,
+  downloadPrintDualZip,
+  downloadPrintSingleJpeg,
+  generateAiGazeFixedCutout,
+  generateAiOutsideFigureCutout,
+  generateAiStrictMattingCutout,
+} from "@/lib/shiguang-order-actions";
+
+export function useShiguangStudioActions({
+  order,
+  setOrder,
+  patchOrder,
+  resetOrderClean,
+  setFreshCutout,
+  setStepId,
+  assets,
+  gazeSummary,
+  settings,
+  isOrderBound,
+  outputDirHandle,
+  resolveRawFullUrl,
+  addDeliverablesBatch,
+  saveDeliverableCardsToDirectory,
+}: {
+  readonly order: ShiguangOrderState;
+  readonly setOrder: React.Dispatch<React.SetStateAction<ShiguangOrderState>>;
+  readonly patchOrder: (patch: Partial<ShiguangOrderState>) => void;
+  readonly resetOrderClean: (nextOrder: ShiguangOrderState, nextRawCutout?: string) => void;
+  readonly setFreshCutout: (
+    cutoutUrl: string,
+    label: string,
+    extraPatch?: Partial<ShiguangOrderState>,
+  ) => void;
+  readonly setStepId: (step: ShiguangWizardStepId) => void;
+  readonly assets: ResolvedShiguangAssets;
+  readonly gazeSummary: GazeVectorSummary | null;
+  readonly settings: KadaSettings;
+  readonly isOrderBound: boolean;
+  readonly outputDirHandle: FileSystemDirectoryHandle | null;
+  readonly resolveRawFullUrl: (rawId: string, fallbackUrl: string) => Promise<string>;
+  readonly addDeliverablesBatch: (
+    inputs: (CreateDeliverableInput | DeliverableCard)[],
+    options?: { focusStage?: boolean },
+  ) => DeliverableCard[];
+  readonly saveDeliverableCardsToDirectory: (
+    cards: DeliverableCard[],
+  ) => Promise<{ saved: number; total: number; folderLabel: string }>;
+}) {
+  const [cutoutDiagnostic, setCutoutDiagnostic] = useState("");
+  const [aiBusyLabel, setAiBusyLabel] = useState<string | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [lastExportReceipt, setLastExportReceipt] = useState<string | null>(null);
+
+  const clearOrderSessionNotes = useCallback(() => {
+    setCutoutDiagnostic("");
+    setLastExportReceipt(null);
+  }, []);
+
+  const handleSelectWallInsideEditor = useCallback(
+    (styleId: string) => {
+      const st = getShiguangStyleById(styleId);
+      patchOrder({
+        title: `${st.id} ${st.label}`,
+        wall: { kind: "builtin", styleId: st.id },
+        mount: createDefaultLeftMount(st.angle),
+      });
+    },
+    [patchOrder],
+  );
+
+  const handlePickMainFromRaw = useCallback(
+    async (raw: RawPhotoItem) => {
+      const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
+      patchOrder({ mainPhotoUrl: fullUrl, mainPhotoName: raw.name, mainPhotoRawId: raw.id, eyesIn: null });
+    },
+    [patchOrder, resolveRawFullUrl],
+  );
+
+  const handleUploadMainFile = useCallback(
+    async (file: File) => {
+      const url = await fileToDataUrl(file);
+      patchOrder({ mainPhotoUrl: url, mainPhotoName: file.name, mainPhotoRawId: undefined, eyesIn: null });
+    },
+    [patchOrder],
+  );
+
+  const handleUploadCustomCopyFile = useCallback(
+    async (file: File) => {
+      try {
+        const rawUrl = await fileToDataUrl(file);
+        const extracted = await extractCustomCopyMask(rawUrl);
+        patchOrder({
+          copy: {
+            kind: "custom",
+            maskDataUrl: extracted.maskDataUrl,
+            sourceName: file.name,
+            width: extracted.width,
+            height: extracted.height,
+          },
+        });
+        toast.success("已提取自备文案高清透明字迹");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "文案提取失败");
+      }
+    },
+    [patchOrder],
+  );
+
+  const handlePickSecondFromRaw = useCallback(
+    async (raw: RawPhotoItem) => {
+      const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
+      if (order.figureSource === "second") {
+        try {
+          const res = await normalizeOutsideCutout(fullUrl, { forceBackdropMatte: true });
+          setCutoutDiagnostic(res.reasonSummary);
+          setFreshCutout(res.dataUrl, raw.name, { secondRefUrl: fullUrl, secondRefName: raw.name });
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : "抠图失败，可改用 AI 锁姿精抠");
+        }
+      } else {
+        patchOrder({ secondRefUrl: fullUrl, secondRefName: raw.name });
+      }
+    },
+    [order.figureSource, patchOrder, resolveRawFullUrl, setFreshCutout],
+  );
+
+  const handleUploadDirectCutoutFile = useCallback(
+    async (file: File, forceMatte: boolean) => {
+      try {
+        const url = await fileToDataUrl(file);
+        const res = await normalizeOutsideCutout(url, { forceBackdropMatte: forceMatte });
+        setCutoutDiagnostic(res.reasonSummary);
+        setFreshCutout(
+          res.dataUrl,
+          file.name,
+          forceMatte ? { secondRefUrl: url, secondRefName: file.name } : undefined,
+        );
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "人物处理失败");
+      }
+    },
+    [setFreshCutout],
+  );
+
+  const handleRunAiOutsideFigure = useCallback(async () => {
+    setAiBusyLabel("正在生成全身对望人物...");
+    try {
+      const normalized = await generateAiOutsideFigureCutout(order, gazeSummary, settings);
+      setCutoutDiagnostic(normalized.reasonSummary);
+      setFreshCutout(normalized.dataUrl, "AI 全身对望");
+      toast.success("框外全身透明人物已生成并融入光影墙");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "AI 生成框外人物失败");
+    } finally {
+      setAiBusyLabel(null);
+    }
+  }, [gazeSummary, order, setFreshCutout, settings]);
+
+  const handleRunAiStrictMatting = useCallback(async () => {
+    setAiBusyLabel("正在 AI 锁姿高保真精抠...");
+    try {
+      const normalized = await generateAiStrictMattingCutout(order, settings);
+      setCutoutDiagnostic(normalized.reasonSummary);
+      setFreshCutout(normalized.dataUrl, "AI 锁姿精抠");
+      toast.success("已完成高保真去背精抠（保留原片站姿与纱裙细节）");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "AI 锁姿精抠失败");
+    } finally {
+      setAiBusyLabel(null);
+    }
+  }, [order, setFreshCutout, settings]);
+
+  const handleRunAiGazeFix = useCallback(async () => {
+    setAiBusyLabel("正在纠偏对望视线...");
+    try {
+      const normalized = await generateAiGazeFixedCutout(order, gazeSummary, settings);
+      setCutoutDiagnostic("已完成对望视线纠偏");
+      setFreshCutout(normalized.dataUrl, "AI 视线已纠偏");
+      toast.success("框外人物对望视线已更新");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "AI 视线纠偏失败");
+    } finally {
+      setAiBusyLabel(null);
+    }
+  }, [gazeSummary, order, setFreshCutout, settings]);
+
+  const handleUpdateFontSignature = useCallback(
+    async (
+      text: string,
+      fontId: ShiguangSignatureFontId,
+      presetId: ShiguangSignaturePresetId,
+      followCopyInk: boolean,
+    ) => {
+      patchOrder({ signature: { kind: "font", text, fontId, presetId, renderedDataUrl: "", followCopyInk } });
+      if (!text.trim()) return;
+      const png = await renderFontSignatureToPng(text, fontId, presetId);
+      setOrder((prev) => {
+        if (prev.signature.kind !== "font" || prev.signature.text !== text) return prev;
+        return {
+          ...prev,
+          signature: { ...prev.signature, fontId, presetId, renderedDataUrl: png, followCopyInk },
+        };
+      });
+    },
+    [patchOrder, setOrder],
+  );
+
+  const handleUploadPaperOrPngSignature = useCallback(
+    async (file: File) => {
+      try {
+        const rawUrl = await fileToDataUrl(file);
+        const cleanPng = await extractPaperSignatureToPng(rawUrl);
+        patchOrder({
+          signature: { kind: "uploaded", imageDataUrl: cleanPng, sourceName: file.name, followCopyInk: true },
+        });
+        toast.success("已提取高清透明手写签名笔迹");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "签名提取失败");
+      }
+    },
+    [patchOrder],
+  );
+
+  const handleExportZip = useCallback(async () => {
+    setExportBusy(true);
+    try {
+      const receipt = await downloadPrintDualZip(order, assets);
+      setLastExportReceipt(receipt);
+      toast.success("已通过 120px/cm sRGB 印刷质检，打包导出双图 ZIP");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "导出印刷双图失败");
+    } finally {
+      setExportBusy(false);
+    }
+  }, [assets, order]);
+
+  const handleExportSingle = useCallback(
+    async (kind: "vertical" | "crosspage") => {
+      setExportBusy(true);
+      try {
+        const name = await downloadPrintSingleJpeg(kind, order, assets);
+        toast.success(`已导出 ${name}`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "单图导出失败");
+      } finally {
+        setExportBusy(false);
+      }
+    },
+    [assets, order],
+  );
+
+  const handleSaveToKadaDeliverables = useCallback(async () => {
+    setExportBusy(true);
+    try {
+      const scope: TaskScope = isOrderBound ? "order" : "scratch";
+      const inputs = await buildShiguangDeliverableInputs(order, assets, scope);
+      const cards = addDeliverablesBatch(inputs, { focusStage: false });
+      if (outputDirHandle && isOrderBound) {
+        const saved = await saveDeliverableCardsToDirectory(cards);
+        toast.success(`已存入成片墙并写入客单目录「${saved.folderLabel}」（${saved.saved} 张）`);
+      } else {
+        toast.success("已同步推入 KADA 成片墙（竖版摆台 + 横版跨页共 2 张）");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "同步成片墙失败");
+    } finally {
+      setExportBusy(false);
+    }
+  }, [addDeliverablesBatch, assets, isOrderBound, order, outputDirHandle, saveDeliverableCardsToDirectory]);
+
+  const handleNextCustomerWithRecipe = useCallback(() => {
+    const currentRecipe = buildShopRecipeFromOrder(order, order.title);
+    const nextOrder = applyShopRecipeToOrder(order, currentRecipe, true);
+    resetOrderClean(nextOrder, "");
+    clearOrderSessionNotes();
+    setStepId("photo");
+    toast.success("已保留当前光影墙、画框、文案与投影配方，请导入下一位客片");
+  }, [clearOrderSessionNotes, order, resetOrderClean, setStepId]);
+
+  return {
+    cutoutDiagnostic,
+    setCutoutDiagnostic,
+    aiBusyLabel,
+    exportBusy,
+    lastExportReceipt,
+    clearOrderSessionNotes,
+    handleSelectWallInsideEditor,
+    handlePickMainFromRaw,
+    handleUploadMainFile,
+    handleUploadCustomCopyFile,
+    handlePickSecondFromRaw,
+    handleUploadDirectCutoutFile,
+    handleRunAiOutsideFigure,
+    handleRunAiStrictMatting,
+    handleRunAiGazeFix,
+    handleUpdateFontSignature,
+    handleUploadPaperOrPngSignature,
+    handleExportZip,
+    handleExportSingle,
+    handleSaveToKadaDeliverables,
+    handleNextCustomerWithRecipe,
+  };
+}

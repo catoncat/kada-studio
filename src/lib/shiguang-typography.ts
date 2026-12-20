@@ -41,7 +41,7 @@ export async function extractPaperSignatureToPng(srcUrl: string): Promise<string
   const img = await loadHtmlImage(srcUrl);
   const natW = Math.max(1, img.naturalWidth || img.width);
   const natH = Math.max(1, img.naturalHeight || img.height);
-  const scale = Math.min(1, 1400 / Math.max(natW, natH));
+  const scale = Math.min(1, 2400 / Math.max(natW, natH));
   const w = Math.max(1, Math.round(natW * scale));
   const h = Math.max(1, Math.round(natH * scale));
 
@@ -334,8 +334,8 @@ export async function renderFontSignatureToPng(
   const preset =
     SHIGUANG_SIGNATURE_PRESETS.find((p) => p.id === presetId) ?? SHIGUANG_SIGNATURE_PRESETS[2];
 
-  const W = 1200;
-  const H = 420;
+  const W = 2400;
+  const H = 840;
   const work = document.createElement("canvas");
   work.width = W;
   work.height = H;
@@ -346,7 +346,7 @@ export async function renderFontSignatureToPng(
   }
 
   try {
-    const fontSize = Math.round(156 * preset.scaleBoost);
+    const fontSize = Math.round(312 * preset.scaleBoost);
     ctx.save();
     ctx.translate(W / 2, H / 2);
     ctx.rotate((preset.slantDeg * Math.PI) / 180);
@@ -382,7 +382,7 @@ export async function renderFontSignatureToPng(
       }
     }
     if (maxX < minX) return "";
-    const pad = 8;
+    const pad = 16;
     const x0 = Math.max(0, minX - pad);
     const y0 = Math.max(0, minY - pad);
     const cw = Math.min(W - x0, maxX - minX + 1 + pad * 2);

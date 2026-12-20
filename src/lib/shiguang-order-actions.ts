@@ -1,7 +1,11 @@
 import { executeKadaGenerate } from "@/lib/ai-client";
 import { triggerBrowserDownload } from "@/lib/idb";
 import { releaseCanvas } from "@/lib/image-memory";
-import type { ShiguangOrderState } from "@/data/shiguang-catalog";
+import {
+  getShiguangStyleById,
+  type ShiguangOrderState,
+  type ShiguangShopRecipe,
+} from "@/data/shiguang-catalog";
 import {
   renderShiguangSceneToCanvas,
   type ResolvedShiguangAssets,
@@ -15,10 +19,107 @@ import {
 import {
   buildInAppGazeFixPrompt,
   buildInAppOutsideFigurePrompt,
+  buildInAppStrictMattingPrompt,
   type GazeVectorSummary,
 } from "@/lib/shiguang-prompts";
 import type { KadaSettings, TaskScope } from "@/types/kada";
 import type { CreateDeliverableInput } from "@/store/kada-store";
+
+function formatLocalTimestamp(d = new Date()): string {
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+}
+
+function sanitizeFileTag(raw: string): string {
+  return raw.trim().replace(/[\\/:*?"<>|\s]+/g, "").slice(0, 24);
+}
+
+export function hasOrderMeaningfulChanges(order: ShiguangOrderState): boolean {
+  return Boolean(
+    order.mainPhotoUrl ||
+      order.secondRefUrl ||
+      order.cutoutDataUrl ||
+      order.customerName.trim() ||
+      order.orderNo.trim() ||
+      (order.signature.kind === "font" && order.signature.text.trim()) ||
+      (order.signature.kind === "uploaded" && order.signature.imageDataUrl),
+  );
+}
+
+export function buildShopRecipeFromOrder(
+  order: ShiguangOrderState,
+  name: string,
+): ShiguangShopRecipe {
+  const styleId =
+    order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId;
+  const style = getShiguangStyleById(styleId);
+  const copyNo =
+    order.copy.kind === "stock" ? order.copy.copyNo : style.recommendedCopyNo;
+  const sigFontId =
+    order.signature.kind === "font" ? order.signature.fontId : "zhimangxing";
+  const sigPresetId =
+    order.signature.kind === "font" ? order.signature.presetId : "A03";
+  return {
+    id: `rcp_${Date.now().toString(36)}`,
+    name: name.trim() || `${style.id} ${style.label} 配方`,
+    createdAt: Date.now(),
+    wallStyleId: styleId,
+    framePresetId: order.framePresetId,
+    frameFit: order.frameFit,
+    copyNo,
+    figureSource: order.figureSource,
+    placement: { ...order.placement },
+    shadows: { ...order.shadows },
+    signatureFontId: sigFontId,
+    signaturePresetId: sigPresetId,
+    mount: { ...order.mount },
+  };
+}
+
+export function applyShopRecipeToOrder(
+  prev: ShiguangOrderState,
+  recipe: ShiguangShopRecipe,
+  forNextCustomer = false,
+): ShiguangOrderState {
+  const style = getShiguangStyleById(recipe.wallStyleId);
+  const now = Date.now();
+  return {
+    ...prev,
+    projectId: forNextCustomer ? `sg_${now.toString(36)}` : prev.projectId,
+    title: `${style.id} ${style.label}`,
+    customerName: forNextCustomer ? "" : prev.customerName,
+    orderNo: forNextCustomer ? "" : prev.orderNo,
+    createdAt: forNextCustomer ? now : prev.createdAt,
+    updatedAt: now,
+    mainPhotoUrl: forNextCustomer ? "" : prev.mainPhotoUrl,
+    mainPhotoName: forNextCustomer ? "" : prev.mainPhotoName,
+    mainPhotoRawId: forNextCustomer ? undefined : prev.mainPhotoRawId,
+    frameFit: recipe.frameFit,
+    frameCrop: forNextCustomer ? { panX: 0, panY: -0.15, zoom: 1 } : prev.frameCrop,
+    wall: { kind: "builtin", styleId: style.id },
+    framePresetId: recipe.framePresetId,
+    copy: { kind: "stock", copyNo: recipe.copyNo },
+    figureSource: recipe.figureSource,
+    secondRefUrl: forNextCustomer ? "" : prev.secondRefUrl,
+    secondRefName: forNextCustomer ? "" : prev.secondRefName,
+    cutoutDataUrl: forNextCustomer ? "" : prev.cutoutDataUrl,
+    cutoutSourceLabel: forNextCustomer ? "" : prev.cutoutSourceLabel,
+    edgeRefine: { shrinkPx: 0, featherPx: 0 },
+    placement: { ...recipe.placement },
+    eyesIn: forNextCustomer ? null : prev.eyesIn,
+    eyesOut: forNextCustomer ? null : prev.eyesOut,
+    shadows: { ...recipe.shadows },
+    signature: {
+      kind: "font",
+      text: forNextCustomer || prev.signature.kind !== "font" ? "" : prev.signature.text,
+      fontId: recipe.signatureFontId,
+      presetId: recipe.signaturePresetId,
+      renderedDataUrl: forNextCustomer || prev.signature.kind !== "font" ? "" : prev.signature.renderedDataUrl,
+      followCopyInk: true,
+    },
+    mount: { ...recipe.mount },
+  };
+}
 
 export async function generateAiOutsideFigureCutout(
   order: ShiguangOrderState,
@@ -49,6 +150,32 @@ export async function generateAiOutsideFigureCutout(
   return normalizeOutsideCutout(res.resultUrl);
 }
 
+export async function generateAiStrictMattingCutout(
+  order: ShiguangOrderState,
+  settings: KadaSettings,
+): Promise<CutoutResult> {
+  const primarySource = order.secondRefUrl || order.mainPhotoUrl;
+  if (!primarySource) {
+    throw new Error("请先在「01 原片」导入主照片，或上传第二张全身客片");
+  }
+  const prompt = buildInAppStrictMattingPrompt(order);
+  const res = await executeKadaGenerate(
+    {
+      mode: "shiguang-cutout",
+      sourceDataUrl: primarySource,
+      prompt,
+      ratio: "2:3",
+      resolution: "2K",
+      telemetry: { workspace: "shiguang", mode: "shiguang-cutout" },
+    },
+    settings,
+  );
+  if (!res.success || !res.resultUrl) {
+    throw new Error(res.error || "AI 锁姿高保真精抠未返回有效图像");
+  }
+  return normalizeOutsideCutout(res.resultUrl);
+}
+
 export async function generateAiGazeFixedCutout(
   order: ShiguangOrderState,
   gazeSummary: GazeVectorSummary | null,
@@ -75,6 +202,26 @@ export async function generateAiGazeFixedCutout(
   return normalizeOutsideCutout(res.resultUrl);
 }
 
+export function renderHighResInspectionDataUrl(
+  kind: "vertical" | "crosspage",
+  order: ShiguangOrderState,
+  assets: ResolvedShiguangAssets,
+): string {
+  const c = document.createElement("canvas");
+  c.width = kind === "vertical" ? 2400 : 7200;
+  c.height = kind === "vertical" ? 3000 : 3600;
+  try {
+    renderShiguangSceneToCanvas(c, kind, order, assets, {
+      showGazeGuide: false,
+      showSeamGuide: false,
+      previewBg: "wall",
+    });
+    return c.toDataURL("image/jpeg", 0.95);
+  } finally {
+    releaseCanvas(c);
+  }
+}
+
 export async function renderVerifiedPrintDualBlobs(
   order: ShiguangOrderState,
   assets: ResolvedShiguangAssets,
@@ -89,10 +236,12 @@ export async function renderVerifiedPrintDualBlobs(
     renderShiguangSceneToCanvas(vCanvas, "vertical", order, assets, {
       showGazeGuide: false,
       showSeamGuide: false,
+      previewBg: "wall",
     });
     renderShiguangSceneToCanvas(hCanvas, "crosspage", order, assets, {
       showGazeGuide: false,
       showSeamGuide: false,
+      previewBg: "wall",
     });
     const [verticalBlob, crossPageBlob] = await Promise.all([
       encodeShiguangPrintJpeg(vCanvas),
@@ -112,13 +261,21 @@ export async function renderVerifiedPrintDualBlobs(
 export async function downloadPrintDualZip(
   order: ShiguangOrderState,
   assets: ResolvedShiguangAssets,
-): Promise<void> {
+): Promise<string> {
   const { verticalBlob, crossPageBlob } = await renderVerifiedPrintDualBlobs(order, assets);
   const zipBlob = await buildShiguangDeliveryZip({ verticalBlob, crossPageBlob });
   const url = URL.createObjectURL(zipBlob);
-  const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 12);
-  triggerBrowserDownload(url, `时光对望-${order.title.replace(/\s+/g, "")}-${stamp}.zip`);
+  const customerTag = sanitizeFileTag(order.customerName || order.orderNo);
+  const styleTag = sanitizeFileTag(order.title) || "时光对望";
+  const stamp = formatLocalTimestamp();
+  const filename = customerTag
+    ? `时光对望-${customerTag}-${styleTag}-${stamp}.zip`
+    : `时光对望-${styleTag}-${stamp}.zip`;
+  triggerBrowserDownload(url, filename);
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  const vMb = (verticalBlob.size / (1024 * 1024)).toFixed(2);
+  const hMb = (crossPageBlob.size / (1024 * 1024)).toFixed(2);
+  return `已导出 ${filename}（竖版 2400×3000 ${vMb}MB · 跨页 7200×3600 ${hMb}MB · sRGB 120px/cm）`;
 }
 
 export async function downloadPrintSingleJpeg(
@@ -151,9 +308,10 @@ export async function buildShiguangDeliverableInputs(
 ): Promise<CreateDeliverableInput[]> {
   const { verticalBlob, crossPageBlob } = await renderVerifiedPrintDualBlobs(order, assets);
   const [vUrl, hUrl] = await Promise.all([blobToDataUrl(verticalBlob), blobToDataUrl(crossPageBlob)]);
+  const tag = order.customerName.trim() ? `${order.customerName.trim()} · ${order.title}` : order.title;
   return [
     {
-      title: `时光对望摆台 · ${order.title}`,
+      title: `时光对望摆台 · ${tag}`,
       sourceName: "01-无字摆台-20x25cm.jpg",
       sourceWorkspace: "shiguang",
       scope,
@@ -167,7 +325,7 @@ export async function buildShiguangDeliverableInputs(
       originFaceUrl: order.mainPhotoUrl,
     },
     {
-      title: `时光对望跨页 · ${order.title}`,
+      title: `时光对望跨页 · ${tag}`,
       sourceName: "02-相册跨页-60x30cm.jpg",
       sourceWorkspace: "shiguang",
       scope,

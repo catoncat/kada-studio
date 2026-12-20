@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import type { NormalizedPoint, ShiguangOrderState } from "@/data/shiguang-catalog";
 import {
   computeSceneGeometry,
+  mapCanvasPointToMainPhoto,
+  mapMainPhotoPointToCanvas,
   renderShiguangSceneToCanvas,
   type ResolvedShiguangAssets,
 } from "@/lib/shiguang-compositor";
@@ -201,20 +203,15 @@ export function ShiguangCanvasModals({
       if (Math.hypot(px - outX, py - outY) <= hitR) return "out";
     }
     if (order.eyesIn) {
-      const uIn = order.faceDirection === "left" ? 1 - order.eyesIn.u : order.eyesIn.u;
-      const inX = g.photoX + uIn * g.photoW;
-      const inY = g.photoY + order.eyesIn.v * g.photoH;
-      if (Math.hypot(px - inX, py - inY) <= hitR) return "in";
+      const ptIn = mapMainPhotoPointToCanvas(order, assets, g, order.eyesIn);
+      if (Math.hypot(px - ptIn.x, py - ptIn.y) <= hitR) return "in";
     }
     return null;
   };
 
   const applyEyeCoord = (target: "in" | "out", px: number, py: number, g: ReturnType<typeof computeSceneGeometry>) => {
     if (target === "in") {
-      const rawU = (px - g.photoX) / Math.max(1, g.photoW);
-      const u = order.faceDirection === "left" ? 1 - rawU : rawU;
-      const v = (py - g.photoY) / Math.max(1, g.photoH);
-      onUpdateEyes({ u: Math.min(1, Math.max(0, u)), v: Math.min(1, Math.max(0, v)) }, order.eyesOut);
+      onUpdateEyes(mapCanvasPointToMainPhoto(order, assets, g, px, py), order.eyesOut);
     } else if (g.figW > 0 && g.figH > 0) {
       const rawU = (px - g.figX) / Math.max(1, g.figW);
       const u = order.placement.mirror ? 1 - rawU : rawU;
@@ -303,8 +300,8 @@ export function ShiguangCanvasModals({
       <div className="flex flex-1 flex-col items-center justify-center overflow-auto bg-[#EFEAE2] p-5">
         <canvas
           ref={eyeCanvasRef}
-          width={960}
-          height={1200}
+          width={1440}
+          height={1800}
           onPointerDown={handleEyePointerDown}
           onPointerMove={handleEyePointerMove}
           onPointerUp={handleEyePointerUp}

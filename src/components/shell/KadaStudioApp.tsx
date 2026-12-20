@@ -348,7 +348,7 @@ function KadaStudioViewport({
         )}
       </main>
 
-      <KadaStatusBar />
+      {activeWorkspace !== "shiguang" && <KadaStatusBar />}
 
       <SettingsModal
         open={settingsOpen}

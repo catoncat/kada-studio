@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-20",
+  "time": "16:01",
+  "title": "时光对望去掉底部全局状态栏",
+  "items": [
+    "时光对望板块底部不再显示其他工作台使用的全局状态栏，专注当前板块操作。"
+  ],
+  "nav": "creative",
+  "costCny": 0.46,
+  "costDetail": {
+    "usd": 0.07,
+    "rate": 6.67,
+    "turns": 13,
+    "inputTokens": 14070,
+    "cacheReadTokens": 922624,
+    "outputTokens": 3280,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 0.46
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-20T07:55:04.956Z",
+    "untilIso": "2026-12-20T08:01:41.795Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a29267-c9a2-707b-bbf6-af844baa04ac",
+        "sinceIso": "2026-12-20T07:55:04.956Z",
+        "untilIso": "2026-12-20T08:01:41.795Z"
+      }
+    ],
+    "note": "人工开发 · 历时 7 分钟"
+  },
+  "commit": "6ac1feb9df65605e25f101ee62550d4580af194a",
+  "watermarkIso": "2026-12-20T08:01:41.950Z"
+}

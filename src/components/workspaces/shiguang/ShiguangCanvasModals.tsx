@@ -45,11 +45,11 @@ function ZoomLightboxBody({
   };
 
   return (
-    <div className="flex max-h-[92vh] w-full max-w-[1360px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DDD2] px-5 py-3">
-        <h3 className="text-[16px] font-semibold text-[#241A14] truncate">{title}</h3>
+    <div className="flex max-h-[92vh] w-full max-w-[1360px] flex-col overflow-hidden rounded-[12px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-panel)] text-[var(--sg-text)] shadow-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--sg-border)] px-5 py-3">
+        <h3 className="text-[16px] font-semibold text-[var(--sg-text)] truncate">{title}</h3>
         <div className="flex items-center gap-3">
-          <div className="inline-flex items-center rounded-[7px] border border-[#DCD2C4] bg-[#EFEAE2] p-0.5 gap-0.5">
+          <div className="inline-flex items-center rounded-[7px] border border-[var(--sg-border)] bg-[var(--sg-bg-muted)] p-0.5 gap-0.5">
             {([
               { id: "fit", label: "适应窗口" },
               { id: "100", label: "100% 原寸像素" },
@@ -59,13 +59,13 @@ function ZoomLightboxBody({
                 key={opt.id}
                 type="button"
                 onClick={() => handleChangeMode(opt.id)}
-                className={`rounded-[5px] px-2.5 py-1 text-[13px] font-medium transition-colors whitespace-nowrap ${zoomMode === opt.id ? "bg-[#FDFBF8] text-[#261B14] shadow-sm" : "text-[#6B5B50] hover:text-[#261B14]"}`}
+                className={`rounded-[5px] px-2.5 py-1 text-[13px] font-medium transition-colors whitespace-nowrap ${zoomMode === opt.id ? "bg-[var(--sg-bg-seg-active)] text-[var(--sg-text)] shadow-[var(--sg-shadow-seg)]" : "text-[var(--sg-text-muted)] hover:text-[var(--sg-text)]"}`}
               >
                 {opt.label}
               </button>
             ))}
           </div>
-          <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]" aria-label="关闭">
+          <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[var(--sg-text-muted)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]" aria-label="关闭">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -95,7 +95,7 @@ function ZoomLightboxBody({
         onPointerCancel={() => {
           dragRef.current = null;
         }}
-        className={`relative flex-1 min-h-[420px] overflow-hidden p-5 flex items-center justify-center select-none ${darkChecker ? "bg-[#B9AFA5]" : "bg-[#221C18]"} ${isPannable ? "cursor-grab active:cursor-grabbing" : ""}`}
+        className={`relative flex-1 min-h-[420px] overflow-hidden p-5 flex items-center justify-center select-none ${darkChecker ? "bg-[#B9AFA5]" : "bg-[#111113]"} ${isPannable ? "cursor-grab active:cursor-grabbing" : ""}`}
       >
         <img
           src={imageUrl}
@@ -119,7 +119,7 @@ function ZoomLightboxBody({
         />
       </div>
       {isPannable && (
-        <div className="border-t border-[#E5DDD2] bg-[#FAF7F2] px-5 py-2 text-center text-[13px] text-[#6E5E53]">
+        <div className="border-t border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-5 py-2 text-center text-[13px] text-[var(--sg-text-muted)]">
           按住画面拖拽即可平移查看局部细节
         </div>
       )}
@@ -285,19 +285,19 @@ export function ShiguangCanvasModals({
   };
 
   return (
-    <div className="flex max-h-[90vh] w-full max-w-[780px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
-      <div className="flex items-center justify-between border-b border-[#E5DDD2] px-6 py-4">
+    <div className="flex max-h-[90vh] w-full max-w-[780px] flex-col overflow-hidden rounded-[12px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-panel)] text-[var(--sg-text)] shadow-2xl">
+      <div className="flex items-center justify-between border-b border-[var(--sg-border)] px-6 py-4">
         <div>
-          <h3 className="text-[18px] font-semibold text-[#241A14]">视线对望定位</h3>
-          <p className="text-[13px] text-[#6E5E53]">
+          <h3 className="text-[18px] font-semibold text-[var(--sg-text)]">视线对望定位</h3>
+          <p className="text-[13px] text-[var(--sg-text-muted)]">
             点击或直接拖拽锚点微调：暖金点为框内主角眼中点，青蓝点为框外人物眼睛。导出成片不含标线。
           </p>
         </div>
-        <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]" aria-label="关闭">
+        <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[var(--sg-text-muted)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]" aria-label="关闭">
           <X className="h-5 w-5" />
         </button>
       </div>
-      <div className="flex flex-1 flex-col items-center justify-center overflow-auto bg-[#EFEAE2] p-5">
+      <div className="flex flex-1 flex-col items-center justify-center overflow-auto bg-[var(--sg-bg-stage)] p-5">
         <canvas
           ref={eyeCanvasRef}
           width={1440}
@@ -307,19 +307,19 @@ export function ShiguangCanvasModals({
           onPointerUp={handleEyePointerUp}
           onPointerCancel={handleEyePointerUp}
           style={{ cursor: cursorStyle }}
-          className="max-h-[60vh] w-auto rounded-[6px] border border-[#D4C8BA] shadow-md touch-none"
+          className="max-h-[60vh] w-auto rounded-[6px] border border-[var(--sg-border-strong)] shadow-md touch-none"
         />
         {gazeSummary && (
-          <p className="mt-3 text-[13px] text-[#5C4B3F]">
+          <p className="mt-3 text-[13px] text-[var(--sg-text-secondary)]">
             期望视线：{gazeSummary.pitchLabel}（夹角约 {Math.abs(gazeSummary.angleDeg)}°）
           </p>
         )}
       </div>
-      <div className="flex items-center justify-between border-t border-[#E5DDD2] px-6 py-3.5 bg-[#FDFBF8]">
+      <div className="flex items-center justify-between border-t border-[var(--sg-border)] px-6 py-3.5 bg-[var(--sg-bg-panel)]">
         <button
           type="button"
           onClick={() => onUpdateEyes(null, null)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[#D4C8BA] px-3.5 text-[13px] text-[#5C4B3F] hover:bg-[#F3EDE4]"
+          className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-3.5 text-[13px] text-[var(--sg-text-secondary)] hover:border-[var(--sg-accent)] hover:text-[var(--sg-text)]"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>清除重标</span>
@@ -327,7 +327,7 @@ export function ShiguangCanvasModals({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-9 items-center rounded-[6px] bg-[#38261B] px-5 text-[13.5px] font-medium text-[#FDFBF8] hover:bg-[#4B3426]"
+          className="inline-flex h-9 items-center rounded-[6px] bg-[var(--sg-primary-bg)] px-5 text-[13.5px] font-medium text-[var(--sg-primary-fg)] hover:bg-[var(--sg-primary-hover)]"
         >
           完成定位
         </button>

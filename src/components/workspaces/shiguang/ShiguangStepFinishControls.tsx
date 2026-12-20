@@ -33,32 +33,32 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
     <>
       {stepId === "gaze-shadow" && (
         <div className="space-y-4">
-          <h3 className="text-[15px] font-semibold text-[#241A14]">视线与落地光影</h3>
+          <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">视线与落地光影</h3>
 
           {order.figureSource === "none" ? (
-            <p className="rounded-[8px] border border-[#E5DDD2] bg-[#FAF7F2] px-3 py-3 text-[13px] text-[#6A5A4E]">
+            <p className="rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-3 text-[13px] text-[var(--sg-text-secondary)]">
               当前未放框外人物，可直接进入下一步。
             </p>
           ) : (
             <>
-              <div className="space-y-2.5 rounded-[8px] border border-[#E5DDD2] bg-[#FAF7F2] p-3">
+              <div className="space-y-2.5 rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-3">
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     disabled={!order.mainPhotoUrl}
                     onClick={props.onOpenEyeModal}
-                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[6px] border border-[#D4C8BA] bg-[#FFFFFF] px-2 text-[13px] font-medium text-[#2E221B] hover:border-[#895533] disabled:opacity-45"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-2 text-[13px] font-medium text-[var(--sg-text)] hover:border-[var(--sg-accent)] disabled:opacity-45"
                   >
-                    <Crosshair className="h-3.5 w-3.5 text-[#895533]" />
+                    <Crosshair className="h-3.5 w-3.5 text-[var(--sg-accent)]" />
                     <span>标定眼位</span>
                   </button>
                   <button
                     type="button"
                     disabled={!order.cutoutDataUrl || Boolean(props.aiBusyLabel)}
                     onClick={props.onRunAiGazeFix}
-                    className="inline-flex h-9 items-center justify-center gap-1 rounded-[6px] bg-[#38261B] px-2 text-[13px] font-medium text-[#FDFBF8] hover:bg-[#4B3426] disabled:opacity-45"
+                    className="inline-flex h-9 items-center justify-center gap-1 rounded-[6px] bg-[var(--sg-primary-bg)] px-2 text-[13px] font-medium text-[var(--sg-primary-fg)] hover:bg-[var(--sg-primary-hover)] disabled:opacity-45"
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-[#F3D2A2]" />
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--sg-primary-icon)]" />
                     <span className="truncate">{props.aiBusyLabel || "AI 修视线"}</span>
                   </button>
                 </div>
@@ -70,7 +70,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
                 />
               </div>
 
-              <div className="space-y-2.5 border-t border-[#ECE4DA] pt-3.5">
+              <div className="space-y-2.5 border-t border-[var(--sg-border-subtle)] pt-3.5">
                 <CompactSlider
                   label="脚底实影"
                   value={order.shadows.contactStrength}
@@ -111,7 +111,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
 
       {stepId === "signature-mount" && (
         <div className="space-y-4">
-          <h3 className="text-[15px] font-semibold text-[#241A14]">签名与左墙排版</h3>
+          <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">签名与左墙排版</h3>
 
           <SegmentedPills<"font" | "uploaded" | "none">
             ariaLabel="署名方式"
@@ -161,21 +161,21 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
               <button
                 type="button"
                 onClick={props.onOpenSigPresetsModal}
-                className="flex w-full items-center justify-between rounded-[8px] border border-[#D8CEC1] bg-[#FFFFFF] px-3 py-2 text-left hover:border-[#895533]"
+                className="flex w-full items-center justify-between rounded-[8px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-3 py-2 text-left hover:border-[var(--sg-accent)]"
               >
                 <div className="min-w-0">
-                  <div className="text-[13px] font-semibold text-[#241A14]">
+                  <div className="text-[13px] font-semibold text-[var(--sg-text)]">
                     {formatSignatureCardCode(activeFontIdx, activePresetIdx)} · {activeSigFont.name}
                   </div>
-                  <div className="text-[13px] text-[#7A685B]">{activeSigPreset.label}</div>
+                  <div className="text-[13px] text-[var(--sg-text-muted)]">{activeSigPreset.label}</div>
                 </div>
-                <span className="shrink-0 text-[13px] font-medium text-[#895533]">换字体</span>
+                <span className="shrink-0 text-[13px] font-medium text-[var(--sg-accent-text)]">换字体</span>
               </button>
             </div>
           )}
 
           {order.signature.kind === "uploaded" && (
-            <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed border-[#C7B8A6] bg-[#FAF6F0] p-3.5 text-center hover:border-[#895533]">
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] p-3.5 text-center hover:border-[var(--sg-accent)]">
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
@@ -186,53 +186,57 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
                   e.target.value = "";
                 }}
               />
-              <Upload className="h-4 w-4 text-[#895533]" />
-              <span className="text-[13px] font-medium text-[#2E221B]">
+              <Upload className="h-4 w-4 text-[var(--sg-accent)]" />
+              <span className="text-[13px] font-medium text-[var(--sg-text)]">
                 {order.signature.sourceName || "上传白纸黑字拍照或透明签名"}
               </span>
             </label>
           )}
 
-          <div className="space-y-2 border-t border-[#ECE4DA] pt-3.5">
+          <div className="space-y-2 border-t border-[var(--sg-border-subtle)] pt-3.5">
             <div className="flex items-center justify-between">
-              <span className="text-[13.5px] font-semibold text-[#241A14]">文字颜色</span>
+              <span className="text-[13.5px] font-semibold text-[var(--sg-text)]">文字颜色</span>
               <button
                 type="button"
                 onClick={props.onResetMountToPreset}
-                className="inline-flex items-center gap-1 text-[13px] text-[#895533] hover:underline"
+                className="inline-flex items-center gap-1 text-[13px] text-[var(--sg-accent-text)] hover:underline"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>重置位置</span>
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {SHIGUANG_INK_OPTIONS.map((opt) => {
                 const active = order.mount.inkChoice === opt.value;
+                const shortLabel = opt.label
+                  .replace("（推荐）", "")
+                  .replace("样片官配墨色", "样片官配")
+                  .replace("随墙面冷暖自动融合", "随墙自动");
                 return (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => props.onPatchOrder({ mount: { ...order.mount, inkChoice: opt.value } })}
                     className={[
-                      "flex items-center gap-1.5 rounded-[6px] border px-2 py-1.5 text-[13px]",
+                      "flex items-center gap-2 rounded-[6px] border px-2.5 py-1.5 text-left text-[13px] transition-colors",
                       active
-                        ? "border-[#895533] bg-[#FBF4EC] font-medium text-[#241A14]"
-                        : "border-[#E1D8CC] bg-[#FFFFFF] text-[#5B4C41] hover:border-[#BFA892]",
+                        ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] font-medium text-[var(--sg-text)]"
+                        : "border-[var(--sg-border)] bg-[var(--sg-bg-card)] text-[var(--sg-text-secondary)] hover:border-[var(--sg-border-strong)]",
                     ].join(" ")}
                   >
                     <span
                       aria-hidden="true"
-                      className="h-3 w-3 shrink-0 rounded-full border border-[#CFC3B5]"
+                      className="h-3 w-3 shrink-0 rounded-full border border-[var(--sg-border-strong)]"
                       style={{
                         background: opt.value.startsWith("#")
                           ? opt.value
                           : opt.value === "auto"
                             ? "linear-gradient(135deg, #3A2A1F 50%, #E7D2B5 50%)"
-                            : "#895533",
+                            : "var(--sg-accent)",
                       }}
                     />
-                    <span className="truncate">{opt.label.replace("（推荐）", "").replace("样片默认墨色", "默认")}</span>
+                    <span className="truncate">{shortLabel}</span>
                   </button>
                 );
               })}
@@ -257,7 +261,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
             )}
           </div>
 
-          <div className="space-y-2.5 border-t border-[#ECE4DA] pt-3.5">
+          <div className="space-y-2.5 border-t border-[var(--sg-border-subtle)] pt-3.5">
             <CompactSlider
               label="透视倾角"
               value={order.mount.angleDeg}
@@ -286,14 +290,14 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
 
       {stepId === "export" && (
         <div className="space-y-4">
-          <h3 className="text-[15px] font-semibold text-[#241A14]">导出成片</h3>
+          <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">导出成片</h3>
 
           {hasBlocks ? (
             <div className="space-y-2">
               {blockingItems.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-[8px] border border-[#E0A99F] bg-[#FDF1EF] px-3 py-2.5 text-[13px] text-[#8B2E22]"
+                  className="rounded-[8px] border border-[var(--sg-danger-border)] bg-[var(--sg-danger-bg)] px-3 py-2.5 text-[13px] text-[var(--sg-danger-text)]"
                 >
                   <div className="flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -304,14 +308,14 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
               ))}
             </div>
           ) : (
-            <div className="rounded-[8px] border border-[#E5DDD2] bg-[#FAF7F2] px-3.5 py-3 space-y-2 text-[13px]">
-              <div className="flex items-center justify-between text-[#2E221B]">
+            <div className="rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3.5 py-3 space-y-2 text-[13px]">
+              <div className="flex items-center justify-between text-[var(--sg-text)]">
                 <span className="font-medium">竖版摆台</span>
-                <span className="tabular-nums text-[#7A685B]">20 × 25 cm</span>
+                <span className="tabular-nums text-[var(--sg-text-muted)]">20 × 25 cm</span>
               </div>
-              <div className="flex items-center justify-between text-[#2E221B]">
+              <div className="flex items-center justify-between text-[var(--sg-text)]">
                 <span className="font-medium">相册跨页</span>
-                <span className="tabular-nums text-[#7A685B]">60 × 30 cm</span>
+                <span className="tabular-nums text-[var(--sg-text-muted)]">60 × 30 cm</span>
               </div>
             </div>
           )}
@@ -336,7 +340,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
               type="button"
               disabled={props.exportBusy || hasBlocks}
               onClick={props.onExportZip}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-[7px] bg-[#38261B] px-4 text-[14px] font-semibold text-[#FDFBF8] hover:bg-[#4B3426] disabled:opacity-45"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-[7px] bg-[var(--sg-primary-bg)] px-4 text-[14px] font-semibold text-[var(--sg-primary-fg)] hover:bg-[var(--sg-primary-hover)] disabled:opacity-45"
             >
               <Download className="h-4 w-4" />
               <span>{props.exportBusy ? "正在生成双图..." : "导出双图 ZIP"}</span>
@@ -347,7 +351,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
                 type="button"
                 disabled={props.exportBusy || hasBlocks}
                 onClick={() => props.onExportSingleJpg("vertical")}
-                className="h-9 rounded-[6px] border border-[#D8CEC1] bg-[#FFFFFF] px-1 text-[13px] font-medium text-[#3A2A1F] hover:border-[#895533] disabled:opacity-45"
+                className="h-9 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-1 text-[13px] font-medium text-[var(--sg-text)] hover:border-[var(--sg-accent)] disabled:opacity-45"
               >
                 单下竖版
               </button>
@@ -355,7 +359,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
                 type="button"
                 disabled={props.exportBusy || hasBlocks}
                 onClick={() => props.onExportSingleJpg("crosspage")}
-                className="h-9 rounded-[6px] border border-[#D8CEC1] bg-[#FFFFFF] px-1 text-[13px] font-medium text-[#3A2A1F] hover:border-[#895533] disabled:opacity-45"
+                className="h-9 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-1 text-[13px] font-medium text-[var(--sg-text)] hover:border-[var(--sg-accent)] disabled:opacity-45"
               >
                 单下跨页
               </button>
@@ -363,7 +367,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
                 type="button"
                 disabled={props.exportBusy || hasBlocks}
                 onClick={props.onSaveToKadaDeliverables}
-                className="inline-flex h-9 items-center justify-center gap-1 rounded-[6px] border border-[#C7B39C] bg-[#F8F1E7] px-1 text-[13px] font-medium text-[#5A3A22] hover:bg-[#EFE4D4] disabled:opacity-45"
+                className="inline-flex h-9 items-center justify-center gap-1 rounded-[6px] border border-[var(--sg-accent-border)] bg-[var(--sg-accent-soft)] px-1 text-[13px] font-medium text-[var(--sg-accent-text)] hover:bg-[var(--sg-accent-soft-hover)] disabled:opacity-45"
               >
                 <FolderOutput className="h-3.5 w-3.5 shrink-0" />
                 <span>存成片墙</span>
@@ -372,7 +376,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
           </div>
 
           {props.lastExportReceipt && (
-            <div className="rounded-[7px] border border-[#BFD9C3] bg-[#F3FAF4] px-3 py-2 text-[13px] text-[#265930]">
+            <div className="rounded-[7px] border border-[var(--sg-ok-border)] bg-[var(--sg-ok-bg)] px-3 py-2 text-[13px] text-[var(--sg-ok-text)]">
               {props.lastExportReceipt}
             </div>
           )}

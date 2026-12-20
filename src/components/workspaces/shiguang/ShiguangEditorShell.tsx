@@ -1,41 +1,53 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, ChevronDown, FileText, BookmarkPlus, Redo2, Undo2 } from "lucide-react";
+import {
+  ArrowLeft,
+  BookmarkPlus,
+  Check,
+  ChevronDown,
+  FileText,
+  Moon,
+  Redo2,
+  Sun,
+  Undo2,
+} from "lucide-react";
 import {
   SHIGUANG_WIZARD_STEPS,
   type ShiguangOrderState,
   type ShiguangShopRecipe,
   type ShiguangWizardStepId,
 } from "@/data/shiguang-catalog";
+import type { ShiguangUiTheme } from "./useShiguangTheme";
 
 export function ShiguangLeftNavRail({
   navMode,
   projectsCount,
   hasActiveOrderPhoto,
   onSelectNav,
+  uiTheme = "dark",
+  onSetUiTheme,
 }: {
   readonly navMode: "samples" | "projects" | "editor";
   readonly projectsCount: number;
   readonly hasActiveOrderPhoto: boolean;
   readonly onSelectNav: (mode: "samples" | "projects" | "editor") => void;
+  readonly uiTheme?: ShiguangUiTheme;
+  readonly onSetUiTheme?: (next: ShiguangUiTheme) => void;
 }) {
   if (navMode === "editor") return null;
 
   return (
-    <aside
-      style={{ colorScheme: "light" }}
-      className="flex w-[186px] shrink-0 flex-col justify-between bg-[#281E17] px-3.5 py-5 text-[#EFE8DE]"
-    >
+    <aside className="flex w-[186px] shrink-0 flex-col justify-between border-r border-[var(--sg-rail-border)] bg-[var(--sg-rail-bg)] px-3.5 py-5 text-[var(--sg-rail-item-text)]">
       <div className="space-y-6">
         <div className="px-2 space-y-1">
           <div
-            className="text-[22px] font-semibold tracking-wide text-[#FAF5EE]"
-            style={{ fontFamily: '"Songti SC", "STSong", "Noto Serif CJK SC", serif' }}
+            className="text-[20px] font-semibold tracking-wide text-[var(--sg-rail-title)]"
+            style={{ fontFamily: "var(--sg-font-display)" }}
           >
             时光对望
           </div>
-          <div className="text-[13px] text-[#B7A695]">样片选款与制作</div>
+          <div className="text-[12.5px] text-[var(--sg-rail-muted)]">样片选款与制作</div>
         </div>
 
         <nav className="space-y-2" aria-label="时光对望导航">
@@ -43,10 +55,10 @@ export function ShiguangLeftNavRail({
             type="button"
             onClick={() => onSelectNav("samples")}
             className={[
-              "w-full rounded-[7px] border px-3.5 py-2.5 text-left text-[14px] font-medium transition-colors",
+              "w-full rounded-[7px] border px-3.5 py-2.5 text-left text-[13.5px] font-medium transition-colors",
               navMode === "samples"
-                ? "border-[#9C724D] bg-[#36281F] text-[#FFFDF9]"
-                : "border-[#433329] bg-transparent text-[#D6C8B8] hover:border-[#6A513E] hover:text-[#FFFDF9]",
+                ? "border-[var(--sg-rail-active-border)] bg-[var(--sg-rail-active-bg)] text-[var(--sg-rail-active-text)]"
+                : "border-[var(--sg-rail-item-border)] bg-transparent text-[var(--sg-rail-item-text)] hover:border-[var(--sg-rail-item-hover-border)] hover:text-[var(--sg-rail-active-text)]",
             ].join(" ")}
           >
             样片首页
@@ -56,15 +68,15 @@ export function ShiguangLeftNavRail({
             type="button"
             onClick={() => onSelectNav("projects")}
             className={[
-              "flex w-full items-center justify-between rounded-[7px] border px-3.5 py-2.5 text-left text-[14px] font-medium transition-colors",
+              "flex w-full items-center justify-between rounded-[7px] border px-3.5 py-2.5 text-left text-[13.5px] font-medium transition-colors",
               navMode === "projects"
-                ? "border-[#9C724D] bg-[#36281F] text-[#FFFDF9]"
-                : "border-[#433329] bg-transparent text-[#D6C8B8] hover:border-[#6A513E] hover:text-[#FFFDF9]",
+                ? "border-[var(--sg-rail-active-border)] bg-[var(--sg-rail-active-bg)] text-[var(--sg-rail-active-text)]"
+                : "border-[var(--sg-rail-item-border)] bg-transparent text-[var(--sg-rail-item-text)] hover:border-[var(--sg-rail-item-hover-border)] hover:text-[var(--sg-rail-active-text)]",
             ].join(" ")}
           >
             <span>我的制作</span>
             {projectsCount > 0 && (
-              <span className="rounded-full bg-[#47362B] px-2 py-0.5 text-[13px] tabular-nums text-[#E5D7C7]">
+              <span className="rounded-full bg-[var(--sg-rail-badge-bg)] px-2 py-0.5 text-[12px] tabular-nums text-[var(--sg-rail-badge-text)]">
                 {projectsCount}
               </span>
             )}
@@ -74,13 +86,53 @@ export function ShiguangLeftNavRail({
             <button
               type="button"
               onClick={() => onSelectNav("editor")}
-              className="w-full rounded-[7px] border border-[#6E5038] bg-[#3E2C20] px-3.5 py-2.5 text-left text-[14px] font-medium text-[#F5DFC6] hover:bg-[#4C3627]"
+              className="w-full rounded-[7px] border border-[var(--sg-rail-return-border)] bg-[var(--sg-rail-return-bg)] px-3.5 py-2.5 text-left text-[13.5px] font-medium text-[var(--sg-rail-return-text)] transition-opacity hover:opacity-90"
             >
               返回当前制作
             </button>
           )}
         </nav>
       </div>
+
+      {onSetUiTheme && (
+        <div className="space-y-1.5 border-t border-[var(--sg-rail-border)] pt-3.5">
+          <div className="px-1 text-[11.5px] text-[var(--sg-rail-muted)]">界面外观</div>
+          <div
+            role="group"
+            aria-label="界面外观切换"
+            className="grid grid-cols-2 gap-1 rounded-[7px] border border-[var(--sg-rail-item-border)] bg-black/20 p-1"
+          >
+            <button
+              type="button"
+              aria-pressed={uiTheme === "dark"}
+              onClick={() => onSetUiTheme("dark")}
+              className={[
+                "inline-flex items-center justify-center gap-1 rounded-[5px] py-1.5 text-[12px] font-medium transition-colors",
+                uiTheme === "dark"
+                  ? "bg-[var(--sg-rail-active-bg)] text-[var(--sg-rail-active-text)] border border-[var(--sg-rail-active-border)]"
+                  : "border border-transparent text-[var(--sg-rail-muted)] hover:text-[var(--sg-rail-active-text)]",
+              ].join(" ")}
+            >
+              <Moon className="h-3 w-3" />
+              <span>暗房</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={uiTheme === "light"}
+              onClick={() => onSetUiTheme("light")}
+              className={[
+                "inline-flex items-center justify-center gap-1 rounded-[5px] py-1.5 text-[12px] font-medium transition-colors",
+                uiTheme === "light"
+                  ? "bg-[var(--sg-rail-active-bg)] text-[var(--sg-rail-active-text)] border border-[var(--sg-rail-active-border)]"
+                  : "border border-transparent text-[var(--sg-rail-muted)] hover:text-[var(--sg-rail-active-text)]",
+              ].join(" ")}
+            >
+              <Sun className="h-3 w-3" />
+              <span>亮色</span>
+            </button>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }
@@ -101,6 +153,8 @@ export function ShiguangEditorTopChrome({
   canRedo,
   onUndo,
   onRedo,
+  uiTheme = "dark",
+  onToggleUiTheme,
 }: {
   readonly order: ShiguangOrderState;
   readonly stepId: ShiguangWizardStepId;
@@ -117,6 +171,8 @@ export function ShiguangEditorTopChrome({
   readonly canRedo?: boolean;
   readonly onUndo?: () => void;
   readonly onRedo?: () => void;
+  readonly uiTheme?: ShiguangUiTheme;
+  readonly onToggleUiTheme?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -133,16 +189,13 @@ export function ShiguangEditorTopChrome({
   }, [menuOpen]);
 
   return (
-    <header
-      style={{ colorScheme: "light" }}
-      className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#E3DBD0] bg-[#FDFBF8] px-4"
-    >
+    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--sg-border)] bg-[var(--sg-bg-topbar)] px-4 text-[var(--sg-text)]">
       <div className="flex items-center gap-2 min-w-0">
         {onBackToSamples && (
           <button
             type="button"
             onClick={onBackToSamples}
-            className="inline-flex h-8 items-center gap-1 rounded-[6px] px-2.5 text-[13px] font-medium text-[#4A3A30] hover:bg-[#F2ECE3] hover:text-[#241A14]"
+            className="inline-flex h-8 items-center gap-1 rounded-[6px] px-2.5 text-[13px] font-medium text-[var(--sg-text-secondary)] transition-colors hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>样片库</span>
@@ -152,14 +205,14 @@ export function ShiguangEditorTopChrome({
           <button
             type="button"
             onClick={onOpenProjects}
-            className="hidden sm:inline-flex h-8 items-center gap-1 rounded-[6px] px-2.5 text-[13px] text-[#6A5A4E] hover:bg-[#F2ECE3] hover:text-[#241A14]"
+            className="hidden sm:inline-flex h-8 items-center gap-1 rounded-[6px] px-2.5 text-[13px] text-[var(--sg-text-muted)] transition-colors hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]"
           >
             <span>我的制作</span>
-            <span className="tabular-nums text-[#8E7D70]">({projectsCount})</span>
+            <span className="tabular-nums">({projectsCount})</span>
           </button>
         )}
-        <span aria-hidden="true" className="hidden md:inline-block h-3.5 w-[1px] bg-[#E2D9CE]" />
-        <span className="hidden md:inline-block truncate text-[13.5px] font-medium text-[#2E221B]">
+        <span aria-hidden="true" className="hidden md:inline-block h-3.5 w-[1px] bg-[var(--sg-border-strong)]" />
+        <span className="hidden md:inline-block truncate text-[13.5px] font-medium text-[var(--sg-text)]">
           {order.title}
         </span>
       </div>
@@ -186,19 +239,19 @@ export function ShiguangEditorTopChrome({
               type="button"
               onClick={() => onSelectStep(st.id)}
               className={[
-                "inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors",
+                "inline-flex h-8 items-center gap-1.5 rounded-[6px] border px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors",
                 isActive
-                  ? "bg-[#38261B] text-[#FDFBF8]"
-                  : "text-[#6A5A4E] hover:bg-[#F2ECE3] hover:text-[#241A14]",
+                  ? "border-[var(--sg-step-active-border)] bg-[var(--sg-step-active-bg)] text-[var(--sg-step-active-fg)]"
+                  : "border-transparent text-[var(--sg-text-secondary)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]",
               ].join(" ")}
             >
               {isDone && !isActive ? (
-                <Check className="h-3.5 w-3.5 text-[#4E8B57]" />
+                <Check className="h-3.5 w-3.5 text-[var(--sg-ok)]" />
               ) : (
                 <span
                   className={[
-                    "tabular-nums text-[13px]",
-                    isActive ? "text-[#E8D5BE]" : "text-[#9A897B]",
+                    "tabular-nums text-[12.5px]",
+                    isActive ? "text-[var(--sg-step-active-num)]" : "text-[var(--sg-text-muted)]",
                   ].join(" ")}
                 >
                   {st.index}
@@ -212,14 +265,14 @@ export function ShiguangEditorTopChrome({
 
       <div className="flex items-center gap-1">
         {(onUndo || onRedo) && (
-          <div className="flex items-center gap-0.5 mr-1">
+          <div className="flex items-center gap-0.5 mr-0.5">
             <button
               type="button"
               disabled={!canUndo}
               onClick={onUndo}
               title="撤销 (⌘Z)"
               aria-label="撤销"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-[#5C4B3F] hover:bg-[#F2ECE3] disabled:opacity-30"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--sg-text-secondary)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)] disabled:opacity-30"
             >
               <Undo2 className="h-4 w-4" />
             </button>
@@ -229,25 +282,47 @@ export function ShiguangEditorTopChrome({
               onClick={onRedo}
               title="重做"
               aria-label="重做"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-[#5C4B3F] hover:bg-[#F2ECE3] disabled:opacity-30"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--sg-text-secondary)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)] disabled:opacity-30"
             >
               <Redo2 className="h-4 w-4" />
             </button>
           </div>
         )}
 
+        {onToggleUiTheme && (
+          <button
+            type="button"
+            onClick={onToggleUiTheme}
+            title={uiTheme === "dark" ? "切换为亮色画廊外观" : "切换为卡达暗房外观"}
+            aria-label={uiTheme === "dark" ? "切换为亮色外观" : "切换为暗色外观"}
+            className="inline-flex h-8 items-center gap-1 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] px-2.5 text-[12.5px] font-medium text-[var(--sg-text-secondary)] transition-colors hover:border-[var(--sg-accent)] hover:text-[var(--sg-text)]"
+          >
+            {uiTheme === "dark" ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-[var(--sg-accent)]" />
+                <span>亮色</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5 text-[var(--sg-accent)]" />
+                <span>暗房</span>
+              </>
+            )}
+          </button>
+        )}
+
         <div ref={menuRef} className="relative">
           <button
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
-            className="inline-flex h-8 items-center gap-1 rounded-[6px] border border-[#DDD3C6] bg-[#FAF7F2] px-2.5 text-[13px] font-medium text-[#3A2A1F] hover:border-[#895533]"
+            className="inline-flex h-8 items-center gap-1 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] px-2.5 text-[13px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)]"
           >
             <span>配方与工具</span>
-            <ChevronDown className="h-3.5 w-3.5 text-[#7A685B]" />
+            <ChevronDown className="h-3.5 w-3.5 text-[var(--sg-text-muted)]" />
           </button>
 
           {menuOpen && (
-            <div className="absolute right-0 top-9 z-40 w-60 rounded-[8px] border border-[#DDD3C6] bg-[#FDFBF8] p-1.5 shadow-xl space-y-1">
+            <div className="absolute right-0 top-9 z-40 w-60 rounded-[8px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-popover)] p-1.5 shadow-xl space-y-1">
               {onSaveCurrentRecipe && (
                 <button
                   type="button"
@@ -255,16 +330,16 @@ export function ShiguangEditorTopChrome({
                     onSaveCurrentRecipe();
                     setMenuOpen(false);
                   }}
-                  className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-2 text-left text-[13px] font-medium text-[#2E221B] hover:bg-[#F2E9DD]"
+                  className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-2 text-left text-[13px] font-medium text-[var(--sg-text)] hover:bg-[var(--sg-bg-hover)]"
                 >
-                  <BookmarkPlus className="h-4 w-4 text-[#895533]" />
+                  <BookmarkPlus className="h-4 w-4 text-[var(--sg-accent)]" />
                   <span>保存当前为门店配方</span>
                 </button>
               )}
 
               {savedRecipes && savedRecipes.length > 0 && onApplyRecipe && (
-                <div className="border-t border-[#ECE4DA] pt-1">
-                  <div className="px-2.5 py-1 text-[13px] text-[#8A796B]">套用常用配方</div>
+                <div className="border-t border-[var(--sg-border-subtle)] pt-1">
+                  <div className="px-2.5 py-1 text-[12px] text-[var(--sg-text-muted)]">套用常用配方</div>
                   <div className="max-h-44 overflow-y-auto space-y-0.5">
                     {savedRecipes.map((rc) => (
                       <button
@@ -274,7 +349,7 @@ export function ShiguangEditorTopChrome({
                           onApplyRecipe(rc);
                           setMenuOpen(false);
                         }}
-                        className="w-full rounded-[6px] px-2.5 py-1.5 text-left text-[13px] text-[#2E221B] hover:bg-[#F2E9DD]"
+                        className="w-full rounded-[6px] px-2.5 py-1.5 text-left text-[13px] text-[var(--sg-text)] hover:bg-[var(--sg-bg-hover)]"
                       >
                         <div className="truncate font-medium">{rc.name}</div>
                       </button>
@@ -283,16 +358,16 @@ export function ShiguangEditorTopChrome({
                 </div>
               )}
 
-              <div className="border-t border-[#ECE4DA] pt-1 space-y-0.5">
+              <div className="border-t border-[var(--sg-border-subtle)] pt-1 space-y-0.5">
                 <button
                   type="button"
                   onClick={() => {
                     onOpenPrompts();
                     setMenuOpen(false);
                   }}
-                  className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-2 text-left text-[13px] text-[#4A3A30] hover:bg-[#F2E9DD]"
+                  className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-2 text-left text-[13px] text-[var(--sg-text-secondary)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]"
                 >
-                  <FileText className="h-4 w-4 text-[#7A685B]" />
+                  <FileText className="h-4 w-4 text-[var(--sg-text-muted)]" />
                   <span>查看外部 AI 提示词</span>
                 </button>
               </div>
@@ -303,7 +378,7 @@ export function ShiguangEditorTopChrome({
         <button
           type="button"
           onClick={onNewOrder}
-          className="h-8 rounded-[6px] px-2.5 text-[13px] font-medium text-[#5C4B3F] hover:bg-[#F2ECE3] hover:text-[#241A14]"
+          className="h-8 rounded-[6px] px-2.5 text-[13px] font-medium text-[var(--sg-text-secondary)] transition-colors hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]"
         >
           新单
         </button>

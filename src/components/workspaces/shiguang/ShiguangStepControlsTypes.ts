@@ -10,9 +10,9 @@ import type { RawPhotoItem } from "@/types/kada";
 import type { PreflightCheckItem } from "@/lib/shiguang-compositor";
 import type { GazeVectorSummary } from "@/lib/shiguang-prompts";
 
-export const SECTION_LABEL = "block text-[13px] font-medium text-[#5A493E] mb-1.5";
+export const SECTION_LABEL = "block text-[12.5px] font-medium text-[var(--sg-text-secondary)] mb-1.5";
 export const INPUT_FIELD =
-  "w-full rounded-[6px] border border-[#D8CEC1] bg-[#FFFFFF] px-3 py-1.5 text-[13.5px] text-[#261B14] placeholder:text-[#9D8D7F] focus:border-[#895533] focus:outline-none";
+  "w-full rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-input)] px-3 py-1.5 text-[13px] text-[var(--sg-text)] placeholder:text-[var(--sg-text-muted)] focus:border-[var(--sg-accent)] focus:outline-none";
 
 export interface ShiguangStepControlsProps {
   readonly stepId: ShiguangWizardStepId;

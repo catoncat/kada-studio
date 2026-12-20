@@ -54,7 +54,7 @@ export function ShiguangModals(props: ShiguangModalsProps) {
       role="dialog"
       aria-modal="true"
       data-kada-overlay="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A130E]/65 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--sg-overlay)] p-4 backdrop-blur-[2px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

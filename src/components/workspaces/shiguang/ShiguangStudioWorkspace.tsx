@@ -48,6 +48,7 @@ import {
 import { useShiguangJevAndHistory } from "./useShiguangJevAndHistory";
 import { useShiguangStudioActions } from "./useShiguangStudioActions";
 import { ShiguangEditorTopChrome, ShiguangLeftNavRail } from "./ShiguangEditorShell";
+import { useShiguangUiTheme } from "./useShiguangTheme";
 
 export function ShiguangStudioWorkspace() {
   const {
@@ -234,13 +235,18 @@ export function ShiguangStudioWorkspace() {
     setNavMode("editor");
   };
 
+  const { uiTheme, setUiTheme, toggleUiTheme } = useShiguangUiTheme();
+
   const currentStepIdx = Math.max(
     0,
     SHIGUANG_WIZARD_STEPS.findIndex((s) => s.id === stepId),
   );
 
   return (
-    <div style={{ colorScheme: "light" }} className="flex flex-1 min-h-0 min-w-0 overflow-hidden bg-[#F6F3EE] select-none">
+    <div
+      data-sg-theme={uiTheme}
+      className="flex flex-1 min-h-0 min-w-0 overflow-hidden bg-[var(--sg-bg-page)] text-[var(--sg-text)] select-none"
+    >
       <input
         ref={hiddenMainInputRef}
         type="file"
@@ -258,6 +264,8 @@ export function ShiguangStudioWorkspace() {
         projectsCount={projects.length}
         hasActiveOrderPhoto={Boolean(order.mainPhotoUrl)}
         onSelectNav={setNavMode}
+        uiTheme={uiTheme}
+        onSetUiTheme={setUiTheme}
       />
 
       {navMode === "samples" && (
@@ -356,6 +364,8 @@ export function ShiguangStudioWorkspace() {
           <ShiguangEditorTopChrome
             order={order}
             stepId={stepId}
+            uiTheme={uiTheme}
+            onToggleUiTheme={toggleUiTheme}
             projectsCount={projects.length}
             onSelectStep={setStepId}
             onBackToSamples={() => setNavMode("samples")}

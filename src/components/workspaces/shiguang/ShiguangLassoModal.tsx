@@ -349,42 +349,42 @@ export function ShiguangLassoModal({
     });
 
   return (
-    <div className="flex max-h-[92vh] w-full max-w-[960px] flex-col overflow-hidden rounded-[12px] border border-[#DDD3C6] bg-[#FDFBF8] text-[#2E221B] shadow-2xl">
-      <div className="flex items-center justify-between border-b border-[#E5DDD2] px-5 py-3.5">
+    <div className="flex max-h-[92vh] w-full max-w-[960px] flex-col overflow-hidden rounded-[12px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-panel)] text-[var(--sg-text)] shadow-2xl">
+      <div className="flex items-center justify-between border-b border-[var(--sg-border)] px-5 py-3.5">
         <div>
-          <h3 className="text-[17px] font-semibold text-[#241A14]">手动精修取人 · {sourceTitle}</h3>
-          <p className="text-[13px] text-[#6E5E53]">滚轮缩放 1x–4x，按住空格或右键拖拽平移；支持多边形快选后切画笔/橡皮微修。</p>
+          <h3 className="text-[17px] font-semibold text-[var(--sg-text)]">手动精修取人 · {sourceTitle}</h3>
+          <p className="text-[13px] text-[var(--sg-text-muted)]">滚轮缩放 1x–4x，按住空格或右键拖拽平移；支持多边形快选后切画笔/橡皮微修。</p>
         </div>
-        <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[#6E5E53] hover:bg-[#EFE9E0]" aria-label="关闭"><X className="h-5 w-5" /></button>
+        <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[var(--sg-text-muted)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]" aria-label="关闭"><X className="h-5 w-5" /></button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#ECE5DC] bg-[#F6F2EB] px-5 py-2.5">
-        <div className="inline-flex items-center gap-0.5 rounded-[7px] border border-[#D8CEBF] bg-[#EAE3D8] p-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-5 py-2.5">
+        <div className="inline-flex items-center gap-0.5 rounded-[7px] border border-[var(--sg-border)] bg-[var(--sg-bg-muted)] p-0.5">
           {TOOL_ITEMS.map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" onClick={() => setToolMode(id)} className={`inline-flex h-8 items-center gap-1.5 rounded-[5px] px-3 text-[13px] font-medium transition-colors ${toolMode === id ? "bg-[#FDFBF8] text-[#2A1D15] shadow-sm" : "text-[#635347] hover:text-[#2A1D15]"}`}>
+            <button key={id} type="button" onClick={() => setToolMode(id)} className={`inline-flex h-8 items-center gap-1.5 rounded-[5px] px-3 text-[13px] font-medium transition-colors ${toolMode === id ? "bg-[var(--sg-bg-seg-active)] text-[var(--sg-text)] shadow-[var(--sg-shadow-seg)]" : "text-[var(--sg-text-muted)] hover:text-[var(--sg-text)]"}`}>
               <Icon className="h-3.5 w-3.5" /><span>{label}</span>
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[13px] text-[#4E3E34]">
+        <div className="flex flex-wrap items-center gap-3 text-[13px] text-[var(--sg-text-secondary)]">
           {toolMode !== "polygon" && (
             <label className="inline-flex items-center gap-2">
               <span className="whitespace-nowrap">笔刷 {brushSize}px</span>
-              <input type="range" min={6} max={96} value={brushSize} onChange={(e) => setBrushSize(Number(e.target.value))} className="w-24 accent-[#724628]" />
+              <input type="range" min={6} max={96} value={brushSize} onChange={(e) => setBrushSize(Number(e.target.value))} className="w-24 accent-[var(--sg-accent)]" />
             </label>
           )}
-          <button type="button" onClick={() => setPreviewCutout((p) => !p)} className={`inline-flex h-8 items-center gap-1.5 rounded-[6px] border px-2.5 text-[13px] font-medium ${previewCutout ? "border-[#895533] bg-[#F5EADC] text-[#6E3F1E]" : "border-[#D4C8BA] bg-[#FDFBF8] text-[#544338]"}`}>
+          <button type="button" onClick={() => setPreviewCutout((p) => !p)} className={`inline-flex h-8 items-center gap-1.5 rounded-[6px] border px-2.5 text-[13px] font-medium transition-colors ${previewCutout ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] text-[var(--sg-accent-text)]" : "border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] text-[var(--sg-text-secondary)] hover:text-[var(--sg-text)]"}`}>
             <Eye className="h-3.5 w-3.5" /><span>{previewCutout ? "棋盘格预览中" : "透明预览"}</span>
           </button>
-          <div className="inline-flex h-8 items-center gap-1 rounded-[6px] border border-[#D4C8BA] bg-[#FDFBF8] px-1">
-            <button type="button" onClick={() => adjustZoom(-0.5)} className="p-1 text-[#5A483C] hover:text-[#241A14]" aria-label="缩小"><ZoomOut className="h-3.5 w-3.5" /></button>
-            <span className="min-w-[42px] text-center tabular-nums text-[13px]">{Math.round(zoom * 100)}%</span>
-            <button type="button" onClick={() => adjustZoom(0.5)} className="p-1 text-[#5A483C] hover:text-[#241A14]" aria-label="放大"><ZoomIn className="h-3.5 w-3.5" /></button>
+          <div className="inline-flex h-8 items-center gap-1 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-1">
+            <button type="button" onClick={() => adjustZoom(-0.5)} className="p-1 text-[var(--sg-text-secondary)] hover:text-[var(--sg-text)]" aria-label="缩小"><ZoomOut className="h-3.5 w-3.5" /></button>
+            <span className="min-w-[42px] text-center tabular-nums text-[13px] text-[var(--sg-text)]">{Math.round(zoom * 100)}%</span>
+            <button type="button" onClick={() => adjustZoom(0.5)} className="p-1 text-[var(--sg-text-secondary)] hover:text-[var(--sg-text)]" aria-label="放大"><ZoomIn className="h-3.5 w-3.5" /></button>
           </div>
         </div>
       </div>
 
-      <div ref={viewportRef} onContextMenu={(e) => e.preventDefault()} className="relative flex min-h-[380px] flex-1 items-center justify-center overflow-hidden bg-[#221C18] p-4">
+      <div ref={viewportRef} onContextMenu={(e) => e.preventDefault()} className="relative flex min-h-[380px] flex-1 items-center justify-center overflow-hidden bg-[#111113] p-4">
         <div style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "center center" }}>
           <canvas
             ref={displayCanvasRef}
@@ -397,13 +397,13 @@ export function ShiguangLassoModal({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5DDD2] bg-[#FDFBF8] px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--sg-border)] bg-[var(--sg-bg-panel)] px-5 py-3">
         <div className="flex items-center gap-2">
-          <button type="button" disabled={lassoPoints.length === 0 && undoCount === 0} onClick={handleUndo} className="inline-flex h-9 items-center gap-1 rounded-[6px] border border-[#D4C8BA] px-3 text-[13px] text-[#4E3E34] disabled:opacity-40"><Undo2 className="h-3.5 w-3.5" /><span>撤销</span></button>
-          <button type="button" disabled={lassoPoints.length === 0 && !hasMaskEdits && zoom === 1} onClick={handleReset} className="inline-flex h-9 items-center gap-1 rounded-[6px] border border-[#D4C8BA] px-3 text-[13px] text-[#4E3E34] disabled:opacity-40"><RotateCcw className="h-3.5 w-3.5" /><span>清空重置</span></button>
-          <span className="text-[13px] text-[#7A685B] tabular-nums">{hasMaskEdits ? "已启用画笔精修蒙版" : `已点 ${lassoPoints.length} 点`}</span>
+          <button type="button" disabled={lassoPoints.length === 0 && undoCount === 0} onClick={handleUndo} className="inline-flex h-9 items-center gap-1 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-3 text-[13px] text-[var(--sg-text-secondary)] hover:text-[var(--sg-text)] disabled:opacity-40"><Undo2 className="h-3.5 w-3.5" /><span>撤销</span></button>
+          <button type="button" disabled={lassoPoints.length === 0 && !hasMaskEdits && zoom === 1} onClick={handleReset} className="inline-flex h-9 items-center gap-1 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-3 text-[13px] text-[var(--sg-text-secondary)] hover:text-[var(--sg-text)] disabled:opacity-40"><RotateCcw className="h-3.5 w-3.5" /><span>清空重置</span></button>
+          <span className="text-[13px] text-[var(--sg-text-muted)] tabular-nums">{hasMaskEdits ? "已启用画笔精修蒙版" : `已点 ${lassoPoints.length} 点`}</span>
         </div>
-        <button type="button" disabled={!canSubmit || submitting} onClick={handleSubmit} className="inline-flex h-9 items-center rounded-[6px] bg-[#38261B] px-5 text-[13.5px] font-medium text-[#FDFBF8] hover:bg-[#4B3426] disabled:opacity-45">
+        <button type="button" disabled={!canSubmit || submitting} onClick={handleSubmit} className="inline-flex h-9 items-center rounded-[6px] bg-[var(--sg-primary-bg)] px-5 text-[13.5px] font-medium text-[var(--sg-primary-fg)] hover:bg-[var(--sg-primary-hover)] disabled:opacity-45">
           {submitting ? "正在应用..." : hasMaskEdits && onApplyMaskedCutout ? "应用精修抠图" : "提取选区内人物"}
         </button>
       </div>

@@ -49,7 +49,6 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 const STAGE_VARS_STYLE = {
   containerType: "size",
-  colorScheme: "light",
 } as React.CSSProperties;
 
 const INNER_STAGE_STYLE = {
@@ -342,7 +341,7 @@ export function ShiguangDualStage({
           onDropMainFile(f);
         }
       }}
-      className="flex flex-1 min-h-0 min-w-0 items-center justify-center overflow-hidden bg-[#F5F1EA] px-4 py-3 text-[#2E221B]"
+      className="flex flex-1 min-h-0 min-w-0 items-center justify-center overflow-hidden bg-[var(--sg-bg-stage)] px-4 py-3 text-[var(--sg-text)]"
     >
       <div style={INNER_STAGE_STYLE} className="flex items-start justify-center gap-3.5">
         <figure
@@ -361,7 +360,7 @@ export function ShiguangDualStage({
               }
             }}
             aria-label="竖版摆台成片预览"
-            className="group relative w-full overflow-hidden rounded-[4px] border border-[#DBD0C2] bg-[#EAE2D6] shadow-[0_10px_28px_rgba(40,28,20,0.08)]"
+            className="group relative w-full overflow-hidden rounded-[4px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-canvas-well)] shadow-[var(--sg-shadow-stage)]"
           >
             <canvas
               ref={verticalCanvasRef}
@@ -380,15 +379,15 @@ export function ShiguangDualStage({
                 onOpenZoom("vertical");
               }}
               aria-label="放大查看竖版摆台"
-              className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-[5px] bg-[#241A14]/75 px-2.5 py-1 text-[13px] text-[#FDFBF8] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-[5px] bg-black/75 px-2.5 py-1 text-[12.5px] text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
             >
               <Maximize2 className="h-3.5 w-3.5" />
               <span>放大</span>
             </button>
           </div>
           <figcaption className="flex items-center justify-between px-0.5 text-[13px]">
-            <span className="font-medium text-[#34261D]">竖版摆台</span>
-            <span className="tabular-nums text-[#857568]">20 × 25 cm</span>
+            <span className="font-medium text-[var(--sg-text)]">竖版摆台</span>
+            <span className="tabular-nums text-[var(--sg-text-muted)]">20 × 25 cm</span>
           </figcaption>
         </figure>
 
@@ -408,7 +407,7 @@ export function ShiguangDualStage({
               }
             }}
             aria-label="相册跨页成片预览"
-            className="group relative w-full overflow-hidden rounded-[4px] border border-[#DBD0C2] bg-[#EAE2D6] shadow-[0_10px_28px_rgba(40,28,20,0.08)]"
+            className="group relative w-full overflow-hidden rounded-[4px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-canvas-well)] shadow-[var(--sg-shadow-stage)]"
           >
             <canvas
               ref={crossCanvasRef}
@@ -427,15 +426,15 @@ export function ShiguangDualStage({
                 onOpenZoom("crosspage");
               }}
               aria-label="放大查看相册跨页"
-              className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-[5px] bg-[#241A14]/75 px-2.5 py-1 text-[13px] text-[#FDFBF8] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-[5px] bg-black/75 px-2.5 py-1 text-[12.5px] text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
             >
               <Maximize2 className="h-3.5 w-3.5" />
               <span>放大</span>
             </button>
           </div>
           <figcaption className="flex items-center justify-between px-0.5 text-[13px]">
-            <span className="font-medium text-[#34261D]">相册跨页</span>
-            <span className="tabular-nums text-[#857568]">60 × 30 cm</span>
+            <span className="font-medium text-[var(--sg-text)]">相册跨页</span>
+            <span className="tabular-nums text-[var(--sg-text-muted)]">60 × 30 cm</span>
           </figcaption>
         </figure>
       </div>

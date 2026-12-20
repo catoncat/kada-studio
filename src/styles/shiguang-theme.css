@@ -1,0 +1,185 @@
+/* ==========================================================================
+   Shiguang Studio Semantic Theme Tokens
+   - Default [data-sg-theme="dark"]: Native KADA Darkroom Chassis + Tungsten Amber
+   - Optional [data-sg-theme="light"]: Warm Gallery Paper & Espresso Palette
+   Note: Physical print materials (wall colors, ink swatches, copy mask paper plate)
+   intentionally remain invariant across UI chrome themes.
+   ========================================================================== */
+
+[data-sg-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --sg-bg-stage: #131315;
+  --sg-bg-page: #131315;
+  --sg-bg-topbar: #18181a;
+  --sg-bg-panel: #1b1b1d;
+  --sg-bg-card: #222226;
+  --sg-bg-subtle: #161618;
+  --sg-bg-muted: #111113;
+  --sg-bg-seg-active: #2a2a30;
+  --sg-bg-hover: #28282e;
+  --sg-bg-input: #111113;
+  --sg-bg-popover: #1f1f23;
+  --sg-bg-canvas-well: #19191c;
+  --sg-overlay: rgba(8, 8, 10, 0.76);
+
+  /* Left Navigation Rail (Gallery / Projects) */
+  --sg-rail-bg: #161618;
+  --sg-rail-border: #262629;
+  --sg-rail-title: #ececf0;
+  --sg-rail-muted: #787882;
+  --sg-rail-item-text: #a8a8b2;
+  --sg-rail-item-border: #262629;
+  --sg-rail-item-hover-border: #3c3c42;
+  --sg-rail-active-bg: #242429;
+  --sg-rail-active-border: rgba(200, 147, 82, 0.58);
+  --sg-rail-active-text: #f4f4f6;
+  --sg-rail-badge-bg: #2a2a30;
+  --sg-rail-badge-text: #d4d4dc;
+  --sg-rail-return-bg: rgba(200, 147, 82, 0.14);
+  --sg-rail-return-border: rgba(200, 147, 82, 0.45);
+  --sg-rail-return-text: #e6be8a;
+
+  /* Borders */
+  --sg-border: #262629;
+  --sg-border-strong: #36363b;
+  --sg-border-subtle: #222226;
+
+  /* Typography */
+  --sg-font-display: inherit;
+  --sg-text: #e4e4e8;
+  --sg-text-secondary: #a6a6b0;
+  --sg-text-muted: #787882;
+
+  /* Accent & Primary Actions (KADA Tungsten Amber) */
+  --sg-accent: #c89352;
+  --sg-accent-hover: #d4a162;
+  --sg-accent-text: #ddb075;
+  --sg-accent-soft: rgba(200, 147, 82, 0.14);
+  --sg-accent-soft-hover: rgba(200, 147, 82, 0.22);
+  --sg-accent-border: rgba(200, 147, 82, 0.52);
+
+  --sg-primary-bg: #c89352;
+  --sg-primary-hover: #d4a162;
+  --sg-primary-fg: #131315;
+  --sg-primary-icon: #1b150e;
+
+  /* Active Step Indicator in Top Chrome */
+  --sg-step-active-bg: #26221d;
+  --sg-step-active-border: rgba(200, 147, 82, 0.52);
+  --sg-step-active-fg: #f3d7b0;
+  --sg-step-active-num: #c89352;
+
+  /* Semantic Feedback */
+  --sg-ok: #58b368;
+  --sg-ok-bg: rgba(63, 158, 84, 0.14);
+  --sg-ok-border: rgba(88, 179, 104, 0.36);
+  --sg-ok-text: #8ce09a;
+
+  --sg-warn-bg: rgba(212, 155, 66, 0.13);
+  --sg-warn-border: rgba(212, 155, 66, 0.36);
+  --sg-warn-text: #e8c07a;
+
+  --sg-danger-bg: rgba(214, 76, 66, 0.14);
+  --sg-danger-border: rgba(214, 76, 66, 0.38);
+  --sg-danger-text: #f28b82;
+
+  /* Physical Print / Copy Mask Paper Plate (keeps black ink masks readable) */
+  --sg-paper-plate: #f4efe8;
+  --sg-paper-plate-border: #d8cfc3;
+
+  /* Elevations */
+  --sg-shadow-card: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --sg-shadow-stage: 0 14px 36px rgba(0, 0, 0, 0.55);
+  --sg-shadow-seg: 0 1px 2px rgba(0, 0, 0, 0.42);
+}
+
+[data-sg-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --sg-bg-stage: #f5f1ea;
+  --sg-bg-page: #f6f3ee;
+  --sg-bg-topbar: #fdfbf8;
+  --sg-bg-panel: #fdfbf8;
+  --sg-bg-card: #ffffff;
+  --sg-bg-subtle: #faf7f2;
+  --sg-bg-muted: #efeae2;
+  --sg-bg-seg-active: #ffffff;
+  --sg-bg-hover: #f2ece3;
+  --sg-bg-input: #ffffff;
+  --sg-bg-popover: #fdfbf8;
+  --sg-bg-canvas-well: #eae2d6;
+  --sg-overlay: rgba(26, 19, 14, 0.65);
+
+  /* Left Navigation Rail (Gallery / Projects) */
+  --sg-rail-bg: #281e17;
+  --sg-rail-border: #3a2b21;
+  --sg-rail-title: #faf5ee;
+  --sg-rail-muted: #b7a695;
+  --sg-rail-item-text: #d6c8b8;
+  --sg-rail-item-border: #433329;
+  --sg-rail-item-hover-border: #6a513e;
+  --sg-rail-active-bg: #36281f;
+  --sg-rail-active-border: #9c724d;
+  --sg-rail-active-text: #fffdf9;
+  --sg-rail-badge-bg: #47362b;
+  --sg-rail-badge-text: #e5d7c7;
+  --sg-rail-return-bg: #3e2c20;
+  --sg-rail-return-border: #6e5038;
+  --sg-rail-return-text: #f5dfc6;
+
+  /* Borders */
+  --sg-border: #e3dbd0;
+  --sg-border-strong: #d4c8ba;
+  --sg-border-subtle: #ece4da;
+
+  /* Typography */
+  --sg-font-display: "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+  --sg-text: #241a14;
+  --sg-text-secondary: #544338;
+  --sg-text-muted: #7a685b;
+
+  /* Accent & Primary Actions (Warm Gallery Espresso & Terracotta) */
+  --sg-accent: #895533;
+  --sg-accent-hover: #724628;
+  --sg-accent-text: #895533;
+  --sg-accent-soft: #fbf4ec;
+  --sg-accent-soft-hover: #f2e6d7;
+  --sg-accent-border: #895533;
+
+  --sg-primary-bg: #38261b;
+  --sg-primary-hover: #4b3426;
+  --sg-primary-fg: #fdfbf8;
+  --sg-primary-icon: #f3d2a2;
+
+  /* Active Step Indicator in Top Chrome */
+  --sg-step-active-bg: #38261b;
+  --sg-step-active-border: #38261b;
+  --sg-step-active-fg: #fdfbf8;
+  --sg-step-active-num: #e8d5be;
+
+  /* Semantic Feedback */
+  --sg-ok: #3f7a49;
+  --sg-ok-bg: #f3faf4;
+  --sg-ok-border: #bfd9c3;
+  --sg-ok-text: #265930;
+
+  --sg-warn-bg: #fcf7ed;
+  --sg-warn-border: #e2c89e;
+  --sg-warn-text: #7d4f18;
+
+  --sg-danger-bg: #fdf1ef;
+  --sg-danger-border: #e0a99f;
+  --sg-danger-text: #8b2e22;
+
+  /* Physical Print / Copy Mask Paper Plate */
+  --sg-paper-plate: #ffffff;
+  --sg-paper-plate-border: #efe9e0;
+
+  /* Elevations */
+  --sg-shadow-card: 0 10px 26px rgba(46, 34, 27, 0.09);
+  --sg-shadow-stage: 0 10px 28px rgba(40, 28, 20, 0.08);
+  --sg-shadow-seg: 0 1px 2px rgba(56, 38, 27, 0.08);
+}

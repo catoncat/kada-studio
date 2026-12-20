@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../styles/shiguang-theme.css";
 
 :root {
   /* KADA Neutral Darkroom Chassis Palette */

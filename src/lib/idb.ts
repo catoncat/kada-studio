@@ -1429,7 +1429,12 @@ const VALID_POSES: ReadonlySet<PoseTag> = new Set([
 ]);
 
 export function parseCustomThemesJson(rawJson: string): CustomCommercialTheme[] {
-  const parsed = JSON.parse(rawJson) as unknown;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson) as unknown;
+  } catch {
+    throw new Error("主题包格式无效，请选择 .kada-theme.json 文件");
+  }
   const rawList: unknown[] = Array.isArray(parsed)
     ? parsed
     : parsed &&

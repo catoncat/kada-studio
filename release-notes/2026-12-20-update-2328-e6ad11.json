@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-20",
+  "time": "23:28",
+  "title": "时光对望回归卡达暗房黑金风格并支持暗亮切换",
+  "items": [
+    "默认恢复卡达标志性的暗房黑底与暖金操作配色，减少长时间修图的屏幕眩光并让双成片色彩更聚焦",
+    "样片选款左栏与制作台顶栏均新增「暗房 / 亮色」一键切换，满足不同看片环境习惯并自动记忆选择",
+    "优化画框款式与文字墨色按钮为双列完整短词排布，同时保持墙面、画框与书法墨色预览不受界面深浅影响"
+  ],
+  "screenshotOmittedReason": "本轮为时光对望界面暗房配色回归与暗亮外观切换升级，不附带公开样片截图。",
+  "nav": "shiguang",
+  "costCny": 237.27,
+  "costDetail": {
+    "usd": 35.57,
+    "rate": 6.67,
+    "turns": 234,
+    "inputTokens": 4605852,
+    "cacheReadTokens": 22557033,
+    "outputTokens": 249324,
+    "models": [
+      {
+        "name": "Gemini 4 Carbon",
+        "cny": 237.27
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-20T10:47:40.610Z",
+    "untilIso": "2026-12-20T15:28:25.073Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a291a6-2940-71e0-8b69-1ab0c4977e03",
+        "sinceIso": "2026-12-20T10:47:40.610Z",
+        "untilIso": "2026-12-20T15:28:25.073Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 237.27,
+          "turns": 234
+        }
+      }
+    ],
+    "note": "主动开发 · 跨 4.7 小时 · 打包 3 项更新"
+  },
+  "commit": "af52201dd94015d8d3f6d31f19fec57791c9c956",
+  "watermarkIso": "2026-12-20T15:28:25.229Z"
+}

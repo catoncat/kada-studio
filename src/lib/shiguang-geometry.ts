@@ -1,15 +1,17 @@
 import {
-  getShiguangCopyByNo,
   getShiguangFrameById,
   getShiguangStyleById,
-  SHIGUANG_COPY_ANCHOR_X,
-  SHIGUANG_COPY_ANCHOR_Y,
-  SHIGUANG_COPY_MASTER_WIDTH,
   type NormalizedPoint,
   type ShiguangOrderState,
   type ShiguangWallStyle,
 } from "@/data/shiguang-catalog";
 import type { GazeVectorSummary } from "@/lib/shiguang-prompts";
+import {
+  buildWallMountTransformParams,
+  computeUnwarpedCopyRect,
+  computeUnwarpedSignatureRect,
+  computeWarpedRectBounds,
+} from "@/lib/shiguang-wall-warp";
 
 export interface ResolvedShiguangAssets {
   readonly wallImg: HTMLImageElement | null;
@@ -307,83 +309,31 @@ export function computeCrossPageMountedBounds(
   assets: ResolvedShiguangAssets,
 ): readonly MountedLayerBounds[] {
   if (width <= height) return [];
-  const style = getShiguangStyleById(
-    order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
-  );
-  const shiftNorm = order.mount.shiftPct / 100;
-  const verticalShiftNorm = (order.mount.verticalShiftPct ?? 0) / 100;
-  const sigOffsetXNorm = (order.mount.sigOffsetXPct ?? 0) / 100;
-  const sigOffsetYNorm = (order.mount.sigOffsetYPct ?? 0) / 100;
-  const sigScale = (order.mount.sigScalePct ?? 100) / 100;
-  const rad = (order.mount.angleDeg * Math.PI) / 180;
-  const zoom = order.mount.scalePct / 100;
-  const ax = 0.245 * width;
-  const ay = 0.42 * height;
-  const isArch19 = order.wall.kind === "builtin" && style.id === "19";
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
+  const p = buildWallMountTransformParams(width, height, order);
   const bounds: MountedLayerBounds[] = [];
 
-  const addBox = (kind: "copy" | "signature", x: number, y: number, dw: number, dh: number) => {
-    const lx = x - ax;
-    const ly = y - ay;
-    const corners = [
-      [lx, ly],
-      [lx + dw, ly],
-      [lx, ly + dh],
-      [lx + dw, ly + dh],
-    ];
-    const xs = corners.map(([u, v]) => ax + shiftNorm * width + u * cos - v * sin);
-    const ys = corners.map(([u, v]) => ay + verticalShiftNorm * height + u * sin + v * cos);
+  const copyRect = computeUnwarpedCopyRect(width, height, order, assets.copyMaskImg);
+  if (copyRect) {
+    const b = computeWarpedRectBounds(copyRect, p);
     bounds.push({
-      kind,
-      leftNorm: Math.min(...xs) / width,
-      rightNorm: Math.max(...xs) / width,
-      topNorm: Math.min(...ys) / height,
-      bottomNorm: Math.max(...ys) / height,
+      kind: "copy",
+      leftNorm: b.leftNorm,
+      rightNorm: b.rightNorm,
+      topNorm: b.topNorm,
+      bottomNorm: b.bottomNorm,
     });
-  };
-
-  if (order.copy.kind !== "none" && assets.copyMaskImg) {
-    const cw = Math.max(1, assets.copyMaskImg.naturalWidth || assets.copyMaskImg.width);
-    const ch = Math.max(1, assets.copyMaskImg.naturalHeight || assets.copyMaskImg.height);
-    if (order.copy.kind === "stock") {
-      const meta = getShiguangCopyByNo(order.copy.copyNo);
-      const sc = (zoom * width) / SHIGUANG_COPY_MASTER_WIDTH;
-      const dw = meta.cropW * sc;
-      const dh = meta.cropH * sc;
-      let x = ax + (meta.cropLeft - SHIGUANG_COPY_ANCHOR_X) * sc;
-      const y = ay + (meta.cropTop - SHIGUANG_COPY_ANCHOR_Y) * sc;
-      if (isArch19) x = Math.max(0.15 * width, x);
-      addBox("copy", x, y, dw, dh);
-    } else {
-      const sc = Math.min((0.174 * width) / cw, (0.416 * height) / ch) * zoom;
-      const dw = cw * sc;
-      const dh = ch * sc;
-      addBox("copy", ax - dw / 2, ay - dh / 2, dw, dh);
-    }
   }
 
-  const hasActiveSig =
-    order.signature.kind === "uploaded"
-      ? Boolean(order.signature.imageDataUrl && assets.signatureImg)
-      : order.signature.kind === "font"
-        ? Boolean(order.signature.text.trim() && assets.signatureImg)
-        : false;
-  if (hasActiveSig && assets.signatureImg) {
-    const sw = Math.max(1, assets.signatureImg.naturalWidth || assets.signatureImg.width);
-    const sh = Math.max(1, assets.signatureImg.naturalHeight || assets.signatureImg.height);
-    const sc = Math.min((0.103 * width) / sw, (0.066 * height) / sh) * sigScale;
-    const dw = sw * sc;
-    const dh = sh * sc;
-    const rightEnd = (isArch19 ? 0.348 : 0.362) * width;
-    addBox(
-      "signature",
-      rightEnd - dw + sigOffsetXNorm * width,
-      0.732 * height - dh / 2 + sigOffsetYNorm * height,
-      dw,
-      dh,
-    );
+  const sigRect = computeUnwarpedSignatureRect(width, height, order, assets.signatureImg);
+  if (sigRect) {
+    const b = computeWarpedRectBounds(sigRect, p);
+    bounds.push({
+      kind: "signature",
+      leftNorm: b.leftNorm,
+      rightNorm: b.rightNorm,
+      topNorm: b.topNorm,
+      bottomNorm: b.bottomNorm,
+    });
   }
 
   return bounds;
@@ -467,7 +417,7 @@ export function runShiguangPreflight(
     } else if (archWarn) {
       items.push({ id: "mount", label: "左墙文案与中缝 108px 安全距", status: "warn", detail: "19 号杏金拱廊建议保持文字在拱洞平缓处，避免跨越拱边折角。" });
     } else {
-      items.push({ id: "mount", label: "左墙文案与中缝 108px 安全距", status: "pass", detail: "左墙透视倾角、边距与相册中缝 ≥108px 安全距全部合规；竖版无字无签名。" });
+      items.push({ id: "mount", label: "左墙文案与中缝 108px 安全距", status: "pass", detail: "左墙弧度透视贴合、边距与相册中缝 ≥108px 安全距全部合规；竖版无字无签名。" });
     }
   }
 

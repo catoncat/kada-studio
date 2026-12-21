@@ -64,8 +64,8 @@ export const SHIGUANG_WIZARD_STEPS: readonly ShiguangWizardStepMeta[] = [
     id: "signature-mount",
     index: 5,
     shortLabel: "签名与排版",
-    panelTitle: "艺术签名与左墙透视贴合",
-    footerGuide: "支持在跨页左墙直接拖拽缩放文案与签名，自动避让中缝 108px 安全禁区",
+    panelTitle: "艺术签名与左墙弧度透视贴合",
+    footerGuide: "左墙文案已随墙面自动贴合，也可在画布直接拖拽弧度、透视与旋转手柄微调",
   },
   {
     id: "export",
@@ -88,6 +88,10 @@ export interface ShiguangWallStyle {
   readonly title: string;
   readonly recommendedCopyNo: string;
   readonly angle: number;
+  readonly curve?: number;
+  readonly perspective?: number;
+  readonly shiftX?: number;
+  readonly shiftY?: number;
   readonly ink: string;
   readonly foot: number;
   readonly horizon: number;
@@ -112,27 +116,27 @@ function makeStyle(
 }
 
 export const SHIGUANG_WALL_STYLES: readonly ShiguangWallStyle[] = [
-  makeStyle({ id: "01", label: "珊瑚皇冠", group: "舞台光影", title: "镜遇", recommendedCopyNo: "05", angle: -1.6, ink: "#391A19", foot: 0.936, horizon: 0.831, lightSide: "right", wallToneRgb: [225, 135, 113], hint: "红色礼服、皇冠与节庆人像", desc: "微砂折角墙，左上点光连成冠形，斜光掠过右墙，地面映出薄薄光带" }),
-  makeStyle({ id: "02", label: "黑金追光", group: "舞台光影", title: "第三帧的我", recommendedCopyNo: "14", angle: -1.1, ink: "#FBE7C3", foot: 0.95, horizon: 0.894, lightSide: "right", wallToneRgb: [56, 44, 34], hint: "黑色礼服、金属配饰与舞台造型", desc: "哑光折角墙，左上细线勾出冠形，右墙一束顶光，地面仅留窄反光" }),
-  makeStyle({ id: "03", label: "青柠蝶影", group: "青绿自然", title: "遇见另一个我", recommendedCopyNo: "06", angle: -1.4, ink: "#232613", foot: 0.948, horizon: 0.913, lightSide: "right", wallToneRgb: [218, 220, 184], hint: "浅色纱裙、花仙子与蝶翼写真", desc: "细腻折角墙，左墙投出一对朦胧蝶翼，右墙平行斜光轻落至地面" }),
-  makeStyle({ id: "04", label: "橄榄晨光", group: "青绿自然", title: "时光对望", recommendedCopyNo: "01", angle: 0, ink: "#2C210D", foot: 0.921, horizon: 0.872, lightSide: "left", wallToneRgb: [163, 155, 91], hint: "向日葵、棉麻白裙与自然光写真", desc: "细砂折角墙，左侧宽幅斜光与右侧柔和光晕呼应，墙脚有漫反射" }),
-  makeStyle({ id: "05", label: "杏色追光", group: "暖棕金调", title: "仰望我的光", recommendedCopyNo: "12", angle: -1.5, ink: "#3B2118", foot: 0.958, horizon: 0.856, lightSide: "right", wallToneRgb: [199, 155, 134], hint: "暖白芭蕾裙与杏色、裸粉舞蹈写真", desc: "浅纹折角墙，左墙圆形追光渐隐，右上斜光穿过，地面散落柔光" }),
-  makeStyle({ id: "06", label: "石青远山", group: "蓝调清透", title: "仰望我的光", recommendedCopyNo: "12", angle: -0.7, ink: "#E7F2F4", foot: 0.936, horizon: 0.9, lightSide: "right", wallToneRgb: [48, 83, 110], hint: "蓝白长裙、水墨与新中式人像", desc: "圆角弧墙，左下隐约可见远山轮廓，墙脚与地面交接处映出细碎水光" }),
-  makeStyle({ id: "07", label: "青瓷弧墙", group: "青绿自然", title: "与己赴约", recommendedCopyNo: "13", angle: -1.8, ink: "#243122", foot: 0.922, horizon: 0.834, lightSide: "right", wallToneRgb: [166, 168, 135], hint: "青绿礼服、花艺与油画风写真", desc: "细釉质感弧墙，左侧漫射柔光，右上斜光顺着弧度落在磨石地面" }),
-  makeStyle({ id: "08", label: "雾紫半拱", group: "粉紫柔光", title: "遇见另一个我", recommendedCopyNo: "06", angle: 0.45, ink: "#30152B", foot: 0.934, horizon: 0.898, lightSide: "right", wallToneRgb: [185, 142, 150], hint: "紫粉白纱裙、梦幻礼服与花朵造型", desc: "左侧半拱墙沿弧线收边，两侧斜光相接，地面带有细长的拱边倒影" }),
-  makeStyle({ id: "09", label: "香槟暖光", group: "暖棕金调", title: "悦己", recommendedCopyNo: "15", angle: -1.2, ink: "#341E12", foot: 0.943, horizon: 0.878, lightSide: "right", wallToneRgb: [191, 149, 112], hint: "白纱、香槟礼服与暖调人像", desc: "柔砂弧墙，转弯处勾出一道弧形亮边，右上斜光与左侧地面柔光呼应" }),
-  makeStyle({ id: "10", label: "玫瑰茶棕", group: "暖棕金调", title: "阅己", recommendedCopyNo: "03", angle: -1.9, ink: "#311B16", foot: 0.926, horizon: 0.852, lightSide: "left", wallToneRgb: [141, 104, 82], hint: "藕粉绸缎、复古长裙与花束写真", desc: "细腻哑光弧墙，左侧一道竖向柔光衬出弧度，右墙留静，地面微微反光" }),
-  makeStyle({ id: "11", label: "岩灰侧光", group: "灰调简约", title: "镜遇", recommendedCopyNo: "10", angle: -1.1, ink: "#2D1F19", foot: 0.935, horizon: 0.854, lightSide: "left", wallToneRgb: [147, 130, 111], hint: "黑白西装与干练职业肖像", desc: "矿物质感弧墙，左侧大面积漫射光，右上方窄斜光，地面倒影柔和" }),
-  makeStyle({ id: "12", label: "蝶翼投光", group: "舞台光影", title: "阅己", recommendedCopyNo: "03", angle: -0.7, ink: "#FFEBCB", foot: 0.922, horizon: 0.865, lightSide: "right", wallToneRgb: [109, 84, 66], hint: "蝴蝶头饰、纱裙与金色细节肖像", desc: "细纹折角墙，左侧细线勾勒蝶翼轮廓，右侧双束顶光与斜影交叠" }),
-  makeStyle({ id: "13", label: "青瓷油画", group: "青绿自然", title: "与己赴约", recommendedCopyNo: "13", angle: -1.7, ink: "#142521", foot: 0.926, horizon: 0.863, lightSide: "left", wallToneRgb: [140, 141, 130], hint: "薄荷绿纱裙、花艺与复古肖像", desc: "带油画笔触的弧墙，左侧晨光斜入，转角阴影柔和，地面呈朦胧倒影" }),
-  makeStyle({ id: "14", label: "蜜桃细砂", group: "粉紫柔光", title: "恰好十岁", recommendedCopyNo: "08", angle: -1, ink: "#361C15", foot: 0.933, horizon: 0.869, lightSide: "right", wallToneRgb: [189, 141, 118], hint: "十岁成长礼、生日纪念与暖粉礼服", desc: "细砂弧墙，左墙柔光渐隐，右上纱影透光，地面有一片开阔的光晕" }),
-  makeStyle({ id: "15", label: "蔷薇柔光", group: "粉紫柔光", title: "仰望我的光", recommendedCopyNo: "12", angle: -1, ink: "#341323", foot: 0.928, horizon: 0.863, lightSide: "left", wallToneRgb: [190, 125, 124], hint: "芭蕾、舞台与浅粉色雪纺礼服", desc: "油画肌理弧墙，左侧柔光铺开，右墙连片斜影起伏，漫反射沿墙脚延伸" }),
-  makeStyle({ id: "16", label: "暖棕弧墙", group: "暖棕金调", title: "家的样子", recommendedCopyNo: "09", angle: -1, ink: "#FCE7C5", foot: 0.929, horizon: 0.859, lightSide: "right", wallToneRgb: [78, 54, 37], hint: "全家福、亲子照与黑金温暖团聚感", desc: "哑光抹灰弧墙，右侧宽幅窗光斜入，左下留淡影，地面有柔和的反光" }),
-  makeStyle({ id: "17", label: "暖灰窗影", group: "灰调简约", title: "回声", recommendedCopyNo: "07", angle: -1.15, ink: "#30211D", foot: 0.923, horizon: 0.882, lightSide: "right", wallToneRgb: [168, 150, 141], hint: "红黑穿搭与简洁少年纪实肖像", desc: "细砂弧墙，右上窗影疏落，左面均匀受光，地面保留少量柔和光斑" }),
-  makeStyle({ id: "18", label: "冰蓝折光", group: "蓝调清透", title: "自叙", recommendedCopyNo: "11", angle: -1.05, ink: "#11283D", foot: 0.925, horizon: 0.869, lightSide: "right", wallToneRgb: [150, 172, 215], hint: "白西装、蓝调与清透感个人写真", desc: "细纹弧墙，右上折射光如棱镜般散开，左墙柔光过渡，地面映出水纹" }),
-  makeStyle({ id: "19", label: "杏金拱廊", group: "暖棕金调", title: "观己", recommendedCopyNo: "02", angle: -1.5, ink: "#381D0F", foot: 0.918, horizon: 0.852, lightSide: "right", wallToneRgb: [202, 147, 93], hint: "银杏、针织白裙与秋日暖光人像", desc: "左侧内凹拱廊，弧顶和侧壁形成深浅层次，斜光扫过右墙，地面微亮" }),
-  makeStyle({ id: "20", label: "琥珀斜阳", group: "舞台光影", title: "仰望我的光", recommendedCopyNo: "04", angle: 0, ink: "#FFF1D7", foot: 0.925, horizon: 0.87, lightSide: "right", wallToneRgb: [129, 90, 52], hint: "工装夹克、运动与少年成长主题", desc: "两片错层哑光墙以窄立柱相接，斜阳掠过右墙，在地面留下细长光带" }),
-  makeStyle({ id: "21", label: "暖砂映光", group: "暖棕金调", title: "阅己", recommendedCopyNo: "03", angle: -0.8, ink: "#3C2419", foot: 0.922, horizon: 0.855, lightSide: "left", wallToneRgb: [179, 154, 133], hint: "亚麻白裙、干花与温柔浅色人像", desc: "矿物灰泥墙，左侧弧光顺墙面展开，右侧两束纱帘般的斜光延伸至地面" }),
+  makeStyle({ id: "01", label: "珊瑚皇冠", group: "舞台光影", title: "镜遇", recommendedCopyNo: "05", angle: 0, curve: 0, perspective: 3.0, shiftX: 1.6, shiftY: 1.2, ink: "#391A19", foot: 0.936, horizon: 0.831, lightSide: "right", wallToneRgb: [225, 135, 113], hint: "红色礼服、皇冠与节庆人像", desc: "微砂折角墙，左上点光连成冠形，斜光掠过右墙，地面映出薄薄光带" }),
+  makeStyle({ id: "02", label: "黑金追光", group: "舞台光影", title: "第三帧的我", recommendedCopyNo: "14", angle: 0, curve: 0, perspective: 3.0, shiftX: 1.5, shiftY: 1.0, ink: "#FBE7C3", foot: 0.95, horizon: 0.894, lightSide: "right", wallToneRgb: [56, 44, 34], hint: "黑色礼服、金属配饰与舞台造型", desc: "哑光折角墙，左上细线勾出冠形，右墙一束顶光，地面仅留窄反光" }),
+  makeStyle({ id: "03", label: "青柠蝶影", group: "青绿自然", title: "遇见另一个我", recommendedCopyNo: "06", angle: 0, curve: 0, perspective: 1.4, shiftX: 2.4, shiftY: -0.6, ink: "#232613", foot: 0.948, horizon: 0.913, lightSide: "right", wallToneRgb: [218, 220, 184], hint: "浅色纱裙、花仙子与蝶翼写真", desc: "细腻折角墙，左墙投出一对朦胧蝶翼，右墙平行斜光轻落至地面" }),
+  makeStyle({ id: "04", label: "橄榄晨光", group: "青绿自然", title: "时光对望", recommendedCopyNo: "01", angle: 0, curve: 0, perspective: 0, ink: "#2C210D", foot: 0.921, horizon: 0.872, lightSide: "left", wallToneRgb: [163, 155, 91], hint: "向日葵、棉麻白裙与自然光写真", desc: "细砂折角墙，左侧宽幅斜光与右侧柔和光晕呼应，墙脚有漫反射" }),
+  makeStyle({ id: "05", label: "杏色追光", group: "暖棕金调", title: "仰望我的光", recommendedCopyNo: "12", angle: 0, curve: 0, perspective: 3.0, ink: "#3B2118", foot: 0.958, horizon: 0.856, lightSide: "right", wallToneRgb: [199, 155, 134], hint: "暖白芭蕾裙与杏色、裸粉舞蹈写真", desc: "浅纹折角墙，左墙圆形追光渐隐，右上斜光穿过，地面散落柔光" }),
+  makeStyle({ id: "06", label: "石青远山", group: "蓝调清透", title: "仰望我的光", recommendedCopyNo: "12", angle: 0, curve: 1.5, perspective: 2.5, ink: "#E7F2F4", foot: 0.936, horizon: 0.9, lightSide: "right", wallToneRgb: [48, 83, 110], hint: "蓝白长裙、水墨与新中式人像", desc: "圆角弧墙，左下隐约可见远山轮廓，墙脚与地面交接处映出细碎水光" }),
+  makeStyle({ id: "07", label: "青瓷弧墙", group: "青绿自然", title: "与己赴约", recommendedCopyNo: "13", angle: 0, curve: 2.2, perspective: 3.6, ink: "#243122", foot: 0.922, horizon: 0.834, lightSide: "right", wallToneRgb: [166, 168, 135], hint: "青绿礼服、花艺与油画风写真", desc: "细釉质感弧墙，左侧漫射柔光，右上斜光顺着弧度落在磨石地面" }),
+  makeStyle({ id: "08", label: "雾紫半拱", group: "粉紫柔光", title: "遇见另一个我", recommendedCopyNo: "06", angle: 0, curve: 1.0, perspective: 0, shiftX: -1.0, ink: "#30152B", foot: 0.934, horizon: 0.898, lightSide: "right", wallToneRgb: [185, 142, 150], hint: "紫粉白纱裙、梦幻礼服与花朵造型", desc: "左侧半拱墙沿弧线收边，两侧斜光相接，地面带有细长的拱边倒影" }),
+  makeStyle({ id: "09", label: "香槟暖光", group: "暖棕金调", title: "悦己", recommendedCopyNo: "15", angle: 0, curve: 1.8, perspective: 3.5, ink: "#341E12", foot: 0.943, horizon: 0.878, lightSide: "right", wallToneRgb: [191, 149, 112], hint: "白纱、香槟礼服与暖调人像", desc: "柔砂弧墙，转弯处勾出一道弧形亮边，右上斜光与左侧地面柔光呼应" }),
+  makeStyle({ id: "10", label: "玫瑰茶棕", group: "暖棕金调", title: "阅己", recommendedCopyNo: "03", angle: 0, curve: 2.4, perspective: 4.0, ink: "#311B16", foot: 0.926, horizon: 0.852, lightSide: "left", wallToneRgb: [141, 104, 82], hint: "藕粉绸缎、复古长裙与花束写真", desc: "细腻哑光弧墙，左侧一道竖向柔光衬出弧度，右墙留静，地面微微反光" }),
+  makeStyle({ id: "11", label: "岩灰侧光", group: "灰调简约", title: "镜遇", recommendedCopyNo: "10", angle: 0, curve: 1.4, perspective: 2.2, ink: "#2D1F19", foot: 0.935, horizon: 0.854, lightSide: "left", wallToneRgb: [147, 130, 111], hint: "黑白西装与干练职业肖像", desc: "矿物质感弧墙，左侧大面积漫射光，右上方窄斜光，地面倒影柔和" }),
+  makeStyle({ id: "12", label: "蝶翼投光", group: "舞台光影", title: "阅己", recommendedCopyNo: "03", angle: 0, curve: 0, perspective: 2.6, shiftX: -0.6, ink: "#FFEBCB", foot: 0.922, horizon: 0.865, lightSide: "right", wallToneRgb: [109, 84, 66], hint: "蝴蝶头饰、纱裙与金色细节肖像", desc: "细纹折角墙，左侧细线勾勒蝶翼轮廓，右侧双束顶光与斜影交叠" }),
+  makeStyle({ id: "13", label: "青瓷油画", group: "青绿自然", title: "与己赴约", recommendedCopyNo: "13", angle: 0, curve: 2.2, perspective: 3.8, ink: "#142521", foot: 0.926, horizon: 0.863, lightSide: "left", wallToneRgb: [140, 141, 130], hint: "薄荷绿纱裙、花艺与复古肖像", desc: "带油画笔触的弧墙，左侧晨光斜入，转角阴影柔和，地面呈朦胧倒影" }),
+  makeStyle({ id: "14", label: "蜜桃细砂", group: "粉紫柔光", title: "恰好十岁", recommendedCopyNo: "08", angle: 0, curve: 1.6, perspective: 2.8, ink: "#361C15", foot: 0.933, horizon: 0.869, lightSide: "right", wallToneRgb: [189, 141, 118], hint: "十岁成长礼、生日纪念与暖粉礼服", desc: "细砂弧墙，左墙柔光渐隐，右上纱影透光，地面有一片开阔的光晕" }),
+  makeStyle({ id: "15", label: "蔷薇柔光", group: "粉紫柔光", title: "仰望我的光", recommendedCopyNo: "12", angle: 0, curve: 1.4, perspective: 2.4, ink: "#341323", foot: 0.928, horizon: 0.863, lightSide: "left", wallToneRgb: [190, 125, 124], hint: "芭蕾、舞台与浅粉色雪纺礼服", desc: "油画肌理弧墙，左侧柔光铺开，右墙连片斜影起伏，漫反射沿墙脚延伸" }),
+  makeStyle({ id: "16", label: "暖棕弧墙", group: "暖棕金调", title: "家的样子", recommendedCopyNo: "09", angle: 0, curve: 1.6, perspective: 2.6, ink: "#FCE7C5", foot: 0.929, horizon: 0.859, lightSide: "right", wallToneRgb: [78, 54, 37], hint: "全家福、亲子照与黑金温暖团聚感", desc: "哑光抹灰弧墙，右侧宽幅窗光斜入，左下留淡影，地面有柔和的反光" }),
+  makeStyle({ id: "17", label: "暖灰窗影", group: "灰调简约", title: "回声", recommendedCopyNo: "07", angle: 0, curve: 1.5, perspective: 2.5, ink: "#30211D", foot: 0.923, horizon: 0.882, lightSide: "right", wallToneRgb: [168, 150, 141], hint: "红黑穿搭与简洁少年纪实肖像", desc: "细砂弧墙，右上窗影疏落，左面均匀受光，地面保留少量柔和光斑" }),
+  makeStyle({ id: "18", label: "冰蓝折光", group: "蓝调清透", title: "自叙", recommendedCopyNo: "11", angle: 0, curve: 1.6, perspective: 2.8, ink: "#11283D", foot: 0.925, horizon: 0.869, lightSide: "right", wallToneRgb: [150, 172, 215], hint: "白西装、蓝调与清透感个人写真", desc: "细纹弧墙，右上折射光如棱镜般散开，左墙柔光过渡，地面映出水纹" }),
+  makeStyle({ id: "19", label: "杏金拱廊", group: "暖棕金调", title: "观己", recommendedCopyNo: "02", angle: 0, curve: 1.4, perspective: 2.8, shiftX: 0.5, shiftY: 1.2, ink: "#381D0F", foot: 0.918, horizon: 0.852, lightSide: "right", wallToneRgb: [202, 147, 93], hint: "银杏、针织白裙与秋日暖光人像", desc: "左侧内凹拱廊，弧顶和侧壁形成深浅层次，斜光扫过右墙，地面微亮" }),
+  makeStyle({ id: "20", label: "琥珀斜阳", group: "舞台光影", title: "仰望我的光", recommendedCopyNo: "04", angle: 0, curve: 0, perspective: 0, shiftX: -0.5, ink: "#FFF1D7", foot: 0.925, horizon: 0.87, lightSide: "right", wallToneRgb: [129, 90, 52], hint: "工装夹克、运动与少年成长主题", desc: "两片错层哑光墙以窄立柱相接，斜阳掠过右墙，在地面留下细长光带" }),
+  makeStyle({ id: "21", label: "暖砂映光", group: "暖棕金调", title: "阅己", recommendedCopyNo: "03", angle: 0, curve: 1.6, perspective: 1.8, ink: "#3C2419", foot: 0.922, horizon: 0.855, lightSide: "left", wallToneRgb: [179, 154, 133], hint: "亚麻白裙、干花与温柔浅色人像", desc: "矿物灰泥墙，左侧弧光顺墙面展开，右侧两束纱帘般的斜光延伸至地面" }),
 ] as const;
 
 export interface ShiguangCopyTemplate {
@@ -324,7 +328,14 @@ export interface ShiguangEdgeRefine {
 
 export type ShiguangWallConfig =
   | { readonly kind: "builtin"; readonly styleId: string }
-  | { readonly kind: "custom"; readonly baseStyleId: string; readonly customWallUrl: string; readonly customWallName: string; readonly customMood: string };
+  | {
+      readonly kind: "custom";
+      readonly baseStyleId: string;
+      readonly customWallUrl: string;
+      readonly customWallName: string;
+      readonly customMood: string;
+      readonly detectedMount?: Partial<Pick<ShiguangLeftMountSettings, "angleDeg" | "curvePct" | "perspectivePct">>;
+    };
 
 export type ShiguangCopyConfig =
   | { readonly kind: "stock"; readonly copyNo: string }
@@ -353,6 +364,8 @@ export type ShiguangSignatureConfig =
 export interface ShiguangLeftMountSettings {
   readonly inkChoice: string;
   readonly angleDeg: number;
+  readonly curvePct?: number;
+  readonly perspectivePct?: number;
   readonly shiftPct: number;
   readonly verticalShiftPct?: number;
   readonly scalePct: number;
@@ -361,12 +374,32 @@ export interface ShiguangLeftMountSettings {
   readonly sigScalePct?: number;
 }
 
-export function createDefaultLeftMount(angleDeg: number): ShiguangLeftMountSettings {
+export function createDefaultLeftMount(
+  styleOrAngle:
+    | number
+    | Pick<ShiguangWallStyle, "angle" | "curve" | "perspective" | "shiftX" | "shiftY">,
+): ShiguangLeftMountSettings {
+  if (typeof styleOrAngle === "number") {
+    return {
+      inkChoice: "preset",
+      angleDeg: styleOrAngle,
+      curvePct: 0,
+      perspectivePct: 0,
+      shiftPct: 0,
+      verticalShiftPct: 0,
+      scalePct: 100,
+      sigOffsetXPct: 0,
+      sigOffsetYPct: 0,
+      sigScalePct: 100,
+    };
+  }
   return {
     inkChoice: "preset",
-    angleDeg,
-    shiftPct: 0,
-    verticalShiftPct: 0,
+    angleDeg: styleOrAngle.angle,
+    curvePct: styleOrAngle.curve ?? 0,
+    perspectivePct: styleOrAngle.perspective ?? 0,
+    shiftPct: styleOrAngle.shiftX ?? 0,
+    verticalShiftPct: styleOrAngle.shiftY ?? 0,
     scalePct: 100,
     sigOffsetXPct: 0,
     sigOffsetYPct: 0,
@@ -479,7 +512,7 @@ export function createInitialShiguangOrder(styleId = "01", projectId = `sg_${Dat
       renderedDataUrl: "",
       followCopyInk: true,
     },
-    mount: createDefaultLeftMount(style.angle),
+    mount: createDefaultLeftMount(style),
   };
 }
 

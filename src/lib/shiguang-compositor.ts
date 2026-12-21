@@ -1,12 +1,20 @@
 import {
-  getShiguangCopyByNo,
   getShiguangFrameById,
-  SHIGUANG_COPY_ANCHOR_X,
-  SHIGUANG_COPY_ANCHOR_Y,
-  SHIGUANG_COPY_MASTER_WIDTH,
   type ShiguangCutoutPreviewBg,
   type ShiguangOrderState,
 } from "@/data/shiguang-catalog";
+import {
+  computeCopyGizmoGeometry,
+  drawCopyGizmoOverlay,
+  type CopyGizmoRenderState,
+} from "@/lib/shiguang-copy-gizmo";
+import {
+  buildWallMountTransformParams,
+  computeUnwarpedCopyRect,
+  computeUnwarpedSignatureRect,
+  computeWarpedRectBounds,
+  drawWarpedWallLayer,
+} from "@/lib/shiguang-wall-warp";
 import { releaseCanvas } from "@/lib/image-memory";
 import {
   computeSceneGeometry,
@@ -288,13 +296,6 @@ function drawLeftWallMount(
 ): MountedLayerBounds[] {
   const { width: w, height: h, style } = g;
   const shiftNorm = order.mount.shiftPct / 100;
-  const verticalShiftNorm = (order.mount.verticalShiftPct ?? 0) / 100;
-  const sigOffsetXNorm = (order.mount.sigOffsetXPct ?? 0) / 100;
-  const sigOffsetYNorm = (order.mount.sigOffsetYPct ?? 0) / 100;
-  const sigScale = (order.mount.sigScalePct ?? 100) / 100;
-  const rad = (order.mount.angleDeg * Math.PI) / 180;
-  const zoom = order.mount.scalePct / 100;
-
   const inkHex =
     order.mount.inkChoice === "preset"
       ? style.ink
@@ -302,66 +303,48 @@ function drawLeftWallMount(
         ? resolveAutoInkHex(ctx, w, h, shiftNorm)
         : order.mount.inkChoice;
 
-  const ax = 0.245 * w;
-  const ay = 0.42 * h;
-  const isArch19 = order.wall.kind === "builtin" && style.id === "19";
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
+  const p = buildWallMountTransformParams(w, h, order);
   const bounds: MountedLayerBounds[] = [];
+  const shadowBlur = h * 0.0009;
+  const shadowOffsetY = h * 0.0006;
 
-  ctx.save();
-  ctx.translate(ax + shiftNorm * w, ay + verticalShiftNorm * h);
-  ctx.rotate(rad);
-
-  const paintLayer = (kind: "copy" | "signature", img: HTMLImageElement, x: number, y: number, dw: number, dh: number, tint: boolean) => {
-    const lx = x - ax;
-    const ly = y - ay;
-    const corners = [[lx, ly], [lx + dw, ly], [lx, ly + dh], [lx + dw, ly + dh]];
-    const xs = corners.map(([u, v]) => ax + shiftNorm * w + u * cos - v * sin);
-    const ys = corners.map(([u, v]) => ay + verticalShiftNorm * h + u * sin + v * cos);
-    bounds.push({ kind, leftNorm: Math.min(...xs) / w, rightNorm: Math.max(...xs) / w, topNorm: Math.min(...ys) / h, bottomNorm: Math.max(...ys) / h });
-
-    const tintedSource = getNativeTintedLayer(img, inkHex, tint);
-    ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.shadowColor = "rgba(24, 14, 6, 0.20)";
-    ctx.shadowBlur = h * 0.0009;
-    ctx.shadowOffsetY = h * 0.0006;
-    ctx.globalAlpha = kind === "signature" && !tint ? 1 : 0.96;
-    ctx.drawImage(tintedSource, lx, ly, dw, dh);
-    ctx.restore();
-  };
-
-  if (order.copy.kind === "stock" && assets.copyMaskImg) {
-    const meta = getShiguangCopyByNo(order.copy.copyNo);
-    const sc = (zoom * w) / SHIGUANG_COPY_MASTER_WIDTH;
-    const dw = meta.cropW * sc;
-    const dh = meta.cropH * sc;
-    let x = ax + (meta.cropLeft - SHIGUANG_COPY_ANCHOR_X) * sc;
-    if (isArch19) x = Math.max(0.152 * w, x);
-    const y = ay + (meta.cropTop - SHIGUANG_COPY_ANCHOR_Y) * sc;
-    paintLayer("copy", assets.copyMaskImg, x, y, dw, dh, true);
-  } else if (order.copy.kind === "custom" && assets.copyMaskImg) {
-    const cw = Math.max(1, assets.copyMaskImg.naturalWidth || assets.copyMaskImg.width);
-    const ch = Math.max(1, assets.copyMaskImg.naturalHeight || assets.copyMaskImg.height);
-    const sc = Math.min((0.174 * w) / cw, (0.416 * h) / ch) * zoom;
-    const dw = cw * sc;
-    const dh = ch * sc;
-    paintLayer("copy", assets.copyMaskImg, ax - dw / 2, ay - dh / 2, dw, dh, true);
+  const copyRect = computeUnwarpedCopyRect(w, h, order, assets.copyMaskImg);
+  if (copyRect && assets.copyMaskImg) {
+    const b = computeWarpedRectBounds(copyRect, p);
+    bounds.push({
+      kind: "copy",
+      leftNorm: b.leftNorm,
+      rightNorm: b.rightNorm,
+      topNorm: b.topNorm,
+      bottomNorm: b.bottomNorm,
+    });
+    const tintedCopy = getNativeTintedLayer(assets.copyMaskImg, inkHex, true);
+    drawWarpedWallLayer(ctx, tintedCopy, copyRect, p, {
+      alpha: 0.96,
+      shadowBlur,
+      shadowOffsetY,
+    });
   }
 
-  if (order.signature.kind !== "none" && assets.signatureImg) {
-    const sw = Math.max(1, assets.signatureImg.naturalWidth || assets.signatureImg.width);
-    const sh = Math.max(1, assets.signatureImg.naturalHeight || assets.signatureImg.height);
-    const sc = Math.min((0.103 * w) / sw, (0.066 * h) / sh) * sigScale;
-    const dw = sw * sc;
-    const dh = sh * sc;
-    const rightEnd = (isArch19 ? 0.348 : 0.362) * w;
-    paintLayer("signature", assets.signatureImg, rightEnd - dw + sigOffsetXNorm * w, 0.732 * h - dh / 2 + sigOffsetYNorm * h, dw, dh, order.signature.followCopyInk);
+  const sigRect = computeUnwarpedSignatureRect(w, h, order, assets.signatureImg);
+  if (sigRect && assets.signatureImg) {
+    const b = computeWarpedRectBounds(sigRect, p);
+    bounds.push({
+      kind: "signature",
+      leftNorm: b.leftNorm,
+      rightNorm: b.rightNorm,
+      topNorm: b.topNorm,
+      bottomNorm: b.bottomNorm,
+    });
+    const tintSig = order.signature.kind === "none" ? true : order.signature.followCopyInk;
+    const tintedSig = getNativeTintedLayer(assets.signatureImg, inkHex, tintSig);
+    drawWarpedWallLayer(ctx, tintedSig, sigRect, p, {
+      alpha: tintSig ? 0.96 : 1,
+      shadowBlur,
+      shadowOffsetY,
+    });
   }
 
-  ctx.restore();
   return bounds;
 }
 
@@ -374,6 +357,7 @@ export function renderShiguangSceneToCanvas(
     showSeamGuide?: boolean;
     showGazeGuide?: boolean;
     previewBg?: ShiguangCutoutPreviewBg;
+    copyGizmo?: CopyGizmoRenderState;
   },
 ): RenderSceneResult {
   const w = canvas.width;
@@ -474,6 +458,13 @@ export function renderShiguangSceneToCanvas(
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+  }
+
+  if (kind === "crosspage" && !isEdgeInspectBg && options?.copyGizmo?.visible) {
+    const gizmo = computeCopyGizmoGeometry(w, h, order, assets.copyMaskImg);
+    if (gizmo) {
+      drawCopyGizmoOverlay(ctx, gizmo, order, options.copyGizmo);
+    }
   }
 
   return { geometry, mountedLayers };

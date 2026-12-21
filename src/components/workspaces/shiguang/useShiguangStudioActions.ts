@@ -88,10 +88,13 @@ export function useShiguangStudioActions({
       patchOrder({
         title: `${st.id} ${st.label}`,
         wall: { kind: "builtin", styleId: st.id },
-        mount: createDefaultLeftMount(st.angle),
+        mount: {
+          ...createDefaultLeftMount(st),
+          inkChoice: order.mount.inkChoice,
+        },
       });
     },
-    [patchOrder],
+    [order.mount.inkChoice, patchOrder],
   );
 
   const handlePickMainFromRaw = useCallback(

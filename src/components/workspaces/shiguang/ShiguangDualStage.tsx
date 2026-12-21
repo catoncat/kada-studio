@@ -8,7 +8,16 @@ import {
   computeSceneGeometry,
   type ResolvedShiguangAssets,
 } from "@/lib/shiguang-compositor";
+import {
+  computeCopyGizmoGeometry,
+  computeMountPatchFromGizmoDrag,
+  getCopyGizmoCursor,
+  hitTestCopyGizmo,
+  resetGizmoHandleToPreset,
+  type CopyGizmoHandleKind,
+} from "@/lib/shiguang-copy-gizmo";
 import { loadHtmlImage } from "@/lib/shiguang-matting";
+import type { Point2D } from "@/lib/shiguang-wall-warp";
 
 export interface ShiguangDualStageProps {
   readonly verticalCanvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -20,14 +29,21 @@ export interface ShiguangDualStageProps {
   readonly onRequestMainPhoto?: () => void;
   readonly onDropMainFile?: (file: File) => void;
   readonly onDragSeamActive?: (active: boolean) => void;
+  readonly onCopyGizmoStateChange?: (state: {
+    readonly hoveredHandle: CopyGizmoHandleKind | null;
+    readonly activeHandle: CopyGizmoHandleKind | null;
+  }) => void;
 }
 
-type DragKind = "figure" | "frame-crop" | "copy" | "signature";
+type DragKind = "figure" | "frame-crop" | "copy-gizmo" | "signature";
 
 interface DragSession {
   readonly kind: DragKind;
+  readonly gizmoHandle?: CopyGizmoHandleKind;
   readonly startClientX: number;
   readonly startClientY: number;
+  readonly startCanvasPt: Point2D;
+  readonly gizmoCenter: Point2D;
   readonly rectW: number;
   readonly rectH: number;
   readonly canvasW: number;
@@ -65,9 +81,11 @@ export function ShiguangDualStage({
   onRequestMainPhoto,
   onDropMainFile,
   onDragSeamActive,
+  onCopyGizmoStateChange,
 }: ShiguangDualStageProps) {
   const dragRef = useRef<DragSession | null>(null);
   const suppressClickRef = useRef(false);
+  const hoveredHandleRef = useRef<CopyGizmoHandleKind | null>(null);
   const fallbackAssetsRef = useRef<ResolvedShiguangAssets>(EMPTY_ASSETS);
   const orderRef = useRef(order);
   const patchRef = useRef(onPatchOrder);
@@ -196,9 +214,22 @@ export function ShiguangDualStage({
 
     if (!onPatchOrder) return;
     let kind: DragKind | null = null;
+    let gizmoHandle: CopyGizmoHandleKind | undefined;
+    let gizmoCenter: Point2D = { x: el.width * 0.245, y: el.height * 0.42 };
     let maxCopyRightNorm = 0.38;
 
-    if (
+    const gizmo =
+      target === "crosspage"
+        ? computeCopyGizmoGeometry(el.width, el.height, order, effAssets.copyMaskImg)
+        : null;
+    if (gizmo) gizmoCenter = gizmo.center;
+    const hitGizmo = gizmo ? hitTestCopyGizmo(px, py, gizmo) : null;
+
+    if (hitGizmo && hitGizmo !== "body") {
+      kind = "copy-gizmo";
+      gizmoHandle = hitGizmo;
+      suppressClickRef.current = true;
+    } else if (
       g.figW > 0 &&
       g.figH > 0 &&
       px >= g.figX &&
@@ -231,20 +262,28 @@ export function ShiguangDualStage({
         v <= sigB.bottomNorm + 0.02
       ) {
         kind = "signature";
-      } else if (copyB || order.copy.kind !== "none") {
-        kind = "copy";
+      } else if (hitGizmo === "body" || copyB || order.copy.kind !== "none") {
+        kind = "copy-gizmo";
+        gizmoHandle = "body";
       }
     }
 
     if (!kind) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    if (kind === "copy" || kind === "signature") {
+    if (kind === "copy-gizmo" || kind === "signature") {
       onDragSeamActive?.(true);
+    }
+    if (kind === "copy-gizmo" && gizmoHandle) {
+      el.style.cursor = getCopyGizmoCursor(gizmoHandle, true);
+      onCopyGizmoStateChange?.({ hoveredHandle: gizmoHandle, activeHandle: gizmoHandle });
     }
     dragRef.current = {
       kind,
+      gizmoHandle,
       startClientX: e.clientX,
       startClientY: e.clientY,
+      startCanvasPt: { x: px, y: py },
+      gizmoCenter,
       rectW: Math.max(1, rect.width),
       rectH: Math.max(1, rect.height),
       canvasW: el.width,
@@ -255,12 +294,37 @@ export function ShiguangDualStage({
     };
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const handlePointerMove = (
+    e: React.PointerEvent<HTMLCanvasElement>,
+    target: "vertical" | "crosspage",
+  ) => {
+    const el = e.currentTarget;
     const d = dragRef.current;
-    if (!d || !onPatchOrder) return;
+    if (!d) {
+      if (target === "crosspage") {
+        const rect = el.getBoundingClientRect();
+        const px = ((e.clientX - rect.left) * el.width) / Math.max(1, rect.width);
+        const py = ((e.clientY - rect.top) * el.height) / Math.max(1, rect.height);
+        const gizmo = computeCopyGizmoGeometry(
+          el.width,
+          el.height,
+          orderRef.current,
+          getEffAssets().copyMaskImg,
+        );
+        const hit = hitTestCopyGizmo(px, py, gizmo);
+        el.style.cursor = hit ? getCopyGizmoCursor(hit, false) : "";
+        if (hit !== hoveredHandleRef.current) {
+          hoveredHandleRef.current = hit;
+          onCopyGizmoStateChange?.({ hoveredHandle: hit, activeHandle: null });
+        }
+      }
+      return;
+    }
+
+    if (!onPatchOrder) return;
     const dxPx = e.clientX - d.startClientX;
     const dyPx = e.clientY - d.startClientY;
-    if (Math.hypot(dxPx, dyPx) >= 4) d.moved = true;
+    if (Math.hypot(dxPx, dyPx) >= 3) d.moved = true;
     if (!d.moved) return;
 
     const dxNorm = dxPx / d.rectW;
@@ -272,7 +336,7 @@ export function ShiguangDualStage({
         placement: {
           ...s.placement,
           gapPct: clamp(Number((s.placement.gapPct + (dxNorm / Math.max(0.1, zoneRatio)) * 100).toFixed(1)), -10, 40),
-          footOffsetPct: clamp(Number((s.placement.footOffsetPct + dyNorm * 100).toFixed(1)), -15, 15),
+          footOffsetPct: clamp(Number((s.placement.footOffsetPct + dyNorm * 100).toFixed(1)), -10, 6),
         },
       });
     } else if (d.kind === "frame-crop") {
@@ -293,32 +357,70 @@ export function ShiguangDualStage({
         },
       });
     } else {
-      const maxDeltaRightPct = (0.485 - d.maxCopyRightNorm) * 100;
-      const shiftPct = clamp(
-        Number(Math.min(s.mount.shiftPct + dxNorm * 100, s.mount.shiftPct + maxDeltaRightPct).toFixed(1)),
-        -20,
-        28,
-      );
-      const verticalShiftPct = clamp(
-        Number(((s.mount.verticalShiftPct ?? 0) + dyNorm * 100).toFixed(1)),
-        -35,
-        35,
-      );
-      onPatchOrder({ mount: { ...s.mount, shiftPct, verticalShiftPct } });
+      const rect = el.getBoundingClientRect();
+      const curCanvasPt: Point2D = {
+        x: ((e.clientX - rect.left) * el.width) / Math.max(1, rect.width),
+        y: ((e.clientY - rect.top) * el.height) / Math.max(1, rect.height),
+      };
+      onPatchOrder({
+        mount: computeMountPatchFromGizmoDrag({
+          handle: d.gizmoHandle ?? "body",
+          startOrder: s,
+          dxNorm,
+          dyNorm,
+          startCanvasPt: d.startCanvasPt,
+          curCanvasPt,
+          gizmoCenter: d.gizmoCenter,
+          maxCopyRightNorm: d.maxCopyRightNorm,
+        }),
+      });
     }
   };
 
-  const handlePointerUp = () => {
-    if (dragRef.current?.kind === "copy" || dragRef.current?.kind === "signature") {
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = dragRef.current;
+    if (d?.kind === "copy-gizmo" || d?.kind === "signature") {
       onDragSeamActive?.(false);
     }
-    if (dragRef.current?.moved) {
+    if (d?.kind === "copy-gizmo") {
+      const el = e.currentTarget;
+      el.style.cursor = hoveredHandleRef.current ? getCopyGizmoCursor(hoveredHandleRef.current, false) : "";
+      onCopyGizmoStateChange?.({ hoveredHandle: hoveredHandleRef.current, activeHandle: null });
+    }
+    if (d?.moved || (d?.kind === "copy-gizmo" && d.gizmoHandle && d.gizmoHandle !== "body")) {
       suppressClickRef.current = true;
       setTimeout(() => {
         suppressClickRef.current = false;
-      }, 60);
+      }, 140);
     }
     dragRef.current = null;
+  };
+
+  const handleCrossPointerLeave = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (dragRef.current) return;
+    e.currentTarget.style.cursor = "";
+    if (hoveredHandleRef.current !== null) {
+      hoveredHandleRef.current = null;
+      onCopyGizmoStateChange?.({ hoveredHandle: null, activeHandle: null });
+    }
+  };
+
+  const handleCrossDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!onPatchOrder) return;
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) * el.width) / Math.max(1, rect.width);
+    const py = ((e.clientY - rect.top) * el.height) / Math.max(1, rect.height);
+    const gizmo = computeCopyGizmoGeometry(el.width, el.height, order, getEffAssets().copyMaskImg);
+    const hit = hitTestCopyGizmo(px, py, gizmo);
+    if (hit && hit !== "body") {
+      e.stopPropagation();
+      suppressClickRef.current = true;
+      setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 160);
+      onPatchOrder({ mount: resetGizmoHandleToPreset(order, hit) });
+    }
   };
 
   const openZoomSafe = (target: "vertical" | "crosspage") => {
@@ -367,7 +469,7 @@ export function ShiguangDualStage({
               width={1440}
               height={1800}
               onPointerDown={(e) => handlePointerDown(e, "vertical")}
-              onPointerMove={handlePointerMove}
+              onPointerMove={(e) => handlePointerMove(e, "vertical")}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
               className="block h-full w-full touch-none cursor-grab active:cursor-grabbing"
@@ -414,9 +516,11 @@ export function ShiguangDualStage({
               width={3200}
               height={1600}
               onPointerDown={(e) => handlePointerDown(e, "crosspage")}
-              onPointerMove={handlePointerMove}
+              onPointerMove={(e) => handlePointerMove(e, "crosspage")}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
+              onPointerLeave={handleCrossPointerLeave}
+              onDoubleClick={handleCrossDoubleClick}
               className="block h-full w-full touch-none cursor-grab active:cursor-grabbing"
             />
             <button

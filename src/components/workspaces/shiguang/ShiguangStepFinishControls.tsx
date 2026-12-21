@@ -202,7 +202,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
                 className="inline-flex items-center gap-1 text-[13px] text-[var(--sg-accent-text)] hover:underline"
               >
                 <RotateCcw className="h-3 w-3" />
-                <span>重置位置</span>
+                <span>恢复贴合默认</span>
               </button>
             </div>
 
@@ -263,10 +263,28 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
 
           <div className="space-y-2.5 border-t border-[var(--sg-border-subtle)] pt-3.5">
             <CompactSlider
-              label="透视倾角"
+              label="墙面弧度"
+              value={order.mount.curvePct ?? 0}
+              min={-10}
+              max={10}
+              step={0.2}
+              formatValue={(v) => `${v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1)}%`}
+              onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, curvePct: v } })}
+            />
+            <CompactSlider
+              label="墙面透视"
+              value={order.mount.perspectivePct ?? 0}
+              min={-10}
+              max={10}
+              step={0.2}
+              formatValue={(v) => `${v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1)}%`}
+              onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, perspectivePct: v } })}
+            />
+            <CompactSlider
+              label="旋转倾角"
               value={order.mount.angleDeg}
-              min={-3}
-              max={3}
+              min={-8}
+              max={8}
               step={0.1}
               formatValue={(v) => `${v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1)}°`}
               onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, angleDeg: v } })}
@@ -275,7 +293,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
               label="文案大小"
               value={order.mount.scalePct}
               min={80}
-              max={120}
+              max={125}
               unit="%"
               onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, scalePct: v } })}
             />

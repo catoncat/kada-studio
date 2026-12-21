@@ -18,8 +18,9 @@ import {
   type ShiguangPeopleKind,
 } from "@/data/shiguang-catalog";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
+import { isLeftMountAtPreset } from "@/lib/shiguang-wall-warp";
 import { INPUT_FIELD, SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
-import { SegmentedPills } from "./ShiguangWarmPrimitives";
+import { CompactSlider, SegmentedPills } from "./ShiguangWarmPrimitives";
 
 export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
   const { stepId, order, jevState, rawPool } = props;
@@ -387,6 +388,53 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
                   {order.copy.sourceName || "上传白底黑字或透明底文案稿"}
                 </span>
               </label>
+            )}
+
+            {order.copy.kind !== "none" && (
+              <div className="space-y-2 rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12.5px] font-medium text-[var(--sg-text-secondary)]">
+                    墙面贴合 · 画布可直接拖调
+                  </span>
+                  {!isLeftMountAtPreset(order) && (
+                    <button
+                      type="button"
+                      onClick={props.onResetMountToPreset}
+                      className="inline-flex items-center gap-1 text-[12.5px] text-[var(--sg-accent-text)] hover:underline"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>复位</span>
+                    </button>
+                  )}
+                </div>
+                <CompactSlider
+                  label="墙面弧度"
+                  value={order.mount.curvePct ?? 0}
+                  min={-10}
+                  max={10}
+                  step={0.2}
+                  formatValue={(v) => `${v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1)}%`}
+                  onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, curvePct: v } })}
+                />
+                <CompactSlider
+                  label="墙面透视"
+                  value={order.mount.perspectivePct ?? 0}
+                  min={-10}
+                  max={10}
+                  step={0.2}
+                  formatValue={(v) => `${v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1)}%`}
+                  onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, perspectivePct: v } })}
+                />
+                <CompactSlider
+                  label="旋转倾角"
+                  value={order.mount.angleDeg}
+                  min={-8}
+                  max={8}
+                  step={0.1}
+                  formatValue={(v) => `${v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1)}°`}
+                  onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, angleDeg: v } })}
+                />
+              </div>
             )}
           </div>
 

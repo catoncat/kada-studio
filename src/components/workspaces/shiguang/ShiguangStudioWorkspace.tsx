@@ -22,7 +22,12 @@ import {
   runShiguangPreflight,
   type ResolvedShiguangAssets,
 } from "@/lib/shiguang-compositor";
-import { cropPolygonLassoCutout, normalizeOutsideCutout } from "@/lib/shiguang-matting";
+import type { CopyGizmoHandleKind } from "@/lib/shiguang-copy-gizmo";
+import { cropPolygonLassoCutout, loadHtmlImage, normalizeOutsideCutout } from "@/lib/shiguang-matting";
+import {
+  estimateCustomWallMountPreset,
+  getDefaultLeftMountForOrder,
+} from "@/lib/shiguang-wall-warp";
 import {
   applyShopRecipeToOrder,
   buildShopRecipeFromOrder,
@@ -68,6 +73,10 @@ export function ShiguangStudioWorkspace() {
   const [showSeamGuide, setShowSeamGuide] = useState(false);
   const [dragSeamActive, setDragSeamActive] = useState(false);
   const [showGazeGuide, setShowGazeGuide] = useState(true);
+  const [gizmoState, setGizmoState] = useState<{
+    readonly hoveredHandle: CopyGizmoHandleKind | null;
+    readonly activeHandle: CopyGizmoHandleKind | null;
+  }>({ hoveredHandle: null, activeHandle: null });
   const [modal, setModal] = useState<ActiveShiguangModal>({ kind: "none" });
   const [savedRecipes, setSavedRecipes] = useState<ShiguangShopRecipe[]>([]);
 
@@ -164,6 +173,12 @@ export function ShiguangStudioWorkspace() {
   const effectiveShowSeamGuide =
     (stepId === "signature-mount" && showSeamGuide) || dragSeamActive;
   const effectiveShowGazeGuide = stepId === "gaze-shadow" && showGazeGuide;
+  const showCopyGizmo =
+    order.copy.kind !== "none" &&
+    stepId !== "figure" &&
+    (stepId === "wall-copy" ||
+      stepId === "signature-mount" ||
+      Boolean(gizmoState.hoveredHandle || gizmoState.activeHandle));
 
   useEffect(() => {
     if (navMode !== "editor") return;
@@ -179,9 +194,23 @@ export function ShiguangStudioWorkspace() {
         showSeamGuide: effectiveShowSeamGuide,
         showGazeGuide: effectiveShowGazeGuide,
         previewBg,
+        copyGizmo: {
+          visible: showCopyGizmo,
+          hoveredHandle: gizmoState.hoveredHandle,
+          activeHandle: gizmoState.activeHandle,
+        },
       });
     }
-  }, [assets, effectiveShowGazeGuide, effectiveShowSeamGuide, navMode, order, stepId]);
+  }, [
+    assets,
+    effectiveShowGazeGuide,
+    effectiveShowSeamGuide,
+    gizmoState,
+    navMode,
+    order,
+    showCopyGizmo,
+    stepId,
+  ]);
 
   useEffect(() => {
     if (navMode !== "editor") return;
@@ -444,9 +473,23 @@ export function ShiguangStudioWorkspace() {
               onUploadCustomWallFile={async (file) => {
                 const url = await fileToDataUrl(file);
                 const curBase = order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId;
+                const detectedMount = await loadHtmlImage(url)
+                  .then((img) => estimateCustomWallMountPreset(img))
+                  .catch(() => ({ angleDeg: 0, curvePct: 0, perspectivePct: 0 }));
                 patchOrder({
-                  wall: { kind: "custom", customWallUrl: url, customWallName: file.name, baseStyleId: curBase, customMood: "" },
-                  mount: { ...order.mount, angleDeg: 0 },
+                  wall: {
+                    kind: "custom",
+                    customWallUrl: url,
+                    customWallName: file.name,
+                    baseStyleId: curBase,
+                    customMood: "",
+                    detectedMount,
+                  },
+                  mount: {
+                    ...createDefaultLeftMount(0),
+                    ...detectedMount,
+                    inkChoice: order.mount.inkChoice,
+                  },
                 });
               }}
               onRevertBuiltinWall={() => {
@@ -482,9 +525,7 @@ export function ShiguangStudioWorkspace() {
               onOpenSigPresetsModal={() => setModal({ kind: "sig-presets" })}
               onUploadPaperOrPngSignature={(f) => void acts.handleUploadPaperOrPngSignature(f)}
               onResetMountToPreset={() => {
-                const baseId = order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId;
-                const st = getShiguangStyleById(baseId);
-                patchOrder({ mount: createDefaultLeftMount(order.wall.kind === "custom" ? 0 : st.angle) });
+                patchOrder({ mount: getDefaultLeftMountForOrder(order) });
               }}
               onExportZip={() => void acts.handleExportZip()}
               onExportSingleJpg={(k) => void acts.handleExportSingle(k)}
@@ -500,6 +541,7 @@ export function ShiguangStudioWorkspace() {
               onRequestMainPhoto={handleRequestMainPhoto}
               onDropMainFile={(f) => void acts.handleUploadMainFile(f)}
               onDragSeamActive={setDragSeamActive}
+              onCopyGizmoStateChange={setGizmoState}
               onOpenZoom={(target) => {
                 setModal({
                   kind: "zoom",

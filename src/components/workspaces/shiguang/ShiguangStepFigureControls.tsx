@@ -258,6 +258,31 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
                 onChange={(v) => props.onPatchOrder({ placement: { ...order.placement, heightPct: v } })}
               />
 
+              <div className="space-y-1">
+                <CompactSlider
+                  label="上下位置"
+                  value={order.placement.footOffsetPct}
+                  min={-10}
+                  max={6}
+                  step={0.5}
+                  formatValue={(v) =>
+                    v === 0 ? "自动贴地" : v > 0 ? `下移 ${v.toFixed(1)}%` : `上移 ${Math.abs(v).toFixed(1)}%`
+                  }
+                  onChange={(v) => props.onPatchOrder({ placement: { ...order.placement, footOffsetPct: v } })}
+                />
+                {order.placement.footOffsetPct !== 0 && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => props.onPatchOrder({ placement: { ...order.placement, footOffsetPct: 0 } })}
+                      className="text-[12.5px] font-medium text-[var(--sg-accent-text)] hover:underline"
+                    >
+                      恢复自动贴地
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <WarmCheckToggle
                 checked={order.placement.mirror}
                 onChange={(checked) => props.onPatchOrder({ placement: { ...order.placement, mirror: checked } })}

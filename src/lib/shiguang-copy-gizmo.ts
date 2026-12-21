@@ -314,12 +314,12 @@ export function computeMountPatchFromGizmoDrag(params: {
   const m = startOrder.mount;
 
   if (handle === "curve") {
-    const nextCurve = clamp(Number(((m.curvePct ?? 0) - dyNorm * 140).toFixed(1)), -12, 12);
+    const nextCurve = clamp(Number(((m.curvePct ?? 0) - dyNorm * 75).toFixed(1)), -10, 10);
     return { ...m, curvePct: nextCurve };
   }
 
   if (handle === "perspective") {
-    const nextPersp = clamp(Number(((m.perspectivePct ?? 0) + dxNorm * 120).toFixed(1)), -12, 12);
+    const nextPersp = clamp(Number(((m.perspectivePct ?? 0) + dxNorm * 75).toFixed(1)), -10, 10);
     return { ...m, perspectivePct: nextPersp };
   }
 
@@ -329,7 +329,7 @@ export function computeMountPatchFromGizmoDrag(params: {
     let deltaDeg = ((a1 - a0) * 180) / Math.PI;
     if (deltaDeg > 180) deltaDeg -= 360;
     if (deltaDeg < -180) deltaDeg += 360;
-    const nextAng = clamp(Number((m.angleDeg + deltaDeg).toFixed(1)), -12, 12);
+    const nextAng = clamp(Number((m.angleDeg + deltaDeg).toFixed(1)), -8, 8);
     return { ...m, angleDeg: nextAng };
   }
 

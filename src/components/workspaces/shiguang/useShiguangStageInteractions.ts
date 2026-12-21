@@ -85,6 +85,12 @@ export function useShiguangStageInteractions({
   const dragRef = useRef<DragSession | null>(null);
   const suppressClickRef = useRef(false);
   const hoveredHandleRef = useRef<CopyGizmoHandleKind | null>(null);
+  const lastGizmoTapRef = useRef<{
+    readonly handle: CopyGizmoHandleKind;
+    readonly timeMs: number;
+    readonly clientX: number;
+    readonly clientY: number;
+  } | null>(null);
   const fallbackAssetsRef = useRef<ResolvedShiguangAssets>(EMPTY_ASSETS);
   const orderRef = useRef(order);
   const patchRef = useRef(onPatchOrder);
@@ -195,11 +201,12 @@ export function useShiguangStageInteractions({
     const rect = el.getBoundingClientRect();
     const px = ((e.clientX - rect.left) * el.width) / Math.max(1, rect.width);
     const py = ((e.clientY - rect.top) * el.height) / Math.max(1, rect.height);
+    const curOrder = orderRef.current;
     const effAssets = getEffAssets();
-    const g = computeSceneGeometry(el.width, el.height, order, effAssets);
+    const g = computeSceneGeometry(el.width, el.height, curOrder, effAssets);
 
     if (
-      !order.mainPhotoUrl &&
+      !curOrder.mainPhotoUrl &&
       onRequestMainPhoto &&
       px >= g.fx &&
       px <= g.fx + g.fw &&
@@ -222,51 +229,77 @@ export function useShiguangStageInteractions({
 
     const gizmo =
       target === "crosspage"
-        ? computeCopyGizmoGeometry(el.width, el.height, order, effAssets.copyMaskImg)
+        ? computeCopyGizmoGeometry(el.width, el.height, curOrder, effAssets.copyMaskImg)
         : null;
     if (gizmo) gizmoCenter = gizmo.center;
     const hitGizmo = gizmo ? hitTestCopyGizmo(px, py, gizmo) : null;
 
     if (hitGizmo && hitGizmo !== "body") {
+      const now = performance.now();
+      const prevTap = lastGizmoTapRef.current;
+      if (
+        prevTap &&
+        prevTap.handle === hitGizmo &&
+        now - prevTap.timeMs <= 420 &&
+        Math.hypot(e.clientX - prevTap.clientX, e.clientY - prevTap.clientY) <= 12
+      ) {
+        lastGizmoTapRef.current = null;
+        suppressClickRef.current = true;
+        setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 180);
+        onPatchOrder({ mount: resetGizmoHandleToPreset(curOrder, hitGizmo) });
+        onCopyGizmoStateChange?.({ hoveredHandle: hitGizmo, activeHandle: null });
+        return;
+      }
+      lastGizmoTapRef.current = {
+        handle: hitGizmo,
+        timeMs: now,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      };
       kind = "copy-gizmo";
       gizmoHandle = hitGizmo;
       suppressClickRef.current = true;
-    } else if (
-      g.figW > 0 &&
-      g.figH > 0 &&
-      px >= g.figX &&
-      px <= g.figX + g.figW &&
-      py >= g.figY &&
-      py <= g.figY + g.figH
-    ) {
-      kind = "figure";
-    } else if (
-      order.frameFit === "cover" &&
-      order.mainPhotoUrl &&
-      px >= g.innerX &&
-      px <= g.innerX + g.innerW &&
-      py >= g.innerY &&
-      py <= g.innerY + g.innerH
-    ) {
-      kind = "frame-crop";
-    } else if (target === "crosspage" && px < el.width * 0.5) {
-      const bounds = computeCrossPageMountedBounds(el.width, el.height, order, effAssets);
-      const u = px / el.width;
-      const v = py / el.height;
-      const sigB = bounds.find((b) => b.kind === "signature");
-      const copyB = bounds.find((b) => b.kind === "copy");
-      if (copyB) maxCopyRightNorm = copyB.rightNorm;
+    } else {
+      lastGizmoTapRef.current = null;
       if (
-        sigB &&
-        u >= sigB.leftNorm - 0.015 &&
-        u <= sigB.rightNorm + 0.015 &&
-        v >= sigB.topNorm - 0.02 &&
-        v <= sigB.bottomNorm + 0.02
+        g.figW > 0 &&
+        g.figH > 0 &&
+        px >= g.figX &&
+        px <= g.figX + g.figW &&
+        py >= g.figY &&
+        py <= g.figY + g.figH
       ) {
-        kind = "signature";
-      } else if (hitGizmo === "body" || copyB || order.copy.kind !== "none") {
-        kind = "copy-gizmo";
-        gizmoHandle = "body";
+        kind = "figure";
+      } else if (
+        curOrder.frameFit === "cover" &&
+        curOrder.mainPhotoUrl &&
+        px >= g.innerX &&
+        px <= g.innerX + g.innerW &&
+        py >= g.innerY &&
+        py <= g.innerY + g.innerH
+      ) {
+        kind = "frame-crop";
+      } else if (target === "crosspage" && px < el.width * 0.5) {
+        const bounds = computeCrossPageMountedBounds(el.width, el.height, curOrder, effAssets);
+        const u = px / el.width;
+        const v = py / el.height;
+        const sigB = bounds.find((b) => b.kind === "signature");
+        const copyB = bounds.find((b) => b.kind === "copy");
+        if (copyB) maxCopyRightNorm = copyB.rightNorm;
+        if (
+          sigB &&
+          u >= sigB.leftNorm - 0.015 &&
+          u <= sigB.rightNorm + 0.015 &&
+          v >= sigB.topNorm - 0.02 &&
+          v <= sigB.bottomNorm + 0.02
+        ) {
+          kind = "signature";
+        } else if (hitGizmo === "body" || copyB || curOrder.copy.kind !== "none") {
+          kind = "copy-gizmo";
+          gizmoHandle = "body";
+        }
       }
     }
 
@@ -291,7 +324,7 @@ export function useShiguangStageInteractions({
       rectH: Math.max(1, rect.height),
       canvasW: el.width,
       canvasH: el.height,
-      startOrder: order,
+      startOrder: curOrder,
       startGeometry: g,
       mainPhotoW: mainImg ? Math.max(1, mainImg.naturalWidth || mainImg.width) : 0,
       mainPhotoH: mainImg ? Math.max(1, mainImg.naturalHeight || mainImg.height) : 0,
@@ -330,7 +363,10 @@ export function useShiguangStageInteractions({
     if (!onPatchOrder) return;
     const dxPx = e.clientX - d.startClientX;
     const dyPx = e.clientY - d.startClientY;
-    if (Math.hypot(dxPx, dyPx) >= 3) d.moved = true;
+    if (Math.hypot(dxPx, dyPx) >= 3) {
+      d.moved = true;
+      lastGizmoTapRef.current = null;
+    }
     if (!d.moved) return;
 
     const dxNorm = dxPx / d.rectW;
@@ -403,12 +439,19 @@ export function useShiguangStageInteractions({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const el = e.currentTarget;
+    if (el.hasPointerCapture?.(e.pointerId)) {
+      try {
+        el.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore released capture
+      }
+    }
     const d = dragRef.current;
     if (d?.kind === "copy-gizmo" || d?.kind === "signature") {
       onDragSeamActive?.(false);
     }
     if (d?.kind === "copy-gizmo") {
-      const el = e.currentTarget;
       el.style.cursor = hoveredHandleRef.current ? getCopyGizmoCursor(hoveredHandleRef.current, false) : "";
       onCopyGizmoStateChange?.({ hoveredHandle: hoveredHandleRef.current, activeHandle: null });
     }
@@ -436,15 +479,17 @@ export function useShiguangStageInteractions({
     const rect = el.getBoundingClientRect();
     const px = ((e.clientX - rect.left) * el.width) / Math.max(1, rect.width);
     const py = ((e.clientY - rect.top) * el.height) / Math.max(1, rect.height);
-    const gizmo = computeCopyGizmoGeometry(el.width, el.height, order, getEffAssets().copyMaskImg);
+    const curOrder = orderRef.current;
+    const gizmo = computeCopyGizmoGeometry(el.width, el.height, curOrder, getEffAssets().copyMaskImg);
     const hit = hitTestCopyGizmo(px, py, gizmo);
     if (hit && hit !== "body") {
       e.stopPropagation();
+      lastGizmoTapRef.current = null;
       suppressClickRef.current = true;
       setTimeout(() => {
         suppressClickRef.current = false;
       }, 160);
-      onPatchOrder({ mount: resetGizmoHandleToPreset(order, hit) });
+      onPatchOrder({ mount: resetGizmoHandleToPreset(curOrder, hit) });
     }
   };
 

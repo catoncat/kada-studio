@@ -9,6 +9,7 @@ import {
   type ShiguangOrderState,
   type ShiguangWallStyle,
 } from "@/data/shiguang-catalog";
+import { getCutoutFootMetrics } from "@/lib/shiguang-foot-metrics";
 import type { GazeVectorSummary } from "@/lib/shiguang-prompts";
 
 export interface ResolvedShiguangAssets {
@@ -179,7 +180,8 @@ export function computeSceneGeometry(
     figH = Math.max(1, Math.round(desiredH * clampScale));
     figW = Math.max(1, Math.round(rawW * clampScale));
     figX = Math.round(fx + fw + gapPx);
-    figY = footY - figH;
+    const footMetrics = getCutoutFootMetrics(assets.cutoutImg);
+    figY = Math.round(footY - footMetrics.soleBottomNorm * figH);
   }
 
   return {

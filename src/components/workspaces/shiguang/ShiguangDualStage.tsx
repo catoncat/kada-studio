@@ -272,7 +272,7 @@ export function ShiguangDualStage({
         placement: {
           ...s.placement,
           gapPct: clamp(Number((s.placement.gapPct + (dxNorm / Math.max(0.1, zoneRatio)) * 100).toFixed(1)), -10, 40),
-          footOffsetPct: clamp(Number((s.placement.footOffsetPct + dyNorm * 100).toFixed(1)), -15, 15),
+          footOffsetPct: clamp(Number((s.placement.footOffsetPct + dyNorm * 100).toFixed(1)), -10, 6),
         },
       });
     } else if (d.kind === "frame-crop") {

@@ -9,6 +9,11 @@ import {
 } from "@/data/shiguang-catalog";
 import { releaseCanvas } from "@/lib/image-memory";
 import {
+  drawBlurredWallSilhouette,
+  drawGroundedFloorShadows,
+  getCutoutFootMetrics,
+} from "@/lib/shiguang-foot-metrics";
+import {
   computeSceneGeometry,
   hexToRgbTuple,
   mapMainPhotoPointToCanvas,
@@ -141,8 +146,9 @@ function drawOutsideFigureAndShadows(
 ): void {
   if (order.figureSource === "none" || !cutoutImg || g.figW <= 0 || g.figH <= 0) return;
 
-  const { figX, figY, figW, figH, footY, height: h, style } = g;
+  const { figX, figY, figW, figH, height: h, style } = g;
   const { contactStrength, castStrength, wallStrength, ambientTintStrength } = order.shadows;
+  const footMetrics = getCutoutFootMetrics(cutoutImg);
 
   // Prepare figure sprite (optionally mirrored + subtle wall ambient wrap)
   const sprite = document.createElement("canvas");
@@ -174,45 +180,36 @@ function drawOutsideFigureAndShadows(
 
     const castSign = style.lightSide === "right" ? -1 : 1;
 
-    // 1. Wall soft ambient shadow
     if (!skipShadows && wallStrength > 0) {
-      ctx.save();
-      ctx.globalAlpha = (wallStrength / 100) * 0.42;
-      ctx.filter = `blur(${Math.max(2, h * 0.014)}px)`;
-      const shadowSilhouette = document.createElement("canvas");
-      shadowSilhouette.width = figW;
-      shadowSilhouette.height = figH;
-      const shCtx = shadowSilhouette.getContext("2d");
-      if (shCtx) {
-        shCtx.drawImage(sprite, 0, 0);
-        shCtx.globalCompositeOperation = "source-in";
-        shCtx.fillStyle = "#120A06";
-        shCtx.fillRect(0, 0, figW, figH);
-        ctx.drawImage(shadowSilhouette, figX + castSign * h * 0.008, figY + h * 0.005);
-      }
-      releaseCanvas(shadowSilhouette);
-      ctx.restore();
+      drawBlurredWallSilhouette(
+        ctx,
+        sprite,
+        figX,
+        figY,
+        figW,
+        figH,
+        castSign * h * 0.008,
+        h * 0.005,
+        (wallStrength / 100) * 0.38,
+        h,
+      );
     }
-    // 2. Directional floor cast shadow
-    if (!skipShadows && castStrength > 0) {
-      ctx.save();
-      ctx.filter = `blur(${Math.max(2, h * 0.011)}px)`;
-      ctx.fillStyle = `rgba(16, 10, 6, ${(castStrength / 100) * 0.42})`;
-      ctx.beginPath();
-      ctx.ellipse(figX + figW * (0.5 + castSign * 0.18), footY + h * 0.005, figW * 0.52, Math.max(3, h * 0.014), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+
+    if (!skipShadows && (castStrength > 0 || contactStrength > 0)) {
+      drawGroundedFloorShadows(ctx, {
+        footMetrics,
+        figX,
+        figY,
+        figW,
+        figH,
+        canvasHeight: h,
+        castSign,
+        mirror: order.placement.mirror,
+        contactStrength,
+        castStrength,
+      });
     }
-    // 3. Grounded shoe-sole AO contact shadow
-    if (!skipShadows && contactStrength > 0) {
-      ctx.save();
-      ctx.filter = `blur(${Math.max(1.2, h * 0.0045)}px)`;
-      ctx.fillStyle = `rgba(10, 6, 4, ${(contactStrength / 100) * 0.72})`;
-      ctx.beginPath();
-      ctx.ellipse(figX + figW * 0.5, footY + h * 0.001, figW * 0.34, Math.max(2, h * 0.0065), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
+
     ctx.drawImage(sprite, figX, figY);
   } finally {
     releaseCanvas(sprite);

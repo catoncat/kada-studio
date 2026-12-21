@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-21",
+  "time": "10:16",
+  "title": "时光对望改名「框内照片/全身照」并简化全身照上传入口",
+  "items": [
+    "时光对望第 1 步改名为「框内照片」、第 3 步改名为「全身照」，选图弹窗标题同步更新",
+    "「全身照」默认聚焦「AI 全身对望」并把低频方式收进「其他方式」折叠菜单，界面更简洁",
+    "「全身照」上传入口不再被客单照片隐藏，无论客单是否有图都可直接点击「上传照片」，并保留「从客单选图」入口与重置选项"
+  ],
+  "costCny": 11.19,
+  "costDetail": {
+    "usd": 1.68,
+    "rate": 6.67,
+    "turns": 19,
+    "inputTokens": 734529,
+    "cacheReadTokens": 6013812,
+    "outputTokens": 16552,
+    "models": [
+      {
+        "name": "Gemini Helium",
+        "cny": 11.19
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-20T10:18:30.000Z",
+    "untilIso": "2026-12-21T02:16:32.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "507efc20-393f-4639-a0ef-77a80f26d544",
+        "sinceIso": "2026-12-20T10:18:30.000Z",
+        "untilIso": "2026-12-21T02:16:32.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 11.19,
+          "turns": 19
+        }
+      }
+    ],
+    "note": "主动开发 · 跨 16 小时 · 打包 3 项更新"
+  },
+  "commit": "ce75777dfeb36ffca381a99306a5aca0d580db8e",
+  "watermarkIso": "2026-12-21T02:16:47.635Z"
+}

@@ -1,11 +1,12 @@
 "use client";
 
-import React from "react";
-import { Scissors, Sparkles, Upload } from "lucide-react";
+import React, { useState } from "react";
+import { ChevronDown, ChevronUp, FolderOpen, Scissors, Sparkles, Upload } from "lucide-react";
 import {
   SHIGUANG_POSE_OPTIONS,
   type ShiguangCutoutPreviewBg,
 } from "@/data/shiguang-catalog";
+import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import { SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
 import { CompactSlider, SegmentedPills, WarmCheckToggle } from "./ShiguangWarmPrimitives";
 
@@ -28,6 +29,9 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
   );
   const normalizedFigTab: "ai" | "ai-matting" | "second" | "none" =
     order.figureSource === "first" ? "second" : order.figureSource;
+  const [modeMenuOpen, setModeMenuOpen] = useState(() => normalizedFigTab !== "ai");
+  const isDefaultAiMode = normalizedFigTab === "ai";
+  const activeCard = FIGURE_CARDS.find((c) => c.value === normalizedFigTab) ?? FIGURE_CARDS[0];
 
   const handleEdgeRefine = (patch: Partial<typeof order.edgeRefine>) => {
     const next = { ...order.edgeRefine, ...patch };
@@ -37,58 +41,108 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
 
   return (
     <div className="space-y-4">
-      <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">框外人物</h3>
-
-      <div className="grid grid-cols-2 gap-1.5">
-        {FIGURE_CARDS.map((card) => {
-          const active = normalizedFigTab === card.value;
-          return (
-            <button
-              key={card.value}
-              type="button"
-              onClick={() => props.onPatchOrder({ figureSource: card.value })}
-              className={[
-                "rounded-[7px] border px-2.5 py-2 text-left transition-colors",
-                active
-                  ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] text-[var(--sg-text)]"
-                  : "border-[var(--sg-border)] bg-[var(--sg-bg-card)] text-[var(--sg-text-secondary)] hover:border-[var(--sg-border-strong)] hover:text-[var(--sg-text)]",
-              ].join(" ")}
-            >
-              <div className="text-[13px] font-semibold">{card.title}</div>
-              <div className="truncate text-[13px] text-[var(--sg-text-muted)]">{card.sub}</div>
-            </button>
-          );
-        })}
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">全身照</h3>
+        <button
+          type="button"
+          onClick={() => setModeMenuOpen((open) => !open)}
+          aria-expanded={modeMenuOpen}
+          className="inline-flex items-center gap-1 text-[13px] text-[var(--sg-text-secondary)] transition-colors hover:text-[var(--sg-accent-text)]"
+        >
+          <span>{isDefaultAiMode ? (modeMenuOpen ? "收起方式" : "其他方式") : activeCard.title}</span>
+          {modeMenuOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+        </button>
       </div>
+
+      {modeMenuOpen && (
+        <div className="grid grid-cols-2 gap-1.5">
+          {FIGURE_CARDS.map((card) => {
+            const active = normalizedFigTab === card.value;
+            return (
+              <button
+                key={card.value}
+                type="button"
+                onClick={() => {
+                  props.onPatchOrder({ figureSource: card.value });
+                  if (card.value === "ai") setModeMenuOpen(false);
+                }}
+                className={[
+                  "rounded-[7px] border px-2.5 py-2 text-left transition-colors",
+                  active
+                    ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] text-[var(--sg-text)]"
+                    : "border-[var(--sg-border)] bg-[var(--sg-bg-card)] text-[var(--sg-text-secondary)] hover:border-[var(--sg-border-strong)] hover:text-[var(--sg-text)]",
+                ].join(" ")}
+              >
+                <div className="text-[13px] font-semibold">{card.title}</div>
+                <div className="truncate text-[13px] text-[var(--sg-text-muted)]">{card.sub}</div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {order.figureSource !== "none" && (
         <>
           {(normalizedFigTab === "ai" || normalizedFigTab === "ai-matting") && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between rounded-[7px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-2 text-[13px]">
-                <span className="truncate text-[var(--sg-text-secondary)]">
-                  {order.secondRefName ? `参考：${order.secondRefName}` : "参考：同框内原片"}
-                </span>
-                <div className="flex shrink-0 items-center gap-2">
-                  {order.secondRefUrl && (
-                    <button
-                      type="button"
-                      onClick={() => props.onPatchOrder({ secondRefUrl: "", secondRefName: "" })}
-                      className="text-[var(--sg-text-muted)] hover:text-[var(--sg-text)]"
-                    >
-                      重置
-                    </button>
-                  )}
-                  {rawPool.length > 0 ? (
+            <div className="space-y-3">
+              {!order.secondRefUrl ? (
+                <div className="space-y-2">
+                  <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[8px] border border-dashed border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] px-3 py-4 text-center transition-colors hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) props.onUploadSecondRefFile(f);
+                        e.target.value = "";
+                      }}
+                    />
+                    <Upload className="h-4 w-4 text-[var(--sg-accent-text)]" />
+                    <span className="text-[13.5px] font-medium text-[var(--sg-text)]">上传照片</span>
+                    <span className="text-[12.5px] text-[var(--sg-text-muted)]">
+                      {order.mainPhotoUrl ? "不上传时默认使用框内照片" : "支持 JPG / PNG / WebP"}
+                    </span>
+                  </label>
+
+                  {rawPool.length > 0 && (
                     <button
                       type="button"
                       onClick={() => props.onOpenRawPickerModal("second")}
-                      className="font-medium text-[var(--sg-accent-text)] hover:underline"
+                      className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[6px] border border-[var(--sg-border)] bg-[var(--sg-bg-card)] px-3 text-[13px] text-[var(--sg-text-secondary)] transition-colors hover:border-[var(--sg-accent)] hover:text-[var(--sg-text)]"
                     >
-                      换另一张
+                      <FolderOpen className="h-3.5 w-3.5 text-[var(--sg-accent-text)]" />
+                      <span>从客单选图 ({rawPool.length})</span>
                     </button>
-                  ) : (
-                    <label className="cursor-pointer font-medium text-[var(--sg-accent-text)] hover:underline">
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2 rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="h-12 w-10 shrink-0 overflow-hidden rounded-[4px] border border-[var(--sg-border)] bg-[var(--sg-bg-canvas-well)]">
+                      <ThumbnailImg
+                        src={order.secondRefUrl}
+                        maxSide={160}
+                        alt={order.secondRefName || "已上传全身照"}
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] font-medium text-[var(--sg-text)]">
+                        {order.secondRefName || "已上传全身照"}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => props.onPatchOrder({ secondRefUrl: "", secondRefName: "" })}
+                        className="mt-0.5 text-[12.5px] text-[var(--sg-text-muted)] transition-colors hover:text-[var(--sg-text)] hover:underline"
+                      >
+                        重置为框内照片
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <label className="inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-2.5 text-[13px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]">
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
@@ -99,11 +153,21 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
                           e.target.value = "";
                         }}
                       />
-                      上传参考图
+                      <Upload className="h-3.5 w-3.5 text-[var(--sg-accent-text)]" />
+                      <span>上传照片</span>
                     </label>
-                  )}
+                    {rawPool.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => props.onOpenRawPickerModal("second")}
+                        className="h-8 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-2.5 text-[13px] text-[var(--sg-text-secondary)] transition-colors hover:border-[var(--sg-accent)] hover:text-[var(--sg-text)]"
+                      >
+                        客单选图
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {normalizedFigTab === "ai" && (
                 <div>
@@ -147,7 +211,7 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
                 <Sparkles className="h-4 w-4 text-[var(--sg-primary-icon)]" />
                 <span>
                   {props.aiBusyLabel ||
-                    (normalizedFigTab === "ai-matting" ? "AI 锁姿抠出人物" : "AI 生成框外人物")}
+                    (normalizedFigTab === "ai-matting" ? "AI 锁姿抠出人物" : "AI 生成全身照")}
                 </span>
               </button>
             </div>

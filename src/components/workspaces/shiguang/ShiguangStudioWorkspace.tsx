@@ -471,7 +471,7 @@ export function ShiguangStudioWorkspace() {
                 setModal({
                   kind: "lasso",
                   sourceUrl,
-                  sourceTitle: src === "second" ? "从参考照片提取人物" : "从框内原片提取人物",
+                  sourceTitle: src === "second" ? "从参考照片提取人物" : "从框内照片提取人物",
                 });
               }}
               onRunAiOutsideFigure={() => void acts.handleRunAiOutsideFigure()}

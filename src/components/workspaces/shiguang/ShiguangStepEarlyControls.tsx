@@ -43,7 +43,7 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
     <>
       {stepId === "photo" && (
         <div className="space-y-4">
-          <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">框内原片</h3>
+          <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">框内照片</h3>
 
           {order.mainPhotoUrl && !rawMatch && (
             <img

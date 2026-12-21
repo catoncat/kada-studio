@@ -30,7 +30,7 @@ export function ShiguangRawPickerModal({
     return rawPool.filter((item) => item.name.toLowerCase().includes(q));
   }, [query, rawPool]);
 
-  const title = target === "main" ? "选择框内原片" : "选择框外人物照片";
+  const title = target === "main" ? "选择框内照片" : "选择全身照";
 
   return (
     <div className="flex max-h-[86vh] w-full max-w-[1060px] flex-col overflow-hidden rounded-[12px] border border-[var(--sg-border)] bg-[var(--sg-bg-panel)] text-[var(--sg-text)] shadow-2xl">

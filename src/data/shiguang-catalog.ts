@@ -35,8 +35,8 @@ export const SHIGUANG_WIZARD_STEPS: readonly ShiguangWizardStepMeta[] = [
   {
     id: "photo",
     index: 1,
-    shortLabel: "原片",
-    panelTitle: "框内原片与入框构图",
+    shortLabel: "框内照片",
+    panelTitle: "框内照片与入框构图",
     footerGuide: "导入客片后可在画布画框内直接拖拽构图，确认人数与是否镜像对望",
   },
   {
@@ -49,9 +49,9 @@ export const SHIGUANG_WIZARD_STEPS: readonly ShiguangWizardStepMeta[] = [
   {
     id: "figure",
     index: 3,
-    shortLabel: "人物",
-    panelTitle: "框外全身人物与边缘精修",
-    footerGuide: "全身白纱推荐「AI 锁姿精抠」，半身照用「AI 补齐全身对望」，支持三底色查边",
+    shortLabel: "全身照",
+    panelTitle: "全身照与边缘精修",
+    footerGuide: "默认「AI 全身对望」，可直接上传全身照或从客单选图，也支持切换精抠与透明图",
   },
   {
     id: "gaze-shadow",

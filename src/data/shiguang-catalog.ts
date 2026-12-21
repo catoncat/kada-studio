@@ -311,11 +311,27 @@ export interface NormalizedPoint {
   readonly v: number;
 }
 
+export interface NormalizedRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 export interface ShiguangFrameCrop {
   readonly panX: number;
   readonly panY: number;
   readonly zoom: number;
 }
+
+export const SHIGUANG_FRAME_ZOOM_MIN = 1;
+export const SHIGUANG_FRAME_ZOOM_MAX = 3;
+
+export const DEFAULT_SHIGUANG_FRAME_CROP: ShiguangFrameCrop = {
+  panX: 0,
+  panY: -0.15,
+  zoom: 1,
+};
 
 export interface ShiguangEdgeRefine {
   readonly shrinkPx: number;
@@ -454,7 +470,7 @@ export function createInitialShiguangOrder(styleId = "01", projectId = `sg_${Dat
     faceDirection: "right",
     groupProtagonistNote: "",
     frameFit: isFamilyDefault ? "contain" : "cover",
-    frameCrop: { panX: 0, panY: -0.15, zoom: 1 },
+    frameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
     wall: { kind: "builtin", styleId: style.id },
     framePresetId: "matte_black",
     copy: { kind: "stock", copyNo: style.recommendedCopyNo },

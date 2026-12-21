@@ -2,6 +2,7 @@ import { executeKadaGenerate } from "@/lib/ai-client";
 import { triggerBrowserDownload } from "@/lib/idb";
 import { releaseCanvas } from "@/lib/image-memory";
 import {
+  DEFAULT_SHIGUANG_FRAME_CROP,
   getShiguangStyleById,
   type ShiguangOrderState,
   type ShiguangShopRecipe,
@@ -95,7 +96,7 @@ export function applyShopRecipeToOrder(
     mainPhotoName: forNextCustomer ? "" : prev.mainPhotoName,
     mainPhotoRawId: forNextCustomer ? undefined : prev.mainPhotoRawId,
     frameFit: recipe.frameFit,
-    frameCrop: forNextCustomer ? { panX: 0, panY: -0.15, zoom: 1 } : prev.frameCrop,
+    frameCrop: forNextCustomer ? { ...DEFAULT_SHIGUANG_FRAME_CROP } : prev.frameCrop,
     wall: { kind: "builtin", styleId: style.id },
     framePresetId: recipe.framePresetId,
     copy: { kind: "stock", copyNo: recipe.copyNo },

@@ -1,5 +1,6 @@
 import type {
   NormalizedPoint,
+  NormalizedRect,
   ShiguangFaceDirection,
   ShiguangOutsideFigureSource,
   ShiguangPeopleKind,
@@ -33,6 +34,7 @@ export interface ShiguangJevPhotoPrefillResponse {
   readonly hasReadableTextRisk?: boolean;
   readonly readableTextProb?: number;
   readonly mainEyesCenter?: NormalizedPoint | null;
+  readonly mainSubjectBox?: NormalizedRect | null;
   readonly recommendedFigureSource?: Extract<
     ShiguangOutsideFigureSource,
     "ai" | "ai-matting"

@@ -6,20 +6,29 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Crosshair,
   FolderOpen,
   RotateCcw,
   Upload,
 } from "lucide-react";
 import {
+  DEFAULT_SHIGUANG_FRAME_CROP,
   getShiguangCopyByNo,
   getShiguangStyleById,
   SHIGUANG_FRAME_PRESETS,
+  SHIGUANG_FRAME_ZOOM_MAX,
+  SHIGUANG_FRAME_ZOOM_MIN,
   type ShiguangFrameFitMode,
   type ShiguangPeopleKind,
 } from "@/data/shiguang-catalog";
+import {
+  computeSubjectCenteredFrameCrop,
+  getFrameCropPanCapacity,
+  getShiguangFrameInnerAspect,
+} from "@/lib/shiguang-frame-crop";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import { INPUT_FIELD, SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
-import { SegmentedPills } from "./ShiguangWarmPrimitives";
+import { CompactSlider, SegmentedPills } from "./ShiguangWarmPrimitives";
 
 export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
   const { stepId, order, jevState, rawPool } = props;
@@ -29,13 +38,41 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
   const activeRawIdx = order.mainPhotoRawId ? rawPool.findIndex((r) => r.id === order.mainPhotoRawId) : -1;
   const rawMatch = activeRawIdx >= 0 ? rawPool[activeRawIdx] : undefined;
 
+  const hasRawDims = Boolean(rawMatch && rawMatch.width > 0 && rawMatch.height > 0);
   const mainDims =
-    rawMatch && rawMatch.width > 0 && rawMatch.height > 0
+    hasRawDims && rawMatch
       ? { w: rawMatch.width, h: rawMatch.height }
       : probedDims && probedDims.url === order.mainPhotoUrl
         ? { w: probedDims.w, h: probedDims.h }
         : null;
   const isLowRes = Boolean(mainDims && (Math.min(mainDims.w, mainDims.h) < 1200 || Math.max(mainDims.w, mainDims.h) < 1600));
+
+  const frameAspect = getShiguangFrameInnerAspect(order.framePresetId);
+  const panCapacity = mainDims
+    ? getFrameCropPanCapacity(mainDims.w, mainDims.h, frameAspect, order.frameCrop.zoom)
+    : null;
+  const canPanX = panCapacity ? panCapacity.maxPanX > 1 : true;
+  const canPanY = panCapacity ? panCapacity.maxPanY > 1 : true;
+  const isCropModified =
+    Math.abs(order.frameCrop.zoom - DEFAULT_SHIGUANG_FRAME_CROP.zoom) > 0.001 ||
+    Math.abs(order.frameCrop.panX - DEFAULT_SHIGUANG_FRAME_CROP.panX) > 0.001 ||
+    Math.abs(order.frameCrop.panY - DEFAULT_SHIGUANG_FRAME_CROP.panY) > 0.001;
+  const subjectBox = jevState?.prefill?.mainSubjectBox ?? null;
+  const subjectCenterCrop =
+    order.frameFit === "cover" && mainDims && (subjectBox || order.eyesIn)
+      ? computeSubjectCenteredFrameCrop({
+          mainPhotoW: mainDims.w,
+          mainPhotoH: mainDims.h,
+          frameAspect,
+          subjectBox,
+          eyesIn: order.eyesIn,
+          currentZoom: order.frameCrop.zoom,
+        })
+      : null;
+
+  const isMirroredX = order.faceDirection === "left";
+  const displayOffsetX = Math.round((isMirroredX ? order.frameCrop.panX : -order.frameCrop.panX) * 100);
+  const displayOffsetY = Math.round(-order.frameCrop.panY * 100);
 
   const copyTemplate = order.copy.kind === "stock" ? getShiguangCopyByNo(order.copy.copyNo) : null;
 
@@ -45,7 +82,7 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
         <div className="space-y-4">
           <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">框内照片</h3>
 
-          {order.mainPhotoUrl && !rawMatch && (
+          {order.mainPhotoUrl && !hasRawDims && (
             <img
               src={order.mainPhotoUrl}
               alt=""
@@ -232,22 +269,7 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
               </div>
 
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-[13px] font-medium text-[var(--sg-text-secondary)]">画框裁切</span>
-                  {order.frameFit === "cover" &&
-                    (order.frameCrop.zoom !== 1 ||
-                      order.frameCrop.panX !== 0 ||
-                      order.frameCrop.panY !== -0.15) && (
-                      <button
-                        type="button"
-                        onClick={() => props.onPatchOrder({ frameCrop: { panX: 0, panY: -0.15, zoom: 1 } })}
-                        className="inline-flex items-center gap-1 text-[13px] text-[var(--sg-accent-text)] hover:underline"
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        <span>重置</span>
-                      </button>
-                    )}
-                </div>
+                <span className={SECTION_LABEL}>画框裁切</span>
                 <SegmentedPills<ShiguangFrameFitMode>
                   ariaLabel="画框裁切"
                   value={order.frameFit}
@@ -257,6 +279,84 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
                     { value: "contain", label: "完整留边" },
                   ]}
                 />
+
+                {order.frameFit === "cover" && (
+                  <div className="mt-2.5 space-y-2.5 rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-2.5">
+                    <CompactSlider
+                      label="缩放比例"
+                      value={order.frameCrop.zoom}
+                      min={SHIGUANG_FRAME_ZOOM_MIN}
+                      max={SHIGUANG_FRAME_ZOOM_MAX}
+                      step={0.05}
+                      formatValue={(v) => `${Math.round(v * 100)}%`}
+                      onChange={(zoom) =>
+                        props.onPatchOrder({
+                          frameCrop: { ...order.frameCrop, zoom: Number(zoom.toFixed(2)) },
+                        })
+                      }
+                    />
+
+                    <CompactSlider
+                      label="左右位置"
+                      value={displayOffsetX}
+                      min={-100}
+                      max={100}
+                      step={1}
+                      disabled={!canPanX}
+                      formatValue={(v) =>
+                        !canPanX ? "满幅" : v === 0 ? "居中" : v > 0 ? `右移 ${v}%` : `左移 ${Math.abs(v)}%`
+                      }
+                      onChange={(v) => {
+                        const panX = Number(((isMirroredX ? v : -v) / 100).toFixed(3));
+                        props.onPatchOrder({ frameCrop: { ...order.frameCrop, panX } });
+                      }}
+                    />
+
+                    <CompactSlider
+                      label="上下位置"
+                      value={displayOffsetY}
+                      min={-100}
+                      max={100}
+                      step={1}
+                      disabled={!canPanY}
+                      formatValue={(v) =>
+                        !canPanY ? "满幅" : v === 0 ? "居中" : v > 0 ? `下移 ${v}%` : `上移 ${Math.abs(v)}%`
+                      }
+                      onChange={(v) => {
+                        const panY = Number((-v / 100).toFixed(3));
+                        props.onPatchOrder({ frameCrop: { ...order.frameCrop, panY } });
+                      }}
+                    />
+
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      {subjectCenterCrop && (
+                        <button
+                          type="button"
+                          onClick={() => props.onPatchOrder({ frameCrop: subjectCenterCrop })}
+                          className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[6px] border border-[var(--sg-accent-border)] bg-[var(--sg-accent-soft)] px-2.5 text-[12.5px] font-medium text-[var(--sg-accent-text)] transition-colors hover:border-[var(--sg-accent)] hover:bg-[var(--sg-accent-soft-hover)]"
+                        >
+                          <Crosshair className="h-3.5 w-3.5 shrink-0" />
+                          <span>人物居中</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={!isCropModified}
+                        onClick={() =>
+                          props.onPatchOrder({ frameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP } })
+                        }
+                        className={[
+                          "inline-flex h-8 items-center justify-center gap-1 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-2.5 text-[12.5px] font-medium text-[var(--sg-text-secondary)] transition-colors hover:border-[var(--sg-accent)] hover:text-[var(--sg-text)] disabled:cursor-not-allowed disabled:opacity-45",
+                          subjectCenterCrop ? "shrink-0" : "flex-1",
+                        ].join(" ")}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                        <span>一键复位</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </>
           )}

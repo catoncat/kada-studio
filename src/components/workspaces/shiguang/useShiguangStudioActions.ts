@@ -7,6 +7,7 @@ import type { DeliverableCard, KadaSettings, RawPhotoItem, TaskScope } from "@/t
 import { fileToDataUrl } from "@/lib/idb";
 import {
   createDefaultLeftMount,
+  DEFAULT_SHIGUANG_FRAME_CROP,
   getShiguangStyleById,
   type ShiguangOrderState,
   type ShiguangSignatureFontId,
@@ -97,7 +98,13 @@ export function useShiguangStudioActions({
   const handlePickMainFromRaw = useCallback(
     async (raw: RawPhotoItem) => {
       const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
-      patchOrder({ mainPhotoUrl: fullUrl, mainPhotoName: raw.name, mainPhotoRawId: raw.id, eyesIn: null });
+      patchOrder({
+        mainPhotoUrl: fullUrl,
+        mainPhotoName: raw.name,
+        mainPhotoRawId: raw.id,
+        frameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
+        eyesIn: null,
+      });
     },
     [patchOrder, resolveRawFullUrl],
   );
@@ -105,7 +112,13 @@ export function useShiguangStudioActions({
   const handleUploadMainFile = useCallback(
     async (file: File) => {
       const url = await fileToDataUrl(file);
-      patchOrder({ mainPhotoUrl: url, mainPhotoName: file.name, mainPhotoRawId: undefined, eyesIn: null });
+      patchOrder({
+        mainPhotoUrl: url,
+        mainPhotoName: file.name,
+        mainPhotoRawId: undefined,
+        frameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
+        eyesIn: null,
+      });
     },
     [patchOrder],
   );

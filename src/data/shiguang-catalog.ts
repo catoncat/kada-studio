@@ -134,7 +134,7 @@ export const SHIGUANG_WALL_STYLES: readonly ShiguangWallStyle[] = [
   makeStyle({ id: "16", label: "暖棕弧墙", group: "暖棕金调", title: "家的样子", recommendedCopyNo: "09", angle: 0, curve: 1.6, perspective: 2.6, ink: "#FCE7C5", foot: 0.929, horizon: 0.859, lightSide: "right", wallToneRgb: [78, 54, 37], hint: "全家福、亲子照与黑金温暖团聚感", desc: "哑光抹灰弧墙，右侧宽幅窗光斜入，左下留淡影，地面有柔和的反光" }),
   makeStyle({ id: "17", label: "暖灰窗影", group: "灰调简约", title: "回声", recommendedCopyNo: "07", angle: 0, curve: 1.5, perspective: 2.5, ink: "#30211D", foot: 0.923, horizon: 0.882, lightSide: "right", wallToneRgb: [168, 150, 141], hint: "红黑穿搭与简洁少年纪实肖像", desc: "细砂弧墙，右上窗影疏落，左面均匀受光，地面保留少量柔和光斑" }),
   makeStyle({ id: "18", label: "冰蓝折光", group: "蓝调清透", title: "自叙", recommendedCopyNo: "11", angle: 0, curve: 1.6, perspective: 2.8, ink: "#11283D", foot: 0.925, horizon: 0.869, lightSide: "right", wallToneRgb: [150, 172, 215], hint: "白西装、蓝调与清透感个人写真", desc: "细纹弧墙，右上折射光如棱镜般散开，左墙柔光过渡，地面映出水纹" }),
-  makeStyle({ id: "19", label: "杏金拱廊", group: "暖棕金调", title: "观己", recommendedCopyNo: "02", angle: 0, curve: 1.4, perspective: 2.8, shiftX: 0.5, shiftY: 1.2, ink: "#381D0F", foot: 0.918, horizon: 0.852, lightSide: "right", wallToneRgb: [202, 147, 93], hint: "银杏、针织白裙与秋日暖光人像", desc: "左侧内凹拱廊，弧顶和侧壁形成深浅层次，斜光扫过右墙，地面微亮" }),
+  makeStyle({ id: "19", label: "杏金拱廊", group: "暖棕金调", title: "观己", recommendedCopyNo: "02", angle: 0, curve: 1.2, perspective: 2.6, shiftX: -0.8, shiftY: 2.2, ink: "#381D0F", foot: 0.918, horizon: 0.852, lightSide: "right", wallToneRgb: [202, 147, 93], hint: "银杏、针织白裙与秋日暖光人像", desc: "左侧内凹拱廊，弧顶和侧壁形成深浅层次，斜光扫过右墙，地面微亮" }),
   makeStyle({ id: "20", label: "琥珀斜阳", group: "舞台光影", title: "仰望我的光", recommendedCopyNo: "04", angle: 0, curve: 0, perspective: 0, shiftX: -0.5, ink: "#FFF1D7", foot: 0.925, horizon: 0.87, lightSide: "right", wallToneRgb: [129, 90, 52], hint: "工装夹克、运动与少年成长主题", desc: "两片错层哑光墙以窄立柱相接，斜阳掠过右墙，在地面留下细长光带" }),
   makeStyle({ id: "21", label: "暖砂映光", group: "暖棕金调", title: "阅己", recommendedCopyNo: "03", angle: 0, curve: 1.6, perspective: 1.8, ink: "#3C2419", foot: 0.922, horizon: 0.855, lightSide: "left", wallToneRgb: [179, 154, 133], hint: "亚麻白裙、干花与温柔浅色人像", desc: "矿物灰泥墙，左侧弧光顺墙面展开，右侧两束纱帘般的斜光延伸至地面" }),
 ] as const;
@@ -315,11 +315,27 @@ export interface NormalizedPoint {
   readonly v: number;
 }
 
+export interface NormalizedRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 export interface ShiguangFrameCrop {
   readonly panX: number;
   readonly panY: number;
   readonly zoom: number;
 }
+
+export const SHIGUANG_FRAME_ZOOM_MIN = 1;
+export const SHIGUANG_FRAME_ZOOM_MAX = 3;
+
+export const DEFAULT_SHIGUANG_FRAME_CROP: ShiguangFrameCrop = {
+  panX: 0,
+  panY: -0.15,
+  zoom: 1,
+};
 
 export interface ShiguangEdgeRefine {
   readonly shrinkPx: number;
@@ -487,7 +503,7 @@ export function createInitialShiguangOrder(styleId = "01", projectId = `sg_${Dat
     faceDirection: "right",
     groupProtagonistNote: "",
     frameFit: isFamilyDefault ? "contain" : "cover",
-    frameCrop: { panX: 0, panY: -0.15, zoom: 1 },
+    frameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
     wall: { kind: "builtin", styleId: style.id },
     framePresetId: "matte_black",
     copy: { kind: "stock", copyNo: style.recommendedCopyNo },

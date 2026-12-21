@@ -1,6 +1,8 @@
 import {
   getShiguangFrameById,
   getShiguangStyleById,
+  SHIGUANG_FRAME_ZOOM_MAX,
+  SHIGUANG_FRAME_ZOOM_MIN,
   type NormalizedPoint,
   type ShiguangOrderState,
   type ShiguangWallStyle,
@@ -137,7 +139,7 @@ export function computeSceneGeometry(
       const targetAspect = innerW / innerH;
       const baseSrcW = mw / mh > targetAspect ? mh * targetAspect : mw;
       const baseSrcH = mw / mh > targetAspect ? mh : mw / targetAspect;
-      const zoom = Math.max(1, order.frameCrop.zoom || 1);
+      const zoom = Math.min(SHIGUANG_FRAME_ZOOM_MAX, Math.max(SHIGUANG_FRAME_ZOOM_MIN, order.frameCrop.zoom || 1));
       photoSrcW = Math.max(1, Math.min(mw, baseSrcW / zoom));
       photoSrcH = Math.max(1, Math.min(mh, baseSrcH / zoom));
       const maxPanX = Math.max(0, mw - photoSrcW);

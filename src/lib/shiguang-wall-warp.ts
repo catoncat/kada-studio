@@ -104,7 +104,7 @@ export function computeUnwarpedCopyRect(
     const dw = meta.cropW * sc;
     const dh = meta.cropH * sc;
     let x = ax + (meta.cropLeft - SHIGUANG_COPY_ANCHOR_X) * sc;
-    if (isArch19) x = Math.max(0.152 * width, x);
+    if (isArch19) x = Math.max(0.136 * width, x);
     const y = ay + (meta.cropTop - SHIGUANG_COPY_ANCHOR_Y) * sc;
     return { kind: "copy", lx: x - ax, ly: y - ay, dw, dh };
   }
@@ -146,7 +146,7 @@ export function computeUnwarpedSignatureRect(
   const sc = Math.min((0.103 * width) / sw, (0.066 * height) / sh) * sigScale;
   const dw = sw * sc;
   const dh = sh * sc;
-  const rightEnd = (isArch19 ? 0.348 : 0.362) * width;
+  const rightEnd = (isArch19 ? 0.318 : 0.362) * width;
   const x = rightEnd - dw + sigOffsetXNorm * width;
   const y = 0.732 * height - dh / 2 + sigOffsetYNorm * height;
   return { kind: "signature", lx: x - ax, ly: y - ay, dw, dh };

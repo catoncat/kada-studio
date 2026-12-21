@@ -148,6 +148,7 @@ export function CompactSlider({
   onChange,
   formatValue,
   unit = "",
+  disabled = false,
   className = "",
 }: {
   readonly label: string;
@@ -158,13 +159,14 @@ export function CompactSlider({
   readonly onChange: (value: number) => void;
   readonly formatValue?: (v: number) => string;
   readonly unit?: string;
+  readonly disabled?: boolean;
   readonly className?: string;
 }) {
   const display = formatValue ? formatValue(value) : `${value}${unit}`;
   const pct = max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0;
 
   return (
-    <div className={["space-y-1", className].join(" ")}>
+    <div className={["space-y-1", disabled ? "opacity-45" : "", className].join(" ")}>
       <div className="flex items-center justify-between gap-2 text-[13px]">
         <span className="text-[var(--sg-text-secondary)]">{label}</span>
         <span className="shrink-0 font-medium tabular-nums text-[var(--sg-text)]">{display}</span>
@@ -184,9 +186,13 @@ export function CompactSlider({
           max={max}
           step={step}
           value={value}
+          disabled={disabled}
           onChange={(e) => onChange(Number(e.target.value))}
           aria-label={label}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          className={[
+            "absolute inset-0 h-full w-full opacity-0",
+            disabled ? "cursor-not-allowed" : "cursor-pointer",
+          ].join(" ")}
         />
       </div>
     </div>

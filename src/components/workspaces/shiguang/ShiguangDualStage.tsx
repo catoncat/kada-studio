@@ -2,12 +2,18 @@
 
 import React, { useEffect, useRef } from "react";
 import { Maximize2 } from "lucide-react";
-import type { ShiguangOrderState } from "@/data/shiguang-catalog";
+import {
+  SHIGUANG_FRAME_ZOOM_MAX,
+  SHIGUANG_FRAME_ZOOM_MIN,
+  type ShiguangOrderState,
+} from "@/data/shiguang-catalog";
 import {
   computeCrossPageMountedBounds,
   computeSceneGeometry,
   type ResolvedShiguangAssets,
+  type SceneGeometry,
 } from "@/lib/shiguang-compositor";
+import { computeFrameCropDrag } from "@/lib/shiguang-frame-crop";
 import { loadHtmlImage } from "@/lib/shiguang-matting";
 
 export interface ShiguangDualStageProps {
@@ -33,6 +39,9 @@ interface DragSession {
   readonly canvasW: number;
   readonly canvasH: number;
   readonly startOrder: ShiguangOrderState;
+  readonly startGeometry: SceneGeometry;
+  readonly mainPhotoW: number;
+  readonly mainPhotoH: number;
   readonly maxCopyRightNorm: number;
   moved: boolean;
 }
@@ -152,7 +161,11 @@ export function ShiguangDualStage({
           patchFn({
             frameCrop: {
               ...cur.frameCrop,
-              zoom: clamp(Number((cur.frameCrop.zoom + step * 0.08).toFixed(2)), 1, 2.4),
+              zoom: clamp(
+                Number((cur.frameCrop.zoom + step * 0.08).toFixed(2)),
+                SHIGUANG_FRAME_ZOOM_MIN,
+                SHIGUANG_FRAME_ZOOM_MAX,
+              ),
             },
           });
         }
@@ -241,6 +254,7 @@ export function ShiguangDualStage({
     if (kind === "copy" || kind === "signature") {
       onDragSeamActive?.(true);
     }
+    const mainImg = effAssets.mainPhotoImg;
     dragRef.current = {
       kind,
       startClientX: e.clientX,
@@ -250,6 +264,9 @@ export function ShiguangDualStage({
       canvasW: el.width,
       canvasH: el.height,
       startOrder: order,
+      startGeometry: g,
+      mainPhotoW: mainImg ? Math.max(1, mainImg.naturalWidth || mainImg.width) : 0,
+      mainPhotoH: mainImg ? Math.max(1, mainImg.naturalHeight || mainImg.height) : 0,
       maxCopyRightNorm,
       moved: false,
     };
@@ -276,14 +293,33 @@ export function ShiguangDualStage({
         },
       });
     } else if (d.kind === "frame-crop") {
-      const xSign = s.faceDirection === "left" ? 1 : -1;
-      onPatchOrder({
-        frameCrop: {
-          ...s.frameCrop,
-          panX: clamp(Number((s.frameCrop.panX + xSign * dxNorm * 2.2).toFixed(3)), -1, 1),
-          panY: clamp(Number((s.frameCrop.panY - dyNorm * 2.2).toFixed(3)), -1, 1),
-        },
-      });
+      if (d.mainPhotoW > 0 && d.mainPhotoH > 0 && d.startGeometry.photoSrcW > 0 && d.startGeometry.photoSrcH > 0) {
+        const dxCanvasPx = (dxPx * d.canvasW) / d.rectW;
+        const dyCanvasPx = (dyPx * d.canvasH) / d.rectH;
+        onPatchOrder({
+          frameCrop: computeFrameCropDrag({
+            startCrop: s.frameCrop,
+            dxCanvasPx,
+            dyCanvasPx,
+            innerW: d.startGeometry.innerW,
+            innerH: d.startGeometry.innerH,
+            photoSrcW: d.startGeometry.photoSrcW,
+            photoSrcH: d.startGeometry.photoSrcH,
+            mainPhotoW: d.mainPhotoW,
+            mainPhotoH: d.mainPhotoH,
+            faceDirection: s.faceDirection,
+          }),
+        });
+      } else {
+        const xSign = s.faceDirection === "left" ? 1 : -1;
+        onPatchOrder({
+          frameCrop: {
+            ...s.frameCrop,
+            panX: clamp(Number((s.frameCrop.panX + xSign * dxNorm * 2.2).toFixed(3)), -1, 1),
+            panY: clamp(Number((s.frameCrop.panY - dyNorm * 2.2).toFixed(3)), -1, 1),
+          },
+        });
+      }
     } else if (d.kind === "signature") {
       onPatchOrder({
         mount: {

@@ -1,6 +1,6 @@
 import { createHash, randomInt } from "node:crypto";
 import {
-  SHIGUANG_WALL_STYLES, type NormalizedPoint, type ShiguangFaceDirection,
+  SHIGUANG_WALL_STYLES, type NormalizedPoint, type NormalizedRect, type ShiguangFaceDirection,
   type ShiguangOutsideFigureSource, type ShiguangPeopleKind,
 } from "@/data/shiguang-catalog";
 import { getAiGatewayConfig, normalizeSystemOneUrl as sharedNormalizeSystemOneUrl } from "@/lib/server/ai-gateway";
@@ -143,18 +143,23 @@ function readChoice<T extends string>(answers: Record<string, unknown>, id: stri
   return (allowed as readonly string[]).includes(clean) ? (clean as T) : null;
 }
 
-function normalizeBox(a: number, b: number, c: number, d: number): NormalizedPoint | null {
+function normalizeBoxRect(a: number, b: number, c: number, d: number): NormalizedRect | null {
   if (![a, b, c, d].every((n) => Number.isFinite(n) && n >= 0)) return null;
   const maxVal = Math.max(a, b, c, d);
   const scale = maxVal > 1 && maxVal <= 1000 ? 1000 : maxVal <= 1 ? 1 : 0;
-  if (scale === 0 || c < a || d < b) return null;
-  return { u: round3((a + c) / (2 * scale)), v: round3((b + d) / (2 * scale)) };
+  if (scale === 0 || c <= a || d <= b) return null;
+  return {
+    left: round3(a / scale),
+    top: round3(b / scale),
+    right: round3(c / scale),
+    bottom: round3(d / scale),
+  };
 }
 
-function parseBoxValue(raw: unknown): NormalizedPoint | null {
+function parseBoxRectValue(raw: unknown): NormalizedRect | null {
   if (Array.isArray(raw) && raw.length >= 4 && raw.slice(0, 4).every((n) => typeof n === "number")) {
     const [a, b, c, d] = raw as number[];
-    return normalizeBox(a, b, c, d);
+    return normalizeBoxRect(a, b, c, d);
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
@@ -165,23 +170,29 @@ function parseBoxValue(raw: unknown): NormalizedPoint | null {
   ];
   for (const [k1, k2, k3, k4] of keySets) {
     if (typeof o[k1] === "number" && typeof o[k2] === "number" && typeof o[k3] === "number" && typeof o[k4] === "number") {
-      return normalizeBox(o[k1] as number, o[k2] as number, o[k3] as number, o[k4] as number);
+      return normalizeBoxRect(o[k1] as number, o[k2] as number, o[k3] as number, o[k4] as number);
     }
   }
   const w = typeof o.width === "number" ? o.width : typeof o.w === "number" ? o.w : null;
   const h = typeof o.height === "number" ? o.height : typeof o.h === "number" ? o.h : null;
-  return typeof o.x === "number" && typeof o.y === "number" && w !== null && h !== null && w >= 0 && h >= 0
-    ? normalizeBox(o.x, o.y, o.x + w, o.y + h)
+  return typeof o.x === "number" && typeof o.y === "number" && w !== null && h !== null && w > 0 && h > 0
+    ? normalizeBoxRect(o.x, o.y, o.x + w, o.y + h)
     : null;
 }
 
-function readBoxCenter(answers: Record<string, unknown>, id: string): NormalizedPoint | null {
+function readBoxRect(answers: Record<string, unknown>, id: string): NormalizedRect | null {
   const entry = answers[id];
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
   const obj = entry as Record<string, unknown>;
-  if (obj.box !== undefined) return parseBoxValue(obj.box);
-  if (Array.isArray(obj.boxes) && obj.boxes.length > 0) return parseBoxValue(obj.boxes[0]);
-  return parseBoxValue(obj);
+  if (obj.box !== undefined) return parseBoxRectValue(obj.box);
+  if (Array.isArray(obj.boxes) && obj.boxes.length > 0) return parseBoxRectValue(obj.boxes[0]);
+  return parseBoxRectValue(obj);
+}
+
+function readBoxCenter(answers: Record<string, unknown>, id: string): NormalizedPoint | null {
+  const rect = readBoxRect(answers, id);
+  if (!rect) return null;
+  return { u: round3((rect.left + rect.right) / 2), v: round3((rect.top + rect.bottom) / 2) };
 }
 
 const WALL_STYLE_MAP = new Map(SHIGUANG_WALL_STYLES.map((s) => [s.id, s]));
@@ -229,7 +240,7 @@ export async function runShiguangJevPhotoPrefill(mainPhotoDataUrl: string): Prom
   const unavailable: ShiguangJevPhotoPrefillResponse = { scene: "photo-prefill", available: false };
   const img = decodeDataUrl(mainPhotoDataUrl);
   if (!img) return unavailable;
-  const cacheKey = `photo-prefill|${JEV_MODEL}|${img.sha256}`;
+  const cacheKey = `photo-prefill-v2|${JEV_MODEL}|${img.sha256}`;
   const cached = getCached<ShiguangJevPhotoPrefillResponse>(cacheKey);
   if (cached) return cached;
 
@@ -246,6 +257,7 @@ export async function runShiguangJevPhotoPrefill(mainPhotoDataUrl: string): Prom
       has_readable_text: noulQ(`Does photos.${ref} contain clearly readable text, numbers, letters, or signage that would look backwards if mirrored?`, "clearly legible text/numbers/logos present", "no legible text"),
       eyes_visible: noulQ(`Are the main protagonist's eyes clearly visible in photos.${ref}?`, "at least one eye clearly visible", "eyes hidden or back-facing"),
       main_eyes_box: boxQ(`Locate a tight bounding box around the main protagonist's two eyes in photos.${ref}.`),
+      main_subject_box: boxQ(`Locate a tight bounding box around the main protagonist's entire visible body (head to feet or bottom edge) in photos.${ref}.`),
       full_standing_with_shoes: noulQ(`Is the main protagonist shown standing full-body from head to shoes/feet without cropping in photos.${ref}?`, "full standing figure with feet/shoes visible", "half-body, seated, or feet cropped"),
       subject_profile: choiceQ(`Classify the primary subject profile in photos.${ref}.`, {
         young_child: "toddler or young child under ~12",
@@ -281,6 +293,7 @@ export async function runShiguangJevPhotoPrefill(mainPhotoDataUrl: string): Prom
     faceTurn === "facing_viewer_left" ? "left" : faceTurn === "facing_viewer_right" ? "right" : "front";
   const hasReadableTextRisk = readableTextProb >= 0.55;
   const mainEyesCenter = eyesVisible >= 0.5 ? readBoxCenter(res.answers, "main_eyes_box") : null;
+  const mainSubjectBox = readBoxRect(res.answers, "main_subject_box");
   const recommendedFigureSource: Extract<ShiguangOutsideFigureSource, "ai" | "ai-matting"> =
     fullStanding >= 0.65 ? "ai-matting" : "ai";
   const wallRecommendations = buildWallRecommendations(subjectProfile, stylingMood, peopleKind);
@@ -291,7 +304,7 @@ export async function runShiguangJevPhotoPrefill(mainPhotoDataUrl: string): Prom
   const result: ShiguangJevPhotoPrefillResponse = {
     scene: "photo-prefill", available: true, latencyMs: res.latencyMs,
     peopleKind, suggestedDirection, hasReadableTextRisk, readableTextProb,
-    mainEyesCenter, recommendedFigureSource, subjectProfile, stylingMood, wallRecommendations, summaryNote,
+    mainEyesCenter, mainSubjectBox, recommendedFigureSource, subjectProfile, stylingMood, wallRecommendations, summaryNote,
   };
   setCached(cacheKey, result);
   return result;

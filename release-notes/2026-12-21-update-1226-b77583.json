@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-21",
+  "time": "12:26",
+  "title": "时光对望站立人物自动贴地并新增上下位置调节",
+  "items": [
+    "站立人物改为按实际可见鞋底底部自动对齐地面线，默认 52% 高度或调整去白边后不再出现悬空",
+    "脚底实影、地面长影与墙面柔影改用跨浏览器柔光绘制并逐只锚定实际鞋底，消除硬边椭圆阴影与鞋底脱节",
+    "第 3 步「全身照」新增「上下位置」滑杆（支持上移/下移与一键恢复自动贴地），只移动墙外人物及其阴影，画框内照片不受影响，预览与导出完全一致"
+  ],
+  "screenshotOmittedReason": "本单核心为时光对望画布鞋底贴地与柔影算法修复，已在独立 Chrome 无头渲染中完成暗底/浅底/镜像/留空与偏移核验；工作区页面需登录后操作",
+  "costCny": 7.23,
+  "costDetail": {
+    "usd": 1.08,
+    "rate": 6.67,
+    "turns": 34,
+    "inputTokens": 307696,
+    "cacheReadTokens": 3484320,
+    "outputTokens": 48139,
+    "models": [
+      {
+        "name": "Gemini Helium",
+        "cny": 7.23
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-21T04:18:57.000Z",
+    "untilIso": "2026-12-21T04:26:34.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "6848b8fe-e425-4028-9c17-ad9b4a948177",
+        "sinceIso": "2026-12-21T04:18:57.000Z",
+        "untilIso": "2026-12-21T04:26:34.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 7.23,
+          "turns": 34,
+          "workOrderId": "wo_fb_mxwrl1h3_fc8bbbc6b3ea"
+        }
+      }
+    ],
+    "note": "自动反馈（经济档） · 历时 8 分钟 · 打包 3 项更新"
+  },
+  "commit": "7433244bda425e3c2f18efa98beee06c199ce976",
+  "workOrderId": "wo_fb_mxwrl1h3_fc8bbbc6b3ea",
+  "watermarkIso": "2026-12-21T04:26:45.525Z"
+}

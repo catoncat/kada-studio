@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-22",
+  "time": "14:07",
+  "title": "时光对望照片区支持直接拖拽替换",
+  "items": [
+    "时光对望第 1 步「框内照片」及第 3 步「全身照」在已上传照片状态下，支持将本地图片直接拖到照片卡片上松手替换，无需再点击「更换照片」逐层找路径",
+    "空态上传区、自备文案稿、拍照提墨签名区与右侧双画布也统一支持拖拽上传或替换；拖拽悬停时会显示清晰的「松手替换照片」高亮提示，移出或放下后自动恢复",
+    "拖入非 JPG / PNG / WebP 文件时会自动拦截并提示，不会清空或破坏当前已有照片；原有点击「更换照片」按钮选图功能保持不变"
+  ],
+  "costCny": 7.59,
+  "costDetail": {
+    "usd": 1.14,
+    "rate": 6.67,
+    "turns": 37,
+    "inputTokens": 443777,
+    "cacheReadTokens": 2647524,
+    "outputTokens": 36516,
+    "models": [
+      {
+        "name": "Gemini Helium",
+        "cny": 7.59
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-22T06:00:35.000Z",
+    "untilIso": "2026-12-22T06:07:21.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "cf6613f7-cf1e-49db-ad14-ca17d2779204",
+        "sinceIso": "2026-12-22T06:00:35.000Z",
+        "untilIso": "2026-12-22T06:07:21.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 7.59,
+          "turns": 37,
+          "workOrderId": "wo_fb_mxyao6nz_e103f715726f"
+        }
+      }
+    ],
+    "note": "自动反馈（经济档） · 历时 7 分钟 · 打包 3 项更新"
+  },
+  "commit": "d6864011b41831e547c2653e58ae709999aeea18",
+  "workOrderId": "wo_fb_mxyao6nz_e103f715726f",
+  "watermarkIso": "2026-12-22T06:07:29.905Z"
+}

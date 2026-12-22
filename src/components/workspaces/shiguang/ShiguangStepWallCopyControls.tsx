@@ -24,10 +24,11 @@ import {
 } from "@/lib/shiguang-tone";
 import { isLeftMountAtPreset } from "@/lib/shiguang-wall-warp";
 import type { ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
-import { CompactSlider, SegmentedPills } from "./ShiguangWarmPrimitives";
+import { CompactSlider, SegmentedPills, ShiguangDropOverlay, useShiguangPhotoDrop } from "./ShiguangWarmPrimitives";
 
 export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
   const { order } = props;
+  const customCopyDrop = useShiguangPhotoDrop(props.onUploadCustomCopyFile);
   const style = getShiguangStyleById(
     order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
   );
@@ -259,7 +260,17 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
         )}
 
         {order.copy.kind === "custom" && (
-          <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] p-3.5 text-center transition-colors hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]">
+          <label
+            data-drop-zone="shiguang-custom-copy"
+            data-drop-active={customCopyDrop.isDragOver ? "true" : undefined}
+            {...customCopyDrop.dropHandlers}
+            className={[
+              "relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed p-3.5 text-center transition-colors",
+              customCopyDrop.isDragOver
+                ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] ring-1 ring-[var(--sg-accent)]"
+                : "border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]",
+            ].join(" ")}
+          >
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp"
@@ -274,6 +285,7 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
             <span className="text-[13px] font-medium text-[var(--sg-text)]">
               {order.copy.sourceName || "上传白底黑字或透明底文案稿"}
             </span>
+            {customCopyDrop.isDragOver && <ShiguangDropOverlay label="松手上传文案稿" />}
           </label>
         )}
 

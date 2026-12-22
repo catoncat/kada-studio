@@ -5,6 +5,7 @@ import { Maximize2 } from "lucide-react";
 import type { ShiguangWizardStepId } from "@/data/shiguang-catalog";
 import { StageCanvas, STAGES } from "./ShiguangStageCanvas";
 import { ShiguangFocusDialog, type FocusEditorProps } from "./ShiguangFocusDialog";
+import { useShiguangPhotoDrop } from "./ShiguangWarmPrimitives";
 import type { StageTarget } from "./useShiguangStageInteractions";
 
 interface ShiguangDualStageProps extends FocusEditorProps {
@@ -19,6 +20,7 @@ export function ShiguangDualStage({
 }: ShiguangDualStageProps) {
   const verticalCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [focus, setFocus] = useState<StageTarget | null>(null);
+  const stageDrop = useShiguangPhotoDrop(onDropMainFile);
   const figureTool = editor.order.cutoutPreviewBg === "wall" ? "figure" : "edge";
   const initialTool = stepId === "figure" ? figureTool
     : stepId === "gaze-shadow" ? "figure"
@@ -28,17 +30,12 @@ export function ShiguangDualStage({
   return (
     <div
       style={{ containerType: "size" }}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes("Files")) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        const file = e.dataTransfer.files[0];
-        if (file?.type.startsWith("image/")) {
-          e.preventDefault();
-          onDropMainFile(file);
-        }
-      }}
-      className="flex flex-1 min-h-0 min-w-0 items-center justify-center gap-3.5 overflow-hidden bg-[var(--sg-bg-stage)] px-4 py-3 text-[var(--sg-text)]"
+      data-drop-active={stageDrop.isDragOver ? "true" : undefined}
+      {...stageDrop.dropHandlers}
+      className={[
+        "flex flex-1 min-h-0 min-w-0 items-center justify-center gap-3.5 overflow-hidden bg-[var(--sg-bg-stage)] px-4 py-3 text-[var(--sg-text)] transition-shadow",
+        stageDrop.isDragOver ? "ring-2 ring-inset ring-[var(--sg-accent)]" : "",
+      ].join(" ")}
     >
       {(["vertical", "crosspage"] as const).map((target) => {
         const stage = STAGES[target];

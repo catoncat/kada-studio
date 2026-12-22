@@ -13,10 +13,11 @@ import {
 } from "@/data/shiguang-catalog";
 import { INPUT_FIELD, SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
 import { ShiguangInkColorPicker } from "./ShiguangInkColorPicker";
-import { CompactSlider, SegmentedPills, WarmCheckToggle } from "./ShiguangWarmPrimitives";
+import { CompactSlider, SegmentedPills, ShiguangDropOverlay, useShiguangPhotoDrop, WarmCheckToggle } from "./ShiguangWarmPrimitives";
 
 export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
   const { stepId, order } = props;
+  const sigDrop = useShiguangPhotoDrop(props.onUploadPaperOrPngSignature);
 
   const blockingItems = props.preflightItems.filter((i) => i.status === "block");
   const hasBlocks = blockingItems.length > 0;
@@ -187,7 +188,17 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
           )}
 
           {order.signature.kind === "uploaded" && (
-            <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] p-3.5 text-center hover:border-[var(--sg-accent)]">
+            <label
+              data-drop-zone="shiguang-signature-upload"
+              data-drop-active={sigDrop.isDragOver ? "true" : undefined}
+              {...sigDrop.dropHandlers}
+              className={[
+                "relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed p-3.5 text-center transition-colors",
+                sigDrop.isDragOver
+                  ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] ring-1 ring-[var(--sg-accent)]"
+                  : "border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-accent)]",
+              ].join(" ")}
+            >
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
@@ -202,6 +213,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
               <span className="text-[13px] font-medium text-[var(--sg-text)]">
                 {order.signature.sourceName || "上传白纸黑字拍照或透明签名"}
               </span>
+              {sigDrop.isDragOver && <ShiguangDropOverlay label="松手上传签名图" />}
             </label>
           )}
 

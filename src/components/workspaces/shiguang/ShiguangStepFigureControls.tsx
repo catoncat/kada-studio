@@ -10,7 +10,7 @@ import {
 } from "@/data/shiguang-catalog";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import { SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
-import { CompactSlider, SegmentedPills, WarmCheckToggle } from "./ShiguangWarmPrimitives";
+import { CompactSlider, SegmentedPills, ShiguangDropOverlay, useShiguangPhotoDrop, WarmCheckToggle } from "./ShiguangWarmPrimitives";
 
 const FIGURE_CARDS: readonly {
   readonly value: "ai" | "ai-matting" | "second" | "none";
@@ -25,6 +25,8 @@ const FIGURE_CARDS: readonly {
 
 export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
   const { order, rawPool, jevState } = props;
+  const secondRefDrop = useShiguangPhotoDrop(props.onUploadSecondRefFile);
+  const cutoutDrop = useShiguangPhotoDrop((f) => props.onUploadDirectCutoutFile(f, false));
   const cutoutQc = jevState?.cutoutQc;
   const showCutoutWarn = Boolean(
     cutoutQc?.available && (cutoutQc.passed === false || cutoutQc.suggestHighFidelityMatting),
@@ -120,7 +122,17 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
             <div className="space-y-3">
               {!order.secondRefUrl ? (
                 <div className="space-y-2">
-                  <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[8px] border border-dashed border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] px-3 py-4 text-center transition-colors hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]">
+                  <label
+                    data-drop-zone="shiguang-figure-ref"
+                    data-drop-active={secondRefDrop.isDragOver ? "true" : undefined}
+                    {...secondRefDrop.dropHandlers}
+                    className={[
+                      "relative flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[8px] border border-dashed px-3 py-4 text-center transition-colors",
+                      secondRefDrop.isDragOver
+                        ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] ring-1 ring-[var(--sg-accent)]"
+                        : "border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]",
+                    ].join(" ")}
+                  >
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
@@ -136,6 +148,7 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
                     <span className="text-[12.5px] text-[var(--sg-text-muted)]">
                       {order.mainPhotoUrl ? "不上传时默认使用框内照片" : "支持 JPG / PNG / WebP"}
                     </span>
+                    {secondRefDrop.isDragOver && <ShiguangDropOverlay label="松手上传照片" />}
                   </label>
 
                   {rawPool.length > 0 && (
@@ -150,7 +163,17 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
                   )}
                 </div>
               ) : (
-                <div className="space-y-2 rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-2.5">
+                <div
+                  data-drop-zone="shiguang-figure-ref"
+                  data-drop-active={secondRefDrop.isDragOver ? "true" : undefined}
+                  {...secondRefDrop.dropHandlers}
+                  className={[
+                    "relative flex flex-col gap-2 rounded-[8px] border p-2.5 transition-colors",
+                    secondRefDrop.isDragOver
+                      ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] ring-1 ring-[var(--sg-accent)]"
+                      : "border-[var(--sg-border)] bg-[var(--sg-bg-subtle)]",
+                  ].join(" ")}
+                >
                   <div className="flex items-center gap-2.5">
                     <div className="h-12 w-10 shrink-0 overflow-hidden rounded-[4px] border border-[var(--sg-border)] bg-[var(--sg-bg-canvas-well)]">
                       <ThumbnailImg
@@ -199,6 +222,7 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
                       </button>
                     )}
                   </div>
+                  {secondRefDrop.isDragOver && <ShiguangDropOverlay label="松手替换照片" />}
                 </div>
               )}
 
@@ -252,7 +276,17 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
 
           {normalizedFigTab === "second" && (
             <div className="space-y-2">
-              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-[7px] border border-dashed border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] px-3 py-3 text-[13px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]">
+              <label
+                data-drop-zone="shiguang-figure-cutout"
+                data-drop-active={cutoutDrop.isDragOver ? "true" : undefined}
+                {...cutoutDrop.dropHandlers}
+                className={[
+                  "relative flex cursor-pointer items-center justify-center gap-1.5 rounded-[7px] border border-dashed px-3 py-3 text-[13px] font-medium text-[var(--sg-text)] transition-colors",
+                  cutoutDrop.isDragOver
+                    ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] ring-1 ring-[var(--sg-accent)]"
+                    : "border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]",
+                ].join(" ")}
+              >
                 <input
                   type="file"
                   accept="image/png,image/webp,image/jpeg"
@@ -265,6 +299,7 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
                 />
                 <Upload className="h-4 w-4 text-[var(--sg-accent-text)]" />
                 <span>上传已抠透明 PNG</span>
+                {cutoutDrop.isDragOver && <ShiguangDropOverlay label="松手上传透明图" />}
               </label>
 
               {(order.mainPhotoUrl || order.secondRefUrl) && (

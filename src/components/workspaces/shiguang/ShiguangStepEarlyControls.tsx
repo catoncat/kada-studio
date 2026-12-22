@@ -27,11 +27,12 @@ import {
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import { INPUT_FIELD, SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
 import { ShiguangStepWallCopyControls } from "./ShiguangStepWallCopyControls";
-import { CompactSlider, SegmentedPills } from "./ShiguangWarmPrimitives";
+import { CompactSlider, SegmentedPills, ShiguangDropOverlay, useShiguangPhotoDrop } from "./ShiguangWarmPrimitives";
 
 export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
   const { stepId, order, jevState, rawPool } = props;
   const [probedDims, setProbedDims] = useState<{ readonly url: string; readonly w: number; readonly h: number } | null>(null);
+  const mainPhotoDrop = useShiguangPhotoDrop(props.onUploadMainFile);
 
   const activeRawIdx = order.mainPhotoRawId ? rawPool.findIndex((r) => r.id === order.mainPhotoRawId) : -1;
   const rawMatch = activeRawIdx >= 0 ? rawPool[activeRawIdx] : undefined;
@@ -123,7 +124,17 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
                 </button>
               )}
 
-              <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[8px] border border-dashed border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] px-3 py-5 text-center transition-colors hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]">
+              <label
+                data-drop-zone="shiguang-main-photo"
+                data-drop-active={mainPhotoDrop.isDragOver ? "true" : undefined}
+                {...mainPhotoDrop.dropHandlers}
+                className={[
+                  "relative flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[8px] border border-dashed px-3 py-5 text-center transition-colors",
+                  mainPhotoDrop.isDragOver
+                    ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] ring-1 ring-[var(--sg-accent)]"
+                    : "border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]",
+                ].join(" ")}
+              >
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -138,12 +149,23 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
                 <span className="text-[13.5px] font-medium text-[var(--sg-text)]">
                   {rawPool.length > 0 ? "或从电脑上传照片" : "选择照片放入画框"}
                 </span>
-                <span className="text-[13px] text-[var(--sg-text-muted)]">也可直接将照片拖入右侧画框</span>
+                <span className="text-[13px] text-[var(--sg-text-muted)]">可直接将照片拖入此处或右侧画框</span>
+                {mainPhotoDrop.isDragOver && <ShiguangDropOverlay label="松手放入画框" />}
               </label>
             </div>
           ) : (
             <>
-              <div className="space-y-2 rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-2.5">
+              <div
+                data-drop-zone="shiguang-main-photo"
+                data-drop-active={mainPhotoDrop.isDragOver ? "true" : undefined}
+                {...mainPhotoDrop.dropHandlers}
+                className={[
+                  "relative flex flex-col gap-2 rounded-[8px] border p-2.5 transition-colors",
+                  mainPhotoDrop.isDragOver
+                    ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] ring-1 ring-[var(--sg-accent)]"
+                    : "border-[var(--sg-border)] bg-[var(--sg-bg-subtle)]",
+                ].join(" ")}
+              >
                 <div className="flex items-center gap-2.5">
                   <div className="h-14 w-11 shrink-0 overflow-hidden rounded-[4px] border border-[var(--sg-border)] bg-[var(--sg-bg-canvas-well)]">
                     <ThumbnailImg
@@ -216,6 +238,7 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
                     <span>{rawPool.length > 0 ? "上传" : "更换照片"}</span>
                   </label>
                 </div>
+                {mainPhotoDrop.isDragOver && <ShiguangDropOverlay label="松手替换照片" />}
               </div>
 
               {isLowRes && mainDims && (

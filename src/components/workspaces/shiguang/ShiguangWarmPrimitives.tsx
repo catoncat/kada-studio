@@ -1,6 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { Upload } from "lucide-react";
+import { toast } from "sonner";
+import { isFileDragTransfer } from "@/components/ui/dcc-primitives";
 
 export function WarmCheckToggle({
   checked,
@@ -195,6 +198,83 @@ export function CompactSlider({
           ].join(" ")}
         />
       </div>
+    </div>
+  );
+}
+
+const ACCEPTED_SHIGUANG_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ACCEPTED_SHIGUANG_IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp"]);
+
+export function isAcceptedShiguangImageFile(file: File | null | undefined): file is File {
+  if (!file) return false;
+  const type = file.type.toLowerCase();
+  if (type) return ACCEPTED_SHIGUANG_IMAGE_TYPES.has(type);
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return ACCEPTED_SHIGUANG_IMAGE_EXTS.has(ext);
+}
+
+export function useShiguangPhotoDrop(onDropFile: (file: File) => void) {
+  const [isDragOver, setIsDragOver] = useState(false);
+  const dragDepthRef = useRef(0);
+
+  useEffect(() => {
+    if (!isDragOver) return;
+    const reset = () => {
+      dragDepthRef.current = 0;
+      setIsDragOver(false);
+    };
+    window.addEventListener("drop", reset);
+    window.addEventListener("dragend", reset);
+    return () => {
+      window.removeEventListener("drop", reset);
+      window.removeEventListener("dragend", reset);
+    };
+  }, [isDragOver]);
+
+  const dropHandlers = {
+    onDragEnter: (e: React.DragEvent) => {
+      if (!isFileDragTransfer(e.dataTransfer)) return;
+      e.preventDefault();
+      dragDepthRef.current += 1;
+      setIsDragOver(true);
+    },
+    onDragOver: (e: React.DragEvent) => {
+      if (!isFileDragTransfer(e.dataTransfer)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      if (!isDragOver) setIsDragOver(true);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!isFileDragTransfer(e.dataTransfer)) return;
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setIsDragOver(false);
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!isFileDragTransfer(e.dataTransfer)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dragDepthRef.current = 0;
+      setIsDragOver(false);
+      const file = e.dataTransfer.files?.[0];
+      if (!isAcceptedShiguangImageFile(file)) {
+        toast.error("仅支持拖入 JPG、PNG 或 WebP 图片");
+        return;
+      }
+      onDropFile(file);
+    },
+  };
+
+  return { isDragOver, dropHandlers };
+}
+
+export function ShiguangDropOverlay({ label }: { readonly label: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 rounded-[inherit] border border-dashed border-[var(--sg-accent)] bg-[var(--sg-bg-card)]/90 px-2 text-[13px] font-semibold text-[var(--sg-accent-text)] backdrop-blur-[2px]"
+    >
+      <Upload className="h-4 w-4 shrink-0" />
+      <span>{label}</span>
     </div>
   );
 }

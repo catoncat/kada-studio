@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-22",
+  "time": "15:15",
+  "title": "时光对望文案可直接在画布上改字",
+  "items": [
+    "「墙与文案」步骤点画布上的文案块，就能就地改标题和正文里的个别字，回车或点空白处保存",
+    "左侧「文案文字」面板同步同一份文字，可随时恢复预设",
+    "预览、放大精修与导出的文案与画面一致；没改字时导出结果与以前完全相同"
+  ],
+  "costCny": 8.96,
+  "costDetail": {
+    "usd": 1.34,
+    "rate": 6.67,
+    "turns": 176,
+    "inputTokens": 166141,
+    "cacheReadTokens": 14299838,
+    "outputTokens": 110973,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 8.96
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-22T06:52:33.420Z",
+    "untilIso": "2026-12-22T07:15:33.179Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a29c85-e1ed-72c1-a418-e7b625d85428",
+        "sinceIso": "2026-12-22T06:52:33.420Z",
+        "untilIso": "2026-12-22T07:15:33.179Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 8.96,
+          "turns": 176,
+          "workOrderId": "wo_fb_mxycjcw9_f864cfd2d4c9"
+        }
+      }
+    ],
+    "note": "自动反馈（经济档） · 历时 23 分钟 · 打包 3 项更新"
+  },
+  "commit": "406677478db1e64098da88902a1bd2ea42d0198e",
+  "workOrderId": "wo_fb_mxycjcw9_f864cfd2d4c9",
+  "watermarkIso": "2026-12-22T07:15:33.263Z"
+}

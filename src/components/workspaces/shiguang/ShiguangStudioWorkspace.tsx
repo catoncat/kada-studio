@@ -463,6 +463,16 @@ export function ShiguangStudioWorkspace() {
               }}
               onOpenCopyModal={() => setModal({ kind: "copies" })}
               onUploadCustomCopyFile={(f) => void acts.handleUploadCustomCopyFile(f)}
+              onPatchCopyText={(rows) => {
+                if (order.copy.kind !== "stock") return;
+                patchOrder({
+                  copy: {
+                    kind: "stock",
+                    copyNo: order.copy.copyNo,
+                    ...(rows ? { text: { copyNo: order.copy.copyNo, rows: [...rows] } } : {}),
+                  },
+                });
+              }}
               onMatchOfficialCopy={() => {
                 if (order.wall.kind !== "builtin") return;
                 const st = getShiguangStyleById(order.wall.styleId);

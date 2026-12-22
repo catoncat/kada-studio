@@ -8,6 +8,7 @@ import {
   type ShiguangOrderState,
 } from "@/data/shiguang-catalog";
 import type { ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
+import { resolveShiguangCopyMask } from "@/lib/shiguang-copy-text";
 import {
   listShiguangProjects,
   type SavedShiguangProjectSummary,
@@ -74,8 +75,16 @@ export function useShiguangResolvedAssets(order: ShiguangOrderState): {
   const wallImg = useLoadedHtmlImage(wallSrcUrl);
   const mainPhotoImg = useLoadedHtmlImage(order.mainPhotoUrl);
   const cutoutImg = useLoadedHtmlImage(cutoutSrcUrl);
-  const copyMaskImg = useLoadedHtmlImage(copySrcUrl);
+  const stockBaseImg = useLoadedHtmlImage(copySrcUrl);
   const signatureImg = useLoadedHtmlImage(sigSrcUrl);
+
+  const copyMaskImg = useMemo<ResolvedShiguangAssets["copyMaskImg"]>(
+    () =>
+      order.copy.kind === "stock"
+        ? resolveShiguangCopyMask(stockBaseImg, order.copy.copyNo, order.copy.text)
+        : stockBaseImg,
+    [order.copy, stockBaseImg],
+  );
 
   const assets = useMemo<ResolvedShiguangAssets>(
     () => ({ wallImg, mainPhotoImg, cutoutImg, copyMaskImg, signatureImg }),

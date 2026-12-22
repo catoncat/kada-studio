@@ -38,6 +38,7 @@ export interface ShiguangStepControlsProps {
   readonly onOpenCopyModal: () => void;
   readonly onUploadCustomCopyFile: (file: File) => void;
   readonly onMatchOfficialCopy: () => void;
+  readonly onPatchCopyText?: (rows: readonly string[] | null) => void;
   readonly onUploadSecondRefFile: (file: File) => void;
   readonly onUploadDirectCutoutFile: (file: File, forceMatte: boolean) => void;
   readonly onOpenLassoModal: (source: "main" | "second") => void;

@@ -48,6 +48,8 @@ export interface InteractionOptions extends StageEditorProps {
   readonly onSelectLayer?: (layer: StageLayer) => void;
   readonly onHover: (handle: CopyGizmoHandleKind | null) => void;
   readonly onActive: (hit: Hit | null) => void;
+  /** 在文案块正文上单击（未拖动）时进入就地改字，point 是画布归一化坐标。 */
+  readonly onEditCopy?: (point: { readonly xNorm: number; readonly yNorm: number }) => void;
 }
 
 export type Hit =
@@ -148,7 +150,7 @@ function dragPatch(d: DragSession, el: HTMLCanvasElement, point: Point2D, assets
 
 export function useShiguangStageInteractions({
   canvasRef, target, order, assets, wallVisible, onPatchOrder, onOpenFocus, onRequestMainPhoto,
-  onSelectLayer, onHover, onActive,
+  onSelectLayer, onHover, onActive, onEditCopy,
 }: InteractionOptions) {
   const dragRef = useRef<DragSession | null>(null);
   const lastTap = useRef<{ handle: CopyGizmoHandleKind; time: number; x: number; y: number } | null>(null);
@@ -252,19 +254,25 @@ export function useShiguangStageInteractions({
     onPatchOrder(dragPatch(d, el, point, assets), d.gesture);
   }
 
-  function finish(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (dragRef.current?.id !== e.pointerId) return;
+  function finish(e: React.PointerEvent<HTMLCanvasElement>, mayEditCopy: boolean) {
+    const session = dragRef.current;
+    if (!session || session.id !== e.pointerId) return;
     dragRef.current = null;
     onActive(null);
-    e.currentTarget.style.cursor = "";
+    const el = e.currentTarget;
+    el.style.cursor = "";
+    if (mayEditCopy && onEditCopy && !session.moved &&
+        session.hit.kind === "copy" && session.hit.handle === "body") {
+      onEditCopy({ xNorm: session.origin.x / el.width, yNorm: session.origin.y / el.height });
+    }
   }
 
   return {
     onPointerDown,
     onPointerMove,
-    onPointerUp: finish,
-    onPointerCancel: finish,
-    onLostPointerCapture: finish,
+    onPointerUp: (e: React.PointerEvent<HTMLCanvasElement>) => finish(e, true),
+    onPointerCancel: (e: React.PointerEvent<HTMLCanvasElement>) => finish(e, false),
+    onLostPointerCapture: (e: React.PointerEvent<HTMLCanvasElement>) => finish(e, false),
     onPointerLeave: () => { if (!dragRef.current) onHover(null); },
     onDoubleClick: () => { if (blankPress.current) onOpenFocus?.(target); },
   };

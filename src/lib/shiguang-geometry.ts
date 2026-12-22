@@ -14,13 +14,14 @@ import {
   computeUnwarpedCopyRect,
   computeUnwarpedSignatureRect,
   computeWarpedRectBounds,
+  type ShiguangLayerImage,
 } from "@/lib/shiguang-wall-warp";
 
 export interface ResolvedShiguangAssets {
   readonly wallImg: HTMLImageElement | null;
   readonly mainPhotoImg: HTMLImageElement | null;
   readonly cutoutImg: HTMLImageElement | null;
-  readonly copyMaskImg: HTMLImageElement | null;
+  readonly copyMaskImg: ShiguangLayerImage | null;
   readonly signatureImg: HTMLImageElement | null;
 }
 

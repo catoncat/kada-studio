@@ -14,6 +14,8 @@ import {
   computeUnwarpedSignatureRect,
   computeWarpedRectBounds,
   drawWarpedWallLayer,
+  layerPixelSize,
+  type ShiguangLayerImage,
 } from "@/lib/shiguang-wall-warp";
 import { releaseCanvas } from "@/lib/image-memory";
 import {
@@ -250,22 +252,20 @@ function resolveAutoInkHex(ctx: CanvasRenderingContext2D, w: number, h: number, 
 }
 
 const tintedLayerCache = new WeakMap<
-  HTMLImageElement,
+  ShiguangLayerImage,
   { readonly key: string; readonly canvas: HTMLCanvasElement }
 >();
 
 function getNativeTintedLayer(
-  srcImg: HTMLImageElement,
+  srcImg: ShiguangLayerImage,
   inkHex: string,
   tint: boolean,
-): HTMLImageElement | HTMLCanvasElement {
+): ShiguangLayerImage {
   if (!tint) return srcImg;
-  const cacheKey = `${inkHex}|${srcImg.naturalWidth}x${srcImg.naturalHeight}`;
+  const { w: natW, h: natH } = layerPixelSize(srcImg);
+  const cacheKey = `${inkHex}|${natW}x${natH}`;
   const hit = tintedLayerCache.get(srcImg);
   if (hit && hit.key === cacheKey) return hit.canvas;
-
-  const natW = Math.max(1, srcImg.naturalWidth || srcImg.width);
-  const natH = Math.max(1, srcImg.naturalHeight || srcImg.height);
   const c = document.createElement("canvas");
   c.width = natW;
   c.height = natH;

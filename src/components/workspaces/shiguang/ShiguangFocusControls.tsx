@@ -2,7 +2,14 @@
 
 import React, { useRef } from "react";
 import { RotateCcw } from "lucide-react";
-import { DEFAULT_SHIGUANG_FRAME_CROP, SHIGUANG_FRAME_ZOOM_MAX, SHIGUANG_FRAME_ZOOM_MIN } from "@/data/shiguang-catalog";
+import {
+  DEFAULT_SHIGUANG_FRAME_CROP,
+  SHIGUANG_DEFAULT_SIG_SCALE_PCT,
+  SHIGUANG_FRAME_ZOOM_MAX,
+  SHIGUANG_FRAME_ZOOM_MIN,
+  SHIGUANG_SIG_SCALE_MAX,
+  SHIGUANG_SIG_SCALE_MIN,
+} from "@/data/shiguang-catalog";
 import { getDefaultLeftMountForOrder } from "@/lib/shiguang-wall-warp";
 import { CompactSlider, SegmentedPills } from "./ShiguangWarmPrimitives";
 import type { FocusTool, StageEditorProps } from "./useShiguangStageInteractions";
@@ -36,7 +43,7 @@ export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchO
         break;
       }
       case "signature":
-        onPatchOrder({ mount: { ...mount, sigScalePct: 100, sigOffsetXPct: 0, sigOffsetYPct: 0 } }, Symbol());
+        onPatchOrder({ mount: { ...mount, sigScalePct: SHIGUANG_DEFAULT_SIG_SCALE_PCT, sigOffsetXPct: 0, sigOffsetYPct: 0 } }, Symbol());
         break;
       case "edge":
         onChangeEdgeRefine({ shrinkPx: 0, featherPx: 0 }, Symbol());
@@ -113,7 +120,7 @@ export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchO
         </>
       )}
       {layer === "signature" && (
-        <CompactSlider className="w-52" label="落款大小" value={mount.sigScalePct ?? 100} min={50} max={180} unit="%"
+        <CompactSlider className="w-52" label="落款大小" value={mount.sigScalePct ?? SHIGUANG_DEFAULT_SIG_SCALE_PCT} min={SHIGUANG_SIG_SCALE_MIN} max={SHIGUANG_SIG_SCALE_MAX} unit="%"
           onChange={(sigScalePct) => patch({ mount: { ...mount, sigScalePct } })} />
       )}
       {(layer !== "photo" || order.frameFit === "cover") && (

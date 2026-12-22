@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-22",
+  "time": "13:53",
+  "title": "时光对望签名大小默认调小并支持滑杆微调",
+  "items": [
+    "时光对望第 5 步「签名与左墙排版」新增「签名大小」滑杆（40%–180%），可实时调节跨页左墙签名与文案的比例，无需重跑框外人物生成即可直接重新导出",
+    "新建时光对望作品的默认签名大小调小一号（默认 80%），大图精修模式与画布滚轮缩放同步支持该范围与复位"
+  ],
+  "costCny": 4.45,
+  "costDetail": {
+    "usd": 0.67,
+    "rate": 6.67,
+    "turns": 13,
+    "inputTokens": 91084,
+    "cacheReadTokens": 732633,
+    "outputTokens": 11586,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 4.45
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-22T05:51:04.000Z",
+    "untilIso": "2026-12-22T05:53:42.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "d0df0be8-32c0-42f4-bcba-038c70f9949f",
+        "sinceIso": "2026-12-22T05:51:04.000Z",
+        "untilIso": "2026-12-22T05:53:42.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 4.45,
+          "turns": 13,
+          "workOrderId": "wo_fb_mxy8vct1_d1994c68177e"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 3 分钟 · 打包 2 项更新"
+  },
+  "commit": "f70cbabba9769360cd6821fbd5995bbfd61bfc5c",
+  "workOrderId": "wo_fb_mxy8vct1_d1994c68177e",
+  "watermarkIso": "2026-12-22T05:53:51.513Z"
+}

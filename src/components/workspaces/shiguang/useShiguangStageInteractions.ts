@@ -3,8 +3,11 @@
 import type React from "react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import {
+  SHIGUANG_DEFAULT_SIG_SCALE_PCT,
   SHIGUANG_FRAME_ZOOM_MAX,
   SHIGUANG_FRAME_ZOOM_MIN,
+  SHIGUANG_SIG_SCALE_MAX,
+  SHIGUANG_SIG_SCALE_MIN,
   type ShiguangOrderState,
 } from "@/data/shiguang-catalog";
 import {
@@ -163,7 +166,16 @@ export function useShiguangStageInteractions({
         onPatchOrder({ mount: { ...mount, scalePct: clamp(mount.scalePct + step * 4, 50, 180) } });
         break;
       case "signature":
-        onPatchOrder({ mount: { ...mount, sigScalePct: clamp((mount.sigScalePct ?? 100) + step * 4, 50, 180) } });
+        onPatchOrder({
+          mount: {
+            ...mount,
+            sigScalePct: clamp(
+              (mount.sigScalePct ?? SHIGUANG_DEFAULT_SIG_SCALE_PCT) + step * 4,
+              SHIGUANG_SIG_SCALE_MIN,
+              SHIGUANG_SIG_SCALE_MAX,
+            ),
+          },
+        });
         break;
       case "figure":
         onPatchOrder({ placement: { ...placement, heightPct: clamp(round(placement.heightPct + step * 2), 25, 85) } });

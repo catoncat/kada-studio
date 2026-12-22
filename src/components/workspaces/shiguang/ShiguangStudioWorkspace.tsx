@@ -449,6 +449,7 @@ export function ShiguangStudioWorkspace() {
                     customMood: "",
                     detectedMount,
                   },
+                  wallTone: undefined,
                   mount: {
                     ...createDefaultLeftMount(0),
                     ...detectedMount,

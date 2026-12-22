@@ -5,9 +5,23 @@ import React from "react";
 import { RotateCcw, Upload } from "lucide-react";
 import {
   getShiguangCopyByNo,
+  getShiguangFrameById,
   getShiguangStyleById,
+  SHIGUANG_FRAME_COLOR_SWATCHES,
   SHIGUANG_FRAME_PRESETS,
+  SHIGUANG_WALL_TINT_SWATCHES,
 } from "@/data/shiguang-catalog";
+import {
+  hasCustomFrameTone,
+  hasCustomWallTone,
+  normalizeHexColor,
+  resolveEffectiveFrameColors,
+  rgbToHex,
+  SHIGUANG_FRAME_SHADE_MAX,
+  SHIGUANG_FRAME_SHADE_MIN,
+  SHIGUANG_WALL_SHADE_MAX,
+  SHIGUANG_WALL_SHADE_MIN,
+} from "@/lib/shiguang-tone";
 import { isLeftMountAtPreset } from "@/lib/shiguang-wall-warp";
 import type { ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
 import { CompactSlider, SegmentedPills } from "./ShiguangWarmPrimitives";
@@ -19,6 +33,38 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
   );
   const copyTemplate =
     order.copy.kind === "stock" ? getShiguangCopyByNo(order.copy.copyNo) : null;
+  const framePreset = getShiguangFrameById(order.framePresetId);
+  const effectiveFrame = resolveEffectiveFrameColors(framePreset, order.frameTone);
+
+  const wallTintHex = normalizeHexColor(order.wallTone?.tintHex);
+  const wallShade = order.wallTone?.shade ?? 0;
+  const wallToneActive = hasCustomWallTone(order.wallTone);
+  const wallPickerValue =
+    wallTintHex ??
+    rgbToHex(style.wallToneRgb[0], style.wallToneRgb[1], style.wallToneRgb[2]);
+
+  const frameColorHex = normalizeHexColor(order.frameTone?.colorHex);
+  const frameShade = order.frameTone?.shade ?? 0;
+  const frameToneActive = hasCustomFrameTone(order.frameTone);
+  const framePickerValue = frameColorHex ?? framePreset.frontHex;
+
+  const patchWallTone = (nextTint: string | undefined, nextShade: number) => {
+    const cleanTint = normalizeHexColor(nextTint) ?? undefined;
+    if (!cleanTint && nextShade === 0) {
+      props.onPatchOrder({ wallTone: undefined });
+      return;
+    }
+    props.onPatchOrder({ wallTone: { tintHex: cleanTint, shade: nextShade } });
+  };
+
+  const patchFrameTone = (nextColor: string | undefined, nextShade: number) => {
+    const cleanColor = normalizeHexColor(nextColor) ?? undefined;
+    if (!cleanColor && nextShade === 0) {
+      props.onPatchOrder({ frameTone: undefined });
+      return;
+    }
+    props.onPatchOrder({ frameTone: { colorHex: cleanColor, shade: nextShade } });
+  };
 
   return (
     <div className="space-y-4">
@@ -76,6 +122,91 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
           </div>
           <span className="shrink-0 pr-1 text-[13px] font-medium text-[var(--sg-accent-text)]">更换</span>
         </button>
+
+        <div className="space-y-2.5 rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[12.5px] font-medium text-[var(--sg-text-secondary)]">
+              背景调色与深浅
+            </span>
+            {wallToneActive && (
+              <button
+                type="button"
+                onClick={() => props.onPatchOrder({ wallTone: undefined })}
+                className="inline-flex items-center gap-1 text-[12.5px] text-[var(--sg-accent-text)] hover:underline"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>复位</span>
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => patchWallTone(undefined, wallShade)}
+              aria-pressed={!wallTintHex}
+              className={[
+                "h-6 rounded-[5px] border px-2 text-[12px] font-medium transition-colors",
+                !wallTintHex
+                  ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] text-[var(--sg-text)]"
+                  : "border-[var(--sg-border)] bg-[var(--sg-bg-card)] text-[var(--sg-text-secondary)] hover:border-[var(--sg-border-strong)] hover:text-[var(--sg-text)]",
+              ].join(" ")}
+            >
+              原色
+            </button>
+            {SHIGUANG_WALL_TINT_SWATCHES.map((sw) => {
+              const active = wallTintHex === sw.hex;
+              return (
+                <button
+                  key={sw.hex}
+                  type="button"
+                  title={sw.label}
+                  aria-label={`背景调色：${sw.label}`}
+                  aria-pressed={active}
+                  onClick={() => patchWallTone(sw.hex, wallShade)}
+                  className={[
+                    "h-6 w-6 rounded-[5px] border transition-transform hover:scale-105",
+                    active
+                      ? "border-[var(--sg-accent)] ring-2 ring-[var(--sg-accent)] ring-offset-1 ring-offset-[var(--sg-bg-subtle)]"
+                      : "border-[var(--sg-border-strong)]",
+                  ].join(" ")}
+                  style={{ backgroundColor: sw.hex }}
+                />
+              );
+            })}
+            <label
+              title="自定义背景颜色"
+              className={[
+                "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-[5px] border px-2 text-[12px] transition-colors",
+                wallTintHex && !SHIGUANG_WALL_TINT_SWATCHES.some((s) => s.hex === wallTintHex)
+                  ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] font-medium text-[var(--sg-text)]"
+                  : "border-[var(--sg-border)] bg-[var(--sg-bg-card)] text-[var(--sg-text-secondary)] hover:border-[var(--sg-border-strong)] hover:text-[var(--sg-text)]",
+              ].join(" ")}
+            >
+              <span
+                aria-hidden="true"
+                className="h-3.5 w-3.5 rounded-[3px] border border-[var(--sg-border-strong)]"
+                style={{ backgroundColor: wallPickerValue }}
+              />
+              <span>取色</span>
+              <input
+                type="color"
+                aria-label="自定义背景颜色"
+                value={wallPickerValue}
+                onChange={(e) => patchWallTone(e.target.value, wallShade)}
+                className="sr-only"
+              />
+            </label>
+          </div>
+          <CompactSlider
+            label="背景深浅"
+            value={wallShade}
+            min={SHIGUANG_WALL_SHADE_MIN}
+            max={SHIGUANG_WALL_SHADE_MAX}
+            step={1}
+            formatValue={(v) => (v === 0 ? "原亮度" : v > 0 ? `浅 +${v}` : `深 ${v}`)}
+            onChange={(v) => patchWallTone(wallTintHex ?? undefined, v)}
+          />
+        </div>
       </div>
 
       <div className="space-y-2 border-t border-[var(--sg-border-subtle)] pt-3.5">
@@ -194,7 +325,7 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
         )}
       </div>
 
-      <div className="space-y-2 border-t border-[var(--sg-border-subtle)] pt-3.5">
+      <div className="space-y-2.5 border-t border-[var(--sg-border-subtle)] pt-3.5">
         <span className="block text-[14px] font-semibold text-[var(--sg-text)]">画框款式</span>
         <div className="grid grid-cols-2 gap-1.5">
           {SHIGUANG_FRAME_PRESETS.map((fp) => {
@@ -203,7 +334,7 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
               <button
                 key={fp.id}
                 type="button"
-                onClick={() => props.onPatchOrder({ framePresetId: fp.id })}
+                onClick={() => props.onPatchOrder({ framePresetId: fp.id, frameTone: undefined })}
                 className={[
                   "flex items-center gap-2 rounded-[6px] border px-2.5 py-1.5 text-left text-[13px] transition-colors",
                   active
@@ -220,6 +351,78 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
               </button>
             );
           })}
+        </div>
+
+        <div className="space-y-2.5 rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[12.5px] font-medium text-[var(--sg-text-secondary)]">
+              画框颜色与深浅
+            </span>
+            {frameToneActive && (
+              <button
+                type="button"
+                onClick={() => props.onPatchOrder({ frameTone: undefined })}
+                className="inline-flex items-center gap-1 text-[12.5px] text-[var(--sg-accent-text)] hover:underline"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>复位</span>
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {SHIGUANG_FRAME_COLOR_SWATCHES.map((sw) => {
+              const active = frameColorHex === sw.hex;
+              return (
+                <button
+                  key={sw.hex}
+                  type="button"
+                  title={sw.label}
+                  aria-label={`画框颜色：${sw.label}`}
+                  aria-pressed={active}
+                  onClick={() => patchFrameTone(sw.hex, frameShade)}
+                  className={[
+                    "h-6 w-6 rounded-[5px] border transition-transform hover:scale-105",
+                    active
+                      ? "border-[var(--sg-accent)] ring-2 ring-[var(--sg-accent)] ring-offset-1 ring-offset-[var(--sg-bg-subtle)]"
+                      : "border-[var(--sg-border-strong)]",
+                  ].join(" ")}
+                  style={{ backgroundColor: sw.hex }}
+                />
+              );
+            })}
+            <label
+              title="自定义画框颜色"
+              className={[
+                "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-[5px] border px-2 text-[12px] transition-colors",
+                frameColorHex && !SHIGUANG_FRAME_COLOR_SWATCHES.some((s) => s.hex === frameColorHex)
+                  ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] font-medium text-[var(--sg-text)]"
+                  : "border-[var(--sg-border)] bg-[var(--sg-bg-card)] text-[var(--sg-text-secondary)] hover:border-[var(--sg-border-strong)] hover:text-[var(--sg-text)]",
+              ].join(" ")}
+            >
+              <span
+                aria-hidden="true"
+                className="h-3.5 w-3.5 rounded-[3px] border border-[var(--sg-border-strong)]"
+                style={{ backgroundColor: effectiveFrame.frontHex }}
+              />
+              <span>取色</span>
+              <input
+                type="color"
+                aria-label="自定义画框颜色"
+                value={framePickerValue}
+                onChange={(e) => patchFrameTone(e.target.value, frameShade)}
+                className="sr-only"
+              />
+            </label>
+          </div>
+          <CompactSlider
+            label="画框深浅"
+            value={frameShade}
+            min={SHIGUANG_FRAME_SHADE_MIN}
+            max={SHIGUANG_FRAME_SHADE_MAX}
+            step={1}
+            formatValue={(v) => (v === 0 ? "默认" : v > 0 ? `浅 +${v}` : `深 ${v}`)}
+            onChange={(v) => patchFrameTone(frameColorHex ?? undefined, v)}
+          />
         </div>
       </div>
     </div>

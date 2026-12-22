@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-22",
+  "time": "14:01",
+  "title": "时光对望支持自定义画框与背景颜色及深浅调节",
+  "items": [
+    "第 2 步「墙与文案」新增背景调色与深浅调节，可在保留原墙光影肌理的前提下切换色系、自由取色、调节背景明暗深浅并一键复位",
+    "画框款式新增常用色卡、自由取色与深浅滑块，实时同步预览与摆台/跨页高清印刷导出，并支持随门店模板保存复用"
+  ],
+  "costCny": 7.46,
+  "costDetail": {
+    "usd": 1.12,
+    "rate": 6.67,
+    "turns": 20,
+    "inputTokens": 115804,
+    "cacheReadTokens": 1350486,
+    "outputTokens": 24433,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 7.46
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-22T05:53:16.000Z",
+    "untilIso": "2026-12-22T06:01:29.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "0f4fc8aa-bb42-477e-8331-ba34c600c042",
+        "sinceIso": "2026-12-22T05:53:16.000Z",
+        "untilIso": "2026-12-22T06:01:29.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 7.46,
+          "turns": 20,
+          "workOrderId": "wo_fb_mxya1ier_a4694ba154db"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 8 分钟 · 打包 2 项更新"
+  },
+  "commit": "f70cbabba9769360cd6821fbd5995bbfd61bfc5c",
+  "workOrderId": "wo_fb_mxya1ier_a4694ba154db",
+  "watermarkIso": "2026-12-22T06:01:37.454Z"
+}

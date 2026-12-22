@@ -51,14 +51,23 @@ export function describeProtagonist(order: ShiguangOrderState): string {
  * 100% 锁定原图人物五官、头身比例、站姿动作、白纱层次与双鞋，仅移除影棚背景与地垫。
  */
 export function buildInAppStrictMattingPrompt(order: ShiguangOrderState): string {
-  const who = describeProtagonist(order);
+  const who =
+    order.edition === "newborn-wedding"
+      ? "婚纱全身照中的夫妻双人（新郎与新娘完整全身，含头纱与拖尾裙摆）"
+      : order.edition === "newborn-maternity"
+        ? "妈妈怀抱新生儿的完整全身站姿主体"
+        : describeProtagonist(order);
   const parts = [
     "【时光对望 · 原片锁姿高保真精抠】",
     `目标主体：${who}。`,
     "任务要求：只做高保真背景剥离与边缘精修，输出纯透明背景（RGBA 透明底）独立 PNG，完整保留原片主体轮廓与姿态，不做改姿或重绘。",
-    "一、原片锁姿与身份保真：完整保留原片人物的面部神态、眼神方向、自然比例、发型发丝、动作姿态、服装款式与颜色（含白色礼服薄纱层级、蕾丝镂空与褶皱透光质感）以及鞋履轮廓，保持与原图一致。",
+    order.edition === "newborn-wedding"
+      ? "一、双人锁姿与婚纱拖尾保真：完整保留新郎与新娘两人的面部神态、相依站姿、西装轮廓、头纱薄纱与长拖尾婚纱裙摆褶皱质感，绝不裁切拖尾或丢失半透明薄纱层次。"
+      : order.edition === "newborn-maternity"
+        ? "一、亲子锁姿与身份保真：完整保留妈妈的面部神态、抱娃动作、怀中新生儿的脸部与包巾细节、居家/浅色服饰轮廓及双脚站姿，不做改姿或重绘。"
+        : "一、原片锁姿与身份保真：完整保留原片人物的面部神态、眼神方向、自然比例、发型发丝、动作姿态、服装款式与颜色（含白色礼服薄纱层级、蕾丝镂空与褶皱透光质感）以及鞋履轮廓，保持与原图一致。",
     "二、彻底清除棚拍背景与地垫：干净剥离纯色/实景影棚背景墙、地垫、地面反光、脚下投影、道具杂物与多余环境色溢，发丝、头纱及裙摆边缘自然过渡，无白边、灰边、黑线或棋盘格残留。",
-    "三、完整保留主体：从头顶发饰到双脚鞋底完整保留在画面内，四周预留干净透明边距；严禁输出画框、文字、签名或任何背景色块。",
+    "三、完整保留主体：从头顶发饰到双脚鞋底与裙摆最底端完整保留在画面内，四周预留干净透明边距；严禁输出画框、文字、签名或任何背景色块。",
   ];
   const extra = order.extraFigureNotes.trim();
   if (extra) {

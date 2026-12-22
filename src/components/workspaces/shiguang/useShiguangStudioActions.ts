@@ -8,6 +8,7 @@ import { fileToDataUrl } from "@/lib/idb";
 import {
   createDefaultLeftMount,
   DEFAULT_SHIGUANG_FRAME_CROP,
+  getShiguangNewbornEdition,
   getShiguangStyleById,
   type ShiguangOrderState,
   type ShiguangSignatureFontId,
@@ -86,8 +87,9 @@ export function useShiguangStudioActions({
   const handleSelectWallInsideEditor = useCallback(
     (styleId: string) => {
       const st = getShiguangStyleById(styleId);
+      const editionPreset = getShiguangNewbornEdition(order.edition);
       patchOrder({
-        title: `${st.id} ${st.label}`,
+        title: editionPreset ? `${editionPreset.badge} · ${st.id} ${st.label}` : `${st.id} ${st.label}`,
         wall: { kind: "builtin", styleId: st.id },
         mount: {
           ...createDefaultLeftMount(st),
@@ -95,7 +97,7 @@ export function useShiguangStudioActions({
         },
       });
     },
-    [order.mount.inkChoice, patchOrder],
+    [order.edition, order.mount.inkChoice, patchOrder],
   );
 
   const handlePickMainFromRaw = useCallback(

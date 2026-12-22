@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   DEFAULT_SHIGUANG_FRAME_CROP,
+  getShiguangNewbornEdition,
   SHIGUANG_FRAME_ZOOM_MAX,
   SHIGUANG_FRAME_ZOOM_MIN,
   type ShiguangFrameFitMode,
@@ -70,12 +71,26 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
   const isMirroredX = order.faceDirection === "left";
   const displayOffsetX = Math.round((isMirroredX ? order.frameCrop.panX : -order.frameCrop.panX) * 100);
   const displayOffsetY = Math.round(-order.frameCrop.panY * 100);
+  const editionPreset = getShiguangNewbornEdition(order.edition);
 
   return (
     <>
       {stepId === "photo" && (
         <div className="space-y-4">
-          <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">框内照片</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">框内照片</h3>
+            {editionPreset && (
+              <span className="rounded-[4px] bg-[var(--sg-accent-soft)] px-2 py-0.5 text-[12px] font-medium text-[var(--sg-accent-text)]">
+                {editionPreset.badge} · {editionPreset.frameRoleLabel}
+              </span>
+            )}
+          </div>
+
+          {editionPreset && (
+            <div className="rounded-[8px] border border-[var(--sg-accent-border)] bg-[var(--sg-accent-soft)] px-3 py-2 text-[12.5px] leading-[1.55] text-[var(--sg-text-secondary)]">
+              {editionPreset.shootGuide}
+            </div>
+          )}
 
           {order.mainPhotoUrl && !hasRawDims && (
             <img

@@ -1,4 +1,5 @@
 export type ShiguangWallGroup =
+  | "上门新生儿"
   | "舞台光影"
   | "青绿自然"
   | "粉紫柔光"
@@ -7,6 +8,7 @@ export type ShiguangWallGroup =
   | "灰调简约";
 
 export const SHIGUANG_WALL_GROUPS: readonly ShiguangWallGroup[] = [
+  "上门新生儿",
   "舞台光影",
   "青绿自然",
   "粉紫柔光",
@@ -14,6 +16,80 @@ export const SHIGUANG_WALL_GROUPS: readonly ShiguangWallGroup[] = [
   "暖棕金调",
   "灰调简约",
 ] as const;
+
+export type ShiguangEditionId = "standard" | "newborn-maternity" | "newborn-wedding";
+export type ShiguangStandingZone = "single" | "couple";
+
+export interface ShiguangNewbornEditionPreset {
+  readonly id: Exclude<ShiguangEditionId, "standard">;
+  readonly label: string;
+  readonly badge: string;
+  readonly subtitle: string;
+  readonly frameRoleLabel: string;
+  readonly outsideRoleLabel: string;
+  readonly shootGuide: string;
+  readonly figureTip: string;
+  readonly defaultStyleId: string;
+  readonly recommendedStyleIds: readonly string[];
+  readonly defaultCopyNo: string;
+  readonly defaultFramePresetId: string;
+  readonly defaultPeopleKind: ShiguangPeopleKind;
+  readonly defaultFigureSource: ShiguangOutsideFigureSource;
+  readonly defaultStandingZone: ShiguangStandingZone;
+  readonly defaultHeightPct: number;
+  readonly defaultGapPct: number;
+  readonly previewUrl: string;
+}
+
+export const SHIGUANG_NEWBORN_EDITIONS: readonly ShiguangNewbornEditionPreset[] = [
+  {
+    id: "newborn-maternity",
+    label: "上门新生儿 · 孕妈版",
+    badge: "孕妈版",
+    subtitle: "框内孕妈照 · 墙外妈妈抱宝宝",
+    frameRoleLabel: "放入顾客孕妈照",
+    outsideRoleLabel: "妈妈抱新生儿站姿照",
+    shootGuide: "上门补拍提示：请现场找浅色净墙顺光补拍 1 张妈妈抱宝宝的完整全身站姿照（微侧身、自然露脚或穿浅色居家鞋，避免衣摆被遮挡），与框内孕妈照形成跨时空对望。",
+    figureTip: "建议上传本次上门补拍的妈妈抱宝宝站姿照；双人宽站位已开启，可微调左右位置与人物高度贴合地面。",
+    defaultStyleId: "22",
+    recommendedStyleIds: ["22", "23", "21", "09"],
+    defaultCopyNo: "16",
+    defaultFramePresetId: "warm_oak",
+    defaultPeopleKind: "single",
+    defaultFigureSource: "ai-matting",
+    defaultStandingZone: "couple",
+    defaultHeightPct: 54,
+    defaultGapPct: 2,
+    previewUrl: "/shiguang/samples/22.webp",
+  },
+  {
+    id: "newborn-wedding",
+    label: "上门新生儿 · 婚纱版",
+    badge: "婚纱版",
+    subtitle: "框内宝宝特写 · 墙外夫妻婚纱全身",
+    frameRoleLabel: "放入本次新生儿特写",
+    outsideRoleLabel: "夫妻婚纱全身照",
+    shootGuide: "版式落位：框内放本次上门拍的新生儿特写，墙外放顾客夫妻婚纱全身照；已默认开启「双人宽站位」并配 5 首婚纱专属文案。",
+    figureTip: "建议优先使用「AI 锁姿抠图」保留婚纱拖尾与双人原姿；如裙摆偏宽，可微调下方「左右位置」或展开「边缘细修」去白边与羽化。",
+    defaultStyleId: "24",
+    recommendedStyleIds: ["24", "25", "09", "16"],
+    defaultCopyNo: "21",
+    defaultFramePresetId: "champagne_brush",
+    defaultPeopleKind: "group",
+    defaultFigureSource: "ai-matting",
+    defaultStandingZone: "couple",
+    defaultHeightPct: 50,
+    defaultGapPct: 1,
+    previewUrl: "/shiguang/samples/24.webp",
+  },
+] as const;
+
+export function getShiguangNewbornEdition(
+  edition?: ShiguangEditionId,
+): ShiguangNewbornEditionPreset | null {
+  if (!edition || edition === "standard") return null;
+  return SHIGUANG_NEWBORN_EDITIONS.find((e) => e.id === edition) ?? null;
+}
 
 export type ShiguangWizardStepId =
   | "photo"
@@ -79,12 +155,13 @@ export const SHIGUANG_WIZARD_STEPS: readonly ShiguangWizardStepMeta[] = [
 export type ShiguangStageViewMode = "crosspage" | "dual" | "vertical" | "mockup";
 export type ShiguangFrameFitMode = "cover" | "contain";
 export type ShiguangCutoutPreviewBg = "wall" | "black" | "white";
-export type ShiguangCopyAudienceKind = "general" | "child" | "adult_woman" | "family";
+export type ShiguangCopyAudienceKind = "general" | "child" | "adult_woman" | "family" | "maternity" | "wedding";
 
 export interface ShiguangWallStyle {
   readonly id: string;
   readonly label: string;
   readonly group: ShiguangWallGroup;
+  readonly edition?: ShiguangEditionId;
   readonly title: string;
   readonly recommendedCopyNo: string;
   readonly angle: number;
@@ -137,6 +214,10 @@ export const SHIGUANG_WALL_STYLES: readonly ShiguangWallStyle[] = [
   makeStyle({ id: "19", label: "杏金拱廊", group: "暖棕金调", title: "观己", recommendedCopyNo: "02", angle: 0, curve: 1.2, perspective: 2.6, shiftX: -0.8, shiftY: 2.2, ink: "#381D0F", foot: 0.918, horizon: 0.852, lightSide: "right", wallToneRgb: [202, 147, 93], hint: "银杏、针织白裙与秋日暖光人像", desc: "左侧内凹拱廊，弧顶和侧壁形成深浅层次，斜光扫过右墙，地面微亮" }),
   makeStyle({ id: "20", label: "琥珀斜阳", group: "舞台光影", title: "仰望我的光", recommendedCopyNo: "04", angle: 0, curve: 0, perspective: 0, shiftX: -0.5, ink: "#FFF1D7", foot: 0.925, horizon: 0.87, lightSide: "right", wallToneRgb: [129, 90, 52], hint: "工装夹克、运动与少年成长主题", desc: "两片错层哑光墙以窄立柱相接，斜阳掠过右墙，在地面留下细长光带" }),
   makeStyle({ id: "21", label: "暖砂映光", group: "暖棕金调", title: "阅己", recommendedCopyNo: "03", angle: 0, curve: 1.6, perspective: 1.8, ink: "#3C2419", foot: 0.922, horizon: 0.855, lightSide: "left", wallToneRgb: [179, 154, 133], hint: "亚麻白裙、干花与温柔浅色人像", desc: "矿物灰泥墙，左侧弧光顺墙面展开，右侧两束纱帘般的斜光延伸至地面" }),
+  makeStyle({ id: "22", label: "奶油月光", group: "上门新生儿", edition: "newborn-maternity", title: "等你", recommendedCopyNo: "16", angle: 0, curve: 1.4, perspective: 2.2, ink: "#473223", foot: 0.926, horizon: 0.862, lightSide: "right", wallToneRgb: [198, 181, 162], hint: "孕妈版专属 · 奶油弧墙月亮星光光影", desc: "温柔奶油弧墙，左墙隐约弯月与细碎星光，右上暖斜光落向地面" }),
+  makeStyle({ id: "23", label: "干花法式", group: "上门新生儿", edition: "newborn-maternity", title: "十月", recommendedCopyNo: "17", angle: 0, curve: 0, perspective: 0, ink: "#3A2A1E", foot: 0.946, horizon: 0.925, lightSide: "right", wallToneRgb: [217, 203, 183], hint: "孕妈版专属 · 法式石膏线条与干花实景", desc: "法式石膏线条奶白墙面，左下轻置暖调干花，右上斜阳树影柔和漫开" }),
+  makeStyle({ id: "24", label: "教堂拱窗", group: "上门新生儿", edition: "newborn-wedding", title: "谢谢你来", recommendedCopyNo: "21", angle: 0, curve: 1.5, perspective: 2.4, ink: "#3B281B", foot: 0.928, horizon: 0.868, lightSide: "right", wallToneRgb: [184, 161, 134], hint: "婚纱版专属 · 拱形窗光斜射仪式感", desc: "米咖色弧墙，左墙投下圣洁哥特拱窗光影，大理石地面映出暖色倒影" }),
+  makeStyle({ id: "25", label: "墨绿丝绒", group: "上门新生儿", edition: "newborn-wedding", title: "我们仨", recommendedCopyNo: "23", angle: 0, curve: 0, perspective: 0, ink: "#F5E8C8", foot: 0.925, horizon: 0.862, lightSide: "right", wallToneRgb: [19, 48, 34], hint: "婚纱版专属 · 丝绒墙水晶吊灯光斑", desc: "深邃复古墨绿丝绒幕墙，左下柔和光晕，右上折射水晶吊灯星芒光斑" }),
 ] as const;
 
 export interface ShiguangCopyTemplate {
@@ -197,6 +278,16 @@ export const SHIGUANG_COPY_TEMPLATES: readonly ShiguangCopyTemplate[] = [
   makeCopy("13", "与己赴约", "13.webp", 2082, 1101, 736, 1585, "花艺/复古", "general"),
   makeCopy("14", "第三帧的我", "14.webp", 1896, 1187, 849, 1263, "舞台/个性", "general"),
   makeCopy("15", "悦己（09号配套）", "15.webp", 1915, 1140, 981, 1425, "09香槟暖光配套", "adult_woman"),
+  makeCopy("16", "等你", "16.webp", 2082, 1414, 737, 971, "孕妈版 · 期待到相见", "maternity"),
+  makeCopy("17", "十月", "17.webp", 2036, 1418, 828, 964, "孕妈版 · 十月怀胎", "maternity"),
+  makeCopy("18", "第一眼", "18.webp", 2038, 1423, 823, 954, "孕妈版 · 初见感动", "maternity"),
+  makeCopy("19", "妈妈说", "19.webp", 2125, 1424, 650, 952, "孕妈版 · 妈妈的话", "maternity"),
+  makeCopy("20", "相拥", "20.webp", 2126, 1417, 647, 966, "孕妈版 · 合体到相拥", "maternity"),
+  makeCopy("21", "谢谢你来", "21.webp", 2073, 1432, 754, 937, "婚纱版 · 感谢降临", "wedding"),
+  makeCopy("22", "愿你长大", "22.webp", 2037, 1430, 826, 940, "婚纱版 · 未来祝福", "wedding"),
+  makeCopy("23", "我们仨", "23.webp", 2080, 1424, 739, 953, "婚纱版 · 两人到三人", "wedding"),
+  makeCopy("24", "家", "24.webp", 2037, 1416, 826, 968, "婚纱版 · 家更完整", "wedding"),
+  makeCopy("25", "初见", "25.webp", 2081, 1414, 738, 972, "婚纱版 · 初见幸福", "wedding"),
 ] as const;
 
 export interface ShiguangFramePreset {
@@ -363,6 +454,7 @@ export interface ShiguangOutsidePlacement {
   readonly gapPct: number;
   readonly footOffsetPct: number;
   readonly mirror: boolean;
+  readonly standingZone?: ShiguangStandingZone;
 }
 
 export interface ShiguangShadowSettings {
@@ -442,6 +534,7 @@ export interface ShiguangShopRecipe {
 export interface ShiguangOrderState {
   readonly projectId: string;
   readonly title: string;
+  readonly edition?: ShiguangEditionId;
   readonly customerName: string;
   readonly orderNo: string;
   readonly createdAt: number;
@@ -488,11 +581,15 @@ export function getShiguangFrameById(frameId: string): ShiguangFramePreset {
 
 export function createInitialShiguangOrder(styleId = "01", projectId = `sg_${Date.now().toString(36)}`): ShiguangOrderState {
   const style = getShiguangStyleById(styleId);
+  if (style.edition && style.edition !== "standard") {
+    return createInitialShiguangOrderForEdition(style.edition, style.id, projectId);
+  }
   const now = Date.now();
   const isFamilyDefault = styleId === "16";
   return {
     projectId,
     title: `${style.id} ${style.label}`,
+    edition: "standard",
     customerName: "",
     orderNo: "",
     createdAt: now,
@@ -516,7 +613,66 @@ export function createInitialShiguangOrder(styleId = "01", projectId = `sg_${Dat
     cutoutSourceLabel: "",
     edgeRefine: { shrinkPx: 0, featherPx: 0 },
     cutoutPreviewBg: "wall",
-    placement: { heightPct: 52, gapPct: 1.5, footOffsetPct: 0, mirror: false },
+    placement: { heightPct: 52, gapPct: 1.5, footOffsetPct: 0, mirror: false, standingZone: "single" },
+    eyesIn: null,
+    eyesOut: null,
+    shadows: { contactStrength: 82, castStrength: 68, wallStrength: 55, ambientTintStrength: 7 },
+    signature: {
+      kind: "font",
+      text: "",
+      fontId: "zhimangxing",
+      presetId: "A03",
+      renderedDataUrl: "",
+      followCopyInk: true,
+    },
+    mount: createDefaultLeftMount(style),
+  };
+}
+
+export function createInitialShiguangOrderForEdition(
+  edition: Exclude<ShiguangEditionId, "standard">,
+  styleId?: string,
+  projectId = `sg_${Date.now().toString(36)}`,
+): ShiguangOrderState {
+  const preset = getShiguangNewbornEdition(edition) ?? SHIGUANG_NEWBORN_EDITIONS[0];
+  const style = getShiguangStyleById(styleId || preset.defaultStyleId);
+  const now = Date.now();
+  const copyNo =
+    style.edition === edition ? style.recommendedCopyNo : preset.defaultCopyNo;
+  return {
+    projectId,
+    title: `${preset.badge} · ${style.id} ${style.label}`,
+    edition: preset.id,
+    customerName: "",
+    orderNo: "",
+    createdAt: now,
+    updatedAt: now,
+    mainPhotoUrl: "",
+    mainPhotoName: "",
+    peopleKind: preset.defaultPeopleKind,
+    faceDirection: "right",
+    groupProtagonistNote: preset.id === "newborn-wedding" ? "夫妻双人婚纱全身照" : "",
+    frameFit: "cover",
+    frameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
+    wall: { kind: "builtin", styleId: style.id },
+    framePresetId: preset.defaultFramePresetId,
+    copy: { kind: "stock", copyNo },
+    figureSource: preset.defaultFigureSource,
+    secondRefUrl: "",
+    secondRefName: "",
+    poseInstruction: SHIGUANG_POSE_OPTIONS[0],
+    extraFigureNotes: "",
+    cutoutDataUrl: "",
+    cutoutSourceLabel: "",
+    edgeRefine: { shrinkPx: 0, featherPx: 0 },
+    cutoutPreviewBg: "wall",
+    placement: {
+      heightPct: preset.defaultHeightPct,
+      gapPct: preset.defaultGapPct,
+      footOffsetPct: 0,
+      mirror: false,
+      standingZone: preset.defaultStandingZone,
+    },
     eyesIn: null,
     eyesOut: null,
     shadows: { contactStrength: 82, castStrength: 68, wallStrength: 55, ambientTintStrength: 7 },

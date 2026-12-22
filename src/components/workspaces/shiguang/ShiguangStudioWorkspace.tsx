@@ -8,8 +8,10 @@ import type { RawPhotoItem } from "@/types/kada";
 import {
   createDefaultLeftMount,
   createInitialShiguangOrder,
+  createInitialShiguangOrderForEdition,
   getShiguangStyleById,
   SHIGUANG_WIZARD_STEPS,
+  type ShiguangEditionId,
   type ShiguangShopRecipe,
   type ShiguangWallStyle,
   type ShiguangWizardStepId,
@@ -212,6 +214,14 @@ export function ShiguangStudioWorkspace() {
     setNavMode("editor");
   };
 
+  const handleSelectEdition = (edition: Exclude<ShiguangEditionId, "standard">) => {
+    const fresh = createInitialShiguangOrderForEdition(edition);
+    resetOrderClean(fresh);
+    acts.clearOrderSessionNotes();
+    setStepId("photo");
+    setNavMode("editor");
+  };
+
   const { uiTheme, setUiTheme, toggleUiTheme } = useShiguangUiTheme();
 
   const currentStepIdx = Math.max(
@@ -254,6 +264,7 @@ export function ShiguangStudioWorkspace() {
           projects={projects}
           activeProjectId={order.projectId}
           onSelectSample={handleSelectSample}
+          onSelectEdition={handleSelectEdition}
           onStartCustomWall={() => {
             const fresh = createInitialShiguangOrder("16");
             resetOrderClean({
@@ -373,7 +384,11 @@ export function ShiguangStudioWorkspace() {
             onRedo={handleRedo}
             onNewOrder={() => {
               const styleId = order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId;
-              resetOrderClean(createInitialShiguangOrder(styleId));
+              const fresh =
+                order.edition && order.edition !== "standard"
+                  ? createInitialShiguangOrderForEdition(order.edition, styleId)
+                  : createInitialShiguangOrder(styleId);
+              resetOrderClean(fresh);
               acts.clearOrderSessionNotes();
               setStepId("photo");
               toast.success("已开启新制作单");

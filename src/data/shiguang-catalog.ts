@@ -549,6 +549,8 @@ export interface ShiguangLeftMountSettings {
   readonly sigScalePct?: number;
 }
 
+export const SHIGUANG_COPY_SCALE_MIN = 50;
+export const SHIGUANG_COPY_SCALE_MAX = 350;
 export const SHIGUANG_SIG_SCALE_MIN = 40;
 export const SHIGUANG_SIG_SCALE_MAX = 180;
 export const SHIGUANG_DEFAULT_SIG_SCALE_PCT = 80;

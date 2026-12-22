@@ -1,16 +1,21 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import {
   DEFAULT_SHIGUANG_FRAME_CROP,
+  getShiguangStyleById,
+  SHIGUANG_COPY_SCALE_MAX,
+  SHIGUANG_COPY_SCALE_MIN,
   SHIGUANG_DEFAULT_SIG_SCALE_PCT,
   SHIGUANG_FRAME_ZOOM_MAX,
   SHIGUANG_FRAME_ZOOM_MIN,
   SHIGUANG_SIG_SCALE_MAX,
   SHIGUANG_SIG_SCALE_MIN,
 } from "@/data/shiguang-catalog";
+import { normalizeHexColor } from "@/lib/color-picker";
 import { getDefaultLeftMountForOrder } from "@/lib/shiguang-wall-warp";
+import { ShiguangInkColorPicker } from "./ShiguangInkColorPicker";
 import { CompactSlider, SegmentedPills } from "./ShiguangWarmPrimitives";
 import type { FocusTool, StageEditorProps } from "./useShiguangStageInteractions";
 import type { ShiguangCutoutPreviewBg, ShiguangEdgeRefine } from "@/data/shiguang-catalog";
@@ -26,9 +31,90 @@ interface ControlsProps extends StageEditorProps {
   readonly onChangeEdgeRefine: (next: ShiguangEdgeRefine, gesture?: symbol) => void;
 }
 
+function CopyInkPopover({
+  value,
+  officialInkHex,
+  onChange,
+}: {
+  readonly value: string;
+  readonly officialInkHex: string;
+  readonly onChange: (nextInk: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        e.preventDefault();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
+
+  const normalized = value.startsWith("#") ? normalizeHexColor(value) : null;
+  const dotBg =
+    value === "auto"
+      ? "linear-gradient(135deg, #3A2A1F 50%, #E7D2B5 50%)"
+      : normalized ?? normalizeHexColor(officialInkHex) ?? "#342118";
+
+  return (
+    <div ref={rootRef} className="relative shrink-0">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className={[
+          "flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] transition-colors",
+          open
+            ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] text-[var(--sg-text)]"
+            : "border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] text-[var(--sg-text-secondary)] hover:border-[var(--sg-accent)] hover:text-[var(--sg-text)]",
+        ].join(" ")}
+      >
+        <span
+          aria-hidden="true"
+          className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/25 dark:border-white/25"
+          style={{ background: dotBg }}
+        />
+        <span>文字颜色</span>
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label="文字颜色设置"
+          className="absolute bottom-full left-1/2 z-30 mb-2.5 w-[272px] -translate-x-1/2 whitespace-normal rounded-[10px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-panel)] p-3 shadow-xl"
+        >
+          <ShiguangInkColorPicker
+            label="文字颜色"
+            value={value}
+            officialInkHex={officialInkHex}
+            showSmartModes
+            onChange={onChange}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchOrder, edgeBg, onEdgeBg, onChangeEdgeRefine }: ControlsProps) {
   const gesture = useRef<symbol | undefined>(undefined);
   const { mount, placement, shadows, frameCrop } = order;
+  const activeWallStyle = getShiguangStyleById(
+    order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
+  );
   const slider = "w-[112px] shrink-0 xl:w-[132px]";
   const patch = (change: Parameters<typeof onPatchOrder>[0]) => onPatchOrder(change, gesture.current);
 
@@ -57,7 +143,7 @@ export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchO
     <div
       className="flex min-h-[60px] shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 whitespace-nowrap border-t border-[var(--sg-border)] bg-[var(--sg-bg-panel)] px-3 py-2 xl:gap-x-6"
       onPointerDownCapture={(e) => {
-        if (e.target instanceof HTMLInputElement) gesture.current = Symbol();
+        if (e.target instanceof HTMLInputElement && e.target.type === "range") gesture.current = Symbol();
       }}
       onPointerUp={() => { gesture.current = undefined; }}
       onLostPointerCapture={() => { gesture.current = undefined; }}
@@ -72,8 +158,13 @@ export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchO
       </div>
       {layer === "copy" && (
         <>
-          <CompactSlider className={slider} label="文案大小" value={mount.scalePct} min={50} max={180} unit="%"
+          <CompactSlider className={slider} label="文案大小" value={mount.scalePct} min={SHIGUANG_COPY_SCALE_MIN} max={SHIGUANG_COPY_SCALE_MAX} unit="%"
             onChange={(scalePct) => patch({ mount: { ...mount, scalePct } })} />
+          <CopyInkPopover
+            value={mount.inkChoice}
+            officialInkHex={activeWallStyle.ink}
+            onChange={(inkChoice) => onPatchOrder({ mount: { ...mount, inkChoice } })}
+          />
           <CompactSlider className={slider} label="弧度" value={mount.curvePct ?? 0} min={-10} max={10} step={0.1} unit="%"
             onChange={(curvePct) => patch({ mount: { ...mount, curvePct } })} />
           <CompactSlider className={slider} label="透视" value={mount.perspectivePct ?? 0} min={-10} max={10} step={0.1} unit="%"

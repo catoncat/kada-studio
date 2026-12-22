@@ -5,6 +5,8 @@ import { AlertTriangle, Crosshair, Download, FolderOutput, RotateCcw, Sparkles, 
 import {
   formatSignatureCardCode,
   getShiguangStyleById,
+  SHIGUANG_COPY_SCALE_MAX,
+  SHIGUANG_COPY_SCALE_MIN,
   SHIGUANG_DEFAULT_SIG_SCALE_PCT,
   SHIGUANG_SIG_SCALE_MAX,
   SHIGUANG_SIG_SCALE_MIN,
@@ -322,8 +324,8 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
             <CompactSlider
               label="文案大小"
               value={order.mount.scalePct}
-              min={50}
-              max={180}
+              min={SHIGUANG_COPY_SCALE_MIN}
+              max={SHIGUANG_COPY_SCALE_MAX}
               unit="%"
               onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, scalePct: v } })}
             />

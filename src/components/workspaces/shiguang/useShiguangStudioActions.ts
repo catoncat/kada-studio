@@ -10,6 +10,9 @@ import {
   DEFAULT_SHIGUANG_FRAME_CROP,
   getShiguangNewbornEdition,
   getShiguangStyleById,
+  isShiguangFrameTouchPose,
+  SHIGUANG_DEFAULT_GAP_PCT,
+  SHIGUANG_FRAME_TOUCH_GAP_PCT,
   type ShiguangOrderState,
   type ShiguangSignatureFontId,
   type ShiguangSignaturePresetId,
@@ -191,7 +194,20 @@ export function useShiguangStudioActions({
     try {
       const normalized = await generateAiOutsideFigureCutout(order, gazeSummary, settings);
       setCutoutDiagnostic(normalized.reasonSummary);
-      setFreshCutout(normalized.dataUrl, "AI 全身对望");
+      const frameTouch = isShiguangFrameTouchPose(order.poseInstruction);
+      const editionDefaultGap =
+        getShiguangNewbornEdition(order.edition)?.defaultGapPct ?? SHIGUANG_DEFAULT_GAP_PCT;
+      const nextPlacement =
+        frameTouch && order.placement.gapPct > 0
+          ? { ...order.placement, gapPct: SHIGUANG_FRAME_TOUCH_GAP_PCT }
+          : !frameTouch && order.placement.gapPct === SHIGUANG_FRAME_TOUCH_GAP_PCT
+            ? { ...order.placement, gapPct: editionDefaultGap }
+            : undefined;
+      setFreshCutout(
+        normalized.dataUrl,
+        "AI 全身对望",
+        nextPlacement ? { placement: nextPlacement } : undefined,
+      );
       toast.success("框外全身透明人物已生成并融入光影墙");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "AI 生成框外人物失败");

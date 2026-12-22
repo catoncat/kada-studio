@@ -371,6 +371,13 @@ export const SHIGUANG_POSE_OPTIONS = [
   "双手自然轻握身前，柔和凝望画中本人的眼睛",
 ] as const;
 
+export const SHIGUANG_DEFAULT_GAP_PCT = 1.5;
+export const SHIGUANG_FRAME_TOUCH_GAP_PCT = -0.8;
+
+export function isShiguangFrameTouchPose(pose: string): boolean {
+  return pose.includes("触框") || pose.includes("扶框") || pose.includes("扶相框");
+}
+
 export type ShiguangPeopleKind = "single" | "group";
 export type ShiguangFaceDirection = "" | "left" | "right" | "front";
 export type ShiguangOutsideFigureSource = "ai" | "ai-matting" | "second" | "first" | "none";
@@ -613,7 +620,7 @@ export function createInitialShiguangOrder(styleId = "01", projectId = `sg_${Dat
     cutoutSourceLabel: "",
     edgeRefine: { shrinkPx: 0, featherPx: 0 },
     cutoutPreviewBg: "wall",
-    placement: { heightPct: 52, gapPct: 1.5, footOffsetPct: 0, mirror: false, standingZone: "single" },
+    placement: { heightPct: 52, gapPct: SHIGUANG_DEFAULT_GAP_PCT, footOffsetPct: 0, mirror: false, standingZone: "single" },
     eyesIn: null,
     eyesOut: null,
     shadows: { contactStrength: 82, castStrength: 68, wallStrength: 55, ambientTintStrength: 7 },

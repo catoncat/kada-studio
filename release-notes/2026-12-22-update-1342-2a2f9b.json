@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-22",
+  "time": "13:42",
+  "title": "修复时光对望「手指轻触框缘」生成后未扶相框的问题",
+  "items": [
+    "优化「手指轻触框缘」姿态的全身照生成引导，明确抬手向左轻扶框缘的手部动作并在视线纠偏时保持该手势，避免沿用原片垂手姿势",
+    "选用「手指轻触框缘」生成全身照后自动将人物贴合至画框右侧边框，避免手指与画框之间悬空留缝"
+  ],
+  "costCny": 5.38,
+  "costDetail": {
+    "usd": 0.81,
+    "rate": 6.67,
+    "turns": 19,
+    "inputTokens": 96296,
+    "cacheReadTokens": 954939,
+    "outputTokens": 15407,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 5.38
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-22T05:38:56.000Z",
+    "untilIso": "2026-12-22T05:42:24.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "7155d120-2f5a-4eb4-b0e5-07c42f496b90",
+        "sinceIso": "2026-12-22T05:38:56.000Z",
+        "untilIso": "2026-12-22T05:42:24.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 5.38,
+          "turns": 19,
+          "workOrderId": "wo_fb_mxy9l00k_5386576b3ca3"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 3 分钟 · 打包 2 项更新"
+  },
+  "commit": "dff881d867ae9311ccc7663fd2d5f811caf53e60",
+  "workOrderId": "wo_fb_mxy9l00k_5386576b3ca3",
+  "watermarkIso": "2026-12-22T05:42:33.045Z"
+}

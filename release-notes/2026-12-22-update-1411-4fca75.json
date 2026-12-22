@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-22",
+  "time": "14:11",
+  "title": "提升时光对望右侧生成全身人物的清晰度",
+  "items": [
+    "时光对望第 3 步「全身照」（含 AI 全身对望、AI 锁姿抠图与视线纠偏）升级至 4K 高清输出并优先调度高精细度生图模型，同时补充五官与服饰纹理防发虚约束",
+    "优化全身人物透明素材裁切与合成渲染链路的分辨率上限与高质量缩放，让竖版摆台、相册跨页预览及印刷导出成片中的右侧人物细节更清晰锐利"
+  ],
+  "costCny": 7.15,
+  "costDetail": {
+    "usd": 1.07,
+    "rate": 6.67,
+    "turns": 14,
+    "inputTokens": 147494,
+    "cacheReadTokens": 1265708,
+    "outputTokens": 16633,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 7.15
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-22T06:08:01.000Z",
+    "untilIso": "2026-12-22T06:11:05.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "98e7d208-7180-4892-9725-46ac56b30682",
+        "sinceIso": "2026-12-22T06:08:01.000Z",
+        "untilIso": "2026-12-22T06:11:05.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 7.15,
+          "turns": 14,
+          "workOrderId": "wo_fb_mxyaxtx3_32f6544f927c"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 3 分钟 · 打包 2 项更新"
+  },
+  "commit": "7537db25c925f52b4d1de363a2bbe8d022d83494",
+  "workOrderId": "wo_fb_mxyaxtx3_32f6544f927c",
+  "watermarkIso": "2026-12-22T06:11:14.350Z"
+}

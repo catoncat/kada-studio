@@ -108,7 +108,7 @@ function resolveOutput(
     const tier =
       input.resolution === "1K" || input.resolution === "2K" || input.resolution === "4K"
         ? input.resolution
-        : "2K";
+        : "4K";
     const allowed = model.outputSizes?.length
       ? model.outputSizes
       : imageSizesForModel(model.modelId);

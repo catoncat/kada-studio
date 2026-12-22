@@ -1,6 +1,9 @@
 import type { NormalizedPoint, ShiguangEdgeRefine } from "@/data/shiguang-catalog";
 import { releaseCanvas } from "@/lib/image-memory";
 
+// Preserve native 4K cutout pixels (up to 3840px long edge) before cropping transparent margins.
+const MAX_CUTOUT_WORK_SIDE = 3840;
+
 export function loadHtmlImage(srcUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -194,7 +197,7 @@ export async function normalizeOutsideCutout(
   const img = await loadHtmlImage(srcUrl);
   const natW = Math.max(1, img.naturalWidth || img.width);
   const natH = Math.max(1, img.naturalHeight || img.height);
-  const scale = Math.min(1, 2400 / Math.max(natW, natH));
+  const scale = Math.min(1, MAX_CUTOUT_WORK_SIDE / Math.max(natW, natH));
   const w = Math.max(1, Math.round(natW * scale));
   const h = Math.max(1, Math.round(natH * scale));
 
@@ -208,6 +211,8 @@ export async function normalizeOutsideCutout(
   }
 
   try {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, 0, 0, w, h);
     const imgData = ctx.getImageData(0, 0, w, h);
     const { data } = imgData;
@@ -287,7 +292,7 @@ export async function cropPolygonLassoCutout(
   const img = await loadHtmlImage(srcUrl);
   const natW = Math.max(1, img.naturalWidth || img.width);
   const natH = Math.max(1, img.naturalHeight || img.height);
-  const scale = Math.min(1, 2400 / Math.max(natW, natH));
+  const scale = Math.min(1, MAX_CUTOUT_WORK_SIDE / Math.max(natW, natH));
   const w = Math.max(1, Math.round(natW * scale));
   const h = Math.max(1, Math.round(natH * scale));
 
@@ -318,6 +323,8 @@ export async function cropPolygonLassoCutout(
     mctx.closePath();
     mctx.fill();
 
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = "high";
     octx.drawImage(img, 0, 0, w, h);
     octx.globalCompositeOperation = "destination-in";
     octx.drawImage(maskCanvas, 0, 0);
@@ -343,7 +350,7 @@ export async function applyCutoutEdgeRefine(
   const img = await loadHtmlImage(rawCutoutUrl);
   const natW = Math.max(1, img.naturalWidth || img.width);
   const natH = Math.max(1, img.naturalHeight || img.height);
-  const scale = Math.min(1, 2400 / Math.max(natW, natH));
+  const scale = Math.min(1, MAX_CUTOUT_WORK_SIDE / Math.max(natW, natH));
   const w = Math.max(1, Math.round(natW * scale));
   const h = Math.max(1, Math.round(natH * scale));
 
@@ -357,6 +364,8 @@ export async function applyCutoutEdgeRefine(
   }
 
   try {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, 0, 0, w, h);
     const imgData = ctx.getImageData(0, 0, w, h);
     const data = imgData.data;

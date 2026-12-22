@@ -19,13 +19,18 @@ import {
   type ShiguangJevOrderState,
 } from "@/types/shiguang-jev";
 
+interface EditSnapshot {
+  readonly order: ShiguangOrderState;
+  readonly rawCutoutUrl: string;
+}
+
 const MAX_HISTORY_STEPS = 25;
 const COALESCE_WINDOW_MS = 450;
 
 function isTextEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  if (target instanceof HTMLInputElement) return target.type !== "range" && target.type !== "checkbox";
+  return target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable;
 }
 
 export function useShiguangJevAndHistory({
@@ -41,26 +46,31 @@ export function useShiguangJevAndHistory({
   readonly assetsRef: React.RefObject<ResolvedShiguangAssets>;
   readonly crossCanvasRef: React.RefObject<HTMLCanvasElement | null>;
 }) {
-  const [order, setOrder] = useState<ShiguangOrderState>(() => createInitialShiguangOrder("01"));
-  const [past, setPast] = useState<ShiguangOrderState[]>([]);
-  const [future, setFuture] = useState<ShiguangOrderState[]>([]);
-  const [rawCutoutUrl, setRawCutoutUrl] = useState("");
+  const [{ current: { order, rawCutoutUrl }, past, future }, setHistory] = useState(() => ({
+    current: { order: createInitialShiguangOrder("01"), rawCutoutUrl: "" },
+    past: Array<EditSnapshot>(),
+    future: Array<EditSnapshot>(),
+  }));
+  const setOrder = useCallback((next: React.SetStateAction<ShiguangOrderState>) => {
+    setHistory((state) => {
+      const updated = typeof next === "function" ? next(state.current.order) : next;
+      return { ...state, current: { ...state.current, order: updated } };
+    });
+  }, []);
   const [jevState, setJevState] = useState<ShiguangJevOrderState>(INITIAL_SHIGUANG_JEV_STATE);
 
-  const lastPatchAtRef = useRef(0);
+  const lastPatch = useRef<{ time: number; gesture?: symbol; field: string } | null>(null);
   const manualFieldsRef = useRef<Set<string>>(new Set());
 
   const resetOrderClean = useCallback((nextOrder: ShiguangOrderState, nextRawCutout = "") => {
     manualFieldsRef.current.clear();
-    lastPatchAtRef.current = 0;
-    setPast([]);
-    setFuture([]);
-    setRawCutoutUrl(nextRawCutout || nextOrder.cutoutDataUrl);
+    lastPatch.current = null;
+    const current = { order: nextOrder, rawCutoutUrl: nextRawCutout || nextOrder.cutoutDataUrl };
+    setHistory({ current, past: [], future: [] });
     setJevState(INITIAL_SHIGUANG_JEV_STATE);
-    setOrder(nextOrder);
   }, []);
 
-  const patchOrder = useCallback((patch: Partial<ShiguangOrderState>) => {
+  const patchOrder = useCallback((patch: Partial<ShiguangOrderState>, gesture?: symbol) => {
     if ("mainPhotoUrl" in patch) {
       manualFieldsRef.current.clear();
     } else {
@@ -70,21 +80,24 @@ export function useShiguangJevAndHistory({
       if ("figureSource" in patch) manualFieldsRef.current.add("figureSource");
     }
     const now = Date.now();
-    const shouldCoalesce = now - lastPatchAtRef.current < COALESCE_WINDOW_MS;
-    lastPatchAtRef.current = now;
-
-    setOrder((prev) => {
-      if (!shouldCoalesce) {
-        setPast((p) => [...p.slice(-(MAX_HISTORY_STEPS - 1)), prev]);
-      }
-      setFuture([]);
-      return { ...prev, ...patch, updatedAt: now };
-    });
+    const previous = lastPatch.current;
+    const field = Object.keys(patch).join(",");
+    const shouldCoalesce = gesture !== undefined
+      ? previous?.gesture === gesture
+      : previous && !previous.gesture && previous.field === field && now - previous.time < COALESCE_WINDOW_MS;
+    lastPatch.current = { time: now, gesture, field };
+    setHistory((state) => ({
+      current: {
+        order: { ...state.current.order, ...patch, updatedAt: now },
+        rawCutoutUrl: patch.cutoutDataUrl ?? state.current.rawCutoutUrl,
+      },
+      past: shouldCoalesce ? state.past : [...state.past.slice(1 - MAX_HISTORY_STEPS), state.current],
+      future: [],
+    }));
   }, []);
 
   const setFreshCutout = useCallback(
     (cutoutUrl: string, label: string, extraPatch?: Partial<ShiguangOrderState>) => {
-      setRawCutoutUrl(cutoutUrl);
       patchOrder({
         ...extraPatch,
         cutoutDataUrl: cutoutUrl,
@@ -97,13 +110,21 @@ export function useShiguangJevAndHistory({
   );
 
   const handleChangeEdgeRefine = useCallback(
-    async (nextRefine: ShiguangEdgeRefine) => {
-      patchOrder({ edgeRefine: nextRefine });
+    async (nextRefine: ShiguangEdgeRefine, gesture?: symbol) => {
       const baseUrl = rawCutoutUrl || order.cutoutDataUrl;
       if (!baseUrl) return;
+      patchOrder({ edgeRefine: nextRefine }, gesture);
       try {
         const refined = await applyCutoutEdgeRefine(baseUrl, nextRefine);
-        setOrder((prev) => ({ ...prev, cutoutDataUrl: refined, updatedAt: Date.now() }));
+        const apply = (snapshot: EditSnapshot): EditSnapshot => {
+          if (snapshot.order.edgeRefine !== nextRefine) return snapshot;
+          return { ...snapshot, order: { ...snapshot.order, cutoutDataUrl: refined } };
+        };
+        setHistory((state) => ({
+          current: apply(state.current),
+          past: state.past.map(apply),
+          future: state.future.map(apply),
+        }));
       } catch {
         // Keep current cutout if browser canvas fails
       }
@@ -112,26 +133,20 @@ export function useShiguangJevAndHistory({
   );
 
   const handleUndo = useCallback(() => {
-    setPast((p) => {
-      if (p.length === 0) return p;
-      const previous = p[p.length - 1];
-      setOrder((cur) => {
-        setFuture((f) => [cur, ...f.slice(0, MAX_HISTORY_STEPS - 1)]);
-        return previous;
-      });
-      return p.slice(0, -1);
+    lastPatch.current = null;
+    setHistory((state) => {
+      const previous = state.past.at(-1);
+      if (!previous) return state;
+      return { current: previous, past: state.past.slice(0, -1), future: [state.current, ...state.future] };
     });
   }, []);
 
   const handleRedo = useCallback(() => {
-    setFuture((f) => {
-      if (f.length === 0) return f;
-      const [next, ...rest] = f;
-      setOrder((cur) => {
-        setPast((p) => [...p.slice(-(MAX_HISTORY_STEPS - 1)), cur]);
-        return next;
-      });
-      return rest;
+    lastPatch.current = null;
+    setHistory((state) => {
+      const [next, ...rest] = state.future;
+      if (!next) return state;
+      return { current: next, past: [...state.past, state.current], future: rest };
     });
   }, []);
 
@@ -189,7 +204,7 @@ export function useShiguangJevAndHistory({
         }
       });
     return () => ctrl.abort();
-  }, [order.mainPhotoUrl]);
+  }, [order.mainPhotoUrl, setOrder]);
 
   const activeCutoutForQc = order.figureSource === "none" ? "" : rawCutoutUrl || order.cutoutDataUrl;
   useEffect(() => {
@@ -217,7 +232,7 @@ export function useShiguangJevAndHistory({
         }
       });
     return () => ctrl.abort();
-  }, [activeCutoutForQc, order.mainPhotoUrl, order.secondRefUrl]);
+  }, [activeCutoutForQc, order.mainPhotoUrl, order.secondRefUrl, setOrder]);
 
   useEffect(() => {
     if (

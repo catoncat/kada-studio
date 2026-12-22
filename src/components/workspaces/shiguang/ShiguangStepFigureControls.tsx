@@ -252,8 +252,9 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
               <CompactSlider
                 label="人物高度"
                 value={order.placement.heightPct}
-                min={32}
-                max={76}
+                min={25}
+                max={85}
+                step={0.1}
                 unit="%"
                 onChange={(v) => props.onPatchOrder({ placement: { ...order.placement, heightPct: v } })}
               />

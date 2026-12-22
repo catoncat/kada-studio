@@ -22,8 +22,7 @@ export type ActiveShiguangModal =
   | { readonly kind: "sig-presets" }
   | { readonly kind: "prompts"; readonly initialKind?: ShiguangPromptKind }
   | { readonly kind: "eye" }
-  | { readonly kind: "lasso"; readonly sourceUrl: string; readonly sourceTitle: string }
-  | { readonly kind: "zoom"; readonly title: string; readonly imageUrl: string; readonly darkChecker?: boolean };
+  | { readonly kind: "lasso"; readonly sourceUrl: string; readonly sourceTitle: string };
 
 export interface ShiguangModalsProps {
   readonly modal: ActiveShiguangModal;

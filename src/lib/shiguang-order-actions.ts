@@ -203,36 +203,19 @@ export async function generateAiGazeFixedCutout(
   return normalizeOutsideCutout(res.resultUrl);
 }
 
-export function renderHighResInspectionDataUrl(
-  kind: "vertical" | "crosspage",
-  order: ShiguangOrderState,
-  assets: ResolvedShiguangAssets,
-): string {
-  const c = document.createElement("canvas");
-  c.width = kind === "vertical" ? 2400 : 7200;
-  c.height = kind === "vertical" ? 3000 : 3600;
-  try {
-    renderShiguangSceneToCanvas(c, kind, order, assets, {
-      showGazeGuide: false,
-      showSeamGuide: false,
-      previewBg: "wall",
-    });
-    return c.toDataURL("image/jpeg", 0.95);
-  } finally {
-    releaseCanvas(c);
-  }
-}
+export const SHIGUANG_PRINT_SIZE = {
+  vertical: { width: 2400, height: 3000 },
+  crosspage: { width: 7200, height: 3600 },
+};
 
 export async function renderVerifiedPrintDualBlobs(
   order: ShiguangOrderState,
   assets: ResolvedShiguangAssets,
 ): Promise<{ readonly verticalBlob: Blob; readonly crossPageBlob: Blob }> {
   const vCanvas = document.createElement("canvas");
-  vCanvas.width = 2400;
-  vCanvas.height = 3000;
+  Object.assign(vCanvas, SHIGUANG_PRINT_SIZE.vertical);
   const hCanvas = document.createElement("canvas");
-  hCanvas.width = 7200;
-  hCanvas.height = 3600;
+  Object.assign(hCanvas, SHIGUANG_PRINT_SIZE.crosspage);
   try {
     renderShiguangSceneToCanvas(vCanvas, "vertical", order, assets, {
       showGazeGuide: false,

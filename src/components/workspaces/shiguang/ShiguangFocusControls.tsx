@@ -1,0 +1,124 @@
+"use client";
+
+import React, { useRef } from "react";
+import { RotateCcw } from "lucide-react";
+import { DEFAULT_SHIGUANG_FRAME_CROP, SHIGUANG_FRAME_ZOOM_MAX, SHIGUANG_FRAME_ZOOM_MIN } from "@/data/shiguang-catalog";
+import { getDefaultLeftMountForOrder } from "@/lib/shiguang-wall-warp";
+import { CompactSlider, SegmentedPills } from "./ShiguangWarmPrimitives";
+import type { FocusTool, StageEditorProps } from "./useShiguangStageInteractions";
+import type { ShiguangCutoutPreviewBg, ShiguangEdgeRefine } from "@/data/shiguang-catalog";
+
+const names = { photo: "框内照片", figure: "人物", copy: "文案", signature: "落款", edge: "查边" };
+
+interface ControlsProps extends StageEditorProps {
+  readonly layers: readonly FocusTool[];
+  readonly layer: FocusTool;
+  readonly onSelect: (layer: FocusTool) => void;
+  readonly edgeBg: ShiguangCutoutPreviewBg;
+  readonly onEdgeBg: (bg: ShiguangCutoutPreviewBg) => void;
+  readonly onChangeEdgeRefine: (next: ShiguangEdgeRefine, gesture?: symbol) => void;
+}
+
+export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchOrder, edgeBg, onEdgeBg, onChangeEdgeRefine }: ControlsProps) {
+  const gesture = useRef<symbol | undefined>(undefined);
+  const { mount, placement, shadows, frameCrop } = order;
+  const slider = "w-[112px] shrink-0 xl:w-[132px]";
+  const patch = (change: Parameters<typeof onPatchOrder>[0]) => onPatchOrder(change, gesture.current);
+
+  function resetLayer() {
+    switch (layer) {
+      case "photo":
+        onPatchOrder({ frameCrop: DEFAULT_SHIGUANG_FRAME_CROP }, Symbol());
+        break;
+      case "copy": {
+        const { angleDeg, curvePct, perspectivePct, shiftPct, verticalShiftPct, scalePct } = getDefaultLeftMountForOrder(order);
+        onPatchOrder({ mount: { ...mount, angleDeg, curvePct, perspectivePct, shiftPct, verticalShiftPct, scalePct } }, Symbol());
+        break;
+      }
+      case "signature":
+        onPatchOrder({ mount: { ...mount, sigScalePct: 100, sigOffsetXPct: 0, sigOffsetYPct: 0 } }, Symbol());
+        break;
+      case "edge":
+        onChangeEdgeRefine({ shrinkPx: 0, featherPx: 0 }, Symbol());
+        break;
+      case "figure":
+        onPatchOrder({ placement: { ...placement, footOffsetPct: 0 } }, Symbol());
+    }
+  }
+
+  return (
+    <div
+      className="flex min-h-[60px] shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 whitespace-nowrap border-t border-[var(--sg-border)] bg-[var(--sg-bg-panel)] px-3 py-2 xl:gap-x-6"
+      onPointerDownCapture={(e) => {
+        if (e.target instanceof HTMLInputElement) gesture.current = Symbol();
+      }}
+      onPointerUp={() => { gesture.current = undefined; }}
+      onLostPointerCapture={() => { gesture.current = undefined; }}
+    >
+      <div className="flex items-center gap-1">
+        {layers.map((item) => (
+          <button type="button" key={item} aria-pressed={item === layer} onClick={() => onSelect(item)}
+            className="h-8 rounded-md px-3 text-[var(--sg-text-muted)] hover:bg-[var(--sg-bg-hover)] aria-pressed:bg-[var(--sg-accent-soft)] aria-pressed:text-[var(--sg-accent-text)]">
+            {names[item]}
+          </button>
+        ))}
+      </div>
+      {layer === "copy" && (
+        <>
+          <CompactSlider className={slider} label="文案大小" value={mount.scalePct} min={50} max={180} unit="%"
+            onChange={(scalePct) => patch({ mount: { ...mount, scalePct } })} />
+          <CompactSlider className={slider} label="弧度" value={mount.curvePct ?? 0} min={-10} max={10} step={0.1} unit="%"
+            onChange={(curvePct) => patch({ mount: { ...mount, curvePct } })} />
+          <CompactSlider className={slider} label="透视" value={mount.perspectivePct ?? 0} min={-10} max={10} step={0.1} unit="%"
+            onChange={(perspectivePct) => patch({ mount: { ...mount, perspectivePct } })} />
+          <CompactSlider className={slider} label="旋转" value={mount.angleDeg} min={-8} max={8} step={0.1} unit="°"
+            onChange={(angleDeg) => patch({ mount: { ...mount, angleDeg } })} />
+        </>
+      )}
+      {layer === "photo" && (
+        <>
+          <SegmentedPills<typeof order.frameFit>
+            ariaLabel="画框裁切" value={order.frameFit}
+            onChange={(frameFit) => onPatchOrder({ frameFit }, Symbol())}
+            options={[{ value: "cover", label: "铺满画框" }, { value: "contain", label: "完整留边" }]}
+          />
+          {order.frameFit === "cover" && (
+            <CompactSlider className="w-52" label="照片缩放" value={frameCrop.zoom} min={SHIGUANG_FRAME_ZOOM_MIN} max={SHIGUANG_FRAME_ZOOM_MAX}
+              step={0.01} formatValue={(v) => `${Math.round(v * 100)}%`} onChange={(zoom) => patch({ frameCrop: { ...frameCrop, zoom } })} />
+          )}
+        </>
+      )}
+      {layer === "figure" && (
+        <>
+          <CompactSlider className={slider} label="人物高度" value={placement.heightPct} min={25} max={85} step={0.1} unit="%"
+            onChange={(heightPct) => patch({ placement: { ...placement, heightPct } })} />
+          <CompactSlider className={slider} label="脚底实影" value={shadows.contactStrength} min={0} max={100} unit="%"
+            onChange={(contactStrength) => patch({ shadows: { ...shadows, contactStrength } })} />
+          <CompactSlider className={slider} label="地面长影" value={shadows.castStrength} min={0} max={100} unit="%"
+            onChange={(castStrength) => patch({ shadows: { ...shadows, castStrength } })} />
+          <CompactSlider className={slider} label="墙面柔影" value={shadows.wallStrength} min={0} max={100} unit="%"
+            onChange={(wallStrength) => patch({ shadows: { ...shadows, wallStrength } })} />
+        </>
+      )}
+      {layer === "edge" && (
+        <>
+          <SegmentedPills<ShiguangCutoutPreviewBg> ariaLabel="查边底色" value={edgeBg} onChange={onEdgeBg} columns={3}
+            options={[{ value: "black", label: "黑底" }, { value: "white", label: "白底" }, { value: "wall", label: "实墙" }]} />
+          <CompactSlider className={slider} label="去白边" value={order.edgeRefine.shrinkPx} min={0} max={6} unit="px"
+            onChange={(shrinkPx) => onChangeEdgeRefine({ ...order.edgeRefine, shrinkPx }, gesture.current)} />
+          <CompactSlider className={slider} label="边缘羽化" value={order.edgeRefine.featherPx} min={0} max={6} unit="px"
+            onChange={(featherPx) => onChangeEdgeRefine({ ...order.edgeRefine, featherPx }, gesture.current)} />
+        </>
+      )}
+      {layer === "signature" && (
+        <CompactSlider className="w-52" label="落款大小" value={mount.sigScalePct ?? 100} min={50} max={180} unit="%"
+          onChange={(sigScalePct) => patch({ mount: { ...mount, sigScalePct } })} />
+      )}
+      {(layer !== "photo" || order.frameFit === "cover") && (
+        <button type="button" onClick={resetLayer} className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[var(--sg-text-secondary)] hover:bg-[var(--sg-bg-hover)]">
+          <RotateCcw className="size-3.5" />{layer === "figure" ? "脚底归位" : layer === "edge" ? "复位边缘" : `复位${names[layer]}`}
+        </button>
+      )}
+    </div>
+  );
+}

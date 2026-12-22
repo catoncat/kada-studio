@@ -292,8 +292,8 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
             <CompactSlider
               label="文案大小"
               value={order.mount.scalePct}
-              min={80}
-              max={125}
+              min={50}
+              max={180}
               unit="%"
               onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, scalePct: v } })}
             />

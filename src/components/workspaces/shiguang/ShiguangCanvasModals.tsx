@@ -1,5 +1,4 @@
 "use client";
-/* eslint-disable @next/next/no-img-element */
 
 import React, { useEffect, useRef, useState } from "react";
 import { RotateCcw, X } from "lucide-react";
@@ -15,118 +14,6 @@ import {
 import type { GazeVectorSummary } from "@/lib/shiguang-prompts";
 import { ShiguangLassoModal } from "./ShiguangLassoModal";
 
-type ZoomMode = "fit" | "100" | "200";
-
-function ZoomLightboxBody({
-  title,
-  imageUrl,
-  darkChecker,
-  onClose,
-}: {
-  readonly title: string;
-  readonly imageUrl: string;
-  readonly darkChecker?: boolean;
-  readonly onClose: () => void;
-}) {
-  const [zoomMode, setZoomMode] = useState<ZoomMode>("fit");
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const dragRef = useRef<{
-    startX: number;
-    startY: number;
-    originX: number;
-    originY: number;
-  } | null>(null);
-
-  const isPannable = zoomMode !== "fit";
-
-  const handleChangeMode = (next: ZoomMode) => {
-    setZoomMode(next);
-    setPan({ x: 0, y: 0 });
-  };
-
-  return (
-    <div className="flex max-h-[92vh] w-full max-w-[1360px] flex-col overflow-hidden rounded-[12px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-panel)] text-[var(--sg-text)] shadow-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--sg-border)] px-5 py-3">
-        <h3 className="text-[16px] font-semibold text-[var(--sg-text)] truncate">{title}</h3>
-        <div className="flex items-center gap-3">
-          <div className="inline-flex items-center rounded-[7px] border border-[var(--sg-border)] bg-[var(--sg-bg-muted)] p-0.5 gap-0.5">
-            {([
-              { id: "fit", label: "适应窗口" },
-              { id: "100", label: "100% 原寸像素" },
-              { id: "200", label: "200% 放大" },
-            ] as const).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => handleChangeMode(opt.id)}
-                className={`rounded-[5px] px-2.5 py-1 text-[13px] font-medium transition-colors whitespace-nowrap ${zoomMode === opt.id ? "bg-[var(--sg-bg-seg-active)] text-[var(--sg-text)] shadow-[var(--sg-shadow-seg)]" : "text-[var(--sg-text-muted)] hover:text-[var(--sg-text)]"}`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[var(--sg-text-muted)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]" aria-label="关闭">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-      </div>
-      <div
-        onPointerDown={(e) => {
-          if (!isPannable) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          dragRef.current = {
-            startX: e.clientX,
-            startY: e.clientY,
-            originX: pan.x,
-            originY: pan.y,
-          };
-        }}
-        onPointerMove={(e) => {
-          const d = dragRef.current;
-          if (!d) return;
-          setPan({
-            x: d.originX + (e.clientX - d.startX),
-            y: d.originY + (e.clientY - d.startY),
-          });
-        }}
-        onPointerUp={() => {
-          dragRef.current = null;
-        }}
-        onPointerCancel={() => {
-          dragRef.current = null;
-        }}
-        className={`relative flex-1 min-h-[420px] overflow-hidden p-5 flex items-center justify-center select-none ${darkChecker ? "bg-[#B9AFA5]" : "bg-[#111113]"} ${isPannable ? "cursor-grab active:cursor-grabbing" : ""}`}
-      >
-        <img
-          src={imageUrl}
-          alt={title}
-          draggable={false}
-          style={
-            zoomMode === "fit"
-              ? undefined
-              : {
-                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoomMode === "200" ? 2 : 1})`,
-                  transformOrigin: "center center",
-                  maxWidth: "none",
-                  maxHeight: "none",
-                }
-          }
-          className={
-            zoomMode === "fit"
-              ? "max-h-[76vh] w-auto max-w-full rounded-[4px] shadow-lg object-contain"
-              : "rounded-[4px] shadow-lg"
-          }
-        />
-      </div>
-      {isPannable && (
-        <div className="border-t border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-5 py-2 text-center text-[13px] text-[var(--sg-text-muted)]">
-          按住画面拖拽即可平移查看局部细节
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function ShiguangCanvasModals({
   modal,
   order,
@@ -139,8 +26,7 @@ export function ShiguangCanvasModals({
 }: {
   readonly modal:
     | { readonly kind: "eye" }
-    | { readonly kind: "lasso"; readonly sourceUrl: string; readonly sourceTitle: string }
-    | { readonly kind: "zoom"; readonly title: string; readonly imageUrl: string; readonly darkChecker?: boolean };
+    | { readonly kind: "lasso"; readonly sourceUrl: string; readonly sourceTitle: string };
   readonly order: ShiguangOrderState;
   readonly assets: ResolvedShiguangAssets;
   readonly gazeSummary: GazeVectorSummary | null;
@@ -169,18 +55,6 @@ export function ShiguangCanvasModals({
         onClose={onClose}
         onApplyLassoPoints={onApplyLassoPoints}
         onApplyMaskedCutout={onApplyMaskedCutout}
-      />
-    );
-  }
-
-  if (modal.kind === "zoom") {
-    return (
-      <ZoomLightboxBody
-        key={modal.imageUrl}
-        title={modal.title}
-        imageUrl={modal.imageUrl}
-        darkChecker={modal.darkChecker}
-        onClose={onClose}
       />
     );
   }

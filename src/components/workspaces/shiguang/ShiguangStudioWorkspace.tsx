@@ -10,7 +10,6 @@ import {
   createInitialShiguangOrder,
   getShiguangStyleById,
   SHIGUANG_WIZARD_STEPS,
-  type NormalizedPoint,
   type ShiguangShopRecipe,
   type ShiguangWallStyle,
   type ShiguangWizardStepId,
@@ -18,11 +17,9 @@ import {
 import {
   computeCrossPageMountedBounds,
   computeGazeVectorSummary,
-  renderShiguangSceneToCanvas,
   runShiguangPreflight,
   type ResolvedShiguangAssets,
 } from "@/lib/shiguang-compositor";
-import type { CopyGizmoHandleKind } from "@/lib/shiguang-copy-gizmo";
 import { cropPolygonLassoCutout, loadHtmlImage, normalizeOutsideCutout } from "@/lib/shiguang-matting";
 import {
   estimateCustomWallMountPreset,
@@ -32,7 +29,6 @@ import {
   applyShopRecipeToOrder,
   buildShopRecipeFromOrder,
   hasOrderMeaningfulChanges,
-  renderHighResInspectionDataUrl,
 } from "@/lib/shiguang-order-actions";
 import {
   deleteShiguangProject,
@@ -71,16 +67,10 @@ export function ShiguangStudioWorkspace() {
   const [navMode, setNavMode] = useState<"samples" | "projects" | "editor">("samples");
   const [stepId, setStepId] = useState<ShiguangWizardStepId>("photo");
   const [showSeamGuide, setShowSeamGuide] = useState(false);
-  const [dragSeamActive, setDragSeamActive] = useState(false);
   const [showGazeGuide, setShowGazeGuide] = useState(true);
-  const [gizmoState, setGizmoState] = useState<{
-    readonly hoveredHandle: CopyGizmoHandleKind | null;
-    readonly activeHandle: CopyGizmoHandleKind | null;
-  }>({ hoveredHandle: null, activeHandle: null });
   const [modal, setModal] = useState<ActiveShiguangModal>({ kind: "none" });
   const [savedRecipes, setSavedRecipes] = useState<ShiguangShopRecipe[]>([]);
 
-  const verticalCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const crossCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hiddenMainInputRef = useRef<HTMLInputElement | null>(null);
   const assetsRef = useRef<ResolvedShiguangAssets>({
@@ -169,48 +159,6 @@ export function ShiguangStudioWorkspace() {
     addDeliverablesBatch,
     saveDeliverableCardsToDirectory,
   });
-
-  const effectiveShowSeamGuide =
-    (stepId === "signature-mount" && showSeamGuide) || dragSeamActive;
-  const effectiveShowGazeGuide = stepId === "gaze-shadow" && showGazeGuide;
-  const showCopyGizmo =
-    order.copy.kind !== "none" &&
-    stepId !== "figure" &&
-    (stepId === "wall-copy" ||
-      stepId === "signature-mount" ||
-      Boolean(gizmoState.hoveredHandle || gizmoState.activeHandle));
-
-  useEffect(() => {
-    if (navMode !== "editor") return;
-    const previewBg = stepId === "figure" ? order.cutoutPreviewBg : "wall";
-    if (verticalCanvasRef.current) {
-      renderShiguangSceneToCanvas(verticalCanvasRef.current, "vertical", order, assets, {
-        showGazeGuide: effectiveShowGazeGuide,
-        previewBg,
-      });
-    }
-    if (crossCanvasRef.current) {
-      renderShiguangSceneToCanvas(crossCanvasRef.current, "crosspage", order, assets, {
-        showSeamGuide: effectiveShowSeamGuide,
-        showGazeGuide: effectiveShowGazeGuide,
-        previewBg,
-        copyGizmo: {
-          visible: showCopyGizmo,
-          hoveredHandle: gizmoState.hoveredHandle,
-          activeHandle: gizmoState.activeHandle,
-        },
-      });
-    }
-  }, [
-    assets,
-    effectiveShowGazeGuide,
-    effectiveShowSeamGuide,
-    gizmoState,
-    navMode,
-    order,
-    showCopyGizmo,
-    stepId,
-  ]);
 
   useEffect(() => {
     if (navMode !== "editor") return;
@@ -533,25 +481,21 @@ export function ShiguangStudioWorkspace() {
             />
 
             <ShiguangDualStage
-              verticalCanvasRef={verticalCanvasRef}
+              stepId={stepId}
+              showGazeGuide={showGazeGuide}
+              showSeamGuide={showSeamGuide}
+              onToggleSeamGuide={setShowSeamGuide}
+              canUndo={canUndo}
+              canRedo={canRedo}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              onChangeEdgeRefine={handleChangeEdgeRefine}
               crossCanvasRef={crossCanvasRef}
               order={order}
               assets={assets}
               onPatchOrder={patchOrder}
               onRequestMainPhoto={handleRequestMainPhoto}
               onDropMainFile={(f) => void acts.handleUploadMainFile(f)}
-              onDragSeamActive={setDragSeamActive}
-              onCopyGizmoStateChange={setGizmoState}
-              onOpenZoom={(target) => {
-                setModal({
-                  kind: "zoom",
-                  title:
-                    target === "vertical"
-                      ? "竖版摆台（20 × 25 cm）"
-                      : "相册跨页（60 × 30 cm）",
-                  imageUrl: renderHighResInspectionDataUrl(target, order, assets),
-                });
-              }}
             />
           </div>
         </div>
@@ -573,9 +517,7 @@ export function ShiguangStudioWorkspace() {
             order.signature.kind === "font" && order.signature.text.trim() ? order.signature.text : "";
           void acts.handleUpdateFontSignature(curText, fontId, presetId, true);
         }}
-        onUpdateEyes={(eyesIn: NormalizedPoint | null, eyesOut: NormalizedPoint | null) =>
-          patchOrder({ eyesIn, eyesOut })
-        }
+        onUpdateEyes={(eyesIn, eyesOut) => patchOrder({ eyesIn, eyesOut })}
         onApplyLassoPoints={async (sourceUrl, points) => {
           const res = await cropPolygonLassoCutout(sourceUrl, points);
           acts.setCutoutDiagnostic(res.reasonSummary);

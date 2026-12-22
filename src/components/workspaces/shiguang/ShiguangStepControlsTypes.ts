@@ -50,6 +50,7 @@ export interface ShiguangStepControlsProps {
     fontId: ShiguangSignatureFontId,
     presetId: ShiguangSignaturePresetId,
     followCopyInk: boolean,
+    inkHex?: string,
   ) => void;
   readonly onOpenSigPresetsModal: () => void;
   readonly onUploadPaperOrPngSignature: (file: File) => void;

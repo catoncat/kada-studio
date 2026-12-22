@@ -354,13 +354,32 @@ export function formatSignatureCardCode(fontIdx: number, presetIdx: number): str
   return `S${String(num).padStart(2, "0")}`;
 }
 
+export interface ShiguangInkSwatch {
+  readonly value: string;
+  readonly label: string;
+}
+
+export const SHIGUANG_INK_SWATCHES: readonly ShiguangInkSwatch[] = [
+  // 深色浓墨（适配浅墙 / 奶油 / 暖杏 / 浅灰）
+  { value: "#1A1817", label: "炭黑浓墨" },
+  { value: "#342118", label: "深棕浓墨" },
+  { value: "#4F3829", label: "焦糖深咖" },
+  { value: "#132535", label: "松烟墨蓝" },
+  { value: "#24382E", label: "黛绿松墨" },
+  { value: "#6B2C28", label: "朱砂暗红" },
+  // 浅色亮墨与低饱和点缀（适配深墙 / 复古 / 丝绒 / 拱窗）
+  { value: "#FAF7F2", label: "宣纸纯白" },
+  { value: "#FFF1D7", label: "暖象牙金" },
+  { value: "#F1D499", label: "柔香槟金" },
+  { value: "#C6A068", label: "鎏金古铜" },
+  { value: "#8A7E74", label: "莫兰迪灰" },
+  { value: "#7D4E52", label: "干枯玫瑰" },
+] as const;
+
 export const SHIGUANG_INK_OPTIONS = [
   { value: "preset", label: "样片官配墨色（推荐）" },
   { value: "auto", label: "随墙面冷暖自动融合" },
-  { value: "#342118", label: "深棕浓墨" },
-  { value: "#FFF1D7", label: "暖象牙金" },
-  { value: "#132535", label: "松烟墨蓝" },
-  { value: "#F1D499", label: "柔香槟金" },
+  ...SHIGUANG_INK_SWATCHES,
 ] as const;
 
 export const SHIGUANG_POSE_OPTIONS = [
@@ -473,8 +492,22 @@ export interface ShiguangShadowSettings {
 
 export type ShiguangSignatureConfig =
   | { readonly kind: "none" }
-  | { readonly kind: "font"; readonly text: string; readonly fontId: ShiguangSignatureFontId; readonly presetId: ShiguangSignaturePresetId; readonly renderedDataUrl: string; readonly followCopyInk: boolean }
-  | { readonly kind: "uploaded"; readonly imageDataUrl: string; readonly sourceName: string; readonly followCopyInk: boolean };
+  | {
+      readonly kind: "font";
+      readonly text: string;
+      readonly fontId: ShiguangSignatureFontId;
+      readonly presetId: ShiguangSignaturePresetId;
+      readonly renderedDataUrl: string;
+      readonly followCopyInk: boolean;
+      readonly inkHex?: string;
+    }
+  | {
+      readonly kind: "uploaded";
+      readonly imageDataUrl: string;
+      readonly sourceName: string;
+      readonly followCopyInk: boolean;
+      readonly inkHex?: string;
+    };
 
 export interface ShiguangLeftMountSettings {
   readonly inkChoice: string;

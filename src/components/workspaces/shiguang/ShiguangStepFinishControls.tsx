@@ -4,11 +4,12 @@ import React from "react";
 import { AlertTriangle, Crosshair, Download, FolderOutput, RotateCcw, Sparkles, Upload } from "lucide-react";
 import {
   formatSignatureCardCode,
-  SHIGUANG_INK_OPTIONS,
+  getShiguangStyleById,
   SHIGUANG_SIGNATURE_FONTS,
   SHIGUANG_SIGNATURE_PRESETS,
 } from "@/data/shiguang-catalog";
 import { INPUT_FIELD, SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
+import { ShiguangInkColorPicker } from "./ShiguangInkColorPicker";
 import { CompactSlider, SegmentedPills, WarmCheckToggle } from "./ShiguangWarmPrimitives";
 
 export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
@@ -17,6 +18,13 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
   const blockingItems = props.preflightItems.filter((i) => i.status === "block");
   const hasBlocks = blockingItems.length > 0;
   const sigFollowCopyInk = order.signature.kind === "none" ? true : order.signature.followCopyInk;
+  const activeWallStyle = getShiguangStyleById(
+    order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
+  );
+  const resolvedCopyInkHex =
+    order.mount.inkChoice === "preset" || order.mount.inkChoice === "auto"
+      ? activeWallStyle.ink
+      : order.mount.inkChoice;
 
   const activeFontId = order.signature.kind === "font" ? order.signature.fontId : null;
   const activePresetId = order.signature.kind === "font" ? order.signature.presetId : null;
@@ -150,6 +158,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
                         order.signature.fontId,
                         order.signature.presetId,
                         order.signature.followCopyInk,
+                        order.signature.inkHex,
                       );
                     }
                   }}
@@ -193,75 +202,81 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
             </label>
           )}
 
-          <div className="space-y-2 border-t border-[var(--sg-border-subtle)] pt-3.5">
+          <div className="space-y-2.5 border-t border-[var(--sg-border-subtle)] pt-3.5">
+            <ShiguangInkColorPicker
+              label="文字颜色"
+              value={order.mount.inkChoice}
+              officialInkHex={activeWallStyle.ink}
+              showSmartModes
+              onChange={(nextInk) => props.onPatchOrder({ mount: { ...order.mount, inkChoice: nextInk } })}
+            />
+
+            {order.signature.kind !== "none" && (
+              <div className="space-y-2.5 pt-0.5">
+                <WarmCheckToggle
+                  checked={sigFollowCopyInk}
+                  onChange={(checked) => {
+                    if (order.signature.kind === "font") {
+                      props.onPatchOrder({
+                        signature: {
+                          ...order.signature,
+                          followCopyInk: checked,
+                          inkHex: checked
+                            ? order.signature.inkHex
+                            : order.signature.inkHex ?? resolvedCopyInkHex,
+                        },
+                      });
+                    } else if (order.signature.kind === "uploaded") {
+                      props.onPatchOrder({
+                        signature: {
+                          ...order.signature,
+                          followCopyInk: checked,
+                        },
+                      });
+                    }
+                  }}
+                  label="签名颜色与文案一致"
+                />
+
+                {!sigFollowCopyInk && (
+                  <div className="rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-2.5">
+                    <ShiguangInkColorPicker
+                      label="签名独立颜色"
+                      value={
+                        order.signature.kind === "uploaded"
+                          ? order.signature.inkHex ?? "original"
+                          : order.signature.inkHex ?? "#1E1612"
+                      }
+                      officialInkHex={resolvedCopyInkHex}
+                      allowOriginal={order.signature.kind === "uploaded"}
+                      onChange={(nextInk) => {
+                        if (order.signature.kind === "none") return;
+                        props.onPatchOrder({
+                          signature: {
+                            ...order.signature,
+                            inkHex: nextInk === "original" ? undefined : nextInk,
+                          },
+                        });
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2.5 border-t border-[var(--sg-border-subtle)] pt-3.5">
             <div className="flex items-center justify-between">
-              <span className="text-[13.5px] font-semibold text-[var(--sg-text)]">文字颜色</span>
+              <span className="text-[13.5px] font-semibold text-[var(--sg-text)]">墙面贴合</span>
               <button
                 type="button"
                 onClick={props.onResetMountToPreset}
-                className="inline-flex items-center gap-1 text-[13px] text-[var(--sg-accent-text)] hover:underline"
+                className="inline-flex items-center gap-1 text-[12.5px] text-[var(--sg-accent-text)] hover:underline"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>恢复贴合默认</span>
               </button>
             </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              {SHIGUANG_INK_OPTIONS.map((opt) => {
-                const active = order.mount.inkChoice === opt.value;
-                const shortLabel = opt.label
-                  .replace("（推荐）", "")
-                  .replace("样片官配墨色", "样片官配")
-                  .replace("随墙面冷暖自动融合", "随墙自动");
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => props.onPatchOrder({ mount: { ...order.mount, inkChoice: opt.value } })}
-                    className={[
-                      "flex items-center gap-2 rounded-[6px] border px-2.5 py-1.5 text-left text-[13px] transition-colors",
-                      active
-                        ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] font-medium text-[var(--sg-text)]"
-                        : "border-[var(--sg-border)] bg-[var(--sg-bg-card)] text-[var(--sg-text-secondary)] hover:border-[var(--sg-border-strong)]",
-                    ].join(" ")}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="h-3 w-3 shrink-0 rounded-full border border-[var(--sg-border-strong)]"
-                      style={{
-                        background: opt.value.startsWith("#")
-                          ? opt.value
-                          : opt.value === "auto"
-                            ? "linear-gradient(135deg, #3A2A1F 50%, #E7D2B5 50%)"
-                            : "var(--sg-accent)",
-                      }}
-                    />
-                    <span className="truncate">{shortLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {order.signature.kind !== "none" && (
-              <WarmCheckToggle
-                checked={sigFollowCopyInk}
-                onChange={(checked) => {
-                  if (order.signature.kind === "font")
-                    props.onUpdateFontSignature(
-                      order.signature.text,
-                      order.signature.fontId,
-                      order.signature.presetId,
-                      checked,
-                    );
-                  else if (order.signature.kind === "uploaded")
-                    props.onPatchOrder({ signature: { ...order.signature, followCopyInk: checked } });
-                }}
-                label="签名颜色与文案一致"
-              />
-            )}
-          </div>
-
-          <div className="space-y-2.5 border-t border-[var(--sg-border-subtle)] pt-3.5">
             <CompactSlider
               label="墙面弧度"
               value={order.mount.curvePct ?? 0}

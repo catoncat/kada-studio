@@ -250,15 +250,33 @@ export function useShiguangStudioActions({
       fontId: ShiguangSignatureFontId,
       presetId: ShiguangSignaturePresetId,
       followCopyInk: boolean,
+      inkHex?: string,
     ) => {
-      patchOrder({ signature: { kind: "font", text, fontId, presetId, renderedDataUrl: "", followCopyInk } });
+      patchOrder({
+        signature: {
+          kind: "font",
+          text,
+          fontId,
+          presetId,
+          renderedDataUrl: "",
+          followCopyInk,
+          ...(inkHex ? { inkHex } : {}),
+        },
+      });
       if (!text.trim()) return;
       const png = await renderFontSignatureToPng(text, fontId, presetId);
       setOrder((prev) => {
         if (prev.signature.kind !== "font" || prev.signature.text !== text) return prev;
         return {
           ...prev,
-          signature: { ...prev.signature, fontId, presetId, renderedDataUrl: png, followCopyInk },
+          signature: {
+            ...prev.signature,
+            fontId,
+            presetId,
+            renderedDataUrl: png,
+            followCopyInk,
+            ...(inkHex ? { inkHex } : {}),
+          },
         };
       });
     },

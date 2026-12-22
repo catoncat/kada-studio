@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-22",
+  "time": "10:32",
+  "title": "时光对望看图可自由缩放",
+  "items": [
+    "在「纯净看图」里滚动鼠标滚轮或双指捏合，逐步放大想看的细节。也可以拖动滑杆，或直接输入 25%、35% 等比例。",
+    "放大后拖动画面查看不同位置，点「适应窗口」回到全图。切回精修再看图时，保留刚才的比例和位置。"
+  ],
+  "tier": "L0",
+  "why": "相册跨页从全图直接跳到原寸时放大幅度太大，容易找不到刚才关注的细节。",
+  "unchanged": "看图缩放不改变构图和导出尺寸。",
+  "screenshotOmittedReason": "避免将修图时使用的人像照片带入公开更新日志。",
+  "nav": "shiguang",
+  "costCny": 16.74,
+  "costDetail": {
+    "usd": 2.51,
+    "rate": 6.67,
+    "turns": 51,
+    "inputTokens": 362912,
+    "cacheReadTokens": 5918198,
+    "outputTokens": 12306,
+    "models": [
+      {
+        "name": "GPT-6",
+        "cny": 16.74
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-22T01:44:25.873Z",
+    "untilIso": "2026-12-22T02:32:01.414Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a29b5f-24a0-72ea-96b8-d0b60da08674",
+        "sinceIso": "2026-12-22T01:44:25.873Z",
+        "untilIso": "2026-12-22T02:32:01.414Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 16.74,
+          "turns": 51
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 48 分钟 · 打包 2 项更新"
+  },
+  "commit": "c49c9b9900a9eff4d72305ee604ded0edc5da028",
+  "watermarkIso": "2026-12-22T02:32:01.538Z"
+}

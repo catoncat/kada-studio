@@ -310,6 +310,33 @@ export const SHIGUANG_FRAME_PRESETS: readonly ShiguangFramePreset[] = [
   { id: "walnut_grain", name: "胡桃木深纹", shortName: "深胡桃木", desc: "适合复古油画与暖棕色调", frontHex: "#583D2E", sideHex: "#3D291E", matHex: "#EBE2D7", rimScale: 1.4 },
 ] as const;
 
+export interface ShiguangColorSwatch {
+  readonly label: string;
+  readonly hex: string;
+}
+
+export const SHIGUANG_WALL_TINT_SWATCHES: readonly ShiguangColorSwatch[] = [
+  { label: "暖棕金", hex: "#C8986B" },
+  { label: "奶油米", hex: "#DDD0BE" },
+  { label: "青瓷绿", hex: "#8FA08A" },
+  { label: "石青蓝", hex: "#5A7D96" },
+  { label: "雾紫粉", hex: "#B8959E" },
+  { label: "暖岩灰", hex: "#9E958C" },
+  { label: "深咖棕", hex: "#594032" },
+  { label: "墨松绿", hex: "#314B3F" },
+] as const;
+
+export const SHIGUANG_FRAME_COLOR_SWATCHES: readonly ShiguangColorSwatch[] = [
+  { label: "炭黑", hex: "#1C1B1A" },
+  { label: "深胡桃", hex: "#583D2E" },
+  { label: "复古红棕", hex: "#733A2D" },
+  { label: "古铜金", hex: "#A8885C" },
+  { label: "香槟金", hex: "#C9B496" },
+  { label: "浅橡木", hex: "#C5A884" },
+  { label: "雾灰", hex: "#9C9891" },
+  { label: "象牙白", hex: "#EAE4DA" },
+] as const;
+
 export type ShiguangSignatureFontId =
   | "zhimangxing"
   | "liujianmaocao"
@@ -522,12 +549,24 @@ export function createDefaultLeftMount(
   };
 }
 
+export interface ShiguangWallTone {
+  readonly tintHex?: string;
+  readonly shade: number;
+}
+
+export interface ShiguangFrameTone {
+  readonly colorHex?: string;
+  readonly shade: number;
+}
+
 export interface ShiguangShopRecipe {
   readonly id: string;
   readonly name: string;
   readonly createdAt: number;
   readonly wallStyleId: string;
+  readonly wallTone?: ShiguangWallTone;
   readonly framePresetId: string;
+  readonly frameTone?: ShiguangFrameTone;
   readonly frameFit: ShiguangFrameFitMode;
   readonly copyNo: string;
   readonly figureSource: ShiguangOutsideFigureSource;
@@ -555,7 +594,9 @@ export interface ShiguangOrderState {
   readonly frameFit: ShiguangFrameFitMode;
   readonly frameCrop: ShiguangFrameCrop;
   readonly wall: ShiguangWallConfig;
+  readonly wallTone?: ShiguangWallTone;
   readonly framePresetId: string;
+  readonly frameTone?: ShiguangFrameTone;
   readonly copy: ShiguangCopyConfig;
   readonly figureSource: ShiguangOutsideFigureSource;
   readonly secondRefUrl: string;

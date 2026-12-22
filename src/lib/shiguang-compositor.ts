@@ -22,6 +22,11 @@ import {
   getCutoutFootMetrics,
 } from "@/lib/shiguang-foot-metrics";
 import {
+  applyWallToneToCanvas,
+  resolveEffectiveFrameColors,
+  resolveEffectiveWallToneRgb,
+} from "@/lib/shiguang-tone";
+import {
   computeSceneGeometry,
   hexToRgbTuple,
   mapMainPhotoPointToCanvas,
@@ -50,30 +55,33 @@ export {
 function drawWallBackground(
   ctx: CanvasRenderingContext2D,
   g: SceneGeometry,
+  order: ShiguangOrderState,
   wallImg: HTMLImageElement | null,
 ): void {
-  const { width: w, height: h, fromHorizon, toHorizon } = g;
+  const { width: w, height: h, fromHorizon, toHorizon, style } = g;
   ctx.fillStyle = "#ECE2D4";
   ctx.fillRect(0, 0, w, h);
-  if (!wallImg) return;
+  if (wallImg) {
+    const iw = wallImg.naturalWidth || wallImg.width;
+    const ih = wallImg.naturalHeight || wallImg.height;
+    if (iw && ih) {
+      const sw = Math.min(ih * 2, iw);
+      const sh = sw / 2;
+      const srcX = (iw - sw) / 2 + (g.isCrossPage ? 0 : 0.55 * sw);
+      const srcW = g.isCrossPage ? sw : 0.4 * sw;
+      const srcY = ih - sh;
+      const cutY = Math.round(h * toHorizon);
 
-  const iw = wallImg.naturalWidth || wallImg.width;
-  const ih = wallImg.naturalHeight || wallImg.height;
-  if (!iw || !ih) return;
-
-  const sw = Math.min(ih * 2, iw);
-  const sh = sw / 2;
-  const srcX = (iw - sw) / 2 + (g.isCrossPage ? 0 : 0.55 * sw);
-  const srcW = g.isCrossPage ? sw : 0.4 * sw;
-  const srcY = ih - sh;
-  const cutY = Math.round(h * toHorizon);
-
-  ctx.drawImage(wallImg, srcX, srcY, srcW, sh * fromHorizon, 0, 0, w, cutY);
-  ctx.drawImage(wallImg, srcX, srcY + sh * fromHorizon, srcW, sh * (1 - fromHorizon), 0, cutY, w, h - cutY);
+      ctx.drawImage(wallImg, srcX, srcY, srcW, sh * fromHorizon, 0, 0, w, cutY);
+      ctx.drawImage(wallImg, srcX, srcY + sh * fromHorizon, srcW, sh * (1 - fromHorizon), 0, cutY, w, h - cutY);
+    }
+  }
+  applyWallToneToCanvas(ctx, w, h, style.wallToneRgb, order.wallTone);
 }
 
 function drawGalleryFrameAndPhoto(ctx: CanvasRenderingContext2D, g: SceneGeometry, order: ShiguangOrderState, mainPhotoImg: HTMLImageElement | null): void {
   const preset = getShiguangFrameById(order.framePresetId);
+  const frameColors = resolveEffectiveFrameColors(preset, order.frameTone);
   const { fx, fy, fw, fh, side, innerX, innerY, innerW, innerH, photoX, photoY, photoW, photoH, photoSrcX, photoSrcY, photoSrcW, photoSrcH, height: h } = g;
 
   // Frame drop shadow on wall
@@ -82,13 +90,13 @@ function drawGalleryFrameAndPhoto(ctx: CanvasRenderingContext2D, g: SceneGeometr
   ctx.shadowBlur = h * 0.018;
   ctx.shadowOffsetX = -h * 0.008;
   ctx.shadowOffsetY = h * 0.012;
-  ctx.fillStyle = preset.frontHex;
+  ctx.fillStyle = frameColors.frontHex;
   ctx.fillRect(fx, fy, fw, fh);
   ctx.restore();
 
   // Left & bottom 3D bevels
   ctx.save();
-  ctx.fillStyle = preset.sideHex;
+  ctx.fillStyle = frameColors.sideHex;
   ctx.beginPath();
   ctx.moveTo(fx - side, fy + side);
   ctx.lineTo(fx, fy);
@@ -108,9 +116,9 @@ function drawGalleryFrameAndPhoto(ctx: CanvasRenderingContext2D, g: SceneGeometr
   ctx.restore();
 
   // Front bezel & inner mat
-  ctx.fillStyle = preset.frontHex;
+  ctx.fillStyle = frameColors.frontHex;
   ctx.fillRect(fx, fy, fw, fh);
-  ctx.fillStyle = mainPhotoImg ? preset.matHex : "#EDE4D7";
+  ctx.fillStyle = mainPhotoImg ? frameColors.matHex : "#EDE4D7";
   ctx.fillRect(innerX, innerY, innerW, innerH);
 
   if (mainPhotoImg) {
@@ -178,7 +186,7 @@ function drawOutsideFigureAndShadows(
     sctx.restore();
 
     if (ambientTintStrength > 0) {
-      const [wr, wg, wb] = style.wallToneRgb;
+      const [wr, wg, wb] = resolveEffectiveWallToneRgb(style.wallToneRgb, order.wallTone);
       sctx.save();
       sctx.globalCompositeOperation = "source-atop";
       sctx.fillStyle = `rgba(${wr}, ${wg}, ${wb}, ${(ambientTintStrength / 100) * 0.55})`;
@@ -374,7 +382,7 @@ export function renderShiguangSceneToCanvas(
     ctx.fillStyle = previewBg === "black" ? "#141418" : "#FFFFFF";
     ctx.fillRect(0, 0, w, h);
   } else {
-    drawWallBackground(ctx, geometry, assets.wallImg);
+    drawWallBackground(ctx, geometry, order, assets.wallImg);
   }
 
   const mountedLayers =

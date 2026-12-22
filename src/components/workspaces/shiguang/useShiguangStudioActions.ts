@@ -94,6 +94,7 @@ export function useShiguangStudioActions({
       patchOrder({
         title: editionPreset ? `${editionPreset.badge} · ${st.id} ${st.label}` : `${st.id} ${st.label}`,
         wall: { kind: "builtin", styleId: st.id },
+        wallTone: undefined,
         mount: {
           ...createDefaultLeftMount(st),
           inkChoice: order.mount.inkChoice,

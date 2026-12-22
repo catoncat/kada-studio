@@ -118,7 +118,16 @@ export function ShiguangPickerModals({
     presetId: ShiguangSignaturePresetId,
   ) => void;
 }) {
-  const [wallGroup, setWallGroup] = useState<ShiguangWallGroup | "all">("all");
+  const [wallGroup, setWallGroup] = useState<ShiguangWallGroup | "all">(() =>
+    order.edition && order.edition !== "standard" ? "上门新生儿" : "all",
+  );
+  const [copyFilter, setCopyFilter] = useState<"all" | "maternity" | "wedding" | "classic">(() =>
+    order.edition === "newborn-maternity"
+      ? "maternity"
+      : order.edition === "newborn-wedding"
+        ? "wedding"
+        : "all",
+  );
   const [fontsReady, setFontsReady] = useState(false);
 
   useEffect(() => {
@@ -151,7 +160,7 @@ export function ShiguangPickerModals({
       <div className="flex max-h-[88vh] w-full max-w-[1140px] flex-col overflow-hidden rounded-[12px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-panel)] text-[var(--sg-text)] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[var(--sg-border)] px-6 py-4">
           <div>
-            <h3 className="text-[18px] font-semibold text-[var(--sg-text)]">选择原色光影墙（21 款）</h3>
+            <h3 className="text-[18px] font-semibold text-[var(--sg-text)]">选择原色光影墙（{SHIGUANG_WALL_STYLES.length} 款）</h3>
             <p className="text-[13px] text-[var(--sg-text-muted)]">
               {order.mainPhotoUrl
                 ? "已将本单客片缩略入框，方便一屏比对哪款墙色最契合。"
@@ -228,19 +237,43 @@ export function ShiguangPickerModals({
   }
 
   if (kind === "copies") {
+    const filteredCopies = SHIGUANG_COPY_TEMPLATES.filter((cp) => {
+      if (copyFilter === "all") return true;
+      if (copyFilter === "maternity") return cp.audienceKind === "maternity";
+      if (copyFilter === "wedding") return cp.audienceKind === "wedding";
+      return cp.audienceKind !== "maternity" && cp.audienceKind !== "wedding";
+    });
+    const copyTabs: readonly { readonly id: "all" | "maternity" | "wedding" | "classic"; readonly label: string }[] = [
+      { id: "all", label: `全部 (${SHIGUANG_COPY_TEMPLATES.length})` },
+      { id: "maternity", label: "孕妈版 (5)" },
+      { id: "wedding", label: "婚纱版 (5)" },
+      { id: "classic", label: "通用与成长 (15)" },
+    ];
     return (
       <div className="flex max-h-[88vh] w-full max-w-[1100px] flex-col overflow-hidden rounded-[12px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-panel)] text-[var(--sg-text)] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[var(--sg-border)] px-6 py-4">
           <div>
             <h3 className="text-[18px] font-semibold text-[var(--sg-text)]">看图选相册文案（整版原稿）</h3>
-            <p className="text-[13px] text-[var(--sg-text-muted)]">《镜遇》与《仰望我的光》请留意区分孩子版与女性版；整版等比置入，不拆字重排。</p>
+            <p className="text-[13px] text-[var(--sg-text-muted)]">内置孕妈版 5 首、婚纱版 5 首与经典 15 首；整版等比置入，不拆字重排。</p>
           </div>
           <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[var(--sg-text-muted)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]" aria-label="关闭">
             <X className="h-5 w-5" />
           </button>
         </div>
+        <div className="flex flex-wrap gap-1.5 border-b border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-6 py-3">
+          {copyTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setCopyFilter(tab.id)}
+              className={`rounded-[5px] px-3 py-1 text-[13px] font-medium transition-colors ${copyFilter === tab.id ? "bg-[var(--sg-primary-bg)] text-[var(--sg-primary-fg)]" : "text-[var(--sg-text-secondary)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]"}`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
         <div className="grid flex-1 grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5 overflow-y-auto p-6 bg-[var(--sg-bg-page)]">
-          {SHIGUANG_COPY_TEMPLATES.map((cp) => {
+          {filteredCopies.map((cp) => {
             const active = order.copy.kind === "stock" && order.copy.copyNo === cp.no;
             return (
               <button

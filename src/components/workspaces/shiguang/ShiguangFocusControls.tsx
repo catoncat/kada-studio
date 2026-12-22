@@ -92,6 +92,8 @@ export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchO
         <>
           <CompactSlider className={slider} label="人物高度" value={placement.heightPct} min={25} max={85} step={0.1} unit="%"
             onChange={(heightPct) => patch({ placement: { ...placement, heightPct } })} />
+          <CompactSlider className={slider} label="左右位置" value={placement.gapPct} min={-10} max={25} step={0.5} unit="%"
+            onChange={(gapPct) => patch({ placement: { ...placement, gapPct } })} />
           <CompactSlider className={slider} label="脚底实影" value={shadows.contactStrength} min={0} max={100} unit="%"
             onChange={(contactStrength) => patch({ shadows: { ...shadows, contactStrength } })} />
           <CompactSlider className={slider} label="地面长影" value={shadows.castStrength} min={0} max={100} unit="%"

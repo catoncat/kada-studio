@@ -105,12 +105,16 @@ export function computeSceneGeometry(
   const toHorizon = Math.max(fromHorizon, 0.89);
 
   // V4.2 exact frame math: vertical 4:5 zone vs cross-page right-page 2880x3600 zone
+  // "couple" standingZone shifts frame slightly left & compact (still strict 2:3) to give generous room for couples & bridal trains
   const zoneW = height * 0.8;
   const zoneOffsetX = (width - zoneW) / 2 + (isCrossPage ? width * 0.25 : 0);
-  const fx = Math.round(zoneOffsetX + zoneW * 0.035);
-  const fy = Math.round(height * 0.14);
-  const fw = Math.round(zoneW * 0.6);
-  const fh = Math.round(height * 0.72);
+  const isCoupleZone = order.placement.standingZone === "couple";
+  const fx = Math.round(
+    zoneOffsetX + zoneW * (isCoupleZone ? (isCrossPage ? -0.03 : 0.025) : 0.035),
+  );
+  const fy = Math.round(height * (isCoupleZone ? 0.16 : 0.14));
+  const fw = Math.round(zoneW * (isCoupleZone ? 0.5 : 0.6));
+  const fh = Math.round(height * (isCoupleZone ? 0.6 : 0.72));
   const rim = Math.max(2, Math.ceil(fw * 0.008 * framePreset.rimScale));
   const side = Math.max(3, Math.round(fw * 0.015 * framePreset.rimScale));
 

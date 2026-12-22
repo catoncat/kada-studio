@@ -3,8 +3,10 @@
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp, FolderOpen, Scissors, Sparkles, Upload } from "lucide-react";
 import {
+  getShiguangNewbornEdition,
   SHIGUANG_POSE_OPTIONS,
   type ShiguangCutoutPreviewBg,
+  type ShiguangStandingZone,
 } from "@/data/shiguang-catalog";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import { SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
@@ -32,6 +34,8 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
   const [modeMenuOpen, setModeMenuOpen] = useState(() => normalizedFigTab !== "ai");
   const isDefaultAiMode = normalizedFigTab === "ai";
   const activeCard = FIGURE_CARDS.find((c) => c.value === normalizedFigTab) ?? FIGURE_CARDS[0];
+  const editionPreset = getShiguangNewbornEdition(order.edition);
+  const standingZone: ShiguangStandingZone = order.placement.standingZone ?? "single";
 
   const handleEdgeRefine = (patch: Partial<typeof order.edgeRefine>) => {
     const next = { ...order.edgeRefine, ...patch };
@@ -42,7 +46,14 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">全身照</h3>
+        <div className="flex min-w-0 items-center gap-2">
+          <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">全身照</h3>
+          {editionPreset && (
+            <span className="truncate rounded-[4px] bg-[var(--sg-accent-soft)] px-1.5 py-0.5 text-[11.5px] font-medium text-[var(--sg-accent-text)]">
+              {editionPreset.outsideRoleLabel}
+            </span>
+          )}
+        </div>
         <button
           type="button"
           onClick={() => setModeMenuOpen((open) => !open)}
@@ -83,6 +94,28 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
 
       {order.figureSource !== "none" && (
         <>
+          {editionPreset && (
+            <div className="rounded-[8px] border border-[var(--sg-accent-border)] bg-[var(--sg-accent-soft)] px-3 py-2 text-[12.5px] leading-[1.5] text-[var(--sg-text-secondary)]">
+              {editionPreset.figureTip}
+            </div>
+          )}
+
+          <div>
+            <span className={SECTION_LABEL}>站位区模板</span>
+            <SegmentedPills<ShiguangStandingZone>
+              ariaLabel="站位区模板"
+              value={standingZone}
+              onChange={(nextZone) =>
+                props.onPatchOrder({
+                  placement: { ...order.placement, standingZone: nextZone },
+                })
+              }
+              options={[
+                { value: "single", label: "标准单人" },
+                { value: "couple", label: "双人宽站位" },
+              ]}
+            />
+          </div>
           {(normalizedFigTab === "ai" || normalizedFigTab === "ai-matting") && (
             <div className="space-y-3">
               {!order.secondRefUrl ? (
@@ -257,6 +290,22 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
                 step={0.1}
                 unit="%"
                 onChange={(v) => props.onPatchOrder({ placement: { ...order.placement, heightPct: v } })}
+              />
+
+              <CompactSlider
+                label="左右位置"
+                value={order.placement.gapPct}
+                min={-10}
+                max={25}
+                step={0.5}
+                formatValue={(v) =>
+                  Math.abs(v) < 0.05
+                    ? "紧贴画框"
+                    : v > 0
+                      ? `右移 ${v.toFixed(1)}%`
+                      : `左移 ${Math.abs(v).toFixed(1)}%`
+                }
+                onChange={(v) => props.onPatchOrder({ placement: { ...order.placement, gapPct: v } })}
               />
 
               <div className="space-y-1">

@@ -379,8 +379,8 @@ export function renderShiguangSceneToCanvas(
 
   const mountedLayers =
     kind === "crosspage" && !isEdgeInspectBg ? drawLeftWallMount(ctx, geometry, order, assets) : [];
-  drawOutsideFigureAndShadows(ctx, geometry, order, assets.cutoutImg, isEdgeInspectBg);
   drawGalleryFrameAndPhoto(ctx, geometry, order, assets.mainPhotoImg);
+  drawOutsideFigureAndShadows(ctx, geometry, order, assets.cutoutImg, isEdgeInspectBg);
 
   // Non-export viewport auxiliary guides
   if (kind === "crosspage" && options?.showSeamGuide) {

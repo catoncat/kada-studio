@@ -4,8 +4,11 @@
 import React, { useMemo, useState } from "react";
 import { Copy, FolderClock, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import {
+  getShiguangNewbornEdition,
+  SHIGUANG_NEWBORN_EDITIONS,
   SHIGUANG_WALL_GROUPS,
   SHIGUANG_WALL_STYLES,
+  type ShiguangEditionId,
   type ShiguangWallGroup,
   type ShiguangWallStyle,
 } from "@/data/shiguang-catalog";
@@ -17,6 +20,7 @@ export interface ShiguangSampleGalleryViewProps {
   readonly projects: readonly SavedShiguangProjectSummary[];
   readonly activeProjectId: string | null;
   readonly onSelectSample: (style: ShiguangWallStyle) => void;
+  readonly onSelectEdition?: (edition: Exclude<ShiguangEditionId, "standard">) => void;
   readonly onStartCustomWall: () => void;
   readonly onOpenProject: (projectId: string) => void;
   readonly onDuplicateProject: (projectId: string) => void;
@@ -40,6 +44,7 @@ export function ShiguangSampleGalleryView({
   projects,
   activeProjectId,
   onSelectSample,
+  onSelectEdition,
   onStartCustomWall,
   onOpenProject,
   onDuplicateProject,
@@ -254,6 +259,60 @@ export function ShiguangSampleGalleryView({
           </button>
         </div>
 
+        {onSelectEdition && (
+          <section aria-label="上门新生儿专属版式" className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-[14px] font-semibold text-[var(--sg-text)]">上门新生儿专属版式</span>
+                <span className="rounded-[4px] bg-[var(--sg-accent-soft)] px-2 py-0.5 text-[12px] font-medium text-[var(--sg-accent-text)]">
+                  含专属光影墙 · 10 首文案 · 双人宽站位
+                </span>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {SHIGUANG_NEWBORN_EDITIONS.map((ed) => (
+                <button
+                  key={ed.id}
+                  type="button"
+                  onClick={() => onSelectEdition(ed.id)}
+                  className="group flex items-stretch overflow-hidden rounded-[10px] border border-[var(--sg-accent-border)] bg-[var(--sg-bg-card)] text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--sg-accent)] hover:shadow-[var(--sg-shadow-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sg-accent)]"
+                >
+                  <div className="relative aspect-[2/1] w-[196px] shrink-0 overflow-hidden bg-[var(--sg-bg-canvas-well)] sm:w-[224px]">
+                    <img
+                      src={ed.previewUrl}
+                      alt={ed.label}
+                      className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                    />
+                    <span className="absolute left-2 top-2 rounded-[4px] bg-[var(--sg-primary-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--sg-primary-fg)] shadow-sm">
+                      {ed.badge}
+                    </span>
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col justify-between px-3.5 py-2.5">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-[14.5px] font-semibold text-[var(--sg-text)]">
+                          {ed.label}
+                        </span>
+                        <span className="shrink-0 text-[12.5px] font-medium text-[var(--sg-accent-text)] group-hover:underline">
+                          进入制作 →
+                        </span>
+                      </div>
+                      <p className="text-[13px] font-medium text-[var(--sg-text-secondary)]">
+                        {ed.subtitle}
+                      </p>
+                    </div>
+                    <p className="line-clamp-1 text-[12px] text-[var(--sg-text-muted)]">
+                      {ed.id === "newborn-maternity"
+                        ? "配《奶油月光》《干花法式》及《等你》等 5 首孕妈文案"
+                        : "配《教堂拱窗》《墨绿丝绒》、双人宽站位及《谢谢你来》等 5 首婚纱文案"}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="tablist"
@@ -272,7 +331,7 @@ export function ShiguangSampleGalleryView({
                   : "text-[var(--sg-text-secondary)] hover:text-[var(--sg-text)]",
               ].join(" ")}
             >
-              全部 21 款
+              全部 {SHIGUANG_WALL_STYLES.length} 款
             </button>
             {showRecommendations && (
               <button
@@ -315,6 +374,7 @@ export function ShiguangSampleGalleryView({
           {filteredStyles.map((style) => {
             const isRec = showRecommendations && recommendedStyleIds.includes(style.id);
             const recReason = isRec ? recommendationReasons?.[style.id] : undefined;
+            const editionMeta = getShiguangNewbornEdition(style.edition);
             return (
               <button
                 key={style.id}
@@ -334,6 +394,11 @@ export function ShiguangSampleGalleryView({
                     loading="lazy"
                     className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                   />
+                  {editionMeta && (
+                    <span className="absolute left-2 top-2 rounded-[4px] bg-black/70 px-2 py-0.5 text-[12px] font-medium text-[#FDFBF8]">
+                      {editionMeta.badge}
+                    </span>
+                  )}
                   {isRec && (
                     <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-[4px] bg-[var(--sg-primary-bg)] px-2 py-0.5 text-[13px] font-medium text-[var(--sg-primary-fg)] shadow-sm">
                       <Sparkles className="h-3 w-3" />

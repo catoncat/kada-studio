@@ -1,4 +1,5 @@
 import { executeKadaGenerate } from "@/lib/ai-client";
+import { readDataUrlDimensions } from "@/lib/direct-assets";
 import { triggerBrowserDownload } from "@/lib/idb";
 import { releaseCanvas } from "@/lib/image-memory";
 import {
@@ -23,7 +24,7 @@ import {
   buildInAppStrictMattingPrompt,
   type GazeVectorSummary,
 } from "@/lib/shiguang-prompts";
-import type { KadaSettings, TaskScope } from "@/types/kada";
+import type { AspectRatioOption, KadaSettings, TaskScope } from "@/types/kada";
 import type { CreateDeliverableInput } from "@/store/kada-store";
 
 function formatLocalTimestamp(d = new Date()): string {
@@ -122,6 +123,32 @@ export function applyShopRecipeToOrder(
   };
 }
 
+function isWideShiguangFigure(order: ShiguangOrderState): boolean {
+  return (
+    order.edition === "newborn-wedding" ||
+    order.edition === "newborn-maternity" ||
+    order.placement.standingZone === "couple"
+  );
+}
+
+function resolveShiguangMattingRatio(
+  order: ShiguangOrderState,
+  sourceDataUrl: string,
+): AspectRatioOption {
+  if (!isWideShiguangFigure(order)) return "auto";
+  const dims = readDataUrlDimensions(sourceDataUrl);
+  if (!dims || dims.width / dims.height < 0.75) {
+    return order.edition === "newborn-wedding" ? "1:1" : "3:4";
+  }
+  return "auto";
+}
+
+function resolveShiguangOutsideFigureRatio(order: ShiguangOrderState): AspectRatioOption {
+  if (order.edition === "newborn-wedding") return "1:1";
+  if (isWideShiguangFigure(order)) return "3:4";
+  return "2:3";
+}
+
 export async function generateAiOutsideFigureCutout(
   order: ShiguangOrderState,
   gazeSummary: GazeVectorSummary | null,
@@ -139,7 +166,7 @@ export async function generateAiOutsideFigureCutout(
       sourceDataUrl: primarySource,
       referenceDataUrls: hasSecond ? [order.mainPhotoUrl] : [],
       prompt,
-      ratio: "2:3",
+      ratio: resolveShiguangOutsideFigureRatio(order),
       resolution: "2K",
       telemetry: { workspace: "shiguang", mode: "shiguang-cutout" },
     },
@@ -165,7 +192,7 @@ export async function generateAiStrictMattingCutout(
       mode: "shiguang-cutout",
       sourceDataUrl: primarySource,
       prompt,
-      ratio: "2:3",
+      ratio: resolveShiguangMattingRatio(order, primarySource),
       resolution: "2K",
       telemetry: { workspace: "shiguang", mode: "shiguang-cutout" },
     },
@@ -191,7 +218,7 @@ export async function generateAiGazeFixedCutout(
       mode: "shiguang-cutout",
       sourceDataUrl: order.cutoutDataUrl,
       prompt,
-      ratio: "2:3",
+      ratio: "auto",
       resolution: "2K",
       telemetry: { workspace: "shiguang", mode: "shiguang-cutout" },
     },

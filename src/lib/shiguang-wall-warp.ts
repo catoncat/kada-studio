@@ -5,6 +5,7 @@ import {
   SHIGUANG_COPY_ANCHOR_X,
   SHIGUANG_COPY_ANCHOR_Y,
   SHIGUANG_COPY_MASTER_WIDTH,
+  SHIGUANG_DEFAULT_SIG_SCALE_PCT,
   type ShiguangLeftMountSettings,
   type ShiguangOrderState,
 } from "@/data/shiguang-catalog";
@@ -79,7 +80,10 @@ export function isLeftMountAtPreset(order: ShiguangOrderState): boolean {
     Math.abs(m.scalePct - 100) < 0.5 &&
     Math.abs(m.sigOffsetXPct ?? 0) < 0.15 &&
     Math.abs(m.sigOffsetYPct ?? 0) < 0.15 &&
-    Math.abs((m.sigScalePct ?? 100) - 100) < 0.5
+    Math.abs(
+      (m.sigScalePct ?? SHIGUANG_DEFAULT_SIG_SCALE_PCT) -
+        (preset.sigScalePct ?? SHIGUANG_DEFAULT_SIG_SCALE_PCT),
+    ) < 0.5
   );
 }
 
@@ -138,7 +142,7 @@ export function computeUnwarpedSignatureRect(
   const ay = 0.42 * height;
   const sigOffsetXNorm = (order.mount.sigOffsetXPct ?? 0) / 100;
   const sigOffsetYNorm = (order.mount.sigOffsetYPct ?? 0) / 100;
-  const sigScale = (order.mount.sigScalePct ?? 100) / 100;
+  const sigScale = (order.mount.sigScalePct ?? SHIGUANG_DEFAULT_SIG_SCALE_PCT) / 100;
   const isArch19 = order.wall.kind === "builtin" && style.id === "19";
 
   const sw = Math.max(1, signatureImg.naturalWidth || signatureImg.width);

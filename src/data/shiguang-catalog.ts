@@ -522,6 +522,10 @@ export interface ShiguangLeftMountSettings {
   readonly sigScalePct?: number;
 }
 
+export const SHIGUANG_SIG_SCALE_MIN = 40;
+export const SHIGUANG_SIG_SCALE_MAX = 180;
+export const SHIGUANG_DEFAULT_SIG_SCALE_PCT = 80;
+
 export function createDefaultLeftMount(
   styleOrAngle:
     | number
@@ -538,7 +542,7 @@ export function createDefaultLeftMount(
       scalePct: 100,
       sigOffsetXPct: 0,
       sigOffsetYPct: 0,
-      sigScalePct: 100,
+      sigScalePct: SHIGUANG_DEFAULT_SIG_SCALE_PCT,
     };
   }
   return {
@@ -551,7 +555,7 @@ export function createDefaultLeftMount(
     scalePct: 100,
     sigOffsetXPct: 0,
     sigOffsetYPct: 0,
-    sigScalePct: 100,
+    sigScalePct: SHIGUANG_DEFAULT_SIG_SCALE_PCT,
   };
 }
 

@@ -5,6 +5,9 @@ import { AlertTriangle, Crosshair, Download, FolderOutput, RotateCcw, Sparkles, 
 import {
   formatSignatureCardCode,
   getShiguangStyleById,
+  SHIGUANG_DEFAULT_SIG_SCALE_PCT,
+  SHIGUANG_SIG_SCALE_MAX,
+  SHIGUANG_SIG_SCALE_MIN,
   SHIGUANG_SIGNATURE_FONTS,
   SHIGUANG_SIGNATURE_PRESETS,
 } from "@/data/shiguang-catalog";
@@ -312,6 +315,16 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
               unit="%"
               onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, scalePct: v } })}
             />
+            {order.signature.kind !== "none" && (
+              <CompactSlider
+                label="签名大小"
+                value={order.mount.sigScalePct ?? SHIGUANG_DEFAULT_SIG_SCALE_PCT}
+                min={SHIGUANG_SIG_SCALE_MIN}
+                max={SHIGUANG_SIG_SCALE_MAX}
+                unit="%"
+                onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, sigScalePct: v } })}
+              />
+            )}
             <WarmCheckToggle
               checked={Boolean(props.showSeamGuide)}
               onChange={(checked) => props.onToggleSeamGuide?.(checked)}

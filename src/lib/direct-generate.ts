@@ -12,9 +12,11 @@ import {
 } from "@/lib/direct-requests";
 import {
   imageRatio,
+  imageSizesForModel,
   nearestGeminiAspectRatio,
   parseImageSize,
   pickAutoSizeForDimensions,
+  pickCutoutSizeForDimensions,
   pickSizeForTier,
   sizesForRatio,
 } from "@/lib/image-output";
@@ -98,8 +100,49 @@ function resolveOutput(
   model: UpstreamModel,
   referenceImageDataUrl?: string,
 ) {
-  if (input.mode === "region-crop-edit" || input.mode === "shiguang-cutout") {
-    return { ratio: input.mode === "shiguang-cutout" ? "2:3" : "auto", size: undefined };
+  if (input.mode === "region-crop-edit") {
+    return { ratio: "auto", size: undefined };
+  }
+  if (input.mode === "shiguang-cutout") {
+    const requestedRatio = (input.ratio || "auto").trim();
+    const tier =
+      input.resolution === "1K" || input.resolution === "2K" || input.resolution === "4K"
+        ? input.resolution
+        : "2K";
+    const allowed = model.outputSizes?.length
+      ? model.outputSizes
+      : imageSizesForModel(model.modelId);
+    const refDims = readDataUrlDimensions(referenceImageDataUrl);
+    const parsedRatio = /^(\d+):(\d+)$/.exec(requestedRatio);
+    const targetW = parsedRatio ? Number(parsedRatio[1]) : refDims?.width;
+    const targetH = parsedRatio ? Number(parsedRatio[2]) : refDims?.height;
+
+    if (allowed.length) {
+      const picked =
+        targetW && targetH
+          ? pickCutoutSizeForDimensions(allowed, targetW, targetH, tier)
+          : pickSizeForTier(sizesForRatio(allowed, "3:4"), tier) ??
+            pickSizeForTier(sizesForRatio(allowed, "2:3"), tier) ??
+            pickSizeForTier(allowed, tier);
+      const pixels = parseImageSize(picked);
+      return {
+        ratio: pixels
+          ? imageRatio(pixels.width, pixels.height)
+          : requestedRatio === "auto"
+            ? "2:3"
+            : requestedRatio,
+        size: picked,
+      };
+    }
+    return {
+      ratio:
+        requestedRatio !== "auto"
+          ? requestedRatio
+          : refDims
+            ? nearestGeminiAspectRatio(refDims.width, refDims.height)
+            : "2:3",
+      size: undefined,
+    };
   }
   const ratio = input.ratio || "auto";
   const allowed = model.outputSizes ?? [];
@@ -205,7 +248,10 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
         };
       }
       const resultUrl = await inlineRemoteImageAsDataUrl(extracted, signal);
-      const validated = validateOutput(resultUrl, compileInput.size);
+      const validated = validateOutput(
+        resultUrl,
+        compileInput.mode === "shiguang-cutout" ? undefined : compileInput.size,
+      );
       meter.complete(1);
       return {
         ok: true,
@@ -286,7 +332,10 @@ async function callChatCompletionsUpstream(options: ImageCall): Promise<Upstream
         };
       }
       const resultUrl = await inlineRemoteImageAsDataUrl(extracted, signal);
-      const validated = validateOutput(resultUrl, compileInput.size);
+      const validated = validateOutput(
+        resultUrl,
+        compileInput.mode === "shiguang-cutout" ? undefined : compileInput.size,
+      );
       meter.complete(1);
       return {
         ok: true,
@@ -334,7 +383,10 @@ async function callGeminiNativeUpstream(options: ImageCall): Promise<UpstreamAtt
       };
     }
     const resultUrl = await inlineRemoteImageAsDataUrl(extracted.image, signal);
-    const validated = validateOutput(resultUrl, compileInput.size);
+    const validated = validateOutput(
+      resultUrl,
+      compileInput.mode === "shiguang-cutout" ? undefined : compileInput.size,
+    );
     meter.complete(1);
     return {
       ok: true,

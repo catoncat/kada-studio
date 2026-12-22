@@ -127,3 +127,34 @@ export function pickAutoSizeForDimensions(
     .map((c) => c.size);
   return pickSizeForTier(bestRatioSizes, tier);
 }
+
+/**
+ * 为透明抠图（shiguang-cutout）选择与目标比例最接近且不窄于目标比例的输出尺寸，
+ * 避免宽裙摆、头纱或双人合影在窄竖幅画布边缘被直切截断。
+ */
+export function pickCutoutSizeForDimensions(
+  sizes: string[],
+  width: number,
+  height: number,
+  tier: "1K" | "2K" | "4K" = "2K",
+  minRatio = 0,
+): string | undefined {
+  if (!sizes.length || width < 1 || height < 1) return;
+  const targetRatio = Math.max(width / height, minRatio);
+  const candidates = sizes
+    .map((size) => parseImageSize(size))
+    .filter((item): item is NonNullable<ReturnType<typeof parseImageSize>> => Boolean(item))
+    .map((item) => ({
+      ...item,
+      ratio: item.width / item.height,
+      diff: Math.abs(Math.log(item.width / item.height / targetRatio)),
+    }));
+  if (!candidates.length) return;
+  const nonNarrowing = candidates.filter((c) => c.ratio >= targetRatio * 0.96);
+  const pool = nonNarrowing.length > 0 ? nonNarrowing : candidates;
+  const minDiff = Math.min(...pool.map((c) => c.diff));
+  const bestRatioSizes = pool
+    .filter((c) => c.diff <= minDiff + 1e-6)
+    .map((c) => c.size);
+  return pickSizeForTier(bestRatioSizes, tier);
+}

@@ -13,6 +13,15 @@ export interface GptImageQualityFlags {
   inputFidelity: boolean;
 }
 
+function fallbackGptCutoutSize(ratio?: string): string {
+  const m = /^(\d+):(\d+)$/.exec((ratio || "").trim());
+  if (!m) return "1024x1536";
+  const r = Number(m[1]) / Math.max(1, Number(m[2]));
+  if (r >= 1.15) return "1536x1024";
+  if (r >= 0.85) return "1024x1024";
+  return "1024x1536";
+}
+
 function resolveGptImageQuality(compileInput: CompileGenerationRequest): "high" | "medium" {
   const faceLockEnabled = isCreativeFaceLockEnabled(
     compileInput.creativeGuardrails,
@@ -53,7 +62,7 @@ export function buildOpenAiImagesRequest(
     if (compileInput.size) {
       fd.append("size", compileInput.size);
     } else if (compileInput.mode === "shiguang-cutout" && isGptImageModel) {
-      fd.append("size", "1024x1536");
+      fd.append("size", fallbackGptCutoutSize(compileInput.ratio));
     }
     if (isGptImageModel) {
       fd.set("output_format", "png");
@@ -98,7 +107,9 @@ export function buildOpenAiImagesRequest(
     prompt: compiled.finalPrompt,
     size:
       compileInput.size ??
-      (compileInput.mode === "shiguang-cutout" && isGptImageModel ? "1024x1536" : undefined),
+      (compileInput.mode === "shiguang-cutout" && isGptImageModel
+        ? fallbackGptCutoutSize(compileInput.ratio)
+        : undefined),
     ...(isGptImageModel
       ? {
           output_format: "png",

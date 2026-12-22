@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-22",
+  "time": "14:00",
+  "title": "修复时光对望婚纱版全身照裙摆与头纱被截断",
+  "items": [
+    "优化时光对望「AI 锁姿抠图」「AI 全身对望」与视线纠偏的出图画幅策略，按客片比例与双人宽站位自适应匹配足够宽的透明画布，避免婚纱大裙摆与头纱在竖版摆台和相册跨页中出现边缘被直切残缺的问题"
+  ],
+  "costCny": 8.86,
+  "costDetail": {
+    "usd": 1.33,
+    "rate": 6.67,
+    "turns": 16,
+    "inputTokens": 139723,
+    "cacheReadTokens": 1312150,
+    "outputTokens": 34416,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 8.86
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-22T05:54:30.000Z",
+    "untilIso": "2026-12-22T05:59:48.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "d6007b8f-7eac-4121-ba2b-66695ad73e2f",
+        "sinceIso": "2026-12-22T05:54:30.000Z",
+        "untilIso": "2026-12-22T05:59:48.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 8.86,
+          "turns": 16,
+          "workOrderId": "wo_fb_mxyag56s_43b8015834c8"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 5 分钟"
+  },
+  "commit": "f70cbabba9769360cd6821fbd5995bbfd61bfc5c",
+  "workOrderId": "wo_fb_mxyag56s_43b8015834c8",
+  "watermarkIso": "2026-12-22T06:00:02.344Z"
+}

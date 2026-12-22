@@ -1,3 +1,5 @@
+import type { ShiguangCopyTextOverride } from "@/data/shiguang-copy-text";
+
 export type ShiguangWallGroup =
   | "上门新生儿"
   | "舞台光影"
@@ -498,7 +500,12 @@ export type ShiguangWallConfig =
     };
 
 export type ShiguangCopyConfig =
-  | { readonly kind: "stock"; readonly copyNo: string }
+  | {
+      readonly kind: "stock";
+      readonly copyNo: string;
+      /** 用户就地把个别字改过之后的文案，未改字时不存。 */
+      readonly text?: ShiguangCopyTextOverride;
+    }
   | { readonly kind: "custom"; readonly maskDataUrl: string; readonly sourceName: string; readonly width: number; readonly height: number }
   | { readonly kind: "none" };
 

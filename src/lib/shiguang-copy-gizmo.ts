@@ -5,6 +5,7 @@ import {
   getDefaultLeftMountForOrder,
   transformWallMountPoint,
   type Point2D,
+  type ShiguangLayerImage,
 } from "@/lib/shiguang-wall-warp";
 
 export type CopyGizmoHandleKind = "body" | "curve" | "rotate" | "perspective";
@@ -32,7 +33,7 @@ export function computeCopyGizmoGeometry(
   width: number,
   height: number,
   order: ShiguangOrderState,
-  copyMaskImg: HTMLImageElement | null,
+  copyMaskImg: ShiguangLayerImage | null,
 ): CopyGizmoGeometry | null {
   if (width <= height) return null;
   const rect = computeUnwarpedCopyRect(width, height, order, copyMaskImg);

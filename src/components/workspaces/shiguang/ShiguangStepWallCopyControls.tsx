@@ -27,6 +27,8 @@ import {
 import { isLeftMountAtPreset } from "@/lib/shiguang-wall-warp";
 import type { ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
 import { ShiguangInkColorPicker } from "./ShiguangInkColorPicker";
+import { ShiguangCopyTextFields } from "./ShiguangCopyTextFields";
+import { getShiguangCopyTextLayout } from "@/data/shiguang-copy-text";
 import { CompactSlider, SegmentedPills, ShiguangDropOverlay, useShiguangPhotoDrop } from "./ShiguangWarmPrimitives";
 
 export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
@@ -37,6 +39,8 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
   );
   const copyTemplate =
     order.copy.kind === "stock" ? getShiguangCopyByNo(order.copy.copyNo) : null;
+  const copyTextLayout =
+    order.copy.kind === "stock" ? getShiguangCopyTextLayout(order.copy.copyNo) : null;
   const framePreset = getShiguangFrameById(order.framePresetId);
   const effectiveFrame = resolveEffectiveFrameColors(framePreset, order.frameTone);
 
@@ -260,6 +264,14 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
             </div>
             <span className="shrink-0 text-[13px] font-medium text-[var(--sg-accent-text)]">选款</span>
           </button>
+        )}
+
+        {order.copy.kind === "stock" && copyTextLayout && props.onPatchCopyText && (
+          <ShiguangCopyTextFields
+            layout={copyTextLayout}
+            override={order.copy.text}
+            onPatch={props.onPatchCopyText}
+          />
         )}
 
         {order.copy.kind === "custom" && (

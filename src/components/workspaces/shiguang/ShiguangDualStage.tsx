@@ -5,6 +5,7 @@ import { Maximize2 } from "lucide-react";
 import type { ShiguangWizardStepId } from "@/data/shiguang-catalog";
 import { StageCanvas, STAGES } from "./ShiguangStageCanvas";
 import { ShiguangFocusDialog, type FocusEditorProps } from "./ShiguangFocusDialog";
+import { ShiguangCopyTextEditor } from "./ShiguangCopyTextEditor";
 import { useShiguangPhotoDrop } from "./ShiguangWarmPrimitives";
 import type { StageTarget } from "./useShiguangStageInteractions";
 
@@ -20,6 +21,8 @@ export function ShiguangDualStage({
 }: ShiguangDualStageProps) {
   const verticalCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [focus, setFocus] = useState<StageTarget | null>(null);
+  const [copyEdit, setCopyEdit] = useState<{ readonly xNorm: number; readonly yNorm: number } | null>(null);
+  const copyEditReady = stepId === "wall-copy" && editor.order.copy.kind === "stock";
   const stageDrop = useShiguangPhotoDrop(onDropMainFile);
   const figureTool = editor.order.cutoutPreviewBg === "wall" ? "figure" : "edge";
   const initialTool = stepId === "figure" ? figureTool
@@ -52,8 +55,18 @@ export function ShiguangDualStage({
                 showCopyGizmo={stepId === "wall-copy" || stepId === "signature-mount"}
                 previewBg={stepId === "figure" ? editor.order.cutoutPreviewBg : "wall"}
                 background={focus !== null}
+                onEditCopy={target === "crosspage" && copyEditReady ? setCopyEdit : undefined}
                 className="h-full w-full"
               />
+              {target === "crosspage" && copyEdit && copyEditReady && (
+                <ShiguangCopyTextEditor
+                  order={editor.order}
+                  assets={editor.assets}
+                  initialPoint={copyEdit}
+                  onPatchOrder={editor.onPatchOrder}
+                  onClose={() => setCopyEdit(null)}
+                />
+              )}
               <button
                 type="button"
                 onClick={() => setFocus(target)}

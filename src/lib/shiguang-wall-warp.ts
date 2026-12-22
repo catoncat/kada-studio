@@ -11,6 +11,16 @@ import {
 } from "@/data/shiguang-catalog";
 import { releaseCanvas } from "@/lib/image-memory";
 
+/** 墙上墨稿图层：原版墨迹图，或按改过文字重绘后的画布。 */
+export type ShiguangLayerImage = HTMLImageElement | HTMLCanvasElement;
+
+/** 图层像素尺寸（画布没有 naturalWidth，统一在这里取）。 */
+export function layerPixelSize(img: ShiguangLayerImage): { readonly w: number; readonly h: number } {
+  return img instanceof HTMLCanvasElement
+    ? { w: Math.max(1, img.width), h: Math.max(1, img.height) }
+    : { w: Math.max(1, img.naturalWidth || img.width), h: Math.max(1, img.naturalHeight || img.height) };
+}
+
 export interface Point2D {
   readonly x: number;
   readonly y: number;
@@ -91,7 +101,7 @@ export function computeUnwarpedCopyRect(
   width: number,
   height: number,
   order: ShiguangOrderState,
-  copyMaskImg: HTMLImageElement | null,
+  copyMaskImg: ShiguangLayerImage | null,
 ): UnwarpedMountRect | null {
   if (order.copy.kind === "none" || !copyMaskImg) return null;
   const style = getShiguangStyleById(
@@ -116,8 +126,7 @@ export function computeUnwarpedCopyRect(
     return { kind: "copy", lx: x - ax, ly: y - ay, dw, dh };
   }
 
-  const cw = Math.max(1, copyMaskImg.naturalWidth || copyMaskImg.width);
-  const ch = Math.max(1, copyMaskImg.naturalHeight || copyMaskImg.height);
+  const { w: cw, h: ch } = layerPixelSize(copyMaskImg);
   const sc = Math.min((0.174 * width) / cw, (0.416 * height) / ch) * zoom;
   const dw = cw * sc;
   const dh = ch * sc;

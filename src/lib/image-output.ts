@@ -136,7 +136,7 @@ export function pickCutoutSizeForDimensions(
   sizes: string[],
   width: number,
   height: number,
-  tier: "1K" | "2K" | "4K" = "2K",
+  tier: "1K" | "2K" | "4K" = "4K",
   minRatio = 0,
 ): string | undefined {
   if (!sizes.length || width < 1 || height < 1) return;

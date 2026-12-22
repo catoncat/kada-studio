@@ -177,6 +177,8 @@ function drawOutsideFigureAndShadows(
   }
 
   try {
+    sctx.imageSmoothingEnabled = true;
+    sctx.imageSmoothingQuality = "high";
     sctx.save();
     if (order.placement.mirror) {
       sctx.translate(figW, 0);

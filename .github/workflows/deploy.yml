@@ -1,14 +1,6 @@
 name: Deploy to Tencent Cloud
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - '.agents/**'
-      - 'AGENTS.md'
-      - 'README.md'
-      - 'LICENSE'
   workflow_dispatch:
 
 permissions:

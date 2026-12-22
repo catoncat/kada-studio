@@ -2,8 +2,13 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Loader2, Palette, Type, X } from "lucide-react";
+import { Loader2, Palette, Pipette, Type, X } from "lucide-react";
 import { toast } from "sonner";
+import {
+  normalizeHexColor,
+  pickColorWithEyeDropper,
+  useEyeDropperSupported,
+} from "@/lib/color-picker";
 import { useKadaStore } from "@/store/kada-store";
 import { getActiveRevision, type DeliverableCard } from "@/types/kada";
 import { executeKadaGenerate } from "@/lib/ai-client";
@@ -73,6 +78,8 @@ function LayoutDesignEditModalContent({
   // Palette fields
   const [bgColor, setBgColor] = useState(LAYOUT_PALETTE_SWATCHES[0].color);
   const [bgColorName, setBgColorName] = useState(LAYOUT_PALETTE_SWATCHES[0].name);
+  const [hexDraft, setHexDraft] = useState<string | null>(null);
+  const eyeDropperReady = useEyeDropperSupported();
   const [mood, setMood] = useState(LAYOUT_PALETTE_MOODS[0]);
   const [paletteNotes, setPaletteNotes] = useState("");
 
@@ -348,6 +355,7 @@ function LayoutDesignEditModalContent({
                         disabled={running}
                         aria-pressed={active}
                         onClick={() => {
+                          setHexDraft(null);
                           setBgColor(swatch.color);
                           setBgColorName(swatch.name);
                         }}
@@ -368,8 +376,8 @@ function LayoutDesignEditModalContent({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5">
-                <label htmlFor="kada-edit-bgcolor" className="text-[11px] text-[#C8C8D0]">
+              <div className="flex items-center gap-2">
+                <label htmlFor="kada-edit-bgcolor" className="shrink-0 text-[11px] text-[#C8C8D0]">
                   自定义底色
                 </label>
                 <input
@@ -378,13 +386,82 @@ function LayoutDesignEditModalContent({
                   disabled={running}
                   value={bgColor}
                   onChange={(e) => {
-                    setBgColor(e.target.value.toUpperCase());
-                    setBgColorName("自定义底色");
+                    const next = normalizeHexColor(e.target.value);
+                    if (next) {
+                      setHexDraft(null);
+                      setBgColor(next);
+                      setBgColorName("自定义底色");
+                    }
                   }}
-                  className="h-[28px] w-[42px] cursor-pointer rounded-[2px] border border-[#2C2C32] bg-[#111113] p-0.5"
+                  className="h-[28px] w-[40px] shrink-0 cursor-pointer rounded-[2px] border border-[#2C2C32] bg-[#111113] p-0.5"
                 />
-                <span className="dcc-mono text-[10px] text-[#9E9EA6]">
-                  {bgColorName} · {bgColor.toUpperCase()}
+                <input
+                  type="text"
+                  aria-label="自定义底色色值"
+                  disabled={running}
+                  maxLength={7}
+                  spellCheck={false}
+                  value={hexDraft !== null ? hexDraft : bgColor.toUpperCase()}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setHexDraft(raw);
+                    if (/^#?[0-9a-fA-F]{6}$/.test(raw.trim())) {
+                      const parsed = normalizeHexColor(raw);
+                      if (parsed) {
+                        setBgColor(parsed);
+                        setBgColorName("自定义底色");
+                      }
+                    }
+                  }}
+                  onBlur={() => {
+                    if (hexDraft !== null) {
+                      const parsed = normalizeHexColor(hexDraft);
+                      if (parsed) {
+                        setBgColor(parsed);
+                        setBgColorName("自定义底色");
+                      }
+                      setHexDraft(null);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && hexDraft !== null) {
+                      const parsed = normalizeHexColor(hexDraft);
+                      if (parsed) {
+                        setBgColor(parsed);
+                        setBgColorName("自定义底色");
+                      }
+                      setHexDraft(null);
+                      e.currentTarget.blur();
+                    } else if (e.key === "Escape") {
+                      setHexDraft(null);
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  placeholder="#F2E9D9"
+                  className="dcc-mono h-[28px] w-[86px] rounded-[2px] border border-[#2C2C32] bg-[#111113] px-2 text-[11px] uppercase text-[#E4E4E8] focus:border-[#C89352] focus:outline-none"
+                />
+                {eyeDropperReady && (
+                  <button
+                    type="button"
+                    disabled={running}
+                    title="吸管取色"
+                    aria-label="吸管取色"
+                    onClick={() => {
+                      void pickColorWithEyeDropper().then((picked) => {
+                        if (picked) {
+                          setHexDraft(null);
+                          setBgColor(picked);
+                          setBgColorName("自定义底色");
+                        }
+                      });
+                    }}
+                    className="inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[2px] border border-[#2C2C32] bg-[#131315] text-[#B4B4BC] hover:border-[#C89352] hover:text-[#F4CE98] disabled:opacity-45"
+                  >
+                    <Pipette className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                <span className="truncate text-[10px] text-[#9E9EA6]">
+                  {bgColorName}
                 </span>
               </div>
 

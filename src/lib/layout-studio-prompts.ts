@@ -128,6 +128,12 @@ export const LAYOUT_PALETTE_SWATCHES: LayoutPaletteSwatch[] = [
   { name: "鼠尾草绿", color: "#DDE7DC" },
   { name: "淡紫灰", color: "#E8E3EE" },
   { name: "柔白", color: "#F7F6F1" },
+  { name: "柔香槟金", color: "#EBD8B7" },
+  { name: "高级暖灰", color: "#C8C3BC" },
+  { name: "焦糖暖棕", color: "#B88B67" },
+  { name: "复古酒红", color: "#6E2F35" },
+  { name: "墨绿丝绒", color: "#274036" },
+  { name: "午夜藏青", color: "#233246" },
 ];
 
 export const LAYOUT_PALETTE_MOODS: string[] = [

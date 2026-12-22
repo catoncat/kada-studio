@@ -333,8 +333,11 @@ function drawLeftWallMount(
       topNorm: b.topNorm,
       bottomNorm: b.bottomNorm,
     });
-    const tintSig = order.signature.kind === "none" ? true : order.signature.followCopyInk;
-    const tintedSig = getNativeTintedLayer(assets.signatureImg, inkHex, tintSig);
+    const sigFollowCopy = order.signature.kind === "none" ? true : order.signature.followCopyInk;
+    const sigCustomInk = order.signature.kind === "none" ? undefined : order.signature.inkHex;
+    const sigTintHex = sigFollowCopy ? inkHex : sigCustomInk;
+    const tintSig = Boolean(sigTintHex);
+    const tintedSig = getNativeTintedLayer(assets.signatureImg, sigTintHex || inkHex, tintSig);
     drawWarpedWallLayer(ctx, tintedSig, sigRect, p, {
       alpha: tintSig ? 0.96 : 1,
       shadowBlur,

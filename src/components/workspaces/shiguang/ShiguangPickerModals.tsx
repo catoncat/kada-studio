@@ -301,10 +301,14 @@ export function ShiguangPickerModals({
   const activeStyle = getShiguangStyleById(
     order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
   );
-  const activeInkHex =
+  const copyInkHex =
     order.mount.inkChoice === "preset" || order.mount.inkChoice === "auto"
       ? activeStyle.ink
       : order.mount.inkChoice;
+  const activeInkHex =
+    order.signature.kind !== "none" && !order.signature.followCopyInk && order.signature.inkHex
+      ? order.signature.inkHex
+      : copyInkHex;
   const isLightInk = rgbLuma(hexToRgbTuple(activeInkHex)) > 155;
   const sampleBgHex = isLightInk ? "#322923" : "#F1ECE4";
 

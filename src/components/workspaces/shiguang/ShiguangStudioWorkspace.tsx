@@ -374,6 +374,7 @@ export function ShiguangStudioWorkspace() {
                   recipe.signatureFontId,
                   recipe.signaturePresetId,
                   order.signature.followCopyInk,
+                  order.signature.inkHex,
                 );
               }
               toast.success(`已套用配方「${recipe.name}」`);
@@ -484,7 +485,9 @@ export function ShiguangStudioWorkspace() {
               onRunAiStrictMatting={() => void acts.handleRunAiStrictMatting()}
               onOpenEyeModal={() => setModal({ kind: "eye" })}
               onRunAiGazeFix={() => void acts.handleRunAiGazeFix()}
-              onUpdateFontSignature={(t, f, p, fc) => void acts.handleUpdateFontSignature(t, f, p, fc)}
+              onUpdateFontSignature={(t, f, p, fc, hex) =>
+                void acts.handleUpdateFontSignature(t, f, p, fc, hex)
+              }
               onOpenSigPresetsModal={() => setModal({ kind: "sig-presets" })}
               onUploadPaperOrPngSignature={(f) => void acts.handleUploadPaperOrPngSignature(f)}
               onResetMountToPreset={() => {
@@ -530,7 +533,9 @@ export function ShiguangStudioWorkspace() {
         onSelectSignatureStyle={(fontId, presetId) => {
           const curText =
             order.signature.kind === "font" && order.signature.text.trim() ? order.signature.text : "";
-          void acts.handleUpdateFontSignature(curText, fontId, presetId, true);
+          const curFollow = order.signature.kind === "font" ? order.signature.followCopyInk : true;
+          const curInkHex = order.signature.kind === "font" ? order.signature.inkHex : undefined;
+          void acts.handleUpdateFontSignature(curText, fontId, presetId, curFollow, curInkHex);
         }}
         onUpdateEyes={(eyesIn, eyesOut) => patchOrder({ eyesIn, eyesOut })}
         onApplyLassoPoints={async (sourceUrl, points) => {

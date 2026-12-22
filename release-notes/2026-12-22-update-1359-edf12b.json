@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-22",
+  "time": "13:59",
+  "title": "时光对望与特色排版新增完整色板与自定义取色",
+  "items": [
+    "时光对望「签名与排版」的文字颜色扩充至 12 款影楼常用墨色，并新增自由调色板、HEX 色值输入与屏幕吸管取色，跨页预览与导出成片同步生效",
+    "取消勾选「签名颜色与文案一致」后，支持为落款签名独立选择颜色（拍照提墨签名也可保留原色）",
+    "特色排版「改配色」弹窗同步扩充至 12 款常用底色预设，并补齐 HEX 色值输入与吸管取色"
+  ],
+  "nav": "layout-studio",
+  "costCny": 10.74,
+  "costDetail": {
+    "usd": 1.61,
+    "rate": 6.67,
+    "turns": 32,
+    "inputTokens": 140917,
+    "cacheReadTokens": 2416270,
+    "outputTokens": 30826,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 10.74
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-22T05:51:56.000Z",
+    "untilIso": "2026-12-22T05:59:03.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "9a7de78c-a705-41cc-8d30-e64641531cf3",
+        "sinceIso": "2026-12-22T05:51:56.000Z",
+        "untilIso": "2026-12-22T05:59:03.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 10.74,
+          "turns": 32,
+          "workOrderId": "wo_fb_mxya3wb5_3c8fa631c750"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 7 分钟 · 打包 3 项更新"
+  },
+  "commit": "f70cbabba9769360cd6821fbd5995bbfd61bfc5c",
+  "workOrderId": "wo_fb_mxya3wb5_3c8fa631c750",
+  "watermarkIso": "2026-12-22T05:59:18.172Z"
+}

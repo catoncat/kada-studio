@@ -3,6 +3,8 @@
 import type React from "react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import {
+  SHIGUANG_COPY_SCALE_MAX,
+  SHIGUANG_COPY_SCALE_MIN,
   SHIGUANG_DEFAULT_SIG_SCALE_PCT,
   SHIGUANG_FRAME_ZOOM_MAX,
   SHIGUANG_FRAME_ZOOM_MIN,
@@ -163,7 +165,12 @@ export function useShiguangStageInteractions({
     const { mount, frameCrop, placement } = order;
     switch (hit.kind) {
       case "copy":
-        onPatchOrder({ mount: { ...mount, scalePct: clamp(mount.scalePct + step * 4, 50, 180) } });
+        onPatchOrder({
+          mount: {
+            ...mount,
+            scalePct: clamp(mount.scalePct + step * 4, SHIGUANG_COPY_SCALE_MIN, SHIGUANG_COPY_SCALE_MAX),
+          },
+        });
         break;
       case "signature":
         onPatchOrder({

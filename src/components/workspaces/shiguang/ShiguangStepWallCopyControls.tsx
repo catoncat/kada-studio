@@ -7,6 +7,8 @@ import {
   getShiguangCopyByNo,
   getShiguangFrameById,
   getShiguangStyleById,
+  SHIGUANG_COPY_SCALE_MAX,
+  SHIGUANG_COPY_SCALE_MIN,
   SHIGUANG_FRAME_COLOR_SWATCHES,
   SHIGUANG_FRAME_PRESETS,
   SHIGUANG_WALL_TINT_SWATCHES,
@@ -24,6 +26,7 @@ import {
 } from "@/lib/shiguang-tone";
 import { isLeftMountAtPreset } from "@/lib/shiguang-wall-warp";
 import type { ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
+import { ShiguangInkColorPicker } from "./ShiguangInkColorPicker";
 import { CompactSlider, SegmentedPills, ShiguangDropOverlay, useShiguangPhotoDrop } from "./ShiguangWarmPrimitives";
 
 export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
@@ -333,6 +336,23 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
               formatValue={(v) => `${v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1)}°`}
               onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, angleDeg: v } })}
             />
+            <CompactSlider
+              label="文案大小"
+              value={order.mount.scalePct}
+              min={SHIGUANG_COPY_SCALE_MIN}
+              max={SHIGUANG_COPY_SCALE_MAX}
+              unit="%"
+              onChange={(v) => props.onPatchOrder({ mount: { ...order.mount, scalePct: v } })}
+            />
+            <div className="border-t border-[var(--sg-border)] pt-2.5">
+              <ShiguangInkColorPicker
+                label="文字颜色"
+                value={order.mount.inkChoice}
+                officialInkHex={style.ink}
+                showSmartModes
+                onChange={(nextInk) => props.onPatchOrder({ mount: { ...order.mount, inkChoice: nextInk } })}
+              />
+            </div>
           </div>
         )}
       </div>

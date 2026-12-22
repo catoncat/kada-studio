@@ -104,12 +104,15 @@ export function computeUnwarpedCopyRect(
 
   if (order.copy.kind === "stock") {
     const meta = getShiguangCopyByNo(order.copy.copyNo);
-    const sc = (zoom * width) / SHIGUANG_COPY_MASTER_WIDTH;
+    const baseSc = width / SHIGUANG_COPY_MASTER_WIDTH;
+    const sc = zoom * baseSc;
     const dw = meta.cropW * sc;
     const dh = meta.cropH * sc;
     let x = ax + (meta.cropLeft - SHIGUANG_COPY_ANCHOR_X) * sc;
     if (isArch19) x = Math.max(0.136 * width, x);
-    const y = ay + (meta.cropTop - SHIGUANG_COPY_ANCHOR_Y) * sc;
+    // Keep the 100% visual center fixed as scalePct grows (identical at 100%)
+    const baseCenterY = meta.cropTop + meta.cropH / 2 - SHIGUANG_COPY_ANCHOR_Y;
+    const y = ay + baseCenterY * baseSc - dh / 2;
     return { kind: "copy", lx: x - ax, ly: y - ay, dw, dh };
   }
 

@@ -8,6 +8,7 @@ import {
   type ShiguangWizardStepId,
 } from "@/data/shiguang-catalog";
 import { computeSceneGeometry, type ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
+import { promoteImageUrlToObjectUrl } from "@/lib/image-memory";
 import { applyCutoutEdgeRefine } from "@/lib/shiguang-matting";
 import {
   requestJevCutoutQc,
@@ -98,9 +99,10 @@ export function useShiguangJevAndHistory({
 
   const setFreshCutout = useCallback(
     (cutoutUrl: string, label: string, extraPatch?: Partial<ShiguangOrderState>) => {
+      const compactUrl = promoteImageUrlToObjectUrl(cutoutUrl) || cutoutUrl;
       patchOrder({
         ...extraPatch,
-        cutoutDataUrl: cutoutUrl,
+        cutoutDataUrl: compactUrl,
         cutoutSourceLabel: label,
         edgeRefine: { shrinkPx: 0, featherPx: 0 },
         eyesOut: null,
@@ -115,7 +117,8 @@ export function useShiguangJevAndHistory({
       if (!baseUrl) return;
       patchOrder({ edgeRefine: nextRefine }, gesture);
       try {
-        const refined = await applyCutoutEdgeRefine(baseUrl, nextRefine);
+        const refinedRaw = await applyCutoutEdgeRefine(baseUrl, nextRefine);
+        const refined = promoteImageUrlToObjectUrl(refinedRaw) || refinedRaw;
         const apply = (snapshot: EditSnapshot): EditSnapshot => {
           if (snapshot.order.edgeRefine !== nextRefine) return snapshot;
           return { ...snapshot, order: { ...snapshot.order, cutoutDataUrl: refined } };
@@ -171,39 +174,42 @@ export function useShiguangJevAndHistory({
     const mainUrl = order.mainPhotoUrl;
     if (!mainUrl) return;
     const ctrl = new AbortController();
-    Promise.resolve().then(() => {
-      if (!ctrl.signal.aborted) {
-        setJevState((prev) => ({ ...prev, prefillLoading: true }));
-      }
-    });
-    requestJevPhotoPrefill(mainUrl, ctrl.signal)
-      .then((res) => {
-        if (ctrl.signal.aborted) return;
-        setJevState((prev) => ({ ...prev, prefillLoading: false, prefill: res }));
-        if (!res.available) return;
-        setOrder((prev) => {
-          if (prev.mainPhotoUrl !== mainUrl) return prev;
-          const touched = manualFieldsRef.current;
-          const nextPeople = !touched.has("peopleKind") && res.peopleKind ? res.peopleKind : prev.peopleKind;
-          return {
-            ...prev,
-            peopleKind: nextPeople,
-            frameFit: !touched.has("peopleKind") ? (nextPeople === "group" ? "contain" : "cover") : prev.frameFit,
-            faceDirection: !touched.has("faceDirection") && res.suggestedDirection ? res.suggestedDirection : prev.faceDirection,
-            eyesIn: !touched.has("eyesIn") && !prev.eyesIn && res.mainEyesCenter ? res.mainEyesCenter : prev.eyesIn,
-            figureSource:
-              !touched.has("figureSource") && res.recommendedFigureSource
-                ? res.recommendedFigureSource
-                : prev.figureSource,
-          };
+    // Let the newly replaced photo paint to the canvas first before downscaling for JEV.
+    const timer = window.setTimeout(() => {
+      if (ctrl.signal.aborted) return;
+      setJevState((prev) => ({ ...prev, prefillLoading: true }));
+      requestJevPhotoPrefill(mainUrl, ctrl.signal)
+        .then((res) => {
+          if (ctrl.signal.aborted) return;
+          setJevState((prev) => ({ ...prev, prefillLoading: false, prefill: res }));
+          if (!res.available) return;
+          setOrder((prev) => {
+            if (prev.mainPhotoUrl !== mainUrl) return prev;
+            const touched = manualFieldsRef.current;
+            const nextPeople = !touched.has("peopleKind") && res.peopleKind ? res.peopleKind : prev.peopleKind;
+            return {
+              ...prev,
+              peopleKind: nextPeople,
+              frameFit: !touched.has("peopleKind") ? (nextPeople === "group" ? "contain" : "cover") : prev.frameFit,
+              faceDirection: !touched.has("faceDirection") && res.suggestedDirection ? res.suggestedDirection : prev.faceDirection,
+              eyesIn: !touched.has("eyesIn") && !prev.eyesIn && res.mainEyesCenter ? res.mainEyesCenter : prev.eyesIn,
+              figureSource:
+                !touched.has("figureSource") && res.recommendedFigureSource
+                  ? res.recommendedFigureSource
+                  : prev.figureSource,
+            };
+          });
+        })
+        .catch(() => {
+          if (!ctrl.signal.aborted) {
+            setJevState((prev) => ({ ...prev, prefillLoading: false }));
+          }
         });
-      })
-      .catch(() => {
-        if (!ctrl.signal.aborted) {
-          setJevState((prev) => ({ ...prev, prefillLoading: false }));
-        }
-      });
-    return () => ctrl.abort();
+    }, 120);
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
   }, [order.mainPhotoUrl, setOrder]);
 
   const activeCutoutForQc = order.figureSource === "none" ? "" : rawCutoutUrl || order.cutoutDataUrl;

@@ -17,6 +17,7 @@ import {
   type ShiguangSignaturePresetId,
   type ShiguangWallGroup,
 } from "@/data/shiguang-catalog";
+import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import { hexToRgbTuple, rgbLuma } from "@/lib/shiguang-geometry";
 import { ensureSignatureFontLoaded } from "@/lib/shiguang-typography";
 import {
@@ -210,8 +211,9 @@ export function ShiguangPickerModals({
                       aria-hidden="true"
                       className="pointer-events-none absolute top-[14%] left-[56.5%] w-[21%] aspect-[2/3] overflow-hidden rounded-[1px] border-[2px] border-[#1E1A18] bg-[#EAE2D6] shadow-[-3px_4px_10px_rgba(0,0,0,0.42)]"
                     >
-                      <img
+                      <ThumbnailImg
                         src={order.mainPhotoUrl}
+                        maxSide={360}
                         alt=""
                         className="h-full w-full object-cover object-top"
                         style={order.faceDirection === "left" ? { transform: "scaleX(-1)" } : undefined}

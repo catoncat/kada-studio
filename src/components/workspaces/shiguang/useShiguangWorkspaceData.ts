@@ -40,7 +40,7 @@ export function useLoadedHtmlImage(srcUrl: string): HTMLImageElement | null {
     };
   }, [srcUrl]);
 
-  if (!srcUrl || !loaded || loaded.src !== srcUrl) return null;
+  if (!srcUrl || !loaded) return null;
   return loaded.img;
 }
 
@@ -131,6 +131,13 @@ export function useSavedShiguangProjects(accountId: string) {
     }
   }, [accountId]);
 
+  const upsertProjectSummary = useCallback((summary: SavedShiguangProjectSummary) => {
+    setProjects((prev) => {
+      const rest = prev.filter((item) => item.projectId !== summary.projectId);
+      return [summary, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
+    });
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     listShiguangProjects(accountId)
@@ -143,5 +150,5 @@ export function useSavedShiguangProjects(accountId: string) {
     };
   }, [accountId]);
 
-  return { projects, refreshProjects };
+  return { projects, refreshProjects, upsertProjectSummary };
 }

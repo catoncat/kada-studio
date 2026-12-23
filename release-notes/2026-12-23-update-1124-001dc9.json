@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-23",
+  "time": "11:24",
+  "title": "修复时光对望人物姿态生效问题并支持自定义动作提示词",
+  "items": [
+    "修复时光对望「AI 全身对望」中切换「侧身站立」「微微俯身」「含笑停步」「手指轻触框缘」时仍沿用原图站姿的问题，改摆全身动作并保持五官与服装一致",
+    "「人物姿态」下方新增自定义动作提示词输入框，支持自由输入动作描述直接生成对应全身姿态"
+  ],
+  "costCny": 6.7,
+  "costDetail": {
+    "usd": 1,
+    "rate": 6.67,
+    "turns": 17,
+    "inputTokens": 106907,
+    "cacheReadTokens": 1043927,
+    "outputTokens": 24711,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 6.7
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-23T03:19:33.000Z",
+    "untilIso": "2026-12-23T03:24:18.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "3d87f587-0548-4ed6-9410-85eef67bf504",
+        "sinceIso": "2026-12-23T03:19:33.000Z",
+        "untilIso": "2026-12-23T03:24:18.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 6.7,
+          "turns": 17,
+          "workOrderId": "wo_fb_mxzkcvjb_c6ed6bff9f7c"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 5 分钟 · 打包 2 项更新"
+  },
+  "commit": "09babb68fc1ba4c636bc4615692cbffa5d578df2",
+  "workOrderId": "wo_fb_mxzkcvjb_c6ed6bff9f7c",
+  "watermarkIso": "2026-12-23T03:24:27.828Z"
+}

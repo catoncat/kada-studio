@@ -79,6 +79,32 @@ export function buildInAppStrictMattingPrompt(order: ShiguangOrderState): string
   return parts.join("\n");
 }
 
+function buildOutsidePoseDirective(pose: string, isWideCouple: boolean): string {
+  const trimmed = pose.trim() || SHIGUANG_POSE_OPTIONS[0];
+  if (trimmed === SHIGUANG_POSE_OPTIONS[0]) {
+    return "采用「侧身站立」的全新站姿：身体整体向画面左侧转约 35°–45° 呈优雅四分之三侧身，重心自然落在单脚、另一脚微错开轻落地面，双肩放松挺拔；双臂自然垂放身侧或一手轻扶衣摆，彻底改掉原图正对镜头或拉裙/叉腰等旧动作。";
+  }
+  if (trimmed === SHIGUANG_POSE_OPTIONS[1]) {
+    return "采用「微微俯身」的全新姿态：身体朝向画面左侧，从腰髋部明显向前并向左侧柔和前倾约 15°–25°（呈现凑近画框端详画中人的前倾动态），双肩微收、脖颈自然舒展；双手自然轻搭裙摆前侧、膝上或轻背于身后以保持平衡，绝不维持原图笔直站立姿态。";
+  }
+  if (trimmed === SHIGUANG_POSE_OPTIONS[2]) {
+    return "采用「含笑停步」的全新动态：呈现行进中驻足回望的灵动站姿，一脚自然向前迈出半步、后脚跟微抬或轻点地面，重心自然过渡，上半身与双肩柔和转向画面左侧；双臂随停步自然微摆或轻拂衣摆，唇角带温柔自然笑意，绝不僵硬并脚直立或照搬原图站姿。";
+  }
+  if (trimmed === SHIGUANG_POSE_OPTIONS[3]) {
+    if (isWideCouple) {
+      return "采用「手指轻触框缘」的全新手势：最靠左的一位主体身体微侧向画面左侧，靠近画框一侧的手臂必须明显抬起至胸口到肩部高度，手肘自然微弯，前臂与手掌向画面最左侧充分伸出，五指自然舒展微曲、指尖朝左并位于整个人物轮廓的最左前端，做出轻扶左侧竖直画框边缘的真实动作（画面中严禁绘制画框本体），另一只手自然垂放或轻扶衣摆；右侧伴侣自然侧身相伴。彻底放弃原图原有手部动作。";
+    }
+    return "采用「手指轻触框缘」的全新手势：身体微侧向画面左侧站立，靠近画面左侧的手臂（左手/近框侧手臂）必须明显抬起至胸口到肩部高度，手肘自然微弯，前臂与手掌向画面最左侧充分伸出，五指自然舒展微曲、指尖朝左并位于整个人物轮廓的最左前端，做出轻扶左侧竖直画框边缘的真实动作（画面中严禁绘制画框本体）；另一只手自然垂放身侧或轻扶衣摆，彻底放弃原图的拉裙、叉腰、垂手或抱臂等旧手势。";
+  }
+  if (trimmed === SHIGUANG_POSE_OPTIONS[4]) {
+    return "采用「双手自然轻握身前」的全新站姿：身体微侧向画面左侧站立，双臂柔和垂于身前，双手在腹前自然轻握交叠，姿态温婉舒展，不沿用原图旧动作。";
+  }
+  const frameTouchExtra = isShiguangFrameTouchPose(trimmed)
+    ? "同时让靠近画面左侧的手臂抬起至胸口到肩部高度、指尖向左伸出至人物轮廓最左端，做出轻触左侧竖直画框边缘的手势（画面中不绘制画框）。"
+    : "";
+  return `严格按用户自定义姿态提示词「${trimmed}」重新设计全身动作、身体朝向、四肢与手势动作；${frameTouchExtra}必须彻底改摆为该指定姿态，严禁照搬第1张原图原有的站姿或手部动作。`;
+}
+
 /**
  * 构建工作台内嵌直连 KADA 生图网关的「框外完整全身对望人物」提示词（对应 mode="shiguang-cutout"）。
  */
@@ -93,32 +119,27 @@ export function buildInAppOutsideFigurePrompt(
   const isWideCouple = order.placement.standingZone === "couple";
   const protagonistNote = order.peopleKind === "group" ? order.groupProtagonistNote.trim() : "";
   const imageRole = hasSecondPhoto
-    ? "第1张图是唯一的人物与服装来源，按下方站位要求从中选择主体。第2张图为画框内照片，仅用于比对同一人物的五官和确定视线目标，不得从第2张图增补或替换人物。"
-    : "第1张图是唯一的人物与服装来源，按下方站位要求从中选择主体。";
+    ? "第1张图仅用于锁定人物真实五官、发型、年龄身高比例与原有服装鞋履，严禁沿用第1张原图原有的站姿、身体朝向或手部动作。第2张图为画框内照片，仅用于比对同一人物的五官和确定视线目标，不得从第2张图增补或替换人物。"
+    : "第1张图仅用于锁定人物真实五官、发型、年龄身高比例与原有服装鞋履，严禁沿用第1张原图原有的站姿、身体朝向或手部动作。";
   const subjectRule = isWideCouple
     ? "一、双人宽站位：先辨认第1张图中的主要合影主体。若有两位或以上，选取其中两位主要主体，各自保留真实脸型、发型、年龄、身高比例和服装；较矮、坐在前方或身体部分遮挡的人也要保留。若第1张图只有一位主体，只生成这一位，禁止凭空添加或复制人物。"
-    : "一、标准单人站位：只生成第1张图中的一位主体。若照片为合影，选择备注指定的一位；无明确指定时选择主要主体。若照片只有一位，保留该人物。";
+    : "一、标准单人站位：只生成第1张图中的一位主体。若照片为合影，选择备注指定的一位；无明确指定时选择主要主体。若照片只有一位，保留该人物的身份与穿搭并重新摆拍姿态。";
   const pitch = gaze ? gaze.pitchLabel : "向左上方看";
-  const pose = order.poseInstruction || SHIGUANG_POSE_OPTIONS[0];
-  const isFrameTouch = isShiguangFrameTouchPose(pose);
-  const poseAction = SHIGUANG_POSE_OPTIONS.some((option) => option === pose) ? pose.split("，", 1)[0] : pose;
+  const pose = order.poseInstruction.trim() || SHIGUANG_POSE_OPTIONS[0];
+  const poseDirective = buildOutsidePoseDirective(pose, isWideCouple);
   const gazeTarget = isWideCouple
     ? "各自看向左侧画框内对应的人；框内没有对应的人时，自然看向画框"
     : "凝视左侧画框中自己的眼睛";
-  const frameTouchRule = isFrameTouch
-    ? "由最靠左的一位主体抬起靠画框的手至胸口到肩部高度，手肘微弯，指尖向左伸出，成为人物轮廓的最左端，轻搭在想象的竖直框缘上；另一只手自然垂放或轻扶衣摆。画面中不绘制画框。"
-    : "";
   const parts = [
     "【时光对望 · 框外完整全身透明人物制作】",
     imageRole,
     subjectRule,
     !isWideCouple && protagonistNote ? `单人主角定位备注：${protagonistNote}` : "",
-    "只输出一张 RGBA 透明底人物图。保持各主体的身份、自然体态、发型妆造和原有服饰。严禁绘制画框、墙面、地面、投影、文字、签名或其他背景元素。",
-    "二、完整全身：每位主体的头顶、鞋底、裙摆和头纱末端都须完整入镜，四周留足透明边距。遇到半身、坐姿或下摆截断时，按本人年龄与自然比例补全站姿和鞋履。",
+    `二、全新姿态重摆与对望视线（最高优先级，必须严格执行）：无论第1张原图原本是半身、坐姿还是完整全身站姿，都必须放弃原图站姿与原有手部动作，按下方要求彻底重绘全身肢体动作：${poseDirective}在完成该动作的同时，自然转头并微调下巴俯仰，双目虹膜与瞳孔协调「${pitch}」，${gazeTarget}，避免直视镜头、低头看手或生硬斜瞟。`,
+    "三、完整全身与透明底输出：只输出一张 RGBA 透明底人物图。保持各主体的真实五官身份、发型妆造、年龄身材比例和原有服装款式颜色（改摆新姿态时，裙摆、衣袖与褶皱须随新动作自然重新垂坠）。每位主体的头顶、鞋底、裙摆和头纱末端都须完整入镜，四周留足透明边距；若原图为半身、坐姿或下摆截断，按本人自然比例补全站姿双腿与同风格鞋履。严禁绘制画框、墙面、地面、投影、文字、签名或其他背景元素。",
     isWideCouple
       ? "双人同图时，左右错开站位，保持两人的头部、身体和服装各自清晰可辨，双脚自然落在同一地面，保留原片可辨认的左右顺序及身高差。若原片一前一后，可自然并列以免遮住较矮的一位。若选中的两人原本是抱婴姿势，保留怀抱关系及婴儿的可见轮廓。"
       : "",
-    `三、体态与对望视线：采用「${poseAction}」的动作，身体微侧向画面左侧。${frameTouchRule}转头并微调下巴俯仰，双目虹膜与瞳孔协调「${pitch}」，${gazeTarget}，避免直视镜头或生硬斜瞟。`,
     "四、商业摄影级超清画质与干净边缘：整体清晰度必须与原片高清人像保持一致，确保面部五官轮廓、眼眸睫毛与眼神光、自然皮肤纹理、发丝配饰以及服装面料/蕾丝/刺绣/纱裙褶皱和鞋履细节高度清晰锐利，严禁柔焦、发虚、糊脸、塑料磨皮或低清涂抹感；保留自然发丝、手指、衣摆与鞋底清晰边缘，无白边、黑线、灰白棋盘格或贴纸描边。",
   ];
 

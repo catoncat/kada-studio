@@ -228,32 +228,55 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
                 </div>
               )}
 
-              {normalizedFigTab === "ai" && (
-                <div>
-                  <span className={SECTION_LABEL}>人物姿态</span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {SHIGUANG_POSE_OPTIONS.slice(0, 4).map((p) => {
-                      const short = p.split("，")[0];
-                      const active = order.poseInstruction === p;
-                      return (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => props.onPatchOrder({ poseInstruction: p })}
-                          className={[
-                            "rounded-[6px] border px-2 py-1.5 text-[13px] transition-colors",
-                            active
-                              ? "border-[var(--sg-accent)] bg-[var(--sg-bg-card)] font-medium text-[var(--sg-text)]"
-                              : "border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] text-[var(--sg-text-secondary)] hover:border-[var(--sg-border-strong)] hover:text-[var(--sg-text)]",
-                          ].join(" ")}
-                        >
-                          {short}
-                        </button>
-                      );
-                    })}
+              {normalizedFigTab === "ai" && (() => {
+                const presetPoses = SHIGUANG_POSE_OPTIONS.slice(0, 4);
+                const isPresetPose = presetPoses.some((p) => p === order.poseInstruction);
+                const customPoseValue = isPresetPose ? "" : order.poseInstruction;
+                return (
+                  <div className="space-y-2">
+                    <span className={SECTION_LABEL}>人物姿态</span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {presetPoses.map((p) => {
+                        const short = p.split("，")[0];
+                        const active = order.poseInstruction === p;
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => props.onPatchOrder({ poseInstruction: p })}
+                            className={[
+                              "rounded-[6px] border px-2 py-1.5 text-[13px] transition-colors",
+                              active
+                                ? "border-[var(--sg-accent)] bg-[var(--sg-bg-card)] font-medium text-[var(--sg-text)]"
+                                : "border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] text-[var(--sg-text-secondary)] hover:border-[var(--sg-border-strong)] hover:text-[var(--sg-text)]",
+                            ].join(" ")}
+                          >
+                            {short}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <textarea
+                      aria-label="自定义动作提示词"
+                      rows={2}
+                      value={customPoseValue}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        props.onPatchOrder({
+                          poseInstruction: next === "" ? SHIGUANG_POSE_OPTIONS[0] : next,
+                        });
+                      }}
+                      placeholder="自定义动作提示词（如：双手背在身后俏皮歪头、单手轻提裙摆）"
+                      className={[
+                        "w-full resize-none rounded-[6px] border px-2.5 py-1.5 text-[12.5px] leading-[1.45] text-[var(--sg-text)] placeholder:text-[var(--sg-text-muted)] focus:outline-none",
+                        !isPresetPose && customPoseValue.trim()
+                          ? "border-[var(--sg-accent)] bg-[var(--sg-bg-card)]"
+                          : "border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] focus:border-[var(--sg-accent)] focus:bg-[var(--sg-bg-card)]",
+                      ].join(" ")}
+                    />
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {props.unconfirmedFigure === undefined ? (
                 <button

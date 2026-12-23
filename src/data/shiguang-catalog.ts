@@ -423,7 +423,7 @@ export const SHIGUANG_DEFAULT_GAP_PCT = 1.5;
 export const SHIGUANG_FRAME_TOUCH_GAP_PCT = -0.8;
 
 export function isShiguangFrameTouchPose(pose: string): boolean {
-  return pose.includes("触框") || pose.includes("扶框") || pose.includes("扶相框");
+  return /(?:触|扶|搭|摸|碰)(?:画|相)?框/.test(pose);
 }
 
 export type ShiguangPeopleKind = "single" | "group";

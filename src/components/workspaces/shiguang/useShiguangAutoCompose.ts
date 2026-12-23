@@ -55,7 +55,7 @@ const GAZE_ISSUE = "眼神没有看向画框";
 function mergeClothing(outside: ShiguangClothing | null, framed: ShiguangClothing | null): ShiguangClothing | null {
   if (!outside) return framed;
   if (outside.hue !== null || !framed || framed.hue === null) return outside;
-  return { ...outside, label: `${outside.label}配${framed.label}`, hue: framed.hue, chroma: framed.chroma };
+  return { ...outside, hue: framed.hue, chroma: framed.chroma };
 }
 
 async function buildAutoOrder(
@@ -246,7 +246,7 @@ export function useShiguangAutoCompose({
     try {
       const gaze = computeGazeVectorSummary(start, await loadSceneAssets(start, ""));
       for (const attempt of mayRedo ? [1, 2] : [1]) {
-        const stage = attempt === 1 ? "正在生成框外人物" : "检查没通过，正在重做一次";
+        const stage = attempt === 1 ? "正在生成人物" : "正在重新生成人物";
         show(stage);
         const onStatus = (status: string | undefined) => {
           if (status && status !== "正在生成") show(`${stage}（${status}）`);
@@ -257,7 +257,7 @@ export function useShiguangAutoCompose({
         const cutoutUrl = promoteImageUrlToObjectUrl(result.dataUrl) || result.dataUrl;
         // 第一张先放上去让人看到，检查在后面跑。
         if (attempt === 1) await updateProject(projectId, () => ({ cutoutUrl }), "");
-        show("AI 正在检查人物");
+        show("正在检查人物");
         const checked = await checkFigure({ ...work, cutoutDataUrl: cutoutUrl });
         const better = !delivered?.issues || !checked.issues || checked.issues.length <= delivered.issues.length;
         const kept: { readonly issues: readonly string[] | null } = delivered && !better ? delivered : checked;
@@ -269,7 +269,7 @@ export function useShiguangAutoCompose({
               : null, checked.thumb);
         }
         delivered = kept;
-        note = kept.issues === null ? "AI 没能检查人物，请自己看一眼"
+        note = kept.issues === null ? "人物未能检查，请确认效果"
           : kept.issues.length > 0 ? `请留意：${kept.issues.join("、")}` : undefined;
         if (!checked.issues?.length) break;
         const repose = checked.issues.includes(GAZE_ISSUE);
@@ -283,10 +283,10 @@ export function useShiguangAutoCompose({
     } catch (error) {
       if (error instanceof ShiguangFigureResultUnknown) {
         onFigureUnknown(projectId, error.requestId);
-        note = delivered ? "重做的结果待确认，先保留第一次的人物" : "人物结果待确认，请先核对是否已出片";
+        note = delivered ? "重新生成的结果待确认" : "人物结果待确认";
       } else {
         const reason = error instanceof Error ? error.message : "请稍后再试";
-        note = delivered ? `重做没有成功，先保留第一次的人物。${note ?? ""}` : `人物没有生成：${reason}`;
+        note = delivered ? `重新生成失败。${note ?? ""}` : `人物生成失败：${reason}`;
       }
     } finally {
       running.current.delete(projectId);
@@ -315,5 +315,5 @@ export function useShiguangAutoCompose({
     }
   }, [accountId, library, onProjectSaved, onReady, reading, resetOrderClean, runFigure]);
 
-  return { reading, start, runFigure, runLabel: reading ? "AI 正在看照片" : runs[order.projectId] };
+  return { reading, start, runFigure, runLabel: reading ? "正在出片" : runs[order.projectId] };
 }

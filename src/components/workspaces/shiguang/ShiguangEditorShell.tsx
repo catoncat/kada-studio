@@ -50,7 +50,7 @@ export function ShiguangLeftNavRail({
           >
             时光对望
           </div>
-          <div className="text-[12.5px] text-[var(--sg-rail-muted)]">两张照片，直接出片</div>
+          <div className="text-[12.5px] text-[var(--sg-rail-muted)]">样片选款与制作</div>
         </div>
 
         <nav className="space-y-2" aria-label="时光对望导航">
@@ -77,7 +77,7 @@ export function ShiguangLeftNavRail({
                 : "border-[var(--sg-rail-item-border)] bg-transparent text-[var(--sg-rail-item-text)] hover:border-[var(--sg-rail-item-hover-border)] hover:text-[var(--sg-rail-active-text)]",
             ].join(" ")}
           >
-            选样片手动做
+            手动制作
           </button>
 
           <button

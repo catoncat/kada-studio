@@ -9,7 +9,7 @@ import {
   type ShiguangOrderState,
 } from "@/data/shiguang-catalog";
 import { SHIGUANG_SCENES, isShiguangSceneId, type ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
-import { explainPlan, lookPatch, planLooks, type ShiguangLook } from "@/lib/shiguang-auto-plan";
+import { lookPatch, planLooks, type ShiguangLook } from "@/lib/shiguang-auto-plan";
 import { INPUT_FIELD, SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
 import { ShiguangWallToneControls } from "./ShiguangWallToneControls";
 import { CompactSlider } from "./ShiguangWarmPrimitives";
@@ -57,7 +57,7 @@ function LookCard({ look, active, onSelect }: {
       </span>
       <span className="min-w-0">
         <span className="block truncate text-[13px] font-semibold text-[var(--sg-text)]">{style.label}</span>
-        <span className="block truncate text-[12.5px] text-[var(--sg-text-muted)]">{getShiguangCopyByNo(look.copyNo).label}</span>
+        <span className="block truncate text-[12.5px] text-[var(--sg-text-muted)]">{getShiguangCopyByNo(look.copyNo).label.replace(/（.*）$/, "")}</span>
       </span>
     </button>
   );
@@ -89,7 +89,7 @@ export function ShiguangAutoResultPanel(props: ShiguangStepControlsProps & { rea
         {runLabel ? (
           <p className="flex items-start gap-2 text-[var(--sg-accent-text)]">
             <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
-            <span>{runLabel}。这时可以先改名字和背景，也可以去做下一单。</span>
+            <span>{runLabel}</span>
           </p>
         ) : (
           plan.figureNote && (
@@ -100,7 +100,7 @@ export function ShiguangAutoResultPanel(props: ShiguangStepControlsProps & { rea
           )
         )}
         {unconfirmed ? (
-          <button type="button" onClick={() => props.onSelectStep("figure")} className={`${smallButton} w-full`}>去核对人物结果</button>
+          <button type="button" onClick={() => props.onSelectStep("figure")} className={`${smallButton} w-full`}>核对人物结果</button>
         ) : (
           !order.cutoutDataUrl && order.figureSource !== "none" && !busy && (
             <button type="button" onClick={auto.onRunFigure} className={`${smallButton} w-full`}>生成框外人物</button>
@@ -110,7 +110,7 @@ export function ShiguangAutoResultPanel(props: ShiguangStepControlsProps & { rea
 
       <div>
         <div className="mb-1.5 flex items-center justify-between text-[12.5px]">
-          <label htmlFor="sg-auto-name" className="font-medium text-[var(--sg-text-secondary)]">顾客姓名（手写签名）</label>
+          <label htmlFor="sg-auto-name" className="font-medium text-[var(--sg-text-secondary)]">顾客姓名</label>
           {signature && (
             <button type="button" onClick={props.onOpenSigPresetsModal} className="text-[var(--sg-accent-text)] hover:underline">换字体</button>
           )}
@@ -131,7 +131,7 @@ export function ShiguangAutoResultPanel(props: ShiguangStepControlsProps & { rea
       </div>
 
       <div className="space-y-2">
-        <span className={SECTION_LABEL}>换一套（人物不变）</span>
+        <span className={SECTION_LABEL}>换一套</span>
         {plan.looks.map((look) => (
           <LookCard
             key={`${look.wallId}-${look.copyNo}`}
@@ -140,11 +140,8 @@ export function ShiguangAutoResultPanel(props: ShiguangStepControlsProps & { rea
             onSelect={() => onPatchOrder(lookPatch(look))}
           />
         ))}
-        <ul className="space-y-0.5 pt-0.5 text-[12.5px] leading-[1.5] text-[var(--sg-text-muted)]">
-          {explainPlan(plan, plan.looks.find((look) => isCurrentLook(order, look))?.wallTone).map((line) => <li key={line}>{line}</li>)}
-        </ul>
         <label className="flex items-center gap-2 pt-1 text-[12.5px] text-[var(--sg-text-secondary)]">
-          <span className="shrink-0">AI 看错了？</span>
+          <span className="shrink-0">照片类型</span>
           <select
             aria-label="照片类型"
             value={plan.read?.scene ?? ""}
@@ -181,7 +178,7 @@ export function ShiguangAutoResultPanel(props: ShiguangStepControlsProps & { rea
 
       <button type="button" disabled={busy} onClick={auto.onSwapPhotos} className={`${smallButton} w-full`}>
         <ArrowLeftRight className="h-3.5 w-3.5" />
-        框内外照片放反了，对调重做
+        对调照片并重做
       </button>
 
       {blocked && !busy && <p className="text-[13px] text-[var(--sg-warn-text)]">{blocked.detail}</p>}
@@ -203,7 +200,7 @@ export function ShiguangAutoFooter(props: ShiguangStepControlsProps & { readonly
         onClick={() => props.onSelectStep("result")}
         className="h-9 flex-1 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] text-[13.5px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)]"
       >
-        改好了，回到成片
+        返回成片
       </button>
     );
   }

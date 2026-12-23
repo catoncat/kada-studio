@@ -58,8 +58,8 @@ export function ShiguangWallManager({ library, onLibraryChange }: {
       const saved = await uploadShiguangWall(file);
       onLibraryChange(saved.library);
       setEditingId(saved.id);
-      if (saved.recognized) toast.success("AI 已填好卡片，核对后启用");
-      else toast.warning("AI 暂时没认出这面墙，请选择它适合的照片类型");
+      if (saved.recognized) toast.success("已识别，请核对后启用");
+      else toast.warning("没有识别出来，请选择适合的照片类型");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "上传失败，请重试");
     } finally {
@@ -79,7 +79,7 @@ export function ShiguangWallManager({ library, onLibraryChange }: {
                 墙模板
               </h1>
               <p className="text-[13.5px] text-[var(--sg-text-secondary)]">
-                自动出片按这张表选墙。点一面墙可以修改，保存后对所有人生效。
+                修改后对所有账号生效
               </p>
             </div>
             <label
@@ -100,7 +100,7 @@ export function ShiguangWallManager({ library, onLibraryChange }: {
                 }}
               />
               {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              <span>{uploading ? "AI 正在看图…" : "上传空墙"}</span>
+              <span>{uploading ? "正在识别…" : "上传空墙"}</span>
             </label>
           </div>
 
@@ -133,7 +133,7 @@ export function ShiguangWallManager({ library, onLibraryChange }: {
                     {walls.length === 0 && (
                       <p className="flex items-center gap-2 text-[13.5px] text-[var(--sg-warn-text)]">
                         <AlertTriangle className="h-4 w-4 shrink-0" />
-                        没有可用的墙，出片时会改用「其他日常照片」的墙
+                        没有可用的墙
                       </p>
                     )}
                   </div>

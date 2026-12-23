@@ -13,9 +13,9 @@ import { isAcceptedShiguangImageFile, ShiguangDropOverlay, useShiguangPhotoDrop 
 import type { AutoPhoto } from "./useShiguangAutoCompose";
 
 type Slot = 0 | 1;
-const SLOTS: readonly { readonly title: string; readonly hint: string }[] = [
-  { title: "框内照片", hint: "挂在画框里的那张" },
-  { title: "框外人物", hint: "站在画框外的人，全身照最好" },
+const SLOTS: readonly { readonly title: string; readonly hint?: string }[] = [
+  { title: "框内照片" },
+  { title: "框外人物", hint: "建议全身照" },
 ];
 
 /** 自动出片入口：两张照片到齐就开始，不需要再按任何按钮。 */
@@ -42,7 +42,7 @@ export function ShiguangAutoStart({ reading, rawPool, resolveRawFullUrl, onStart
   const addFiles = async (files: readonly File[], slot: Slot) => {
     if (reading || files.length === 0) return;
     if (files.length > 2) {
-      toast.error("一单只要两张照片：框内一张，框外一张");
+      toast.error("一次最多放两张照片");
       return;
     }
     const [first, second] = await Promise.all(files.map(toPhoto));
@@ -59,15 +59,12 @@ export function ShiguangAutoStart({ reading, rawPool, resolveRawFullUrl, onStart
   return (
     <div {...pageDrop.dropHandlers} className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-[var(--sg-bg-page)] px-6 py-8 text-[var(--sg-text)]">
       <div className="m-auto w-full max-w-[860px] space-y-6">
-        <div className="space-y-1.5">
-          <h1 className="text-[28px] font-semibold tracking-[-0.02em]" style={{ fontFamily: "var(--sg-font-display)" }}>
-            放两张照片，直接出片
-          </h1>
-          <p className="text-[14px] text-[var(--sg-text-secondary)]">可以两张一起拖进来，AI 会分清哪张进画框。</p>
-        </div>
+        <h1 className="text-[28px] font-semibold tracking-[-0.02em]" style={{ fontFamily: "var(--sg-font-display)" }}>
+          自动出片
+        </h1>
 
         <label className="block max-w-[420px] space-y-1.5">
-          <span className="block text-[13px] font-medium text-[var(--sg-text-secondary)]">顾客姓名（作为手写签名，出片后也能填）</span>
+          <span className="block text-[13px] font-medium text-[var(--sg-text-secondary)]">顾客姓名（选填）</span>
           <input
             type="text"
             maxLength={12}
@@ -97,7 +94,7 @@ export function ShiguangAutoStart({ reading, rawPool, resolveRawFullUrl, onStart
           {reading && (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              AI 正在看照片，挑墙、配色、选文案…
+              正在出片…
             </>
           )}
         </p>
@@ -132,7 +129,7 @@ export function ShiguangAutoStart({ reading, rawPool, resolveRawFullUrl, onStart
 
 function PhotoSlot({ title, hint, photo, disabled, canPickRaw, onFiles, onPickRaw }: {
   readonly title: string;
-  readonly hint: string;
+  readonly hint?: string;
   readonly photo: AutoPhoto | null;
   readonly disabled: boolean;
   readonly canPickRaw: boolean;
@@ -168,7 +165,7 @@ function PhotoSlot({ title, hint, photo, disabled, canPickRaw, onFiles, onPickRa
           <>
             <Upload className="h-6 w-6 text-[var(--sg-accent-text)]" />
             <span className="text-[17px] font-semibold">{title}</span>
-            <span className="text-[13px] text-[var(--sg-text-muted)]">{hint}</span>
+            {hint && <span className="text-[13px] text-[var(--sg-text-muted)]">{hint}</span>}
           </>
         )}
         {drop.isDragOver && <ShiguangDropOverlay label={`松手作为${title}`} />}

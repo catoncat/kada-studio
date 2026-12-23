@@ -63,12 +63,12 @@ export function ShiguangWallCardEditor({ card, library, onLibraryChange, onClose
 
   const save = async (enabled?: boolean) => {
     const edits = enabled === undefined ? draft : { ...draft, enabled };
-    const message = enabled === undefined ? "已保存，对所有人生效" : enabled ? "已启用，自动出片会用到这面墙" : "已停用，旧制作单不受影响";
+    const message = enabled === undefined ? "已保存" : enabled ? "已启用" : "已停用";
     if (await run(() => editWallCard(style.id, edits), message)) onClose();
   };
 
   const restore = (field: ShiguangWallCardField) => {
-    void run(() => editWallCard(style.id, { [field]: null }), card.builtin ? "已恢复默认" : "已恢复成 AI 的判断").then((ok) => {
+    void run(() => editWallCard(style.id, { [field]: null }), card.builtin ? "已恢复默认" : "已恢复").then((ok) => {
       if (!ok) return;
       setDraft((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== field)));
     });
@@ -138,11 +138,11 @@ export function ShiguangWallCardEditor({ card, library, onLibraryChange, onClose
               />
             </div>
             <div>
-              {heading("horizon", "墙脚线（图中虚线）")}
+              {heading("horizon", "墙脚线")}
               <CompactSlider label="上下位置" min={78} max={96} step={0.1} value={Number((value.horizon * 100).toFixed(1))} unit="%" onChange={(v) => change({ horizon: Number((v / 100).toFixed(3)) })} />
             </div>
             <div>
-              {heading("foot", "人物站立位置（图中人影）")}
+              {heading("foot", "人物站立位置")}
               <CompactSlider label="上下位置" min={78} max={98.8} step={0.1} value={Number((value.foot * 100).toFixed(1))} unit="%" onChange={(v) => change({ foot: Number((v / 100).toFixed(3)) })} />
             </div>
           </div>
@@ -153,7 +153,7 @@ export function ShiguangWallCardEditor({ card, library, onLibraryChange, onClose
               <input aria-label="名称" maxLength={20} value={value.label} onChange={(e) => change({ label: e.target.value })} className={INPUT_FIELD} />
             </div>
             <div>
-              {heading("scenes", `适合什么照片（最多 ${MAX_SCENES} 类）`)}
+              {heading("scenes", `适合的照片（最多 ${MAX_SCENES} 类）`)}
               <div className="flex flex-wrap gap-1.5">
                 {SHIGUANG_SCENES.map((scene) => {
                   const active = value.scenes.includes(scene.id);
@@ -177,7 +177,7 @@ export function ShiguangWallCardEditor({ card, library, onLibraryChange, onClose
                 })}
               </div>
               {value.scenes.length === 0 && (
-                <p className="mt-1.5 text-[13px] text-[var(--sg-warn-text)]">请至少选一类照片，选好才能{card.enabled ? "保存" : "启用"}</p>
+                <p className="mt-1.5 text-[13px] text-[var(--sg-warn-text)]">请至少选一类照片</p>
               )}
             </div>
             {card.enabled && (
@@ -235,7 +235,7 @@ export function ShiguangWallCardEditor({ card, library, onLibraryChange, onClose
                 disabled={busy}
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) void run(async () => (await uploadShiguangWall(file, style.id)).library, "已换图，旧制作单里的这面墙也会一起换");
+                  if (file) void run(async () => (await uploadShiguangWall(file, style.id)).library, "已更换图片");
                   e.target.value = "";
                 }}
               />

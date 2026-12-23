@@ -11,21 +11,6 @@ const DEFAULT_BOX: NormalizedRect = { left: 0.2, top: 0.08, right: 0.8, bottom: 
 
 const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1] ?? 0;
 
-function describe(lightness: number, chroma: number, hue: number | null): string {
-  if (hue === null) return lightness > 72 ? "白色或浅色" : lightness < 32 ? "黑色或深色" : "灰色";
-  const depth = lightness > 72 ? "浅" : lightness < 38 ? "深" : "";
-  const name =
-    hue < 20 || hue >= 345 ? (lightness > 62 ? "粉色" : "红色")
-      : hue < 50 ? (chroma > 45 ? "橙红色" : lightness > 62 ? "粉色" : "棕红色")
-      : hue < 80 ? (chroma > 45 ? "橙色" : "棕色")
-      : hue < 110 ? (chroma > 40 ? "黄色" : "米黄色")
-      : hue < 175 ? "绿色"
-      : hue < 230 ? "青色"
-      : hue < 295 ? "蓝色"
-      : "紫色";
-  return `${depth}${name}`;
-}
-
 /** 只看人物躯干中间一条，避开影棚背景；用脸颊的颜色排除露出的皮肤。 */
 export function measureClothingPixels(
   data: Uint8ClampedArray, w: number, h: number,
@@ -65,7 +50,7 @@ export function measureClothingPixels(
 
   const lightness = median(pixels.map((p) => p[0]));
   const colored = pixels
-    .map(([l, a, b]) => ({ l, c: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 }))
+    .map(([, a, b]) => ({ c: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 }))
     .filter((p) => isColored(p.c, p.h));
   const bins = new Array<number>(24).fill(0);
   for (const p of colored) bins[Math.floor(p.h / 15) % 24] += 1;
@@ -74,7 +59,7 @@ export function measureClothingPixels(
   const cluster = colored.filter((p) => hueGap(p.h, peak * 15 + 7.5) <= 24);
   const tone = lightness < 45 ? "dark" : "light";
   if (cluster.length < pixels.length * 0.3) {
-    return { label: describe(lightness, 0, null), tone, lightness, chroma: 0, hue: null };
+    return { tone, lightness, chroma: 0, hue: null };
   }
   const rad = (deg: number) => (deg * Math.PI) / 180;
   const hue = ((Math.atan2(
@@ -82,7 +67,7 @@ export function measureClothingPixels(
     cluster.reduce((s, p) => s + Math.cos(rad(p.h)), 0),
   ) * 180) / Math.PI + 360) % 360;
   const chroma = median(cluster.map((p) => p.c));
-  return { label: describe(median(cluster.map((p) => p.l)), chroma, hue), tone, lightness, chroma, hue };
+  return { tone, lightness, chroma, hue };
 }
 
 export async function measureClothing(

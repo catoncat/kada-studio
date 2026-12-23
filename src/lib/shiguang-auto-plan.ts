@@ -7,7 +7,6 @@ import {
 } from "@/data/shiguang-catalog";
 import {
   rankWallsForPhoto,
-  SHIGUANG_SCENES,
   type ShiguangSceneId,
   type ShiguangTone,
   type ShiguangWallCard,
@@ -29,7 +28,6 @@ export interface ShiguangPairRead {
 
 /** 衣服的颜色。hue 为 null 表示黑白灰，没有明显色调。 */
 export interface ShiguangClothing {
-  readonly label: string;
   readonly tone: ShiguangTone;
   readonly lightness: number;
   readonly chroma: number;
@@ -136,30 +134,4 @@ export function lookPatch(look: ShiguangLook): Partial<ShiguangOrderState> {
 export function editionFor(read: ShiguangPairRead | null, outsideIsGroup: boolean): ShiguangEditionId {
   if (!read?.hasBaby || !outsideIsGroup) return "standard";
   return read.scene === "wedding" ? "newborn-wedding" : read.scene === "newborn" ? "newborn-maternity" : "standard";
-}
-
-const AGE_LABEL: Readonly<Record<ShiguangAge, string>> = {
-  baby: "宝宝", child: "小朋友", about_ten: "十岁左右", teen: "少年", young_adult: "成年", mature: "中年以上",
-};
-
-/** 给人看的理由：看到了什么，背景为什么是这个颜色。 */
-export function explainPlan(plan: ShiguangAutoPlan, wallTone: ShiguangWallTone | undefined): readonly string[] {
-  const { read, clothing } = plan;
-  const lines: string[] = [];
-  if (read) {
-    const scene = SHIGUANG_SCENES.find((item) => item.id === read.scene)?.label ?? "";
-    lines.push(`照片：${scene}，${read.isGroup ? "合影" : AGE_LABEL[read.age]}`);
-  } else {
-    lines.push("AI 没看清照片，先用了通用搭配");
-  }
-  if (clothing) {
-    lines.push(
-      wallTone?.tintHex
-        ? `衣服：${clothing.label}，背景往同色系调`
-        : wallTone?.shade
-          ? `衣服：${clothing.label}，背景调${wallTone.shade < 0 ? "深" : "浅"}一点衬出人物`
-          : `衣服：${clothing.label}，墙的原色就合适`,
-    );
-  }
-  return lines;
 }

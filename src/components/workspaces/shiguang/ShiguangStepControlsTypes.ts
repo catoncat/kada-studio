@@ -21,6 +21,7 @@ export interface ShiguangStepControlsProps {
   readonly onPrevStep: () => void;
   readonly onNextStep: () => void;
   readonly order: ShiguangOrderState;
+  readonly mainPhotoImg?: HTMLImageElement | null;
   readonly rawPool: readonly RawPhotoItem[];
   readonly cutoutDiagnostic: string;
   readonly gazeSummary: GazeVectorSummary | null;

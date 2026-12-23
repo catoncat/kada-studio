@@ -1,7 +1,6 @@
 "use client";
-/* eslint-disable @next/next/no-img-element */
 
-import React, { useState } from "react";
+import React from "react";
 import {
   AlertTriangle,
   ChevronLeft,
@@ -30,19 +29,20 @@ import { ShiguangStepWallCopyControls } from "./ShiguangStepWallCopyControls";
 import { CompactSlider, SegmentedPills, ShiguangDropOverlay, useShiguangPhotoDrop } from "./ShiguangWarmPrimitives";
 
 export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
-  const { stepId, order, jevState, rawPool } = props;
-  const [probedDims, setProbedDims] = useState<{ readonly url: string; readonly w: number; readonly h: number } | null>(null);
+  const { stepId, order, jevState, rawPool, mainPhotoImg } = props;
   const mainPhotoDrop = useShiguangPhotoDrop(props.onUploadMainFile);
 
   const activeRawIdx = order.mainPhotoRawId ? rawPool.findIndex((r) => r.id === order.mainPhotoRawId) : -1;
   const rawMatch = activeRawIdx >= 0 ? rawPool[activeRawIdx] : undefined;
 
   const hasRawDims = Boolean(rawMatch && rawMatch.width > 0 && rawMatch.height > 0);
+  const loadedW = mainPhotoImg ? mainPhotoImg.naturalWidth || mainPhotoImg.width : 0;
+  const loadedH = mainPhotoImg ? mainPhotoImg.naturalHeight || mainPhotoImg.height : 0;
   const mainDims =
     hasRawDims && rawMatch
       ? { w: rawMatch.width, h: rawMatch.height }
-      : probedDims && probedDims.url === order.mainPhotoUrl
-        ? { w: probedDims.w, h: probedDims.h }
+      : order.mainPhotoUrl && loadedW > 0 && loadedH > 0
+        ? { w: loadedW, h: loadedH }
         : null;
   const isLowRes = Boolean(mainDims && (Math.min(mainDims.w, mainDims.h) < 1200 || Math.max(mainDims.w, mainDims.h) < 1600));
 
@@ -91,18 +91,6 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
             <div className="rounded-[8px] border border-[var(--sg-accent-border)] bg-[var(--sg-accent-soft)] px-3 py-2 text-[12.5px] leading-[1.55] text-[var(--sg-text-secondary)]">
               {editionPreset.shootGuide}
             </div>
-          )}
-
-          {order.mainPhotoUrl && !hasRawDims && (
-            <img
-              src={order.mainPhotoUrl}
-              alt=""
-              className="hidden"
-              onLoad={(e) => {
-                const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-                if (w > 0 && h > 0) setProbedDims({ url: order.mainPhotoUrl, w, h });
-              }}
-            />
           )}
 
           {!order.mainPhotoUrl ? (

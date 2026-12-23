@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner";
 import { useKadaStore } from "@/store/kada-store";
 import { fileToDataUrl } from "@/lib/idb";
+import { registerManagedBlob } from "@/lib/image-memory";
 import type { RawPhotoItem } from "@/types/kada";
 import {
   createDefaultLeftMount,
@@ -33,6 +34,7 @@ import {
   hasOrderMeaningfulChanges,
 } from "@/lib/shiguang-order-actions";
 import {
+  captureShiguangPreviewThumb,
   deleteShiguangProject,
   listShiguangShopRecipes,
   loadShiguangProject,
@@ -83,7 +85,7 @@ export function ShiguangStudioWorkspace() {
     signatureImg: null,
   });
 
-  const { projects, refreshProjects } = useSavedShiguangProjects(accountId);
+  const { projects, refreshProjects, upsertProjectSummary } = useSavedShiguangProjects(accountId);
 
   const {
     order,
@@ -125,7 +127,7 @@ export function ShiguangStudioWorkspace() {
   }, [accountId]);
 
   const fallbackRecommendedIds = useRecommendedWallIds(
-    order.mainPhotoUrl || rawPool[0]?.dataUrl || "",
+    navMode === "editor" ? "" : order.mainPhotoUrl || rawPool[0]?.dataUrl || "",
   );
   const recommendedStyleIds = useMemo(() => {
     const jevIds = jevState.prefill?.wallRecommendations?.map((r) => r.styleId) ?? [];
@@ -166,13 +168,13 @@ export function ShiguangStudioWorkspace() {
     if (navMode !== "editor") return;
     if (!hasOrderMeaningfulChanges(order)) return;
     const timer = window.setTimeout(() => {
-      const thumb = crossCanvasRef.current ? crossCanvasRef.current.toDataURL("image/jpeg", 0.72) : "";
+      const thumb = captureShiguangPreviewThumb(crossCanvasRef.current);
       saveShiguangProject(accountId, order, thumb)
-        .then(() => refreshProjects())
+        .then((summary) => upsertProjectSummary(summary))
         .catch(() => {});
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [accountId, navMode, order, refreshProjects]);
+  }, [accountId, navMode, order, upsertProjectSummary]);
 
   const handleRequestMainPhoto = useCallback(() => {
     if (rawPool.length > 0) {
@@ -199,7 +201,7 @@ export function ShiguangStudioWorkspace() {
       if (target === "main") {
         await acts.handleUploadMainFile(file);
       } else {
-        const url = await fileToDataUrl(file);
+        const url = registerManagedBlob(file) || (await fileToDataUrl(file));
         patchOrder({ secondRefUrl: url, secondRefName: file.name });
       }
     },
@@ -413,6 +415,7 @@ export function ShiguangStudioWorkspace() {
                 }
               }}
               order={order}
+              mainPhotoImg={assets.mainPhotoImg}
               rawPool={rawPool}
               jevState={jevState}
               rawCutoutExists={rawCutoutExists}
@@ -436,7 +439,7 @@ export function ShiguangStudioWorkspace() {
               onUploadMainFile={(f) => void acts.handleUploadMainFile(f)}
               onOpenWallModal={() => setModal({ kind: "walls" })}
               onUploadCustomWallFile={async (file) => {
-                const url = await fileToDataUrl(file);
+                const url = registerManagedBlob(file) || (await fileToDataUrl(file));
                 const curBase = order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId;
                 const detectedMount = await loadHtmlImage(url)
                   .then((img) => estimateCustomWallMountPreset(img))
@@ -480,7 +483,7 @@ export function ShiguangStudioWorkspace() {
                 patchOrder({ copy: { kind: "stock", copyNo: st.recommendedCopyNo } });
               }}
               onUploadSecondRefFile={async (f) => {
-                const url = await fileToDataUrl(f);
+                const url = registerManagedBlob(f) || (await fileToDataUrl(f));
                 patchOrder({ secondRefUrl: url, secondRefName: f.name });
               }}
               onUploadDirectCutoutFile={(f, fm) => void acts.handleUploadDirectCutoutFile(f, fm)}

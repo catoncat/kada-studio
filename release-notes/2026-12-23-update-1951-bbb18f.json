@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-23",
+  "time": "19:51",
+  "title": "优化时光对望更换照片响应速度",
+  "items": [
+    "修复时光对望光影墙在连续制作多单后更换照片卡顿、响应缓慢的问题，选图与预览更新恢复秒级完成"
+  ],
+  "costCny": 10.51,
+  "costDetail": {
+    "usd": 1.58,
+    "rate": 6.67,
+    "turns": 21,
+    "inputTokens": 164873,
+    "cacheReadTokens": 2035594,
+    "outputTokens": 31361,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 10.51
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-23T11:46:10.000Z",
+    "untilIso": "2026-12-23T11:51:29.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "1cf1bb5d-6abd-4489-938e-a62e0b6bf28d",
+        "sinceIso": "2026-12-23T11:46:10.000Z",
+        "untilIso": "2026-12-23T11:51:29.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 10.51,
+          "turns": 21,
+          "workOrderId": "wo_fb_my02gcxq_4bbdd58ab879"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 5 分钟"
+  },
+  "commit": "588b868b6456aa9acbbb7128f415a18dcbcac991",
+  "workOrderId": "wo_fb_my02gcxq_4bbdd58ab879",
+  "watermarkIso": "2026-12-23T11:51:39.152Z"
+}

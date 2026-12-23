@@ -5,6 +5,13 @@ import { toast } from "sonner";
 import type { CreateDeliverableInput } from "@/store/kada-store";
 import type { DeliverableCard, KadaSettings, RawPhotoItem, TaskScope } from "@/types/kada";
 import { fileToDataUrl } from "@/lib/idb";
+import { registerManagedBlob } from "@/lib/image-memory";
+
+function fileToShiguangUrl(file: File): Promise<string> {
+  const objectUrl = registerManagedBlob(file);
+  if (objectUrl) return Promise.resolve(objectUrl);
+  return fileToDataUrl(file);
+}
 import {
   createDefaultLeftMount,
   DEFAULT_SHIGUANG_FRAME_CROP,
@@ -124,7 +131,7 @@ export function useShiguangStudioActions({
 
   const handleUploadMainFile = useCallback(
     async (file: File) => {
-      const url = await fileToDataUrl(file);
+      const url = await fileToShiguangUrl(file);
       patchOrder({
         mainPhotoUrl: url,
         mainPhotoName: file.name,
@@ -139,7 +146,7 @@ export function useShiguangStudioActions({
   const handleUploadCustomCopyFile = useCallback(
     async (file: File) => {
       try {
-        const rawUrl = await fileToDataUrl(file);
+        const rawUrl = await fileToShiguangUrl(file);
         const extracted = await extractCustomCopyMask(rawUrl);
         patchOrder({
           copy: {
@@ -179,7 +186,7 @@ export function useShiguangStudioActions({
   const handleUploadDirectCutoutFile = useCallback(
     async (file: File, forceMatte: boolean) => {
       try {
-        const url = await fileToDataUrl(file);
+        const url = await fileToShiguangUrl(file);
         const res = await normalizeOutsideCutout(url, { forceBackdropMatte: forceMatte });
         setCutoutDiagnostic(res.reasonSummary);
         setFreshCutout(
@@ -296,7 +303,7 @@ export function useShiguangStudioActions({
   const handleUploadPaperOrPngSignature = useCallback(
     async (file: File) => {
       try {
-        const rawUrl = await fileToDataUrl(file);
+        const rawUrl = await fileToShiguangUrl(file);
         const cleanPng = await extractPaperSignatureToPng(rawUrl);
         patchOrder({
           signature: { kind: "uploaded", imageDataUrl: cleanPng, sourceName: file.name, followCopyInk: true },

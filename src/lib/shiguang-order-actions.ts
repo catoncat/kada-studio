@@ -1,6 +1,6 @@
 import { executeKadaGenerate, type KadaGenerateResult } from "@/lib/ai-client";
 import { readDataUrlDimensions } from "@/lib/direct-assets";
-import { triggerBrowserDownload } from "@/lib/idb";
+import { readImageDimensions, triggerBrowserDownload } from "@/lib/idb";
 import { releaseCanvas } from "@/lib/image-memory";
 import {
   DEFAULT_SHIGUANG_FRAME_CROP,
@@ -135,13 +135,14 @@ function isWideShiguangFigure(order: ShiguangOrderState): boolean {
   );
 }
 
-function resolveShiguangMattingRatio(
+async function resolveShiguangMattingRatio(
   order: ShiguangOrderState,
   sourceDataUrl: string,
-): AspectRatioOption {
+): Promise<AspectRatioOption> {
   if (!isWideShiguangFigure(order)) return "auto";
-  const dims = readDataUrlDimensions(sourceDataUrl);
-  if (!dims || dims.width / dims.height < 0.75) {
+  const parsed = readDataUrlDimensions(sourceDataUrl);
+  const dims = parsed ?? (await readImageDimensions(sourceDataUrl));
+  if (!dims || dims.width <= 0 || dims.height <= 0 || dims.width / dims.height < 0.75) {
     return order.edition === "newborn-wedding" ? "1:1" : "3:4";
   }
   return "auto";
@@ -212,7 +213,7 @@ export async function generateAiStrictMattingCutout(
       mode: "shiguang-cutout",
       sourceDataUrl: primarySource,
       prompt,
-      ratio: resolveShiguangMattingRatio(order, primarySource),
+      ratio: await resolveShiguangMattingRatio(order, primarySource),
       resolution: "4K",
       onStatusChange,
       telemetry: { workspace: "shiguang", mode: "shiguang-cutout" },

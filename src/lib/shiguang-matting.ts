@@ -7,6 +7,7 @@ const MAX_CUTOUT_WORK_SIDE = 3840;
 export function loadHtmlImage(srcUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    img.decoding = "async";
     if (!srcUrl.startsWith("data:") && !srcUrl.startsWith("blob:")) {
       img.crossOrigin = "anonymous";
     }

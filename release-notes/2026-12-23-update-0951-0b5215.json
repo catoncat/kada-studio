@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-23",
+  "time": "09:51",
+  "title": "全身照识别双人合影",
+  "items": [
+    "时光对望的「AI 生成全身照」在双人宽站位下会按上传的合影保留两位主体，并让两人错开站立；单人照片仍按一人生成。"
+  ],
+  "tier": "L0",
+  "costCny": 4.1,
+  "costDetail": {
+    "usd": 0.62,
+    "rate": 6.67,
+    "turns": 18,
+    "inputTokens": 98302,
+    "cacheReadTokens": 1175821,
+    "outputTokens": 7553,
+    "models": [
+      {
+        "name": "GPT-6",
+        "cny": 4.1
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-23T01:47:04.581Z",
+    "untilIso": "2026-12-23T01:51:43.602Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a2a094-7b1d-7706-8378-4c7808ff724a",
+        "sinceIso": "2026-12-23T01:47:04.581Z",
+        "untilIso": "2026-12-23T01:51:43.602Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 4.1,
+          "turns": 18,
+          "workOrderId": "wo_fb_mxzh2441_e91a2e5a1963"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 5 分钟"
+  },
+  "commit": "fb628546dabe8f98e1fea0013cabd09b8b2d2aaf",
+  "workOrderId": "wo_fb_mxzh2441_e91a2e5a1963",
+  "watermarkIso": "2026-12-23T01:51:43.784Z"
+}

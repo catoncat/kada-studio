@@ -2,11 +2,12 @@
 /* eslint-disable @next/next/no-img-element */
 
 import React, { useState } from "react";
-import { FolderOpen, Loader2, Upload } from "lucide-react";
+import { FolderOpen, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { fileToDataUrl } from "@/lib/idb";
 import { registerManagedBlob } from "@/lib/image-memory";
 import type { RawPhotoItem } from "@/types/kada";
+import { ShiguangTimelineList } from "./ShiguangAutoTimeline";
 import { ShiguangRawPickerModal } from "./ShiguangRawPickerModal";
 import { INPUT_FIELD } from "./ShiguangStepControlsTypes";
 import { isAcceptedShiguangImageFile, ShiguangDropOverlay, useShiguangPhotoDrop } from "./ShiguangWarmPrimitives";
@@ -90,14 +91,9 @@ export function ShiguangAutoStart({ reading, rawPool, resolveRawFullUrl, onStart
           ))}
         </div>
 
-        <p role="status" className="flex min-h-6 items-center gap-2 text-[14px] text-[var(--sg-accent-text)]">
-          {reading && (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              正在出片…
-            </>
-          )}
-        </p>
+        <div role="status" className="min-h-8">
+          {reading && <ShiguangTimelineList steps={[{ id: "read", title: "看照片", active: true }]} />}
+        </div>
       </div>
 
       {picking !== null && (

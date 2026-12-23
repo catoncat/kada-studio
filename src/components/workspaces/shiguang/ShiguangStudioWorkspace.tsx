@@ -461,6 +461,8 @@ export function ShiguangStudioWorkspace() {
               auto={order.auto && {
                 library: wallLibrary,
                 runLabel: autoCompose.runLabel,
+                activity: autoCompose.activity,
+                onRunAgent: autoCompose.runAgent,
                 onRunFigure: () => void autoCompose.runFigure(order, false),
                 onSwapPhotos: () => void autoCompose.start(
                   [
@@ -597,7 +599,7 @@ export function ShiguangStudioWorkspace() {
               onChangeEdgeRefine={handleChangeEdgeRefine}
               crossCanvasRef={crossCanvasRef}
               onSelectStep={order.auto && setStepId}
-              busyLabel={autoCompose.runLabel}
+              busyLabel={stepId === "result" ? undefined : autoCompose.runLabel}
               order={order}
               assets={assets}
               onPatchOrder={patchOrder}

@@ -27,6 +27,14 @@ interface EditSnapshot {
   readonly rawCutoutUrl: string;
 }
 
+/** 撤销只退回人的修改；同一次识别下，AI 的方案和制作过程不跟着退。 */
+function keepTrace(target: EditSnapshot, current: EditSnapshot): EditSnapshot {
+  const from = target.order.auto;
+  const now = current.order.auto;
+  if (!from || !now || from.read !== now.read) return target;
+  return { ...target, order: { ...target.order, auto: { ...now, figureNote: from.figureNote } } };
+}
+
 const MAX_HISTORY_STEPS = 25;
 const COALESCE_WINDOW_MS = 450;
 
@@ -143,7 +151,7 @@ export function useShiguangJevAndHistory({
     setHistory((state) => {
       const previous = state.past.at(-1);
       if (!previous) return state;
-      return { current: previous, past: state.past.slice(0, -1), future: [state.current, ...state.future] };
+      return { current: keepTrace(previous, state.current), past: state.past.slice(0, -1), future: [state.current, ...state.future] };
     });
   }, []);
 
@@ -152,7 +160,7 @@ export function useShiguangJevAndHistory({
     setHistory((state) => {
       const [next, ...rest] = state.future;
       if (!next) return state;
-      return { current: next, past: [...state.past, state.current], future: rest };
+      return { current: keepTrace(next, state.current), past: [...state.past, state.current], future: rest };
     });
   }, []);
 

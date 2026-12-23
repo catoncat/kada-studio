@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import React from "react";
-import { AlertTriangle, ArrowLeftRight, Download, Loader2, RotateCcw } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Download, RotateCcw } from "lucide-react";
 import {
   getShiguangCopyByNo,
   getShiguangStyleById,
@@ -10,6 +10,8 @@ import {
 } from "@/data/shiguang-catalog";
 import { SHIGUANG_SCENES, isShiguangSceneId, type ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
 import { lookPatch, planLooks, type ShiguangLook } from "@/lib/shiguang-auto-plan";
+import { ShiguangAutoTimeline } from "./ShiguangAutoTimeline";
+import type { ShiguangAutoActivity } from "./useShiguangAutoCompose";
 import { INPUT_FIELD, SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
 import { ShiguangWallToneControls } from "./ShiguangWallToneControls";
 import { CompactSlider } from "./ShiguangWarmPrimitives";
@@ -17,6 +19,9 @@ import { CompactSlider } from "./ShiguangWarmPrimitives";
 export interface ShiguangAutoActions {
   readonly library: ShiguangWallLibrary;
   readonly runLabel: string | undefined;
+  readonly activity: ShiguangAutoActivity | undefined;
+  /** 照片类型改过之后，让 AI 按新类型重新配一次。 */
+  readonly onRunAgent: (order: ShiguangOrderState) => void;
   readonly onRunFigure: () => void;
   /** 框内外照片放反了：对调后重新出片。 */
   readonly onSwapPhotos: () => void;
@@ -80,24 +85,22 @@ export function ShiguangAutoResultPanel(props: ShiguangStepControlsProps & { rea
       ? { ...plan.read, scene: value }
       : { scene: value, age: "young_adult" as const, female: true, isGroup: order.peopleKind === "group", hasBaby: false };
     const looks = planLooks(library, read, plan.clothing);
-    onPatchOrder({ ...lookPatch(looks[0]), auto: { ...plan, read, looks } });
+    const trace = { figures: [], ...plan.trace, saw: undefined, compared: undefined };
+    const patch = { ...lookPatch(looks[0]), auto: { ...plan, read, looks, trace } };
+    onPatchOrder(patch);
+    auto.onRunAgent({ ...order, ...patch });
   };
 
   return (
     <div className="flex flex-col gap-5">
+      <ShiguangAutoTimeline key={order.projectId} plan={plan} activity={auto.activity} />
+
       <div role="status" className="space-y-2 text-[13px] empty:hidden">
-        {runLabel ? (
-          <p className="flex items-start gap-2 text-[var(--sg-accent-text)]">
-            <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
-            <span>{runLabel}</span>
+        {plan.figureNote && !auto.activity?.figure && (
+          <p className="flex items-start gap-2 text-[var(--sg-warn-text)]">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{plan.figureNote}</span>
           </p>
-        ) : (
-          plan.figureNote && (
-            <p className="flex items-start gap-2 text-[var(--sg-warn-text)]">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{plan.figureNote}</span>
-            </p>
-          )
         )}
         {unconfirmed ? (
           <button type="button" onClick={() => props.onSelectStep("figure")} className={`${smallButton} w-full`}>核对人物结果</button>

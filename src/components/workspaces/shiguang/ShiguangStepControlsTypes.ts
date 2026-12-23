@@ -26,6 +26,7 @@ export interface ShiguangStepControlsProps {
   readonly gazeSummary: GazeVectorSummary | null;
   readonly preflightItems: readonly PreflightCheckItem[];
   readonly aiBusyLabel: string | null;
+  readonly unconfirmedFigure?: string;
   readonly exportBusy: boolean;
   readonly isOrderBound: boolean;
   readonly onPatchOrder: (patch: Partial<ShiguangOrderState>) => void;
@@ -42,8 +43,7 @@ export interface ShiguangStepControlsProps {
   readonly onUploadSecondRefFile: (file: File) => void;
   readonly onUploadDirectCutoutFile: (file: File, forceMatte: boolean) => void;
   readonly onOpenLassoModal: (source: "main" | "second") => void;
-  readonly onRunAiOutsideFigure: () => void;
-  readonly onRunAiStrictMatting?: () => void;
+  readonly onRunAiFigure: (kind: "outside" | "matting", confirmed?: boolean) => void;
   readonly onOpenEyeModal: () => void;
   readonly onRunAiGazeFix: () => void;
   readonly onUpdateFontSignature: (

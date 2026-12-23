@@ -1,4 +1,4 @@
-import { executeKadaGenerate } from "@/lib/ai-client";
+import { executeKadaGenerate, type KadaGenerateResult } from "@/lib/ai-client";
 import { readDataUrlDimensions } from "@/lib/direct-assets";
 import { triggerBrowserDownload } from "@/lib/idb";
 import { releaseCanvas } from "@/lib/image-memory";
@@ -153,10 +153,27 @@ function resolveShiguangOutsideFigureRatio(order: ShiguangOrderState): AspectRat
   return "2:3";
 }
 
+export class ShiguangFigureResultUnknown extends Error {
+  constructor(readonly requestId: string | undefined, cause?: unknown) {
+    super("本次全身照结果待确认", { cause });
+  }
+}
+
+async function normalizeGeneratedFigure(res: KadaGenerateResult, fallbackMessage: string): Promise<CutoutResult> {
+  if (res.code === "RESULT_UNKNOWN") throw new ShiguangFigureResultUnknown(res.requestId, res.error);
+  if (!res.success || !res.resultUrl) throw new Error(res.error || fallbackMessage);
+  try {
+    return await normalizeOutsideCutout(res.resultUrl);
+  } catch (error) {
+    throw new ShiguangFigureResultUnknown(res.requestId, error);
+  }
+}
+
 export async function generateAiOutsideFigureCutout(
   order: ShiguangOrderState,
   gazeSummary: GazeVectorSummary | null,
   settings: KadaSettings,
+  onStatusChange?: (status: string | undefined) => void,
 ): Promise<CutoutResult> {
   const primarySource = order.secondRefUrl || order.mainPhotoUrl;
   if (!primarySource) {
@@ -172,19 +189,18 @@ export async function generateAiOutsideFigureCutout(
       prompt,
       ratio: resolveShiguangOutsideFigureRatio(order),
       resolution: "4K",
+      onStatusChange,
       telemetry: { workspace: "shiguang", mode: "shiguang-cutout" },
     },
     settings,
   );
-  if (!res.success || !res.resultUrl) {
-    throw new Error(res.error || "AI 框外人物生成未返回有效图像");
-  }
-  return normalizeOutsideCutout(res.resultUrl);
+  return normalizeGeneratedFigure(res, "AI 框外人物生成未返回有效图像");
 }
 
 export async function generateAiStrictMattingCutout(
   order: ShiguangOrderState,
   settings: KadaSettings,
+  onStatusChange?: (status: string | undefined) => void,
 ): Promise<CutoutResult> {
   const primarySource = order.secondRefUrl || order.mainPhotoUrl;
   if (!primarySource) {
@@ -198,14 +214,12 @@ export async function generateAiStrictMattingCutout(
       prompt,
       ratio: resolveShiguangMattingRatio(order, primarySource),
       resolution: "4K",
+      onStatusChange,
       telemetry: { workspace: "shiguang", mode: "shiguang-cutout" },
     },
     settings,
   );
-  if (!res.success || !res.resultUrl) {
-    throw new Error(res.error || "AI 锁姿高保真精抠未返回有效图像");
-  }
-  return normalizeOutsideCutout(res.resultUrl);
+  return normalizeGeneratedFigure(res, "AI 锁姿高保真精抠未返回有效图像");
 }
 
 export async function generateAiGazeFixedCutout(

@@ -3,6 +3,7 @@
 // are never redirected to another domain.
 const GATEWAY_HOST_MIRRORS: Record<string, string[]> = {
   "ai.centos.hk": ["api.centos.hk"],
+  "api.centos.hk": ["ai.centos.hk"],
 };
 
 export function gatewayFallbackBaseUrls(baseUrl: string): string[] {

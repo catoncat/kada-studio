@@ -11,11 +11,11 @@ import {
   SHIGUANG_SIGNATURE_FONTS,
   SHIGUANG_SIGNATURE_PRESETS,
   SHIGUANG_WALL_GROUPS,
-  SHIGUANG_WALL_STYLES,
   type ShiguangOrderState,
   type ShiguangSignatureFontId,
   type ShiguangSignaturePresetId,
   type ShiguangWallGroup,
+  type ShiguangWallStyle,
 } from "@/data/shiguang-catalog";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import { hexToRgbTuple, rgbLuma } from "@/lib/shiguang-geometry";
@@ -100,6 +100,7 @@ function PromptsModalBody({
 export function ShiguangPickerModals({
   kind,
   initialPromptKind,
+  wallStyles,
   order,
   gazeSummary,
   onClose,
@@ -109,6 +110,7 @@ export function ShiguangPickerModals({
 }: {
   readonly kind: "walls" | "copies" | "sig-presets" | "prompts";
   readonly initialPromptKind?: ShiguangPromptKind;
+  readonly wallStyles: readonly ShiguangWallStyle[];
   readonly order: ShiguangOrderState;
   readonly gazeSummary: GazeVectorSummary | null;
   readonly onClose: () => void;
@@ -161,7 +163,7 @@ export function ShiguangPickerModals({
       <div className="flex max-h-[88vh] w-full max-w-[1140px] flex-col overflow-hidden rounded-[12px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-panel)] text-[var(--sg-text)] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[var(--sg-border)] px-6 py-4">
           <div>
-            <h3 className="text-[18px] font-semibold text-[var(--sg-text)]">选择原色光影墙（{SHIGUANG_WALL_STYLES.length} 款）</h3>
+            <h3 className="text-[18px] font-semibold text-[var(--sg-text)]">选择原色光影墙（{wallStyles.length} 款）</h3>
             <p className="text-[13px] text-[var(--sg-text-muted)]">
               {order.mainPhotoUrl
                 ? "已将本单客片缩略入框，方便一屏比对哪款墙色最契合。"
@@ -180,7 +182,7 @@ export function ShiguangPickerModals({
           >
             全部
           </button>
-          {SHIGUANG_WALL_GROUPS.map((g) => (
+          {SHIGUANG_WALL_GROUPS.filter((g) => wallStyles.some((s) => s.group === g)).map((g) => (
             <button
               key={g}
               type="button"
@@ -192,7 +194,7 @@ export function ShiguangPickerModals({
           ))}
         </div>
         <div className="grid flex-1 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 overflow-y-auto p-6 bg-[var(--sg-bg-page)]">
-          {SHIGUANG_WALL_STYLES.filter((s) => wallGroup === "all" || s.group === wallGroup).map((st) => {
+          {wallStyles.filter((s) => wallGroup === "all" || s.group === wallGroup).map((st) => {
             const active = order.wall.kind === "builtin" && order.wall.styleId === st.id;
             return (
               <button

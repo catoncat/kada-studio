@@ -25,7 +25,7 @@
 - SSH：`ssh tc-lanli-2c4g`（Tailscale）。仅公网 TCP 80/443，应用仅监听 `127.0.0.1:3080`。
 - 应用：systemd `kada`，普通用户 `kada`，Node 24 `/usr/local/node24`。
 - 发布：`/opt/kada/releases/<commit>/.next/standalone`；入口 `/opt/kada/current`。
-- 数据：`/var/lib/kada/kada.sqlite`，模板 `/var/lib/kada/layout-refs`。
+- 数据：`/var/lib/kada/kada.sqlite`，模板 `/var/lib/kada/layout-refs`，时光对望墙图 `/var/lib/kada/shiguang-walls`。
 - 运行配置：`/etc/kada/env`（root 0600），包括模型加密密钥和 Shipbox 签名密钥；不能随意替换加密密钥。
 - HTTPS：Caddy 2.11.4，`/etc/caddy/Caddyfile`，Let's Encrypt IP 短期证书自动续签，证书存储 `/var/lib/caddy`。
 - 原静态测试页：`http://106.52.243.126` 继续可用，经 Caddy 转发到 `lumen-test` 的 `127.0.0.1:8081`。

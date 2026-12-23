@@ -20,6 +20,8 @@ import {
   type ShiguangJevOrderState,
 } from "@/types/shiguang-jev";
 
+import type { ShiguangNavMode } from "./ShiguangEditorShell";
+
 interface EditSnapshot {
   readonly order: ShiguangOrderState;
   readonly rawCutoutUrl: string;
@@ -42,7 +44,7 @@ export function useShiguangJevAndHistory({
   crossCanvasRef,
 }: {
   readonly isActiveWorkspace: boolean;
-  readonly navMode: "samples" | "projects" | "editor";
+  readonly navMode: ShiguangNavMode;
   readonly stepId: ShiguangWizardStepId;
   readonly assetsRef: React.RefObject<ResolvedShiguangAssets>;
   readonly crossCanvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -64,7 +66,8 @@ export function useShiguangJevAndHistory({
   const manualFieldsRef = useRef<Set<string>>(new Set());
 
   const resetOrderClean = useCallback((nextOrder: ShiguangOrderState, nextRawCutout = "") => {
-    manualFieldsRef.current.clear();
+    // 自动出片已经按两张照片定好这几项，单看框内照片的识别不再覆盖。
+    manualFieldsRef.current = new Set(nextOrder.auto ? ["peopleKind", "faceDirection", "eyesIn", "figureSource"] : []);
     lastPatch.current = null;
     const current = { order: nextOrder, rawCutoutUrl: nextRawCutout || nextOrder.cutoutDataUrl };
     setHistory({ current, past: [], future: [] });

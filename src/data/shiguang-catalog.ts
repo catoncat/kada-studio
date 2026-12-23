@@ -1,4 +1,5 @@
 import type { ShiguangCopyTextOverride } from "@/data/shiguang-copy-text";
+import type { ShiguangAutoPlan } from "@/lib/shiguang-auto-plan";
 
 export type ShiguangWallGroup =
   | "上门新生儿"
@@ -7,7 +8,8 @@ export type ShiguangWallGroup =
   | "粉紫柔光"
   | "蓝调清透"
   | "暖棕金调"
-  | "灰调简约";
+  | "灰调简约"
+  | "门店自建";
 
 export const SHIGUANG_WALL_GROUPS: readonly ShiguangWallGroup[] = [
   "上门新生儿",
@@ -17,6 +19,7 @@ export const SHIGUANG_WALL_GROUPS: readonly ShiguangWallGroup[] = [
   "蓝调清透",
   "暖棕金调",
   "灰调简约",
+  "门店自建",
 ] as const;
 
 export type ShiguangEditionId = "standard" | "newborn-maternity" | "newborn-wedding";
@@ -94,6 +97,7 @@ export function getShiguangNewbornEdition(
 }
 
 export type ShiguangWizardStepId =
+  | "result"
   | "photo"
   | "wall-copy"
   | "figure"
@@ -153,6 +157,16 @@ export const SHIGUANG_WIZARD_STEPS: readonly ShiguangWizardStepMeta[] = [
     footerGuide: "无高风险项可直接一键导出 20×25 摆台与 60×30 相册跨页印刷双图",
   },
 ] as const;
+
+/** 自动出片的单子不分步骤：先看成片，想改哪里点哪里。 */
+export const SHIGUANG_AUTO_TABS: readonly Pick<ShiguangWizardStepMeta, "id" | "shortLabel">[] = [
+  { id: "result", shortLabel: "成片" },
+  { id: "photo", shortLabel: "框内照片" },
+  { id: "wall-copy", shortLabel: "墙与文案" },
+  { id: "figure", shortLabel: "人物" },
+  { id: "gaze-shadow", shortLabel: "视线与投影" },
+  { id: "signature-mount", shortLabel: "签名" },
+];
 
 export type ShiguangStageViewMode = "crosspage" | "dual" | "vertical" | "mockup";
 export type ShiguangFrameFitMode = "cover" | "contain";
@@ -627,6 +641,8 @@ export interface ShiguangOrderState {
   readonly projectId: string;
   readonly title: string;
   readonly edition?: ShiguangEditionId;
+  /** 自动出片的单子才有。 */
+  readonly auto?: ShiguangAutoPlan;
   readonly customerName: string;
   readonly orderNo: string;
   readonly createdAt: number;
@@ -661,8 +677,15 @@ export interface ShiguangOrderState {
   readonly mount: ShiguangLeftMountSettings;
 }
 
+let wallCatalog: readonly ShiguangWallStyle[] = SHIGUANG_WALL_STYLES;
+
+/** 浏览器读到共享墙模板库后调用；须包含已停用的墙，旧制作单才能照原样打开。 */
+export function setShiguangWallCatalog(styles: readonly ShiguangWallStyle[]): void {
+  wallCatalog = styles;
+}
+
 export function getShiguangStyleById(styleId: string): ShiguangWallStyle {
-  return SHIGUANG_WALL_STYLES.find((s) => s.id === styleId) ?? SHIGUANG_WALL_STYLES[0];
+  return wallCatalog.find((s) => s.id === styleId) ?? SHIGUANG_WALL_STYLES[0];
 }
 
 export function getShiguangCopyByNo(copyNo: string): ShiguangCopyTemplate {

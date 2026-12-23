@@ -3,9 +3,11 @@ import {
   SHIGUANG_WALL_STYLES, type NormalizedPoint, type NormalizedRect, type ShiguangFaceDirection,
   type ShiguangOutsideFigureSource, type ShiguangPeopleKind,
 } from "@/data/shiguang-catalog";
+import { SHIGUANG_SCENES, type ShiguangSceneId } from "@/data/shiguang-wall-cards";
+import { SHIGUANG_AGES } from "@/lib/shiguang-auto-plan";
 import { getAiGatewayConfig, normalizeSystemOneUrl as sharedNormalizeSystemOneUrl } from "@/lib/server/ai-gateway";
 import type {
-  ShiguangJevCutoutQcResponse, ShiguangJevGazeQcResponse, ShiguangJevPhotoPrefillResponse,
+  ShiguangJevCutoutQcResponse, ShiguangJevGazeQcResponse, ShiguangJevPairReadResponse, ShiguangJevPhotoPrefillResponse,
   ShiguangJevResponsePayload, ShiguangJevStylingMood, ShiguangJevSubjectProfile, ShiguangWallRecommendationItem,
 } from "@/types/shiguang-jev";
 
@@ -370,6 +372,78 @@ export async function runShiguangJevCutoutQc(
   };
   setCached(cacheKey, result);
   return result;
+}
+
+/** 两张照片一起看：拍的是什么类型、什么人，用来选墙和文案。 */
+export async function runShiguangJevPairRead(photoDataUrls: readonly unknown[]): Promise<ShiguangJevPairReadResponse> {
+  const unavailable: ShiguangJevPairReadResponse = { scene: "pair-read", available: false };
+  const images = photoDataUrls.map(decodeDataUrl).filter((img) => img !== null);
+  if (images.length !== 2) return unavailable;
+  const cacheKey = `pair-read|${JEV_MODEL}|${images.map((i) => i.sha256).join(",")}`;
+  const cached = getCached<ShiguangJevPairReadResponse>(cacheKey);
+  if (cached) return cached;
+
+  const res = await callSystemOne(
+    { task: "Two studio photos belong to the same customer order. Identify what was shot and who is in it, judging both photos together." },
+    images,
+    ([a, b]) => {
+      const both = `photos.${a} and photos.${b}`;
+      return {
+        scene: choiceQ(
+          `Which portrait type describes the people and clothing in ${both}? When several types fit, choose the one listed first.`,
+          Object.fromEntries(SHIGUANG_SCENES.map((scene) => [scene.id, scene.criteria])),
+        ),
+        age: choiceQ(`How old is the main person in ${both}? If there are several people, judge the youngest who is not a baby.`, {
+          baby: "about 0 to 2 years old, only when nobody older is present",
+          child: "about 3 to 8 years old",
+          about_ten: "about 9 to 11 years old",
+          teen: "about 12 to 17 years old",
+          young_adult: "about 18 to 39 years old",
+          mature: "about 40 years old or older",
+        }),
+        is_female: noulQ(`Is the main person in ${both} female?`, "a girl or woman", "a boy or man"),
+        is_group: noulQ(`Does either of ${both} show two or more people together?`, "two or more people in one photo", "only one person in each photo"),
+        has_baby: noulQ(`Does either of ${both} show a newborn or an infant under about one year old?`, "a real baby is visible", "no baby, or only a pregnant belly"),
+      };
+    },
+  );
+  if (!res) return unavailable;
+  const scene = readChoice(res.answers, "scene", SHIGUANG_SCENES.map((item) => item.id));
+  const age = readChoice(res.answers, "age", SHIGUANG_AGES);
+  const female = readNoul(res.answers, "is_female");
+  const group = readNoul(res.answers, "is_group");
+  const baby = readNoul(res.answers, "has_baby");
+  if (!scene || !age || female === null || group === null || baby === null) return unavailable;
+  const result: ShiguangJevPairReadResponse = {
+    scene: "pair-read", available: true,
+    read: { scene, age, female: female >= 0.5, isGroup: group >= 0.55, hasBaby: baby >= 0.6 },
+  };
+  setCached(cacheKey, result);
+  return result;
+}
+
+/** 判断一面空墙适合哪几类客片；Jev 不可用时返回 null，由人来选。 */
+export async function runShiguangJevWallScenes(thumbDataUrl: string): Promise<readonly ShiguangSceneId[] | null> {
+  const img = decodeDataUrl(thumbDataUrl);
+  if (!img) return null;
+  const themed = SHIGUANG_SCENES.filter((scene) => scene.id !== "daily");
+  const res = await callSystemOne(
+    { task: "Decide which portrait themes an empty studio wall suits, judging its structure, light pattern, and mood. Ignore its colour, because the wall is recoloured later." },
+    [img],
+    ([ref]) => Object.fromEntries(themed.map((scene) => [
+      scene.id,
+      noulQ(`Does the empty wall in photos.${ref} clearly suit this theme: ${scene.wallCriteria}?`, "the structure or light pattern clearly fits this theme", "no clear link to this theme"),
+    ])),
+  );
+  if (!res) return null;
+  const scored = themed.map((scene) => ({ id: scene.id, prob: readNoul(res.answers, scene.id) }));
+  if (scored.some((item) => item.prob === null)) return null;
+  const matched = scored
+    .filter((item) => (item.prob ?? 0) >= 0.6)
+    .sort((a, b) => (b.prob ?? 0) - (a.prob ?? 0))
+    .slice(0, 2)
+    .map((item) => item.id);
+  return matched.length > 0 ? matched : ["daily"];
 }
 
 const PITCH_CHOICES = ["up", "level", "down"] as const;

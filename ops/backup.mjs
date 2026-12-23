@@ -9,8 +9,10 @@ const source = new DatabaseSync("/var/lib/kada/kada.sqlite", { readOnly: true })
 try {
   await backup(source, join(directory, "kada.sqlite"));
   cpSync("/etc/kada/env", join(directory, "env"));
-  if (existsSync("/var/lib/kada/layout-refs")) {
-    cpSync("/var/lib/kada/layout-refs", join(directory, "layout-refs"), { recursive: true });
+  for (const images of ["layout-refs", "shiguang-walls"]) {
+    if (existsSync(join("/var/lib/kada", images))) {
+      cpSync(join("/var/lib/kada", images), join(directory, images), { recursive: true });
+    }
   }
 } finally { source.close(); }
 // Retain fourteen daily copies; the environment contains the DB encryption key.

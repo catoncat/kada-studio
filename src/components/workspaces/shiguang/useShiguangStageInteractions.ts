@@ -46,6 +46,7 @@ export interface InteractionOptions extends StageEditorProps {
   readonly target: StageTarget;
   readonly onOpenFocus?: (target: StageTarget) => void;
   readonly onSelectLayer?: (layer: StageLayer) => void;
+  readonly onSelectWall?: () => void;
   readonly onHover: (handle: CopyGizmoHandleKind | null) => void;
   readonly onActive: (hit: Hit | null) => void;
   /** 在文案块正文上单击（未拖动）时进入就地改字，point 是画布归一化坐标。 */
@@ -150,7 +151,7 @@ function dragPatch(d: DragSession, el: HTMLCanvasElement, point: Point2D, assets
 
 export function useShiguangStageInteractions({
   canvasRef, target, order, assets, wallVisible, onPatchOrder, onOpenFocus, onRequestMainPhoto,
-  onSelectLayer, onHover, onActive, onEditCopy,
+  onSelectLayer, onSelectWall, onHover, onActive, onEditCopy,
 }: InteractionOptions) {
   const dragRef = useRef<DragSession | null>(null);
   const lastTap = useRef<{ handle: CopyGizmoHandleKind; time: number; x: number; y: number } | null>(null);
@@ -212,7 +213,10 @@ export function useShiguangStageInteractions({
     blankPress.current = !hit;
     const previous = lastTap.current;
     lastTap.current = null;
-    if (!hit) return;
+    if (!hit) {
+      onSelectWall?.();
+      return;
+    }
     onSelectLayer?.(hit.kind);
     if (hit.kind === "photo") {
       if (!order.mainPhotoUrl) onRequestMainPhoto();

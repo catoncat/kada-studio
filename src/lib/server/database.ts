@@ -95,6 +95,22 @@ export function db(): DatabaseSync {
         created_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS layout_templates_created ON layout_templates(created_at DESC);
+
+      -- Built-in walls have a row only once someone edits them; base_json is then NULL
+      -- and the defaults come from code. edited_json holds only the fields a person set.
+      CREATE TABLE IF NOT EXISTS shiguang_walls (
+        id TEXT PRIMARY KEY,
+        base_json TEXT,
+        edited_json TEXT NOT NULL DEFAULT '{}',
+        updated_by TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS shiguang_scene_first_picks (
+        scene TEXT PRIMARY KEY,
+        wall_id TEXT NOT NULL,
+        updated_by TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
     `);
     initializeInferenceSchema(connection);
     database = connection;

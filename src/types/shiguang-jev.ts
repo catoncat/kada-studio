@@ -5,6 +5,7 @@ import type {
   ShiguangOutsideFigureSource,
   ShiguangPeopleKind,
 } from "@/data/shiguang-catalog";
+import type { ShiguangPairRead } from "@/lib/shiguang-auto-plan";
 
 export type ShiguangJevSubjectProfile =
   | "young_child"
@@ -45,6 +46,12 @@ export interface ShiguangJevPhotoPrefillResponse {
   readonly summaryNote?: string;
 }
 
+export interface ShiguangJevPairReadResponse {
+  readonly scene: "pair-read";
+  readonly available: boolean;
+  readonly read?: ShiguangPairRead;
+}
+
 export interface ShiguangJevCutoutQcResponse {
   readonly scene: "cutout-qc";
   readonly available: boolean;
@@ -77,6 +84,10 @@ export type ShiguangJevRequestPayload =
       readonly mainPhotoDataUrl: string;
     }
   | {
+      readonly scene: "pair-read";
+      readonly photoDataUrls: readonly [string, string];
+    }
+  | {
       readonly scene: "cutout-qc";
       readonly diagnosticBoardDataUrl: string;
       readonly sourcePhotoDataUrl?: string;
@@ -89,6 +100,7 @@ export type ShiguangJevRequestPayload =
 
 export type ShiguangJevResponsePayload =
   | ShiguangJevPhotoPrefillResponse
+  | ShiguangJevPairReadResponse
   | ShiguangJevCutoutQcResponse
   | ShiguangJevGazeQcResponse;
 

@@ -1,23 +1,30 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Maximize2 } from "lucide-react";
+import { Loader2, Maximize2 } from "lucide-react";
 import type { ShiguangWizardStepId } from "@/data/shiguang-catalog";
 import { StageCanvas, STAGES } from "./ShiguangStageCanvas";
 import { ShiguangFocusDialog, type FocusEditorProps } from "./ShiguangFocusDialog";
 import { ShiguangCopyTextEditor } from "./ShiguangCopyTextEditor";
 import { useShiguangPhotoDrop } from "./ShiguangWarmPrimitives";
-import type { StageTarget } from "./useShiguangStageInteractions";
+import type { StageLayer, StageTarget } from "./useShiguangStageInteractions";
 
 interface ShiguangDualStageProps extends FocusEditorProps {
   readonly crossCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   readonly stepId: ShiguangWizardStepId;
   readonly showGazeGuide: boolean;
   readonly onDropMainFile: (file: File) => void;
+  /** 自动出片的单子：点画面里的东西，就打开它的调整面板。 */
+  readonly onSelectStep?: (step: ShiguangWizardStepId) => void;
+  readonly busyLabel?: string;
 }
 
+const STEP_OF_LAYER: Readonly<Record<StageLayer, ShiguangWizardStepId>> = {
+  photo: "photo", figure: "figure", copy: "wall-copy", signature: "signature-mount",
+};
+
 export function ShiguangDualStage({
-  crossCanvasRef, stepId, onDropMainFile, showGazeGuide, ...editor
+  crossCanvasRef, stepId, onDropMainFile, showGazeGuide, onSelectStep, busyLabel, ...editor
 }: ShiguangDualStageProps) {
   const verticalCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [focus, setFocus] = useState<StageTarget | null>(null);
@@ -50,6 +57,8 @@ export function ShiguangDualStage({
                 target={target}
                 canvasRef={target === "vertical" ? verticalCanvasRef : crossCanvasRef}
                 onOpenFocus={setFocus}
+                onSelectLayer={onSelectStep && ((layer) => onSelectStep(STEP_OF_LAYER[layer]))}
+                onSelectWall={onSelectStep && (() => onSelectStep("wall-copy"))}
                 showSeamGuide={stepId === "signature-mount" && editor.showSeamGuide}
                 showGazeGuide={stepId === "gaze-shadow" && showGazeGuide}
                 showCopyGizmo={stepId === "wall-copy" || stepId === "signature-mount"}
@@ -66,6 +75,11 @@ export function ShiguangDualStage({
                   onPatchOrder={editor.onPatchOrder}
                   onClose={() => setCopyEdit(null)}
                 />
+              )}
+              {busyLabel && (
+                <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md bg-black/65 px-2.5 py-1 text-[13px] text-white">
+                  <Loader2 className="size-3.5 animate-spin" />{busyLabel}
+                </span>
               )}
               <button
                 type="button"

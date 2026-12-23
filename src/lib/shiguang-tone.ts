@@ -59,6 +59,51 @@ function mixRgb(
   ];
 }
 
+const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const encoded = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+
+/** sRGB → CIE Lab（D65），用于按人眼感受比较颜色。 */
+export function rgbToLab(rgb: readonly [number, number, number]): readonly [number, number, number] {
+  const [r, g, b] = rgb.map((v) => linear(v / 255));
+  const f = (v: number) => (v > 216 / 24389 ? Math.cbrt(v) : (v * (24389 / 27) + 16) / 116);
+  const x = f((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
+  const y = f(0.2126729 * r + 0.7151522 * g + 0.072175 * b);
+  const z = f((0.0193339 * r + 0.119192 * g + 0.9503041 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+export interface LchColor {
+  readonly l: number;
+  readonly c: number;
+  readonly h: number;
+}
+
+export function rgbToLch(rgb: readonly [number, number, number]): LchColor {
+  const [l, a, b] = rgbToLab(rgb);
+  return { l, c: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 };
+}
+
+export function lchToHex({ l, c, h }: LchColor): string {
+  const fy = (l + 16) / 116;
+  const fx = fy + (c * Math.cos((h * Math.PI) / 180)) / 500;
+  const fz = fy - (c * Math.sin((h * Math.PI) / 180)) / 200;
+  const inv = (v: number) => (v ** 3 > 216 / 24389 ? v ** 3 : (116 * v - 16) / (24389 / 27));
+  const x = inv(fx) * 0.95047;
+  const y = inv(fy);
+  const z = inv(fz) * 1.08883;
+  const channel = (v: number) => encoded(clamp(v, 0, 1)) * 255;
+  return rgbToHex(
+    channel(3.2404542 * x - 1.5371385 * y - 0.4985314 * z),
+    channel(-0.969266 * x + 1.8760108 * y + 0.041556 * z),
+    channel(0.0556434 * x - 0.2040259 * y + 1.0572252 * z),
+  );
+}
+
+export function hueGap(a: number, b: number): number {
+  const d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+}
+
 /**
  * 调整十六进制颜色深浅：shade ∈ [-50, +50]（负值变深，正值变浅）。
  * 对极深色（如哑黑）和极浅色（如象牙白）均保持平滑可感知变化。

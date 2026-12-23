@@ -19,6 +19,7 @@ export interface ShiguangStepControlsProps {
   readonly currentStepIdx: number;
   readonly totalSteps: number;
   readonly onPrevStep: () => void;
+  readonly onSelectStep: (step: ShiguangWizardStepId) => void;
   readonly onNextStep: () => void;
   readonly order: ShiguangOrderState;
   readonly mainPhotoImg?: HTMLImageElement | null;

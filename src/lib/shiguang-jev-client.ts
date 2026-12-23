@@ -1,9 +1,11 @@
 import type { NormalizedPoint } from "@/data/shiguang-catalog";
 import { sessionFetch } from "@/lib/authenticated-fetch";
+import type { ShiguangPairRead } from "@/lib/shiguang-auto-plan";
 import type { SceneGeometry } from "@/lib/shiguang-geometry";
 import type {
   ShiguangJevCutoutQcResponse,
   ShiguangJevGazeQcResponse,
+  ShiguangJevPairReadResponse,
   ShiguangJevPhotoPrefillResponse,
   ShiguangJevRequestPayload,
 } from "@/types/shiguang-jev";
@@ -209,6 +211,16 @@ export async function requestJevPhotoPrefill(
     return res ?? fallback;
   } catch {
     return fallback;
+  }
+}
+
+export async function requestJevPairRead(firstUrl: string, secondUrl: string): Promise<ShiguangPairRead | null> {
+  try {
+    const photoDataUrls = await Promise.all([downscaleImageForJev(firstUrl), downscaleImageForJev(secondUrl)]);
+    const res = await postJevRequest<ShiguangJevPairReadResponse>({ scene: "pair-read", photoDataUrls });
+    return res?.read ?? null;
+  } catch {
+    return null;
   }
 }
 

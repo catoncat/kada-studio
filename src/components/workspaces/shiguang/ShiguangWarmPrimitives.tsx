@@ -213,7 +213,7 @@ export function isAcceptedShiguangImageFile(file: File | null | undefined): file
   return ACCEPTED_SHIGUANG_IMAGE_EXTS.has(ext);
 }
 
-export function useShiguangPhotoDrop(onDropFile: (file: File) => void) {
+export function useShiguangPhotoDrop(onDropFile: (file: File, all: readonly File[]) => void) {
   const [isDragOver, setIsDragOver] = useState(false);
   const dragDepthRef = useRef(0);
 
@@ -255,12 +255,13 @@ export function useShiguangPhotoDrop(onDropFile: (file: File) => void) {
       e.stopPropagation();
       dragDepthRef.current = 0;
       setIsDragOver(false);
-      const file = e.dataTransfer.files?.[0];
+      const files = [...(e.dataTransfer.files ?? [])];
+      const file = files[0];
       if (!isAcceptedShiguangImageFile(file)) {
         toast.error("仅支持拖入 JPG、PNG 或 WebP 图片");
         return;
       }
-      onDropFile(file);
+      onDropFile(file, files.filter(isAcceptedShiguangImageFile));
     },
   };
 

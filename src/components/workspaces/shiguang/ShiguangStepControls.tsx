@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { ShiguangAutoFooter, ShiguangAutoResultPanel, type ShiguangAutoActions } from "./ShiguangAutoResultPanel";
 import type { ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
 import { ShiguangStepEarlyControls } from "./ShiguangStepEarlyControls";
 import { ShiguangStepFigureControls } from "./ShiguangStepFigureControls";
@@ -8,7 +9,10 @@ import { ShiguangStepFinishControls } from "./ShiguangStepFinishControls";
 
 export type { ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
 
-export function ShiguangStepControls(props: ShiguangStepControlsProps) {
+export function ShiguangStepControls({ auto, ...props }: ShiguangStepControlsProps & {
+  /** 自动出片的单子才传。 */
+  readonly auto?: ShiguangAutoActions;
+}) {
   const isEarly = props.stepId === "photo" || props.stepId === "wall-copy";
   const isFirst = props.currentStepIdx <= 0;
   const isLast = props.currentStepIdx >= props.totalSteps - 1;
@@ -16,7 +20,9 @@ export function ShiguangStepControls(props: ShiguangStepControlsProps) {
   return (
     <aside className="flex w-full md:w-[264px] shrink-0 flex-col min-h-0 border-r border-[var(--sg-border)] bg-[var(--sg-bg-panel)] text-[var(--sg-text)]">
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-        {isEarly ? (
+        {auto && props.stepId === "result" ? (
+          <ShiguangAutoResultPanel {...props} auto={auto} />
+        ) : isEarly ? (
           <ShiguangStepEarlyControls {...props} />
         ) : props.stepId === "figure" ? (
           <ShiguangStepFigureControls {...props} />
@@ -26,7 +32,8 @@ export function ShiguangStepControls(props: ShiguangStepControlsProps) {
       </div>
 
       <div className="shrink-0 border-t border-[var(--sg-border)] bg-[var(--sg-bg-panel)] px-4 py-3 flex items-center gap-2">
-        {!isFirst && (
+        {auto && <ShiguangAutoFooter {...props} auto={auto} />}
+        {!auto && !isFirst && (
           <button
             type="button"
             onClick={props.onPrevStep}
@@ -36,7 +43,7 @@ export function ShiguangStepControls(props: ShiguangStepControlsProps) {
           </button>
         )}
 
-        {!isLast ? (
+        {auto ? null : !isLast ? (
           <button
             type="button"
             onClick={props.onNextStep}

@@ -53,6 +53,8 @@ import {
 } from "./useShiguangWorkspaceData";
 import { useShiguangJevAndHistory } from "./useShiguangJevAndHistory";
 import { useShiguangStudioActions } from "./useShiguangStudioActions";
+import { useShiguangAutoCompose } from "./useShiguangAutoCompose";
+import { ShiguangAutoStart } from "./ShiguangAutoStart";
 import { ShiguangEditorTopChrome, ShiguangLeftNavRail, type ShiguangNavMode } from "./ShiguangEditorShell";
 import { ShiguangWallManager } from "./ShiguangWallManager";
 import { useShiguangUiTheme } from "./useShiguangTheme";
@@ -70,7 +72,7 @@ export function ShiguangStudioWorkspace() {
     saveDeliverableCardsToDirectory,
   } = useKadaStore();
 
-  const [navMode, setNavMode] = useState<ShiguangNavMode>("samples");
+  const [navMode, setNavMode] = useState<ShiguangNavMode>("start");
   const [stepId, setStepId] = useState<ShiguangWizardStepId>("photo");
   const [showSeamGuide, setShowSeamGuide] = useState(false);
   const [showGazeGuide, setShowGazeGuide] = useState(true);
@@ -173,6 +175,38 @@ export function ShiguangStudioWorkspace() {
     saveDeliverableCardsToDirectory,
   });
 
+  const { clearOrderSessionNotes } = acts;
+  const showResult = useCallback(() => {
+    clearOrderSessionNotes();
+    setStepId("result");
+    setNavMode("editor");
+  }, [clearOrderSessionNotes]);
+  const autoCompose = useShiguangAutoCompose({
+    accountId,
+    settings,
+    library: wallLibrary,
+    order,
+    resetOrderClean,
+    setFreshCutout,
+    setOrder,
+    onFigureUnknown: acts.markFigureUnconfirmed,
+    onProjectSaved: upsertProjectSummary,
+    projects,
+    onReady: showResult,
+  });
+  const busyLabel = acts.aiBusyLabel ?? autoCompose.runLabel ?? null;
+  const openProject = async (projectId: string) => {
+    const loaded = await loadShiguangProject(accountId, projectId);
+    if (!loaded) {
+      toast.error("未找到该制作记录");
+      return;
+    }
+    resetOrderClean(loaded, loaded.cutoutDataUrl);
+    clearOrderSessionNotes();
+    setStepId((prev) => (loaded.auto ? "result" : prev === "result" ? "photo" : prev));
+    setNavMode("editor");
+  };
+
   useEffect(() => {
     if (navMode !== "editor") return;
     if (!hasOrderMeaningfulChanges(order)) return;
@@ -184,6 +218,16 @@ export function ShiguangStudioWorkspace() {
     }, 650);
     return () => window.clearTimeout(timer);
   }, [accountId, navMode, order, upsertProjectSummary]);
+
+  const goAutoStart = () => {
+    // 离开成片页会取消还没执行的自动保存，所以先存一次。
+    if (order.auto) {
+      saveShiguangProject(accountId, order, captureShiguangPreviewThumb(crossCanvasRef.current))
+        .then(upsertProjectSummary)
+        .catch(() => toast.error("这一单没有保存成功，请先别关闭页面"));
+    }
+    setNavMode("start");
+  };
 
   const handleRequestMainPhoto = useCallback(() => {
     if (rawPool.length > 0) {
@@ -270,6 +314,15 @@ export function ShiguangStudioWorkspace() {
         <ShiguangWallManager library={wallLibrary} onLibraryChange={setWallLibrary} />
       )}
 
+      {wallLibrary && navMode === "start" && (
+        <ShiguangAutoStart
+          reading={autoCompose.reading}
+          rawPool={rawPool}
+          resolveRawFullUrl={resolveRawFullUrl}
+          onStart={(photos, assignRoles, name) => void autoCompose.start(photos, assignRoles, name)}
+        />
+      )}
+
       {wallLibrary && navMode === "samples" && (
         <ShiguangSampleGalleryView
           mode="samples"
@@ -292,16 +345,7 @@ export function ShiguangStudioWorkspace() {
             setStepId("wall-copy");
             setNavMode("editor");
           }}
-          onOpenProject={async (projectId) => {
-            const loaded = await loadShiguangProject(accountId, projectId);
-            if (!loaded) {
-              toast.error("未找到该制作记录");
-              return;
-            }
-            resetOrderClean(loaded, loaded.cutoutDataUrl);
-            acts.clearOrderSessionNotes();
-            setNavMode("editor");
-          }}
+          onOpenProject={(projectId) => void openProject(projectId)}
           onDuplicateProject={async (projectId) => {
             const loaded = await loadShiguangProject(accountId, projectId);
             if (!loaded) return;
@@ -334,13 +378,7 @@ export function ShiguangStudioWorkspace() {
           activeProjectId={order.projectId}
           onSelectSample={handleSelectSample}
           onStartCustomWall={() => setNavMode("samples")}
-          onOpenProject={async (projectId) => {
-            const loaded = await loadShiguangProject(accountId, projectId);
-            if (!loaded) return;
-            resetOrderClean(loaded, loaded.cutoutDataUrl);
-            acts.clearOrderSessionNotes();
-            setNavMode("editor");
-          }}
+          onOpenProject={(projectId) => void openProject(projectId)}
           onDuplicateProject={async (projectId) => {
             const loaded = await loadShiguangProject(accountId, projectId);
             if (!loaded) return;
@@ -373,7 +411,7 @@ export function ShiguangStudioWorkspace() {
             onToggleUiTheme={toggleUiTheme}
             projectsCount={projects.length}
             onSelectStep={setStepId}
-            onBackToSamples={() => setNavMode("samples")}
+            onBackToSamples={order.auto ? goAutoStart : () => setNavMode("samples")}
             onOpenProjects={() => setNavMode("projects")}
             savedRecipes={savedRecipes}
             onSaveCurrentRecipe={async () => {
@@ -401,6 +439,10 @@ export function ShiguangStudioWorkspace() {
             onUndo={handleUndo}
             onRedo={handleRedo}
             onNewOrder={() => {
+              if (order.auto) {
+                goAutoStart();
+                return;
+              }
               const styleId = order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId;
               const fresh =
                 order.edition && order.edition !== "standard"
@@ -416,6 +458,22 @@ export function ShiguangStudioWorkspace() {
 
           <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
             <ShiguangStepControls
+              auto={order.auto && {
+                library: wallLibrary,
+                runLabel: autoCompose.runLabel,
+                onRunFigure: () => void autoCompose.runFigure(order, false),
+                onSwapPhotos: () => void autoCompose.start(
+                  [
+                    { url: order.secondRefUrl, name: order.secondRefName },
+                    { url: order.mainPhotoUrl, name: order.mainPhotoName, rawId: order.mainPhotoRawId },
+                  ],
+                  false,
+                  order.customerName,
+                  order.projectId,
+                ),
+                onNextOrder: goAutoStart,
+              }}
+              onSelectStep={setStepId}
               stepId={stepId}
               currentStepIdx={currentStepIdx}
               totalSteps={SHIGUANG_WIZARD_STEPS.length}
@@ -444,7 +502,7 @@ export function ShiguangStudioWorkspace() {
               cutoutDiagnostic={acts.cutoutDiagnostic}
               gazeSummary={gazeSummary}
               preflightItems={preflightItems}
-              aiBusyLabel={acts.aiBusyLabel}
+              aiBusyLabel={busyLabel}
               unconfirmedFigure={acts.unconfirmedFigure}
               exportBusy={acts.exportBusy}
               isOrderBound={isOrderBound}
@@ -538,6 +596,8 @@ export function ShiguangStudioWorkspace() {
               onRedo={handleRedo}
               onChangeEdgeRefine={handleChangeEdgeRefine}
               crossCanvasRef={crossCanvasRef}
+              onSelectStep={order.auto && setStepId}
+              busyLabel={autoCompose.runLabel}
               order={order}
               assets={assets}
               onPatchOrder={patchOrder}

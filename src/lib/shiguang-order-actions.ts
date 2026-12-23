@@ -90,6 +90,7 @@ export function applyShopRecipeToOrder(
   return {
     ...prev,
     projectId: forNextCustomer ? `sg_${now.toString(36)}` : prev.projectId,
+    auto: forNextCustomer ? undefined : prev.auto,
     title: `${style.id} ${style.label}`,
     customerName: forNextCustomer ? "" : prev.customerName,
     orderNo: forNextCustomer ? "" : prev.orderNo,

@@ -201,6 +201,10 @@ export function useShiguangStudioActions({
     [setFreshCutout],
   );
 
+  const markFigureUnconfirmed = useCallback((projectId: string, requestId: string | undefined) => {
+    setUnconfirmedFigures((prev) => ({ ...prev, [projectId]: requestId ?? "" }));
+  }, []);
+
   const handleRunAiFigure = useCallback(async (kind: "outside" | "matting", confirmed = false) => {
     if (figureRunning.current || aiBusyLabel || (unconfirmedFigure !== undefined && !confirmed)) return;
     figureRunning.current = true;
@@ -236,7 +240,7 @@ export function useShiguangStudioActions({
       toast.success("框外全身透明人物已生成并融入光影墙");
     } catch (err) {
       if (err instanceof ShiguangFigureResultUnknown) {
-        setUnconfirmedFigures((prev) => ({ ...prev, [order.projectId]: err.requestId ?? "" }));
+        markFigureUnconfirmed(order.projectId, err.requestId);
         toast.error("本次全身照结果待确认，请先核对出片与扣费");
       } else {
         toast.error(err instanceof Error ? err.message : "AI 全身照生成失败，请稍后再试");
@@ -245,7 +249,7 @@ export function useShiguangStudioActions({
       figureRunning.current = false;
       setAiBusyLabel(null);
     }
-  }, [aiBusyLabel, gazeSummary, order, setFreshCutout, settings, unconfirmedFigure]);
+  }, [aiBusyLabel, gazeSummary, markFigureUnconfirmed, order, setFreshCutout, settings, unconfirmedFigure]);
 
   const handleRunAiGazeFix = useCallback(async () => {
     setAiBusyLabel("正在纠偏对望视线...");
@@ -386,6 +390,7 @@ export function useShiguangStudioActions({
     handlePickSecondFromRaw,
     handleUploadDirectCutoutFile,
     unconfirmedFigure,
+    markFigureUnconfirmed,
     handleRunAiFigure,
     handleRunAiGazeFix,
     handleUpdateFontSignature,

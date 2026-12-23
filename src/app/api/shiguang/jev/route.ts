@@ -3,6 +3,7 @@ import { authorizeInference, inferenceJson } from "@/lib/server/inference-http";
 import {
   runShiguangJevCutoutQc,
   runShiguangJevGazeQc,
+  runShiguangJevPairRead,
   runShiguangJevPhotoPrefill,
 } from "@/lib/server/shiguang-jev";
 import type { ShiguangJevRequestPayload } from "@/types/shiguang-jev";
@@ -15,7 +16,7 @@ const MAX_BODY_BYTES = 4_000_000;
 type JevScene = ShiguangJevRequestPayload["scene"];
 
 function parseScene(raw: unknown): JevScene {
-  if (raw === "cutout-qc" || raw === "gaze-qc" || raw === "photo-prefill") return raw;
+  if (raw === "cutout-qc" || raw === "gaze-qc" || raw === "photo-prefill" || raw === "pair-read") return raw;
   return "photo-prefill";
 }
 
@@ -55,6 +56,11 @@ export async function POST(req: NextRequest) {
       }
       const res = await runShiguangJevPhotoPrefill(body.mainPhotoDataUrl);
       return inferenceJson(res, 200);
+    }
+
+    if (scene === "pair-read") {
+      const photos: readonly unknown[] = Array.isArray(body.photoDataUrls) ? body.photoDataUrls : [];
+      return inferenceJson(await runShiguangJevPairRead(photos), 200);
     }
 
     if (scene === "cutout-qc") {

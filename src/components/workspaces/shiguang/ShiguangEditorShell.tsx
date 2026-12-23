@@ -13,6 +13,7 @@ import {
   Undo2,
 } from "lucide-react";
 import {
+  SHIGUANG_AUTO_TABS,
   SHIGUANG_WIZARD_STEPS,
   type ShiguangOrderState,
   type ShiguangShopRecipe,
@@ -20,7 +21,7 @@ import {
 } from "@/data/shiguang-catalog";
 import type { ShiguangUiTheme } from "./useShiguangTheme";
 
-export type ShiguangNavMode = "samples" | "projects" | "walls" | "editor";
+export type ShiguangNavMode = "start" | "samples" | "projects" | "walls" | "editor";
 
 export function ShiguangLeftNavRail({
   navMode,
@@ -49,10 +50,23 @@ export function ShiguangLeftNavRail({
           >
             时光对望
           </div>
-          <div className="text-[12.5px] text-[var(--sg-rail-muted)]">样片选款与制作</div>
+          <div className="text-[12.5px] text-[var(--sg-rail-muted)]">两张照片，直接出片</div>
         </div>
 
         <nav className="space-y-2" aria-label="时光对望导航">
+          <button
+            type="button"
+            onClick={() => onSelectNav("start")}
+            className={[
+              "w-full rounded-[7px] border px-3.5 py-2.5 text-left text-[13.5px] font-medium transition-colors",
+              navMode === "start"
+                ? "border-[var(--sg-rail-active-border)] bg-[var(--sg-rail-active-bg)] text-[var(--sg-rail-active-text)]"
+                : "border-[var(--sg-rail-item-border)] bg-transparent text-[var(--sg-rail-item-text)] hover:border-[var(--sg-rail-item-hover-border)] hover:text-[var(--sg-rail-active-text)]",
+            ].join(" ")}
+          >
+            自动出片
+          </button>
+
           <button
             type="button"
             onClick={() => onSelectNav("samples")}
@@ -63,7 +77,7 @@ export function ShiguangLeftNavRail({
                 : "border-[var(--sg-rail-item-border)] bg-transparent text-[var(--sg-rail-item-text)] hover:border-[var(--sg-rail-item-hover-border)] hover:text-[var(--sg-rail-active-text)]",
             ].join(" ")}
           >
-            样片首页
+            选样片手动做
           </button>
 
           <button
@@ -213,7 +227,7 @@ export function ShiguangEditorTopChrome({
             className="inline-flex h-8 items-center gap-1 rounded-[6px] px-2.5 text-[13px] font-medium text-[var(--sg-text-secondary)] transition-colors hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>样片库</span>
+            <span>{order.auto ? "自动出片" : "样片库"}</span>
           </button>
         )}
         {onOpenProjects && projectsCount > 0 && (
@@ -232,8 +246,24 @@ export function ShiguangEditorTopChrome({
         </span>
       </div>
 
-      <nav aria-label="制作步骤" className="flex items-center gap-1">
-        {SHIGUANG_WIZARD_STEPS.map((st) => {
+      <nav aria-label={order.auto ? "成片与调整" : "制作步骤"} className="flex items-center gap-1">
+        {order.auto && SHIGUANG_AUTO_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            aria-pressed={tab.id === stepId}
+            onClick={() => onSelectStep(tab.id)}
+            className={[
+              "inline-flex h-8 items-center rounded-[6px] border px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors",
+              tab.id === stepId
+                ? "border-[var(--sg-step-active-border)] bg-[var(--sg-step-active-bg)] text-[var(--sg-step-active-fg)]"
+                : "border-transparent text-[var(--sg-text-secondary)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]",
+            ].join(" ")}
+          >
+            {tab.shortLabel}
+          </button>
+        ))}
+        {!order.auto && SHIGUANG_WIZARD_STEPS.map((st) => {
           const isActive = st.id === stepId;
           const isDone =
             (st.id === "photo" && Boolean(order.mainPhotoUrl)) ||

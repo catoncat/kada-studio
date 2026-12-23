@@ -1,12 +1,14 @@
 import {
   createDefaultLeftMount,
   getShiguangStyleById,
+  SHIGUANG_COPY_TEMPLATES,
   type ShiguangEditionId,
   type ShiguangOrderState,
   type ShiguangWallTone,
 } from "@/data/shiguang-catalog";
 import {
   rankWallsForPhoto,
+  SHIGUANG_SCENES,
   type ShiguangSceneId,
   type ShiguangTone,
   type ShiguangWallCard,
@@ -39,6 +41,26 @@ export interface ShiguangLook {
   readonly wallTone?: ShiguangWallTone;
   readonly copyNo: string;
   readonly framePresetId: string;
+  /** 选它时的理由，显示在制作过程里。 */
+  readonly whyWall?: string;
+  readonly whyTone?: string;
+  readonly whyCopy?: string;
+}
+
+/** 生成一次框外人物。issues 为 null 表示没能检查，没有这一项表示还没检查。 */
+export interface ShiguangFigureTry {
+  readonly seconds?: number;
+  readonly issues?: readonly string[] | null;
+  readonly failed?: "failed" | "unknown";
+}
+
+/** 制作过程的记录。选中的墙、颜色、文案和理由看 looks 的第一套。 */
+export interface ShiguangAutoTrace {
+  readonly saw?: string;
+  /** AI 比较过几套小样，以及为什么选定第一套。 */
+  readonly compared?: { readonly count: number; readonly why: string };
+  readonly figures: readonly ShiguangFigureTry[];
+  readonly seconds?: number;
 }
 
 export interface ShiguangAutoPlan {
@@ -48,9 +70,13 @@ export interface ShiguangAutoPlan {
   readonly looks: readonly ShiguangLook[];
   /** 人物检查后仍需要人看一眼的地方。 */
   readonly figureNote?: string;
+  /** 早先的单子没有。 */
+  readonly trace?: ShiguangAutoTrace;
 }
 
 const MAX_LOOKS = 3;
+
+export const sceneLabel = (id: ShiguangSceneId) => SHIGUANG_SCENES.find((scene) => scene.id === id)?.label ?? "";
 
 /** 文案按人来配。《恰好十岁》写明了年龄，AI 只能估个大概，所以只作备选。 */
 function copiesFor(read: ShiguangPairRead | null): readonly string[] {
@@ -67,11 +93,30 @@ function copiesFor(read: ShiguangPairRead | null): readonly string[] {
   return read.age === "mature" ? ["10", "12", "15"] : ["15", "03", "13"];
 }
 
+/** AI 自己挑文案时的可选范围：写明了身份的文案，对得上人才给。 */
+export function allowedCopies(read: ShiguangPairRead | null): readonly string[] {
+  const young = read?.age === "baby" || read?.age === "child" || read?.age === "about_ten";
+  return SHIGUANG_COPY_TEMPLATES.filter(({ no, audienceKind }) => {
+    if (audienceKind === "general") return true;
+    if (!read) return false;
+    if (audienceKind === "family") return read.isGroup;
+    if (audienceKind === "maternity") return read.hasBaby && read.scene === "newborn";
+    if (audienceKind === "wedding") return read.hasBaby && read.scene === "wedding";
+    if (audienceKind === "child") return young && !read.isGroup && (no !== "08" || read.age === "about_ten");
+    // 「半生」两首只适合有阅历的女性。
+    return read.female && !read.isGroup && (read.age === "mature" || (read.age === "young_adult" && no === "15"));
+  }).map(({ no }) => no);
+}
+
 const FRAME_BY_SCENE: Readonly<Record<ShiguangSceneId, string>> = {
   wedding: "champagne_brush", newborn: "warm_oak", crown: "champagne_brush", fairy: "ivory_matte",
   chinese: "walnut_grain", dance: "ivory_matte", suit: "matte_black", jacket: "matte_black",
   family: "warm_oak", gown: "champagne_brush", sweet: "ivory_matte", daily: "matte_black",
 };
+
+export function frameFor(read: ShiguangPairRead | null, wallTone: ShiguangTone): string {
+  return wallTone === "dark" ? "champagne_brush" : FRAME_BY_SCENE[read?.scene ?? "daily"];
+}
 
 /**
  * 墙先选好，再定背景色：墙的色调和衣服本来就接近时保留原色，差得远才往衣服的色系调，
@@ -91,6 +136,13 @@ export function tuneWallTone(
   return tintHex || shade ? { ...(tintHex ? { tintHex } : {}), shade } : undefined;
 }
 
+function whyTuned(tuned: ShiguangWallTone | undefined): string {
+  if (tuned?.tintHex) return "墙色往衣服的颜色靠";
+  if (tuned?.shade) return tuned.shade < 0 ? "墙调深一点，和衣服拉开" : "墙调浅一点，和衣服拉开";
+  return "原色和衣服协调，保留";
+}
+
+/** 按搭配表排出几套；AI 没有给出方案时就用它。 */
 export function planLooks(
   library: ShiguangWallLibrary,
   read: ShiguangPairRead | null,
@@ -103,7 +155,7 @@ export function planLooks(
     if (walls.length < MAX_LOOKS && !walls.includes(card)) walls.push(card);
   }
   const copies = [...copiesFor(read)];
-  return walls.map(({ style, tone: wallTone }) => {
+  return walls.map(({ style, tone: wallTone, scenes }) => {
     // 这面墙的官配文案也适合这位顾客时优先用官配；《恰好十岁》除外，见 copiesFor。
     const paired = style.recommendedCopyNo === "08" ? -1 : copies.indexOf(style.recommendedCopyNo);
     const [copyNo] = copies.splice(Math.max(0, paired), 1);
@@ -112,7 +164,9 @@ export function planLooks(
       wallId: style.id,
       ...(tuned ? { wallTone: tuned } : {}),
       copyNo,
-      framePresetId: wallTone === "dark" ? "champagne_brush" : FRAME_BY_SCENE[scene],
+      framePresetId: frameFor(read, wallTone),
+      whyWall: scenes.includes(scene) ? `搭配表里适合「${sceneLabel(scene)}」` : "搭配表里的通用墙",
+      whyTone: whyTuned(tuned),
     };
   });
 }

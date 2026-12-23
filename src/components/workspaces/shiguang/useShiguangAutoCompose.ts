@@ -11,7 +11,11 @@ import {
 } from "@/data/shiguang-catalog";
 import type { ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
 import { promoteImageUrlToObjectUrl, releaseCanvas } from "@/lib/image-memory";
-import { editionFor, lookPatch, planLooks, type ShiguangClothing } from "@/lib/shiguang-auto-plan";
+import { openShiguangAgent } from "@/lib/shiguang-agent-client";
+import {
+  editionFor, frameFor, lookPatch, planLooks,
+  type ShiguangAutoPlan, type ShiguangClothing, type ShiguangFigureTry, type ShiguangLook,
+} from "@/lib/shiguang-auto-plan";
 import { measureClothing } from "@/lib/shiguang-clothing";
 import {
   computeGazeVectorSummary,
@@ -46,6 +50,12 @@ export interface AutoPhoto {
   readonly url: string;
   readonly name: string;
   readonly rawId?: string;
+}
+
+/** 这一单正在做什么，制作过程和各处的等待提示都看它。 */
+export interface ShiguangAutoActivity {
+  readonly agent?: "pick" | "judge";
+  readonly figure?: { readonly step: "make" | "check"; readonly since: number; readonly status?: string };
 }
 
 const AUTO_CUTOUT_LABEL = "AI 自动出片";
@@ -105,7 +115,7 @@ async function buildAutoOrder(
     ...base,
     ...patch,
     edition,
-    auto: { read, clothing, looks },
+    auto: { read, clothing, looks, trace: { figures: [] } },
     customerName,
     mainPhotoUrl: framed.url,
     mainPhotoName: framed.name,
@@ -133,6 +143,11 @@ async function buildAutoOrder(
       ? { ...base.signature, text: customerName, renderedDataUrl: signaturePng }
       : base.signature,
   };
+}
+
+/** 人自己动过墙、颜色、画框或文案，AI 就不再改这一单的版面。 */
+function layoutKey({ wall, wallTone, mount, copy, framePresetId, frameTone }: ShiguangOrderState): string {
+  return JSON.stringify([wall, wallTone, mount, copy, framePresetId, frameTone]);
 }
 
 async function loadSceneAssets(order: ShiguangOrderState, cutoutUrl: string): Promise<ResolvedShiguangAssets> {
@@ -204,61 +219,133 @@ export function useShiguangAutoCompose({
   readonly onReady: () => void;
 }) {
   const [reading, setReading] = useState(false);
-  const [runs, setRuns] = useState<Readonly<Record<string, string | undefined>>>({});
+  const [activities, setActivities] = useState<Readonly<Record<string, ShiguangAutoActivity | undefined>>>({});
   const running = useRef(new Set<string>());
+  const agentRuns = useRef(new Map<string, Promise<void>>());
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
   const latest = useRef({ order, projects });
   useEffect(() => {
     latest.current = { order, projects };
   }, [order, projects]);
+  const showActivity = useCallback((projectId: string, patch: ShiguangAutoActivity) => {
+    setActivities((prev) => ({ ...prev, [projectId]: { ...prev[projectId], ...patch } }));
+  }, []);
 
-  /** 生成要等一会儿，期间可能已经切到下一单，所以按制作单编号写回。 */
-  const updateProject = useCallback(async (
+  const readProject = useCallback(async (projectId: string) => {
+    const open = latest.current.order;
+    return open.projectId === projectId ? open : loadShiguangProject(accountId, projectId);
+  }, [accountId]);
+
+  /** 生成要等一会儿，期间可能已经切到下一单，所以按制作单编号写回；选墙和出人物同时在跑，写回要排队。 */
+  const updateProject = useCallback((
     projectId: string,
     update: (current: ShiguangOrderState) => { cutoutUrl?: string; patch?: Partial<ShiguangOrderState> } | null,
-    thumb: string,
+    thumb = "",
   ) => {
-    const open = latest.current.order;
-    const isOpen = open.projectId === projectId;
-    const current = isOpen ? open : await loadShiguangProject(accountId, projectId);
-    const next = current && update(current);
-    if (!current || !next) return;
-    if (isOpen && next.cutoutUrl) setFreshCutout(next.cutoutUrl, AUTO_CUTOUT_LABEL, next.patch);
-    else if (isOpen && next.patch) setOrder((prev) => (prev.projectId === projectId ? { ...prev, ...next.patch } : prev));
-    // 打开着的单子也直接存一次：人可能停在首页，那里不会自动保存。
-    const saved = {
-      ...current, ...next.patch,
-      ...(next.cutoutUrl
-        ? { cutoutDataUrl: next.cutoutUrl, cutoutSourceLabel: AUTO_CUTOUT_LABEL, edgeRefine: { shrinkPx: 0, featherPx: 0 }, eyesOut: null }
-        : {}),
+    const write = async () => {
+      const current = await readProject(projectId);
+      const next = current && update(current);
+      if (!current || !next) return;
+      const saved = {
+        ...current, ...next.patch,
+        ...(next.cutoutUrl
+          ? { cutoutDataUrl: next.cutoutUrl, cutoutSourceLabel: AUTO_CUTOUT_LABEL, edgeRefine: { shrinkPx: 0, featherPx: 0 }, eyesOut: null }
+          : {}),
+      };
+      if (latest.current.order.projectId === projectId) {
+        if (next.cutoutUrl) setFreshCutout(next.cutoutUrl, AUTO_CUTOUT_LABEL, next.patch);
+        else if (next.patch) setOrder((prev) => (prev.projectId === projectId ? { ...prev, ...next.patch } : prev));
+        latest.current = { ...latest.current, order: saved };
+      }
+      // 打开着的单子也直接存一次：人可能停在首页，那里不会自动保存。
+      const known = latest.current.projects.find((item) => item.projectId === projectId)?.previewThumbUrl;
+      onProjectSaved(await saveShiguangProject(accountId, saved, thumb || known || ""));
     };
-    const known = latest.current.projects.find((item) => item.projectId === projectId)?.previewThumbUrl;
-    onProjectSaved(await saveShiguangProject(accountId, saved, thumb || known || ""));
-  }, [accountId, onProjectSaved, setFreshCutout, setOrder]);
+    const task = saving.current.then(write);
+    saving.current = task.catch(() => {});
+    return task;
+  }, [accountId, onProjectSaved, readProject, setFreshCutout, setOrder]);
+  const updatePlan = useCallback((projectId: string, patch: (plan: ShiguangAutoPlan) => Partial<ShiguangAutoPlan>) =>
+    updateProject(projectId, ({ auto }) => (auto ? { patch: { auto: { ...auto, ...patch(auto) } } } : null)).catch(() => {}),
+  [updateProject]);
 
-  const runFigure = useCallback(async (start: ShiguangOrderState, mayRedo: boolean) => {
+  /** AI 看图选墙、配色、选文案，再看真实小样定一套。没有结果时保留搭配表排好的版面。 */
+  const runAgent = useCallback((from: ShiguangOrderState) => {
+    const { projectId, auto: plan } = from;
+    if (!library || !plan) return;
+    const isLatest = () => agentRuns.current.get(projectId) === run;
+    const work = async () => {
+      const agent = openShiguangAgent(from, plan, library, (order) => loadSceneAssets(order, ""));
+      const pick = await agent.pick();
+      if (!pick || !isLatest()) return;
+      const looks = pick.looks.map((look): ShiguangLook => ({
+        ...look,
+        framePresetId: frameFor(plan.read, library.cards.find((card) => card.style.id === look.wallId)?.tone ?? "light"),
+      }));
+      if (looks.length > 1) showActivity(projectId, { agent: "judge" });
+      const verdict = looks.length > 1 ? await agent.judge(looks).catch(() => null) : null;
+      if (!isLatest()) return;
+      const chosen = looks[verdict?.choice ?? 0];
+      // 等待期间又把照片类型改回去了，这次的结果就不用了。
+      await updateProject(projectId, (current) => current.auto?.read?.scene === plan.read?.scene && current.auto ? {
+        patch: {
+          ...(layoutKey(current) === layoutKey(from) ? lookPatch(chosen) : {}),
+          auto: {
+            ...current.auto,
+            looks: [chosen, ...looks.filter((look) => look !== chosen)],
+            trace: {
+              figures: [], ...current.auto.trace,
+              saw: pick.saw || undefined,
+              compared: verdict ? { count: looks.length, why: verdict.why } : undefined,
+            },
+          },
+        },
+      } : null);
+    };
+    showActivity(projectId, { agent: "pick" });
+    const run: Promise<void> = Promise.resolve().then(work).catch(() => {}).finally(() => {
+      if (isLatest()) showActivity(projectId, { agent: undefined });
+    });
+    agentRuns.current.set(projectId, run);
+  }, [library, showActivity, updateProject]);
+
+  const runFigure = useCallback(async (start: ShiguangOrderState, mayRedo: boolean, startedAt?: number) => {
     const { projectId } = start;
     if (running.current.has(projectId)) return;
     running.current.add(projectId);
-    const show = (label: string | undefined) => setRuns((prev) => ({ ...prev, [projectId]: label }));
     let work = start;
     let delivered: { readonly issues: readonly string[] | null } | null = null;
     let note: string | undefined;
+    let tries: readonly ShiguangFigureTry[] = [];
+    const record = (last: ShiguangFigureTry, isNew = false) => {
+      tries = isNew ? [...tries, last] : [...tries.slice(0, -1), { ...tries.at(-1), ...last }];
+      const figures = tries;
+      return updatePlan(projectId, ({ trace }) => ({ trace: { ...trace, figures } }));
+    };
     try {
       const gaze = computeGazeVectorSummary(start, await loadSceneAssets(start, ""));
       for (const attempt of mayRedo ? [1, 2] : [1]) {
-        const stage = attempt === 1 ? "正在生成人物" : "正在重新生成人物";
-        show(stage);
-        const onStatus = (status: string | undefined) => {
-          if (status && status !== "正在生成") show(`${stage}（${status}）`);
-        };
+        const since = Date.now();
+        const show = (status?: string) => showActivity(projectId, { figure: { step: "make", since, status } });
+        show();
+        await record({}, true);
+        const onStatus = (status: string | undefined) => show(status === "正在生成" ? undefined : status);
         const result = work.figureSource === "ai-matting"
           ? await generateAiStrictMattingCutout(work, settings, onStatus)
           : await generateAiOutsideFigureCutout(work, gaze, settings, onStatus);
         const cutoutUrl = promoteImageUrlToObjectUrl(result.dataUrl) || result.dataUrl;
         // 第一张先放上去让人看到，检查在后面跑。
-        if (attempt === 1) await updateProject(projectId, () => ({ cutoutUrl }), "");
-        show("正在检查人物");
-        const checked = await checkFigure({ ...work, cutoutDataUrl: cutoutUrl });
+        if (attempt === 1) await updateProject(projectId, () => ({ cutoutUrl }));
+        showActivity(projectId, { figure: { step: "check", since: Date.now() } });
+        await record({ seconds: Math.round((Date.now() - since) / 1000) });
+        // 人物要放在最终的墙上检查。
+        await agentRuns.current.get(projectId);
+        const current = await readProject(projectId) ?? work;
+        const checked = await checkFigure({
+          ...current, cutoutDataUrl: cutoutUrl, figureSource: work.figureSource,
+          placement: { ...current.placement, mirror: work.placement.mirror },
+        });
+        await record({ issues: checked.issues });
         const better = !delivered?.issues || !checked.issues || checked.issues.length <= delivered.issues.length;
         const kept: { readonly issues: readonly string[] | null } = delivered && !better ? delivered : checked;
         if (better) {
@@ -284,22 +371,27 @@ export function useShiguangAutoCompose({
       if (error instanceof ShiguangFigureResultUnknown) {
         onFigureUnknown(projectId, error.requestId);
         note = delivered ? "重新生成的结果待确认" : "人物结果待确认";
+        await record({ failed: "unknown" });
       } else {
         const reason = error instanceof Error ? error.message : "请稍后再试";
         note = delivered ? `重新生成失败。${note ?? ""}` : `人物生成失败：${reason}`;
+        await record({ failed: "failed" });
       }
-    } finally {
-      running.current.delete(projectId);
-      show(undefined);
     }
-    await updateProject(projectId, (current) =>
-      current.auto ? { patch: { auto: { ...current.auto, figureNote: note } } } : null, "").catch(() => {});
-  }, [onFigureUnknown, settings, updateProject]);
+    await agentRuns.current.get(projectId);
+    const seconds = startedAt && !tries.at(-1)?.failed ? Math.round((Date.now() - startedAt) / 1000) : undefined;
+    await updatePlan(projectId, ({ trace }) => ({
+      figureNote: note, ...(trace && seconds ? { trace: { ...trace, seconds } } : {}),
+    }));
+    running.current.delete(projectId);
+    showActivity(projectId, { figure: undefined });
+  }, [onFigureUnknown, readProject, settings, showActivity, updatePlan, updateProject]);
 
   const start = useCallback(async (
     photos: readonly [AutoPhoto, AutoPhoto], assignRoles: boolean, customerName: string, projectId?: string,
   ) => {
     if (!library || reading) return;
+    const startedAt = Date.now();
     setReading(true);
     try {
       const next = await buildAutoOrder(photos, assignRoles, customerName.trim(), library, projectId);
@@ -307,13 +399,19 @@ export function useShiguangAutoCompose({
       resetOrderClean(next);
       latest.current = { ...latest.current, order: next };
       onReady();
-      void runFigure(next, true);
+      runAgent(next);
+      void runFigure(next, true, startedAt);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "照片读取失败，请换一张再试");
     } finally {
       setReading(false);
     }
-  }, [accountId, library, onProjectSaved, onReady, reading, resetOrderClean, runFigure]);
+  }, [accountId, library, onProjectSaved, onReady, reading, resetOrderClean, runAgent, runFigure]);
 
-  return { reading, start, runFigure, runLabel: reading ? "正在出片" : runs[order.projectId] };
+  const activity = activities[order.projectId];
+  const figure = activity?.figure;
+  const runLabel = reading ? "正在出片"
+    : figure ? (figure.step === "check" ? "正在检查人物" : `正在生成人物${figure.status ? `（${figure.status}）` : ""}`)
+      : activity?.agent && "正在选墙配色";
+  return { reading, start, runFigure, runAgent, activity, runLabel };
 }

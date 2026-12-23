@@ -10,8 +10,12 @@ export interface AiJsonTaskOptions<T> {
   readonly taskName: string;
   readonly systemPrompt: string;
   readonly userPrompt: string;
+  /** 随文字一起给模型看的图片（data URL）。 */
+  readonly images?: readonly string[];
   readonly parse: (raw: unknown) => T | null;
   readonly model?: string;
+  /** 只对首选模型生效，备用模型用自己的默认值。 */
+  readonly reasoningEffort?: "low" | "medium" | "high";
   readonly fallbackModels?: readonly string[];
   readonly timeoutMs?: number;
   readonly maxTokens?: number;
@@ -115,7 +119,7 @@ function parseJsonObject(rawText: string): unknown | null {
 function computeCacheKey(options: AiJsonTaskOptions<unknown>, models: readonly string[]): string {
   if (options.cacheKey) return `${options.taskName}|${models[0] ?? ""}|${options.cacheKey}`;
   const digest = createHash("sha256")
-    .update(`${options.systemPrompt}\0${options.userPrompt}`)
+    .update([options.systemPrompt, options.userPrompt, ...(options.images ?? [])].join("\0"))
     .digest("hex");
   return `${options.taskName}|${models[0] ?? ""}|${digest}`;
 }
@@ -161,10 +165,19 @@ export async function runAiJsonTask<T>(options: AiJsonTaskOptions<T>): Promise<A
           model,
           temperature,
           max_tokens: maxTokens,
+          ...(options.reasoningEffort && model === models[0] ? { reasoning_effort: options.reasoningEffort } : {}),
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: options.systemPrompt },
-            { role: "user", content: options.userPrompt },
+            {
+              role: "user",
+              content: options.images?.length
+                ? [
+                    { type: "text", text: options.userPrompt },
+                    ...options.images.map((url) => ({ type: "image_url", image_url: { url } })),
+                  ]
+                : options.userPrompt,
+            },
           ],
         }),
         signal: AbortSignal.timeout(timeoutMs),

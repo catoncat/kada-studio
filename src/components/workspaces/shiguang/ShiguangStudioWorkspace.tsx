@@ -49,10 +49,12 @@ import {
   useRecommendedWallIds,
   useSavedShiguangProjects,
   useShiguangResolvedAssets,
+  useShiguangWallLibrary,
 } from "./useShiguangWorkspaceData";
 import { useShiguangJevAndHistory } from "./useShiguangJevAndHistory";
 import { useShiguangStudioActions } from "./useShiguangStudioActions";
-import { ShiguangEditorTopChrome, ShiguangLeftNavRail } from "./ShiguangEditorShell";
+import { ShiguangEditorTopChrome, ShiguangLeftNavRail, type ShiguangNavMode } from "./ShiguangEditorShell";
+import { ShiguangWallManager } from "./ShiguangWallManager";
 import { useShiguangUiTheme } from "./useShiguangTheme";
 
 export function ShiguangStudioWorkspace() {
@@ -68,7 +70,7 @@ export function ShiguangStudioWorkspace() {
     saveDeliverableCardsToDirectory,
   } = useKadaStore();
 
-  const [navMode, setNavMode] = useState<"samples" | "projects" | "editor">("samples");
+  const [navMode, setNavMode] = useState<ShiguangNavMode>("samples");
   const [stepId, setStepId] = useState<ShiguangWizardStepId>("photo");
   const [showSeamGuide, setShowSeamGuide] = useState(false);
   const [showGazeGuide, setShowGazeGuide] = useState(true);
@@ -77,6 +79,11 @@ export function ShiguangStudioWorkspace() {
 
   const crossCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hiddenMainInputRef = useRef<HTMLInputElement | null>(null);
+  const [wallLibrary, setWallLibrary] = useShiguangWallLibrary(activeWorkspace === "shiguang");
+  const wallStyles = useMemo(
+    () => (wallLibrary?.cards ?? []).filter((card) => card.enabled).map((card) => card.style),
+    [wallLibrary],
+  );
   const assetsRef = useRef<ResolvedShiguangAssets>({
     wallImg: null,
     mainPhotoImg: null,
@@ -136,11 +143,13 @@ export function ShiguangStudioWorkspace() {
 
   const gazeSummary = useMemo(
     () => computeGazeVectorSummary(order, assets),
-    [order, assets],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- geometry reads the shared wall catalog
+    [order, assets, wallLibrary],
   );
   const mountedLayers = useMemo(
     () => computeCrossPageMountedBounds(3200, 1600, order, assets),
-    [order, assets],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- geometry reads the shared wall catalog
+    [order, assets, wallLibrary],
   );
   const preflightItems = useMemo(
     () => runShiguangPreflight(order, assets, mountedLayers),
@@ -257,9 +266,14 @@ export function ShiguangStudioWorkspace() {
         onSetUiTheme={setUiTheme}
       />
 
-      {navMode === "samples" && (
+      {wallLibrary && navMode === "walls" && (
+        <ShiguangWallManager library={wallLibrary} onLibraryChange={setWallLibrary} />
+      )}
+
+      {wallLibrary && navMode === "samples" && (
         <ShiguangSampleGalleryView
           mode="samples"
+          wallStyles={wallStyles}
           recommendedStyleIds={recommendedStyleIds}
           hasCustomerPhoto={Boolean(order.mainPhotoUrl || rawPool.length > 0)}
           recommendationReasons={recommendationReasons}
@@ -311,9 +325,10 @@ export function ShiguangStudioWorkspace() {
         />
       )}
 
-      {navMode === "projects" && (
+      {wallLibrary && navMode === "projects" && (
         <ShiguangSampleGalleryView
           mode="projects"
+          wallStyles={wallStyles}
           recommendedStyleIds={recommendedStyleIds}
           projects={projects}
           activeProjectId={order.projectId}
@@ -349,7 +364,7 @@ export function ShiguangStudioWorkspace() {
         />
       )}
 
-      {navMode === "editor" && (
+      {wallLibrary && navMode === "editor" && (
         <div className="flex flex-1 flex-col min-h-0 min-w-0">
           <ShiguangEditorTopChrome
             order={order}
@@ -535,6 +550,7 @@ export function ShiguangStudioWorkspace() {
 
       <ShiguangModals
         modal={modal}
+        wallStyles={wallStyles}
         order={order}
         rawPool={rawPool}
         assets={assets}

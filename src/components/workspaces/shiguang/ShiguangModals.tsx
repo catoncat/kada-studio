@@ -6,6 +6,7 @@ import type {
   ShiguangOrderState,
   ShiguangSignatureFontId,
   ShiguangSignaturePresetId,
+  ShiguangWallStyle,
 } from "@/data/shiguang-catalog";
 import type { RawPhotoItem } from "@/types/kada";
 import type { ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
@@ -26,6 +27,7 @@ export type ActiveShiguangModal =
 
 export interface ShiguangModalsProps {
   readonly modal: ActiveShiguangModal;
+  readonly wallStyles: readonly ShiguangWallStyle[];
   readonly order: ShiguangOrderState;
   readonly rawPool: readonly RawPhotoItem[];
   readonly assets: ResolvedShiguangAssets;
@@ -73,6 +75,7 @@ export function ShiguangModals(props: ShiguangModalsProps) {
         modal.kind === "prompts" ? (
         <ShiguangPickerModals
           kind={modal.kind}
+          wallStyles={props.wallStyles}
           initialPromptKind={modal.kind === "prompts" ? modal.initialKind : undefined}
           order={props.order}
           gazeSummary={props.gazeSummary}

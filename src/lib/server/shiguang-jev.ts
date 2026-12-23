@@ -3,6 +3,7 @@ import {
   SHIGUANG_WALL_STYLES, type NormalizedPoint, type NormalizedRect, type ShiguangFaceDirection,
   type ShiguangOutsideFigureSource, type ShiguangPeopleKind,
 } from "@/data/shiguang-catalog";
+import { SHIGUANG_SCENES, type ShiguangSceneId } from "@/data/shiguang-wall-cards";
 import { getAiGatewayConfig, normalizeSystemOneUrl as sharedNormalizeSystemOneUrl } from "@/lib/server/ai-gateway";
 import type {
   ShiguangJevCutoutQcResponse, ShiguangJevGazeQcResponse, ShiguangJevPhotoPrefillResponse,
@@ -370,6 +371,30 @@ export async function runShiguangJevCutoutQc(
   };
   setCached(cacheKey, result);
   return result;
+}
+
+/** 判断一面空墙适合哪几类客片；Jev 不可用时返回 null，由人来选。 */
+export async function runShiguangJevWallScenes(thumbDataUrl: string): Promise<readonly ShiguangSceneId[] | null> {
+  const img = decodeDataUrl(thumbDataUrl);
+  if (!img) return null;
+  const themed = SHIGUANG_SCENES.filter((scene) => scene.id !== "daily");
+  const res = await callSystemOne(
+    { task: "Decide which portrait themes an empty studio wall suits, judging its structure, light pattern, and mood. Ignore its colour, because the wall is recoloured later." },
+    [img],
+    ([ref]) => Object.fromEntries(themed.map((scene) => [
+      scene.id,
+      noulQ(`Does the empty wall in photos.${ref} clearly suit this theme: ${scene.wallCriteria}?`, "the structure or light pattern clearly fits this theme", "no clear link to this theme"),
+    ])),
+  );
+  if (!res) return null;
+  const scored = themed.map((scene) => ({ id: scene.id, prob: readNoul(res.answers, scene.id) }));
+  if (scored.some((item) => item.prob === null)) return null;
+  const matched = scored
+    .filter((item) => (item.prob ?? 0) >= 0.6)
+    .sort((a, b) => (b.prob ?? 0) - (a.prob ?? 0))
+    .slice(0, 2)
+    .map((item) => item.id);
+  return matched.length > 0 ? matched : ["daily"];
 }
 
 const PITCH_CHOICES = ["up", "level", "down"] as const;

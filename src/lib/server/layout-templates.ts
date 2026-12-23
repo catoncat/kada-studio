@@ -68,7 +68,7 @@ function normalizeTemplateName(raw: string): string {
   return cleaned || "未命名款式";
 }
 
-function sniffAllowedMime(buf: Buffer): { mime: string; ext: string } | null {
+export function sniffAllowedMime(buf: Buffer): { mime: string; ext: string } | null {
   if (
     buf.length >= 3 &&
     buf[0] === 0xff &&

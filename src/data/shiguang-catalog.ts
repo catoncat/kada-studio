@@ -7,7 +7,8 @@ export type ShiguangWallGroup =
   | "粉紫柔光"
   | "蓝调清透"
   | "暖棕金调"
-  | "灰调简约";
+  | "灰调简约"
+  | "门店自建";
 
 export const SHIGUANG_WALL_GROUPS: readonly ShiguangWallGroup[] = [
   "上门新生儿",
@@ -17,6 +18,7 @@ export const SHIGUANG_WALL_GROUPS: readonly ShiguangWallGroup[] = [
   "蓝调清透",
   "暖棕金调",
   "灰调简约",
+  "门店自建",
 ] as const;
 
 export type ShiguangEditionId = "standard" | "newborn-maternity" | "newborn-wedding";
@@ -661,8 +663,15 @@ export interface ShiguangOrderState {
   readonly mount: ShiguangLeftMountSettings;
 }
 
+let wallCatalog: readonly ShiguangWallStyle[] = SHIGUANG_WALL_STYLES;
+
+/** 浏览器读到共享墙模板库后调用；须包含已停用的墙，旧制作单才能照原样打开。 */
+export function setShiguangWallCatalog(styles: readonly ShiguangWallStyle[]): void {
+  wallCatalog = styles;
+}
+
 export function getShiguangStyleById(styleId: string): ShiguangWallStyle {
-  return SHIGUANG_WALL_STYLES.find((s) => s.id === styleId) ?? SHIGUANG_WALL_STYLES[0];
+  return wallCatalog.find((s) => s.id === styleId) ?? SHIGUANG_WALL_STYLES[0];
 }
 
 export function getShiguangCopyByNo(copyNo: string): ShiguangCopyTemplate {

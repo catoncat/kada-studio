@@ -14,6 +14,9 @@ import {
   type SavedShiguangProjectSummary,
 } from "@/lib/shiguang-idb";
 import { loadHtmlImage, samplePhotoAverageRgb } from "@/lib/shiguang-matting";
+import { BUILTIN_SHIGUANG_WALL_LIBRARY, type ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
+import { loadShiguangWallLibrary } from "@/lib/shiguang-wall-client";
+import { toast } from "sonner";
 
 /**
  * 异步加载 HTMLImageElement，切换或清空 URL 时同步返回 null，不在 useEffect 同步调用 setState。
@@ -117,6 +120,28 @@ export function useRecommendedWallIds(sampleTargetUrl: string): readonly string[
 
   if (!sampleTargetUrl || !recState || recState.src !== sampleTargetUrl) return [];
   return recState.ids;
+}
+
+/** 全员共用的墙模板库；读取完成前为 null。 */
+export function useShiguangWallLibrary(isActive: boolean) {
+  const [library, setLibrary] = useState<ShiguangWallLibrary | null>(null);
+  useEffect(() => {
+    if (!isActive) return;
+    let cancelled = false;
+    loadShiguangWallLibrary()
+      .then((next) => {
+        if (!cancelled) setLibrary(next);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setLibrary((prev) => prev ?? BUILTIN_SHIGUANG_WALL_LIBRARY);
+        toast.error("墙模板读取失败，门店上传的墙暂时不可用，请刷新重试");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isActive]);
+  return [library, setLibrary] as const;
 }
 
 export function useSavedShiguangProjects(accountId: string) {

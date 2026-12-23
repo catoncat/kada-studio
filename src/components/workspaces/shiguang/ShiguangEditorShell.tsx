@@ -20,6 +20,8 @@ import {
 } from "@/data/shiguang-catalog";
 import type { ShiguangUiTheme } from "./useShiguangTheme";
 
+export type ShiguangNavMode = "samples" | "projects" | "walls" | "editor";
+
 export function ShiguangLeftNavRail({
   navMode,
   projectsCount,
@@ -28,10 +30,10 @@ export function ShiguangLeftNavRail({
   uiTheme = "dark",
   onSetUiTheme,
 }: {
-  readonly navMode: "samples" | "projects" | "editor";
+  readonly navMode: ShiguangNavMode;
   readonly projectsCount: number;
   readonly hasActiveOrderPhoto: boolean;
-  readonly onSelectNav: (mode: "samples" | "projects" | "editor") => void;
+  readonly onSelectNav: (mode: ShiguangNavMode) => void;
   readonly uiTheme?: ShiguangUiTheme;
   readonly onSetUiTheme?: (next: ShiguangUiTheme) => void;
 }) {
@@ -80,6 +82,19 @@ export function ShiguangLeftNavRail({
                 {projectsCount}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectNav("walls")}
+            className={[
+              "w-full rounded-[7px] border px-3.5 py-2.5 text-left text-[13.5px] font-medium transition-colors",
+              navMode === "walls"
+                ? "border-[var(--sg-rail-active-border)] bg-[var(--sg-rail-active-bg)] text-[var(--sg-rail-active-text)]"
+                : "border-[var(--sg-rail-item-border)] bg-transparent text-[var(--sg-rail-item-text)] hover:border-[var(--sg-rail-item-hover-border)] hover:text-[var(--sg-rail-active-text)]",
+            ].join(" ")}
+          >
+            墙模板
           </button>
 
           {hasActiveOrderPhoto && (

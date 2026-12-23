@@ -7,7 +7,6 @@ import {
   getShiguangNewbornEdition,
   SHIGUANG_NEWBORN_EDITIONS,
   SHIGUANG_WALL_GROUPS,
-  SHIGUANG_WALL_STYLES,
   type ShiguangEditionId,
   type ShiguangWallGroup,
   type ShiguangWallStyle,
@@ -16,6 +15,7 @@ import type { SavedShiguangProjectSummary } from "@/lib/shiguang-idb";
 
 export interface ShiguangSampleGalleryViewProps {
   readonly mode: "samples" | "projects";
+  readonly wallStyles: readonly ShiguangWallStyle[];
   readonly recommendedStyleIds: readonly string[];
   readonly projects: readonly SavedShiguangProjectSummary[];
   readonly activeProjectId: string | null;
@@ -40,6 +40,7 @@ function readOptionalField(record: object, key: string): string {
 
 export function ShiguangSampleGalleryView({
   mode,
+  wallStyles,
   recommendedStyleIds,
   projects,
   activeProjectId,
@@ -59,15 +60,15 @@ export function ShiguangSampleGalleryView({
   const showRecommendations = hasCustomerPhoto && recommendedStyleIds.length > 0;
 
   const filteredStyles = useMemo(() => {
-    if (selectedGroup === "all") return SHIGUANG_WALL_STYLES;
+    if (selectedGroup === "all") return wallStyles;
     if (selectedGroup === "recommended") {
-      if (!showRecommendations) return SHIGUANG_WALL_STYLES;
+      if (!showRecommendations) return wallStyles;
       const recSet = new Set(recommendedStyleIds);
-      const matched = SHIGUANG_WALL_STYLES.filter((s) => recSet.has(s.id));
-      return matched.length > 0 ? matched : SHIGUANG_WALL_STYLES;
+      const matched = wallStyles.filter((s) => recSet.has(s.id));
+      return matched.length > 0 ? matched : wallStyles;
     }
-    return SHIGUANG_WALL_STYLES.filter((s) => s.group === selectedGroup);
-  }, [recommendedStyleIds, selectedGroup, showRecommendations]);
+    return wallStyles.filter((s) => s.group === selectedGroup);
+  }, [recommendedStyleIds, selectedGroup, showRecommendations, wallStyles]);
 
   const filteredProjects = useMemo(() => {
     const q = projectQuery.trim().toLowerCase();
@@ -331,7 +332,7 @@ export function ShiguangSampleGalleryView({
                   : "text-[var(--sg-text-secondary)] hover:text-[var(--sg-text)]",
               ].join(" ")}
             >
-              全部 {SHIGUANG_WALL_STYLES.length} 款
+              全部 {wallStyles.length} 款
             </button>
             {showRecommendations && (
               <button
@@ -350,7 +351,7 @@ export function ShiguangSampleGalleryView({
                 <span>契合当前客片</span>
               </button>
             )}
-            {SHIGUANG_WALL_GROUPS.map((grp) => (
+            {SHIGUANG_WALL_GROUPS.filter((grp) => wallStyles.some((s) => s.group === grp)).map((grp) => (
               <button
                 key={grp}
                 type="button"

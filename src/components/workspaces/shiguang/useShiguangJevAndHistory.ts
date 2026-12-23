@@ -20,6 +20,8 @@ import {
   type ShiguangJevOrderState,
 } from "@/types/shiguang-jev";
 
+import type { ShiguangNavMode } from "./ShiguangEditorShell";
+
 interface EditSnapshot {
   readonly order: ShiguangOrderState;
   readonly rawCutoutUrl: string;
@@ -42,7 +44,7 @@ export function useShiguangJevAndHistory({
   crossCanvasRef,
 }: {
   readonly isActiveWorkspace: boolean;
-  readonly navMode: "samples" | "projects" | "editor";
+  readonly navMode: ShiguangNavMode;
   readonly stepId: ShiguangWizardStepId;
   readonly assetsRef: React.RefObject<ResolvedShiguangAssets>;
   readonly crossCanvasRef: React.RefObject<HTMLCanvasElement | null>;

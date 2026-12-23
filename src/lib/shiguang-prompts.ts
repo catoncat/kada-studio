@@ -2,6 +2,7 @@ import {
   getShiguangCopyByNo,
   getShiguangStyleById,
   isShiguangFrameTouchPose,
+  SHIGUANG_POSE_OPTIONS,
   type ShiguangOrderState,
 } from "@/data/shiguang-catalog";
 
@@ -89,33 +90,35 @@ export function buildInAppOutsideFigurePrompt(
   if (order.figureSource === "ai-matting") {
     return buildInAppStrictMattingPrompt(order);
   }
-  const who = describeProtagonist(order);
-  const pitch = gaze ? gaze.pitchLabel : "向左上方看";
-  const pose = order.poseInstruction || "侧身站立，凝望画中本人的眼睛";
-  const isFrameTouch = isShiguangFrameTouchPose(pose);
+  const isWideCouple = order.placement.standingZone === "couple";
+  const protagonistNote = order.peopleKind === "group" ? order.groupProtagonistNote.trim() : "";
   const imageRole = hasSecondPhoto
-    ? `第1张图为框外人物身份与服装基准照，第2张图为左侧画框内主照片（用于锁定同一人物身份：${who}）。`
-    : `第1张图为人物身份与服装唯一基准照（目标对象：${who}）。`;
-
-  const fidelityLine = isFrameTouch
-    ? "一、身份与服饰高保真：保持原片人物真实身份、面部神态、自然体态比例、发型妆造与原有服装鞋履轮廓，不做夸张重绘或比例拉伸；但手臂与手部动作必须按下方扶框姿态重新摆位，不可沿用原图双手垂放、叉腰或抱臂的姿态。"
-    : "一、身份与服饰高保真：保持原片人物真实身份、面部神态、自然体态比例、发型妆造与原有服装鞋履轮廓，不做夸张重绘或比例拉伸。";
-
-  const poseAndGazeLine = isFrameTouch
-    ? `三、扶框手势与对望视线（最高优先级，必须同时到位）：采用「${pose}」的自然站姿，身体微侧向画面左侧，肩胯放松。【扶框手势（必须做出，不可省略）】人物靠近画面左侧的手臂（左手）自然抬起至胸口至肩部高度、肘部柔和微曲，前臂与手掌向画面最左侧明显伸出，使指尖位于整个人物轮廓的最左前端；五指自然舒展微曲、指腹轻朝左侧，呈现轻轻扶住/轻搭在人物正左侧竖直画框外缘的真实手势（画面中仍严禁绘制画框本体，只需让抬起的左手与指尖保持轻扶左侧虚空竖直框缘的清晰轮廓，以便后续贴合真实画框边缘），另一只手自然垂放身侧或轻扶衣摆；严禁双手均垂放身侧或保持原图手势。【对望视线】人物头部自然转向左侧，微调下巴俯仰，双目虹膜与瞳孔精准协同「${pitch}」，专注、柔和、安静地凝视左侧画框中自己的眼睛（目光看画中人眼，不低头看手指），保留自然眼白；严禁直视正前方镜头，严禁头转而眼珠仍看镜头，严禁生硬斜瞟。`
-    : `三、体态与对望视线（核心要求）：采用「${pose}」的自然站姿，身体微侧向画面左侧，肩胯放松；人物头部自然转向左侧，微调下巴俯仰，双目虹膜与瞳孔精准协同「${pitch}」，专注、柔和、安静地凝视左侧画框中自己的眼睛，保留自然眼白；严禁直视正前方镜头，严禁头转而眼珠仍看镜头，严禁生硬斜瞟。`;
-
-  const isWideCouple =
-    order.edition === "newborn-wedding" || order.placement.standingZone === "couple";
+    ? "第1张图是唯一的人物与服装来源，按下方站位要求从中选择主体。第2张图为画框内照片，仅用于比对同一人物的五官和确定视线目标，不得从第2张图增补或替换人物。"
+    : "第1张图是唯一的人物与服装来源，按下方站位要求从中选择主体。";
+  const subjectRule = isWideCouple
+    ? "一、双人宽站位：先辨认第1张图中的主要合影主体。若有两位或以上，选取其中两位主要主体，各自保留真实脸型、发型、年龄、身高比例和服装；较矮、坐在前方或身体部分遮挡的人也要保留。若第1张图只有一位主体，只生成这一位，禁止凭空添加或复制人物。"
+    : "一、标准单人站位：只生成第1张图中的一位主体。若照片为合影，选择备注指定的一位；无明确指定时选择主要主体。若照片只有一位，保留该人物。";
+  const pitch = gaze ? gaze.pitchLabel : "向左上方看";
+  const pose = order.poseInstruction || SHIGUANG_POSE_OPTIONS[0];
+  const isFrameTouch = isShiguangFrameTouchPose(pose);
+  const poseAction = SHIGUANG_POSE_OPTIONS.some((option) => option === pose) ? pose.split("，", 1)[0] : pose;
+  const gazeTarget = isWideCouple
+    ? "各自看向左侧画框内对应的人；框内没有对应的人时，自然看向画框"
+    : "凝视左侧画框中自己的眼睛";
+  const frameTouchRule = isFrameTouch
+    ? "由最靠左的一位主体抬起靠画框的手至胸口到肩部高度，手肘微弯，指尖向左伸出，成为人物轮廓的最左端，轻搭在想象的竖直框缘上；另一只手自然垂放或轻扶衣摆。画面中不绘制画框。"
+    : "";
   const parts = [
     "【时光对望 · 框外完整全身透明人物制作】",
     imageRole,
+    subjectRule,
+    !isWideCouple && protagonistNote ? `单人主角定位备注：${protagonistNote}` : "",
+    "只输出一张 RGBA 透明底人物图。保持各主体的身份、自然体态、发型妆造和原有服饰。严禁绘制画框、墙面、地面、投影、文字、签名或其他背景元素。",
+    "二、完整全身：每位主体的头顶、鞋底、裙摆和头纱末端都须完整入镜，四周留足透明边距。遇到半身、坐姿或下摆截断时，按本人年龄与自然比例补全站姿和鞋履。",
     isWideCouple
-      ? "只制作框外完整人物独立透明背景素材（RGBA 透明底），严禁输出画框、背景墙面、地面、投影、文字、签名或其他无关背景元素。"
-      : "只制作框外单人独立透明背景素材（RGBA 透明底），严禁输出画框、背景墙面、地面、投影、文字、签名或其他多余人物。",
-    fidelityLine,
-    "二、完整全身站立与配鞋：人物必须是完整全身站立姿态，头顶至双脚鞋底及左右宽大裙摆、头纱末端完整包含在画面内，上下左右预留充足干净透明边距，严禁服饰、裙摆或头纱贴边被竖直/水平截断；若输入照片为半身、七分身、坐姿或下摆截断，请按人体自然比例向下延伸补全双腿（或裙摆裤装）并配齐与该套服装风格一致的左右双鞋，双脚自然平稳站在水平地面上，严禁半身漂浮或截断脚踝鞋底。",
-    poseAndGazeLine,
+      ? "双人同图时，左右错开站位，保持两人的头部、身体和服装各自清晰可辨，双脚自然落在同一地面，保留原片可辨认的左右顺序及身高差。若原片一前一后，可自然并列以免遮住较矮的一位。若选中的两人原本是抱婴姿势，保留怀抱关系及婴儿的可见轮廓。"
+      : "",
+    `三、体态与对望视线：采用「${poseAction}」的动作，身体微侧向画面左侧。${frameTouchRule}转头并微调下巴俯仰，双目虹膜与瞳孔协调「${pitch}」，${gazeTarget}，避免直视镜头或生硬斜瞟。`,
     "四、商业摄影级超清画质与干净边缘：整体清晰度必须与原片高清人像保持一致，确保面部五官轮廓、眼眸睫毛与眼神光、自然皮肤纹理、发丝配饰以及服装面料/蕾丝/刺绣/纱裙褶皱和鞋履细节高度清晰锐利，严禁柔焦、发虚、糊脸、塑料磨皮或低清涂抹感；保留自然发丝、手指、衣摆与鞋底清晰边缘，无白边、黑线、灰白棋盘格或贴纸描边。",
   ];
 
@@ -123,7 +126,7 @@ export function buildInAppOutsideFigurePrompt(
   if (extra) {
     parts.push(`五、本单补充微调要求：${extra}`);
   }
-  return parts.join("\n");
+  return parts.filter(Boolean).join("\n");
 }
 
 /**
@@ -188,7 +191,7 @@ export function buildOrderPromptDocument(
     if (order.figureSource === "ai-matting") {
       return buildInAppStrictMattingPrompt(order);
     }
-    return buildInAppOutsideFigurePrompt(order, gaze, Boolean(order.secondRefUrl));
+    return buildInAppOutsideFigurePrompt(order, gaze, Boolean(order.secondRefUrl && order.mainPhotoUrl));
   }
   if (kind === "gaze-fix") {
     return buildInAppGazeFixPrompt(order, gaze);

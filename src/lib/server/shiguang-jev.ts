@@ -17,9 +17,9 @@ const MAX_CACHE_ENTRIES = 250;
 const MAX_IMAGE_BYTES = 1_500_000;
 const REF_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 const LEADING_LETTERS = 24;
-const DATA_URL_RE = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/i;
+const DATA_URL_RE = /^data:(image\/(?:jpeg|jpg|png));base64,([A-Za-z0-9+/=\s]+)$/i;
 
-type JevImageFormat = "jpg" | "png" | "webp";
+type JevImageFormat = "jpg" | "png";
 interface DecodedImage {
   readonly sha256: string;
   readonly bytes: Buffer;
@@ -71,7 +71,7 @@ function decodeDataUrl(dataUrl: unknown): DecodedImage | null {
   if (!rawBase64) return null;
   const bytes = Buffer.from(rawBase64, "base64");
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) return null;
-  const format: JevImageFormat = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+  const format: JevImageFormat = mime === "image/png" ? "png" : "jpg";
   return { sha256: createHash("sha256").update(bytes).digest("hex"), bytes, format };
 }
 
@@ -114,9 +114,16 @@ async function callSystemOne(
       body: JSON.stringify({ model: JEV_MODEL, state: { criteria, photos }, assets, questions }),
       signal: AbortSignal.timeout(JEV_TIMEOUT_MS),
     });
-  } catch { return null; }
+  } catch (error) {
+    console.warn(`[shiguang-jev] request failed: ${error instanceof Error ? error.name : "unknown"}`);
+    return null;
+  }
   const latencyMs = Math.max(1, Math.round(performance.now() - t0));
-  if (!res.ok) return null;
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    console.warn(`[shiguang-jev] HTTP ${res.status}: ${detail.replace(/\s+/g, " ").slice(0, 200)}`);
+    return null;
+  }
   const rawText = await res.text().catch(() => "");
   let root: unknown;
   try { root = JSON.parse(rawText); } catch { return null; }

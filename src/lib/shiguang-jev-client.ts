@@ -10,8 +10,9 @@ import type {
   ShiguangJevRequestPayload,
 } from "@/types/shiguang-jev";
 
-const WEBP_MIME = "image/webp";
-const WEBP_QUALITY = 0.82;
+const JPEG_QUALITY = 0.88;
+/** 识别接口会拒收太小的图；实测短边 427 能过，150 不行。 */
+const MIN_SIDE = 448;
 const BOARD_WIDTH = 640;
 const BOARD_HEIGHT = 480;
 const HALF_BOARD_WIDTH = BOARD_WIDTH / 2;
@@ -37,10 +38,14 @@ function createSrgbCanvas(width: number, height: number): {
   return { canvas, ctx };
 }
 
-function encodeCanvasWebp(canvas: HTMLCanvasElement): string {
-  const webp = canvas.toDataURL(WEBP_MIME, WEBP_QUALITY);
-  if (webp.startsWith("data:image/webp")) return webp;
-  return canvas.toDataURL("image/jpeg", 0.85);
+function fitForJev(w: number, h: number, maxSide: number): { readonly tw: number; readonly th: number } {
+  const scale = Math.max(Math.min(1, maxSide / Math.max(w, h)), MIN_SIDE / Math.min(w, h));
+  return { tw: Math.max(1, Math.round(w * scale)), th: Math.max(1, Math.round(h * scale)) };
+}
+
+/** 识别接口只收 JPEG 和 PNG，送 WebP 会被整单拒绝。 */
+function encodeCanvasJpeg(canvas: HTMLCanvasElement): string {
+  return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
 }
 
 function loadImageElement(srcUrl: string): Promise<HTMLImageElement> {
@@ -61,12 +66,13 @@ export async function downscaleImageForJev(srcUrl: string, maxSide = 640): Promi
   const nw = Math.max(1, img.naturalWidth || img.width);
   const nh = Math.max(1, img.naturalHeight || img.height);
   const cap = Math.max(64, Math.round(maxSide));
-  const scale = Math.min(1, cap / Math.max(nw, nh));
-  const tw = Math.max(1, Math.round(nw * scale));
-  const th = Math.max(1, Math.round(nh * scale));
+  const { tw, th } = fitForJev(nw, nh, cap);
   const { canvas, ctx } = createSrgbCanvas(tw, th);
+  // JPEG 没有透明，透明底的照片铺成白底。
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, tw, th);
   ctx.drawImage(img, 0, 0, tw, th);
-  return encodeCanvasWebp(canvas);
+  return encodeCanvasJpeg(canvas);
 }
 
 async function renderCutoutDiagnosticBoard(cutoutUrl: string): Promise<{
@@ -91,7 +97,7 @@ async function renderCutoutDiagnosticBoard(cutoutUrl: string): Promise<{
   ctx.drawImage(img, x, y, w, h);
   ctx.drawImage(img, HALF_BOARD_WIDTH + x, y, w, h);
 
-  return { dataUrl: encodeCanvasWebp(canvas), drawRect: { x, y, w, h } };
+  return { dataUrl: encodeCanvasJpeg(canvas), drawRect: { x, y, w, h } };
 }
 
 export async function buildCutoutDiagnosticBoardDataUrl(cutoutUrl: string): Promise<string> {
@@ -114,12 +120,10 @@ function cropCanvasRegion(
   const cw = x1 - x0;
   const ch = y1 - y0;
   if (cw < 8 || ch < 8) return null;
-  const scale = Math.min(1, maxSide / Math.max(cw, ch));
-  const tw = Math.max(1, Math.round(cw * scale));
-  const th = Math.max(1, Math.round(ch * scale));
+  const { tw, th } = fitForJev(cw, ch, maxSide);
   const { canvas, ctx } = createSrgbCanvas(tw, th);
   ctx.drawImage(source, x0, y0, cw, ch, 0, 0, tw, th);
-  return encodeCanvasWebp(canvas);
+  return encodeCanvasJpeg(canvas);
 }
 
 export function buildGazeInspectionCrops(
@@ -160,7 +164,7 @@ export function buildGazeInspectionCrops(
     pairBottom - pairTop,
     640,
   );
-  const headCropDataUrl = cropCanvasRegion(crossCanvas, headLeft, headTop, headW, headH, 384);
+  const headCropDataUrl = cropCanvasRegion(crossCanvas, headLeft, headTop, headW, headH, 640);
   if (!pairCropDataUrl || !headCropDataUrl) return null;
   return { pairCropDataUrl, headCropDataUrl };
 }

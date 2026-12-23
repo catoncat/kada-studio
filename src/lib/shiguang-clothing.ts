@@ -9,6 +9,7 @@ const SAMPLE_SIDE = 320;
 const isColored = (chroma: number, hue: number) => chroma >= (hue >= 50 && hue < 110 ? 14 : 6);
 const DEFAULT_BOX: NormalizedRect = { left: 0.2, top: 0.08, right: 0.8, bottom: 0.98 };
 
+const toneOf = (lightness: number) => (lightness < 45 ? "dark" : "light");
 const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1] ?? 0;
 
 /** 只看人物躯干中间一条，避开影棚背景；用脸颊的颜色排除露出的皮肤。 */
@@ -50,16 +51,15 @@ export function measureClothingPixels(
 
   const lightness = median(pixels.map((p) => p[0]));
   const colored = pixels
-    .map(([, a, b]) => ({ c: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 }))
+    .map(([l, a, b]) => ({ l, c: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 }))
     .filter((p) => isColored(p.c, p.h));
   const bins = new Array<number>(24).fill(0);
   for (const p of colored) bins[Math.floor(p.h / 15) % 24] += 1;
   const score = (i: number) => bins[(i + 23) % 24] + bins[i] + bins[(i + 1) % 24];
   const peak = bins.reduce((best, _, i) => (score(i) > score(best) ? i : best), 0);
   const cluster = colored.filter((p) => hueGap(p.h, peak * 15 + 7.5) <= 24);
-  const tone = lightness < 45 ? "dark" : "light";
   if (cluster.length < pixels.length * 0.3) {
-    return { tone, lightness, chroma: 0, hue: null };
+    return { tone: toneOf(lightness), lightness, chroma: 0, hue: null };
   }
   const rad = (deg: number) => (deg * Math.PI) / 180;
   const hue = ((Math.atan2(
@@ -67,7 +67,9 @@ export function measureClothingPixels(
     cluster.reduce((s, p) => s + Math.cos(rad(p.h)), 0),
   ) * 180) / Math.PI + 360) % 360;
   const chroma = median(cluster.map((p) => p.c));
-  return { tone, lightness, chroma, hue };
+  // 深浅也只看有颜色的那件，不然红外套会被下身的白裤子冲成浅粉。
+  const clusterLightness = median(cluster.map((p) => p.l));
+  return { tone: toneOf(clusterLightness), lightness: clusterLightness, chroma, hue };
 }
 
 export async function measureClothing(

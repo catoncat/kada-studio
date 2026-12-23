@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-23",
+  "time": "09:35",
+  "title": "全身照生成支持备用线路",
+  "items": [
+    "「全身照」会在连接故障后检查备用线路。若生成结果待确认，可用页面上的排障编号核对出片与扣费，已有照片和内容会保留。"
+  ],
+  "tier": "L0",
+  "screenshotOmittedReason": "连接故障修复，使用本地普通员工账号验证",
+  "costCny": 6.2,
+  "costDetail": {
+    "usd": 0.93,
+    "rate": 6.67,
+    "turns": 24,
+    "inputTokens": 124962,
+    "cacheReadTokens": 1820850,
+    "outputTokens": 16173,
+    "models": [
+      {
+        "name": "GPT-6",
+        "cny": 6.2
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-23T01:29:13.602Z",
+    "untilIso": "2026-12-23T01:35:47.869Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a2a084-2544-71fb-b5de-14c465dc972d",
+        "sinceIso": "2026-12-23T01:29:13.602Z",
+        "untilIso": "2026-12-23T01:35:47.869Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 6.2,
+          "turns": 24,
+          "workOrderId": "wo_fb_mxzgetgw_553a77bc5948"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 7 分钟"
+  },
+  "commit": "cd8dfcc0820111549c44f18fb4ed3a8086729513",
+  "workOrderId": "wo_fb_mxzgetgw_553a77bc5948",
+  "watermarkIso": "2026-12-23T01:35:47.984Z"
+}

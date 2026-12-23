@@ -15,7 +15,7 @@ export interface DirectSession {
 const GATEWAY_PROBE_TIMEOUT_MS = 6_000;
 const GATEWAY_CACHE_TTL_MS = 5 * 60_000;
 const GATEWAY_FAILURE_COOLDOWN_MS = 60_000;
-interface GatewaySelection { baseUrl: string; unreachableHosts: string[] }
+interface GatewaySelection { baseUrl: string; reachable: boolean; unreachableHosts: string[] }
 
 const gatewayBaseUrlCache = new Map<string, { baseUrl: string; expiresAt: number }>();
 const gatewayProbeInFlight = new Map<string, Promise<GatewaySelection>>();
@@ -30,12 +30,11 @@ function gatewayHost(baseUrl: string): string {
   try { return new URL(baseUrl).host; } catch { return baseUrl; }
 }
 
-async function probeGateway(baseUrl: string, signal?: AbortSignal): Promise<boolean> {
-  const timer = AbortSignal.timeout(GATEWAY_PROBE_TIMEOUT_MS);
+async function probeGateway(baseUrl: string): Promise<boolean> {
   try {
     const response = await fetch(`${baseUrl}/models`, {
-      method: "GET", credentials: "omit", redirect: "manual", cache: "no-store",
-      signal: signal ? AbortSignal.any([signal, timer]) : timer,
+      method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
+      signal: AbortSignal.timeout(GATEWAY_PROBE_TIMEOUT_MS),
     });
     await response.body?.cancel().catch(() => undefined);
     return response.status < 500;
@@ -58,12 +57,12 @@ function markGatewayUnavailable(model: DirectModel, baseUrl: string) {
 
 async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): Promise<GatewaySelection> {
   const candidates = gatewayCandidates(model);
-  if (candidates.length < 2) return { baseUrl: candidates[0], unreachableHosts: [] };
+  if (candidates.length < 2) return { baseUrl: candidates[0], reachable: true, unreachableHosts: [] };
   const cacheKey = candidates.join("\n");
   const now = Date.now();
   const cached = gatewayBaseUrlCache.get(cacheKey);
   if (cached && cached.expiresAt > now && (gatewayFailureUntil.get(cached.baseUrl) ?? 0) <= now) {
-    return { baseUrl: cached.baseUrl, unreachableHosts: [] };
+    return { baseUrl: cached.baseUrl, reachable: true, unreachableHosts: [] };
   }
   let pending = gatewayProbeInFlight.get(cacheKey);
   if (!pending) {
@@ -78,20 +77,16 @@ async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): 
     });
     pending = (async () => {
       // Probe all lines together so a poisoned or timed-out primary cannot hold up the reachable mirror.
-      const results = await Promise.all(ordered.map((candidate) => probeGateway(candidate, signal)));
+      const results = await Promise.all(ordered.map(probeGateway));
       const probedAt = Date.now();
       const selectedIndex = results.findIndex(Boolean);
       const unreachableHosts = ordered.filter((_, index) => !results[index]).map(gatewayHost);
-      results.forEach((ok, index) => {
-        if (ok) gatewayFailureUntil.delete(ordered[index]);
-        else gatewayFailureUntil.set(ordered[index], probedAt + GATEWAY_FAILURE_COOLDOWN_MS);
-      });
       if (selectedIndex >= 0) {
         const baseUrl = ordered[selectedIndex];
         gatewayBaseUrlCache.set(cacheKey, { baseUrl, expiresAt: probedAt + GATEWAY_CACHE_TTL_MS });
-        return { baseUrl, unreachableHosts };
+        return { baseUrl, reachable: true, unreachableHosts };
       }
-      return { baseUrl: cached?.baseUrl ?? ordered[0], unreachableHosts };
+      return { baseUrl: cached?.baseUrl ?? ordered[0], reachable: false, unreachableHosts };
     })().finally(() => gatewayProbeInFlight.delete(cacheKey));
     gatewayProbeInFlight.set(cacheKey, pending);
   }
@@ -203,7 +198,16 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
         report = { kind: "attempt", id: Number(next.id ?? data.id), success: false, durationMs: 0 };
         break;
       }
-      const { baseUrl: targetBaseUrl, unreachableHosts } = await resolveGatewayBaseUrl(model, signal);
+      let selection = await resolveGatewayBaseUrl(model, signal);
+      if (spec?.mode === "shiguang-cutout" && !selection.reachable) {
+        onStatusChange?.("正在重新连接生图线路");
+        await sleepWithAbort(1_500, signal ?? new AbortController().signal);
+        selection = await resolveGatewayBaseUrl(model, signal);
+        if (!selection.reachable) {
+          throw new Error("生图线路暂时不可用，本次未提交。请检查网络，稍后再生成。");
+        }
+      }
+      const { baseUrl: targetBaseUrl, unreachableHosts } = selection;
       signal?.throwIfAborted();
       onStatusChange?.("正在生成");
       started = performance.now(); inTransport = true;

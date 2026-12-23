@@ -427,6 +427,7 @@ export function ShiguangStudioWorkspace() {
               gazeSummary={gazeSummary}
               preflightItems={preflightItems}
               aiBusyLabel={acts.aiBusyLabel}
+              unconfirmedFigure={acts.unconfirmedFigure}
               exportBusy={acts.exportBusy}
               isOrderBound={isOrderBound}
               onPatchOrder={patchOrder}
@@ -492,8 +493,7 @@ export function ShiguangStudioWorkspace() {
                   sourceTitle: src === "second" ? "从参考照片提取人物" : "从框内照片提取人物",
                 });
               }}
-              onRunAiOutsideFigure={() => void acts.handleRunAiOutsideFigure()}
-              onRunAiStrictMatting={() => void acts.handleRunAiStrictMatting()}
+              onRunAiFigure={(kind, confirmed) => void acts.handleRunAiFigure(kind, confirmed)}
               onOpenEyeModal={() => setModal({ kind: "eye" })}
               onRunAiGazeFix={() => void acts.handleRunAiGazeFix()}
               onUpdateFontSignature={(t, f, p, fc, hex) =>

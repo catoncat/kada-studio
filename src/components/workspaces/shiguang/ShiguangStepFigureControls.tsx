@@ -35,6 +35,8 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
     order.figureSource === "first" ? "second" : order.figureSource;
   const [modeMenuOpen, setModeMenuOpen] = useState(() => normalizedFigTab !== "ai");
   const isDefaultAiMode = normalizedFigTab === "ai";
+  const figureKind = normalizedFigTab === "ai-matting" ? "matting" : "outside";
+  const generationDisabled = Boolean(props.aiBusyLabel) || (!order.mainPhotoUrl && !order.secondRefUrl);
   const activeCard = FIGURE_CARDS.find((c) => c.value === normalizedFigTab) ?? FIGURE_CARDS[0];
   const editionPreset = getShiguangNewbornEdition(order.edition);
   const standingZone: ShiguangStandingZone = order.placement.standingZone ?? "single";
@@ -253,24 +255,37 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
                 </div>
               )}
 
-              <button
-                type="button"
-                disabled={Boolean(props.aiBusyLabel) || (!order.mainPhotoUrl && !order.secondRefUrl)}
-                onClick={() => {
-                  if (normalizedFigTab === "ai-matting" && props.onRunAiStrictMatting) {
-                    props.onRunAiStrictMatting();
-                  } else {
-                    props.onRunAiOutsideFigure();
-                  }
-                }}
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-[7px] bg-[var(--sg-primary-bg)] px-4 text-[13.5px] font-semibold text-[var(--sg-primary-fg)] transition-colors hover:bg-[var(--sg-primary-hover)] disabled:opacity-45"
-              >
-                <Sparkles className="h-4 w-4 text-[var(--sg-primary-icon)]" />
-                <span>
-                  {props.aiBusyLabel ||
-                    (normalizedFigTab === "ai-matting" ? "AI 锁姿抠出人物" : "AI 生成全身照")}
-                </span>
-              </button>
+              {props.unconfirmedFigure === undefined ? (
+                <button
+                  type="button"
+                  disabled={generationDisabled}
+                  onClick={() => props.onRunAiFigure(figureKind)}
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-[7px] bg-[var(--sg-primary-bg)] px-4 text-[13.5px] font-semibold text-[var(--sg-primary-fg)] transition-colors hover:bg-[var(--sg-primary-hover)] disabled:opacity-45"
+                >
+                  <Sparkles className="h-4 w-4 text-[var(--sg-primary-icon)]" />
+                  <span>
+                    {props.aiBusyLabel || (figureKind === "matting" ? "AI 锁姿抠出人物" : "AI 生成全身照")}
+                  </span>
+                </button>
+              ) : (
+                <div className="space-y-2 rounded-[8px] border border-[var(--sg-accent-border)] px-3 py-2 text-[13px] text-[var(--sg-text-secondary)]">
+                  <p role="status">
+                    本次结果待确认。请让管理员核对是否已出片或扣费。
+                    {props.unconfirmedFigure && <span className="block">排障编号 {props.unconfirmedFigure}</span>}
+                  </p>
+                  <details className="space-y-2">
+                    <summary className="cursor-pointer text-[var(--sg-accent-text)]">核对后重新生成</summary>
+                    <button
+                      type="button"
+                      disabled={generationDisabled}
+                      onClick={() => props.onRunAiFigure(figureKind, true)}
+                      className="rounded-[6px] border border-[var(--sg-border-strong)] px-2.5 py-1.5 disabled:opacity-45"
+                    >
+                      确认未出片且未扣费，重新生成
+                    </button>
+                  </details>
+                </div>
+              )}
             </div>
           )}
 

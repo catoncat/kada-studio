@@ -190,6 +190,7 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
   const timeoutMs = IMAGE_GENERATION_TIMEOUT_MS;
   const signal = reqSignal;
   const isGptImageModel = /(?:^|\/)gpt-image-/i.test(modelId);
+  let upstreamAccepted = false;
 
   try {
     const meter = account.meter;
@@ -206,6 +207,7 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
         signal,
         redirect: "error",
       }, timeoutMs);
+      upstreamAccepted = upstreamRes.ok;
       let { rawText, data } = await readUpstreamResponse(upstreamRes, meter);
 
       while (
@@ -231,6 +233,7 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
           signal,
           redirect: "error",
         }, timeoutMs);
+        upstreamAccepted = upstreamRes.ok;
         ({ rawText, data } = await readUpstreamResponse(upstreamRes, meter));
       }
 
@@ -264,6 +267,9 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
   } catch (error) {
     account.meter.failure(error);
     if (error instanceof Error && error.name === "TimeoutError" && !reqSignal.aborted) throw new UpstreamTimeoutError();
+    if (compileInput.mode === "shiguang-cutout" && upstreamAccepted && error instanceof Error) {
+      throw Object.assign(error, { resultUnknown: true });
+    }
     throw error;
   }
 }
@@ -458,6 +464,7 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
       const canRetry =
         attemptIndex < maxAttempts &&
         Boolean(result.retryable) &&
+        (options.compileInput.mode !== "shiguang-cutout" || result.status === 429) &&
         !options.reqSignal.aborted &&
         elapsedMs < retryBudgetMs;
       if (!canRetry) return lastAttempt;
@@ -545,6 +552,7 @@ export async function generateDirect(input: CompileGenerationRequest, reqSignal:
     if (
       !attempt.ok &&
       !reqSignal.aborted &&
+      (mode !== "shiguang-cutout" || attempt.status < 500) &&
       isContentPolicyError(attempt.rawErrorText || attempt.error)
     ) {
       const hasCustomPrompt = Boolean(compileInput.prompt?.trim());
@@ -589,7 +597,7 @@ export async function generateDirect(input: CompileGenerationRequest, reqSignal:
           ? "（Gemini 对儿童/人像场景审核较严，已自动优化重试一次仍被拦截；可精简描述或切至 GPT Image 2.6 再试）"
           : "";
       throw Object.assign(new Error(`${formatted.userMessage}${safetyHint}`), {
-        resultUnknown: attempt.status === 504 || attempt.status === 524,
+        resultUnknown: attempt.status === 504 || attempt.status === 524 || (mode === "shiguang-cutout" && attempt.status >= 500),
       });
     }
     return { ...attempt, model: model.modelId, finalPrompt: compiled.finalPrompt, requestId: account.traceId };

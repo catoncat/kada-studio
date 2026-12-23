@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { CreateDeliverableInput } from "@/store/kada-store";
 import type { DeliverableCard, KadaSettings, RawPhotoItem, TaskScope } from "@/types/kada";
@@ -35,6 +35,7 @@ import {
   generateAiGazeFixedCutout,
   generateAiOutsideFigureCutout,
   generateAiStrictMattingCutout,
+  ShiguangFigureResultUnknown,
 } from "@/lib/shiguang-order-actions";
 
 export function useShiguangStudioActions({
@@ -79,6 +80,9 @@ export function useShiguangStudioActions({
 }) {
   const [cutoutDiagnostic, setCutoutDiagnostic] = useState("");
   const [aiBusyLabel, setAiBusyLabel] = useState<string | null>(null);
+  const figureRunning = useRef(false);
+  const [unconfirmedFigures, setUnconfirmedFigures] = useState<Record<string, string | undefined>>({});
+  const unconfirmedFigure = unconfirmedFigures[order.projectId];
   const [exportBusy, setExportBusy] = useState(false);
   const [lastExportReceipt, setLastExportReceipt] = useState<string | null>(null);
 
@@ -190,10 +194,23 @@ export function useShiguangStudioActions({
     [setFreshCutout],
   );
 
-  const handleRunAiOutsideFigure = useCallback(async () => {
-    setAiBusyLabel("正在生成全身对望人物...");
+  const handleRunAiFigure = useCallback(async (kind: "outside" | "matting", confirmed = false) => {
+    if (figureRunning.current || aiBusyLabel || (unconfirmedFigure !== undefined && !confirmed)) return;
+    figureRunning.current = true;
+    setAiBusyLabel(kind === "matting" ? "正在 AI 锁姿高保真精抠..." : "正在生成全身对望人物...");
+    if (confirmed) setUnconfirmedFigures((prev) => ({ ...prev, [order.projectId]: undefined }));
+    const showStatus = (status: string | undefined) => {
+      if (status) setAiBusyLabel(status);
+    };
     try {
-      const normalized = await generateAiOutsideFigureCutout(order, gazeSummary, settings);
+      if (kind === "matting") {
+        const normalized = await generateAiStrictMattingCutout(order, settings, showStatus);
+        setCutoutDiagnostic(normalized.reasonSummary);
+        setFreshCutout(normalized.dataUrl, "AI 锁姿精抠");
+        toast.success("已完成高保真去背精抠（保留原片站姿与纱裙细节）");
+        return;
+      }
+      const normalized = await generateAiOutsideFigureCutout(order, gazeSummary, settings, showStatus);
       setCutoutDiagnostic(normalized.reasonSummary);
       const frameTouch = isShiguangFrameTouchPose(order.poseInstruction);
       const editionDefaultGap =
@@ -211,25 +228,17 @@ export function useShiguangStudioActions({
       );
       toast.success("框外全身透明人物已生成并融入光影墙");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "AI 生成框外人物失败");
+      if (err instanceof ShiguangFigureResultUnknown) {
+        setUnconfirmedFigures((prev) => ({ ...prev, [order.projectId]: err.requestId ?? "" }));
+        toast.error("本次全身照结果待确认，请先核对出片与扣费");
+      } else {
+        toast.error(err instanceof Error ? err.message : "AI 全身照生成失败，请稍后再试");
+      }
     } finally {
+      figureRunning.current = false;
       setAiBusyLabel(null);
     }
-  }, [gazeSummary, order, setFreshCutout, settings]);
-
-  const handleRunAiStrictMatting = useCallback(async () => {
-    setAiBusyLabel("正在 AI 锁姿高保真精抠...");
-    try {
-      const normalized = await generateAiStrictMattingCutout(order, settings);
-      setCutoutDiagnostic(normalized.reasonSummary);
-      setFreshCutout(normalized.dataUrl, "AI 锁姿精抠");
-      toast.success("已完成高保真去背精抠（保留原片站姿与纱裙细节）");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "AI 锁姿精抠失败");
-    } finally {
-      setAiBusyLabel(null);
-    }
-  }, [order, setFreshCutout, settings]);
+  }, [aiBusyLabel, gazeSummary, order, setFreshCutout, settings, unconfirmedFigure]);
 
   const handleRunAiGazeFix = useCallback(async () => {
     setAiBusyLabel("正在纠偏对望视线...");
@@ -369,8 +378,8 @@ export function useShiguangStudioActions({
     handleUploadCustomCopyFile,
     handlePickSecondFromRaw,
     handleUploadDirectCutoutFile,
-    handleRunAiOutsideFigure,
-    handleRunAiStrictMatting,
+    unconfirmedFigure,
+    handleRunAiFigure,
     handleRunAiGazeFix,
     handleUpdateFontSignature,
     handleUploadPaperOrPngSignature,

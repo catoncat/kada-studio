@@ -446,9 +446,9 @@ export function KadaTopBar({
         {shipbox.enabled && (
           <button
             type="button"
-            onClick={() => shipbox.openFeedback("sheet")}
-            title="提交问题反馈或查看处理进度"
-            aria-label="打开反馈"
+            onClick={() => shipbox.openFeedback("mark")}
+            title="在当前页面圈出问题，工具条里可查看反馈记录"
+            aria-label="反馈当前页面"
             className={TOOL_TEXT}
           >
             <MessageSquarePlus className={TOOL_ICON_SIZE} />

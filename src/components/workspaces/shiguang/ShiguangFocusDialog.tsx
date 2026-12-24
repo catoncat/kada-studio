@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { Redo2, Undo2 } from "lucide-react";
+import { MessageSquarePlus, Redo2, Undo2 } from "lucide-react";
+import { useShipboxFeedback } from "@/components/shell/ShipboxFeedbackBridge";
 import { releaseCanvas } from "@/lib/image-memory";
 import { SHIGUANG_PRINT_SIZE } from "@/lib/shiguang-order-actions";
 import { renderShiguangSceneToCanvas } from "@/lib/shiguang-compositor";
@@ -35,6 +36,7 @@ const action = "inline-flex items-center justify-center gap-1.5 rounded-md h-8 p
 
 export function ShiguangFocusDialog(props: FocusProps) {
   const { target, onClose, onSwitch, showSeamGuide, onToggleSeamGuide } = props;
+  const feedback = useShipboxFeedback();
   const dialog = useRef<HTMLDialogElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [mode, setMode] = useState<Mode>("edit");
@@ -107,6 +109,11 @@ export function ShiguangFocusDialog(props: FocusProps) {
           ariaLabel="操作模式" value={mode} onChange={setMode}
           options={[{ value: "edit", label: "精修" }, { value: "inspect", label: "纯净看图" }]}
         />
+        {feedback.enabled && (
+          <button type="button" className={action} title="在当前画面圈出问题" onClick={() => feedback.openFeedback("mark")}>
+            <MessageSquarePlus className="size-4" />反馈
+          </button>
+        )}
         <button type="button" onClick={onClose} className="h-9 rounded-md bg-[var(--sg-primary-bg)] px-5 font-medium text-[var(--sg-primary-fg)] hover:bg-[var(--sg-primary-hover)]">完成</button>
       </header>
       {edit ? (

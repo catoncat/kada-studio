@@ -16,7 +16,7 @@ function AdminFeedbackTrigger() {
   return (
     <button
       type="button"
-      onClick={() => openFeedback("sheet")}
+      onClick={() => openFeedback("mark")}
       className="relative inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--kada-border-strong)] px-3 py-2 text-sm text-[var(--kada-text)] hover:bg-[var(--kada-hover)]"
     >
       <MessageSquarePlus className="size-4 text-[var(--kada-amber)]" />

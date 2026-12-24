@@ -70,6 +70,11 @@ import {
   fileToDataUrl,
 } from "@/lib/idb";
 import {
+  pickSaveTarget,
+  saveUrlWithSavePicker,
+  writeBlobToSaveTarget,
+} from "@/lib/export-save";
+import {
   hasOpenOverlay,
   isEditableEventTarget,
   isSelectAllShortcut,
@@ -675,6 +680,13 @@ export function StudioReviewStage(
           : getDeliveryRevIndex(card);
       const rev = card.revisions[revIdx] ?? getDeliveryRevision(card);
       if (!rev) return;
+      const suggestedFilename = `${sanitizeExportBaseName(card.title)}_v${
+        revIdx + 1
+      }.${settings.outputFormat}`;
+      const target = await pickSaveTarget(suggestedFilename, {
+        askLocation: settings.askExportLocation,
+      });
+      if (target.status === "cancelled") return;
       const revUrl = rev.dataUrl
         ? rev.dataUrl
         : rev.diskSaved
@@ -686,18 +698,13 @@ export function StudioReviewStage(
           revUrl,
           settings.outputFormat
         );
-        const blobUrl = URL.createObjectURL(blob);
-        const filename = `${sanitizeExportBaseName(card.title)}_v${
-          revIdx + 1
-        }.${settings.outputFormat}`;
-        triggerBrowserDownload(blobUrl, filename);
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+        const saved = await writeBlobToSaveTarget(target, blob);
         const specParts = [
           settings.outputFormat.toUpperCase(),
           rev.width && rev.height ? `${rev.width}×${rev.height}` : "",
           formatExportFileSize(blob.size),
         ].filter(Boolean);
-        toast.success(`已导出 ${specParts.join(" · ")}`);
+        toast.success(`已导出 ${saved.filename}（${specParts.join(" · ")}）`);
       } catch {
         triggerBrowserDownload(
           revUrl,
@@ -705,12 +712,17 @@ export function StudioReviewStage(
         );
       }
     },
-    [settings.outputFormat, resolveDeliverableRevUrl]
+    [settings.outputFormat, settings.askExportLocation, resolveDeliverableRevUrl]
   );
 
   const exportCardsAsZip = useCallback(
     async (cards: DeliverableCard[]) => {
       if (cards.length === 0 || exportingZip) return;
+      const suggestedFilename = `${sanitizeExportBaseName(orderName)}_${cards.length}P.zip`;
+      const target = await pickSaveTarget(suggestedFilename, {
+        askLocation: settings.askExportLocation,
+      });
+      if (target.status === "cancelled") return;
       setExportingZip(true);
       setZipProgress({ done: 0, total: cards.length });
       try {
@@ -751,12 +763,7 @@ export function StudioReviewStage(
           type: "blob",
           compression: "STORE",
         });
-        const url = URL.createObjectURL(content);
-        triggerBrowserDownload(
-          url,
-          `${sanitizeExportBaseName(orderName)}_${cards.length}P.zip`
-        );
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        await writeBlobToSaveTarget(target, content);
         const sizeLabel = formatExportFileSize(content.size);
         toast.success(
           `已打包导出 ${cards.length} 张成片 (${settings.outputFormat.toUpperCase()}${
@@ -770,7 +777,13 @@ export function StudioReviewStage(
         setZipProgress(null);
       }
     },
-    [exportingZip, orderName, settings.outputFormat, resolveDeliverableRevUrl]
+    [
+      exportingZip,
+      orderName,
+      settings.outputFormat,
+      settings.askExportLocation,
+      resolveDeliverableRevUrl,
+    ]
   );
 
   const handleExportZip = () => exportCardsAsZip(zipTargetCards);
@@ -1393,7 +1406,10 @@ export function StudioReviewStage(
             id: "raw-download",
             label: "下载原片",
             icon: <Download className="h-3 w-3" />,
-            onSelect: () => triggerBrowserDownload(raw.dataUrl, raw.name),
+            onSelect: () =>
+              void saveUrlWithSavePicker(raw.dataUrl, raw.name, {
+                askLocation: settings.askExportLocation,
+              }),
           },
         ],
       };
@@ -1481,6 +1497,7 @@ export function StudioReviewStage(
     handleSendRawToStage,
     handleSingleDownload,
     exportCardsAsZip,
+    settings.askExportLocation,
   ]);
 
   return (

@@ -323,7 +323,10 @@ export function useShiguangStudioActions({
   const handleExportZip = useCallback(async () => {
     setExportBusy(true);
     try {
-      const receipt = await downloadPrintDualZip(order, assets);
+      const receipt = await downloadPrintDualZip(order, assets, {
+        askLocation: settings.askExportLocation,
+      });
+      if (!receipt) return;
       setLastExportReceipt(receipt);
       toast.success("已通过 120px/cm sRGB 印刷质检，打包导出双图 ZIP");
     } catch (err) {
@@ -331,13 +334,16 @@ export function useShiguangStudioActions({
     } finally {
       setExportBusy(false);
     }
-  }, [assets, order]);
+  }, [assets, order, settings.askExportLocation]);
 
   const handleExportSingle = useCallback(
     async (kind: "vertical" | "crosspage") => {
       setExportBusy(true);
       try {
-        const name = await downloadPrintSingleJpeg(kind, order, assets);
+        const name = await downloadPrintSingleJpeg(kind, order, assets, {
+          askLocation: settings.askExportLocation,
+        });
+        if (!name) return;
         toast.success(`已导出 ${name}`);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "单图导出失败");
@@ -345,7 +351,7 @@ export function useShiguangStudioActions({
         setExportBusy(false);
       }
     },
-    [assets, order],
+    [assets, order, settings.askExportLocation],
   );
 
   const handleSaveToKadaDeliverables = useCallback(async () => {

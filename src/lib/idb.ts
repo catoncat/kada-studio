@@ -789,6 +789,10 @@ export function loadKadaSettings(accountId: string): KadaSettings {
       imageOutputSize,
       resolution,
       outputFormat,
+      askExportLocation:
+        typeof parsed.askExportLocation === "boolean"
+          ? parsed.askExportLocation
+          : fallback.askExportLocation,
       canvasBg: parsed.canvasBg ?? fallback.canvasBg,
       autoSaveToDisk: parsed.autoSaveToDisk ?? fallback.autoSaveToDisk,
       autoSaveSubfolderMode: subfolderMode,

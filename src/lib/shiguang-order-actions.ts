@@ -1,6 +1,7 @@
 import { executeKadaGenerate, type KadaGenerateResult } from "@/lib/ai-client";
 import { readDataUrlDimensions } from "@/lib/direct-assets";
-import { readImageDimensions, triggerBrowserDownload } from "@/lib/idb";
+import { readImageDimensions } from "@/lib/idb";
+import { pickSaveTarget, writeBlobToSaveTarget } from "@/lib/export-save";
 import { releaseCanvas } from "@/lib/image-memory";
 import {
   DEFAULT_SHIGUANG_FRAME_CROP,
@@ -292,35 +293,44 @@ export async function renderVerifiedPrintDualBlobs(
 export async function downloadPrintDualZip(
   order: ShiguangOrderState,
   assets: ResolvedShiguangAssets,
-): Promise<string> {
-  const { verticalBlob, crossPageBlob } = await renderVerifiedPrintDualBlobs(order, assets);
-  const zipBlob = await buildShiguangDeliveryZip({ verticalBlob, crossPageBlob });
-  const url = URL.createObjectURL(zipBlob);
+  options?: { readonly askLocation?: boolean },
+): Promise<string | null> {
   const customerTag = sanitizeFileTag(order.customerName || order.orderNo);
   const styleTag = sanitizeFileTag(order.title) || "时光对望";
   const stamp = formatLocalTimestamp();
-  const filename = customerTag
+  const suggestedName = customerTag
     ? `时光对望-${customerTag}-${styleTag}-${stamp}.zip`
     : `时光对望-${styleTag}-${stamp}.zip`;
-  triggerBrowserDownload(url, filename);
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  const target = await pickSaveTarget(suggestedName, {
+    askLocation: options?.askLocation,
+  });
+  if (target.status === "cancelled") return null;
+
+  const { verticalBlob, crossPageBlob } = await renderVerifiedPrintDualBlobs(order, assets);
+  const zipBlob = await buildShiguangDeliveryZip({ verticalBlob, crossPageBlob });
+  const saved = await writeBlobToSaveTarget(target, zipBlob);
   const vMb = (verticalBlob.size / (1024 * 1024)).toFixed(2);
   const hMb = (crossPageBlob.size / (1024 * 1024)).toFixed(2);
-  return `已导出 ${filename}（竖版 2400×3000 ${vMb}MB · 跨页 7200×3600 ${hMb}MB · sRGB 120px/cm）`;
+  return `已导出 ${saved.filename}（竖版 2400×3000 ${vMb}MB · 跨页 7200×3600 ${hMb}MB · sRGB 120px/cm）`;
 }
 
 export async function downloadPrintSingleJpeg(
   kind: "vertical" | "crosspage",
   order: ShiguangOrderState,
   assets: ResolvedShiguangAssets,
-): Promise<string> {
+  options?: { readonly askLocation?: boolean },
+): Promise<string | null> {
+  const suggestedName =
+    kind === "vertical" ? "01-无字摆台-20x25cm.jpg" : "02-相册跨页-60x30cm.jpg";
+  const target = await pickSaveTarget(suggestedName, {
+    askLocation: options?.askLocation,
+  });
+  if (target.status === "cancelled") return null;
+
   const { verticalBlob, crossPageBlob } = await renderVerifiedPrintDualBlobs(order, assets);
   const blob = kind === "vertical" ? verticalBlob : crossPageBlob;
-  const filename = kind === "vertical" ? "01-无字摆台-20x25cm.jpg" : "02-相册跨页-60x30cm.jpg";
-  const url = URL.createObjectURL(blob);
-  triggerBrowserDownload(url, filename);
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
-  return filename;
+  const saved = await writeBlobToSaveTarget(target, blob);
+  return saved.filename;
 }
 
 export function blobToDataUrl(blob: Blob): Promise<string> {

@@ -11,7 +11,7 @@ import {
 } from "@/data/shiguang-catalog";
 import type { ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
 import { promoteImageUrlToObjectUrl, releaseCanvas } from "@/lib/image-memory";
-import { openShiguangAgent } from "@/lib/shiguang-agent-client";
+import { requestShiguangPick } from "@/lib/shiguang-agent-client";
 import {
   editionFor, frameFor, lookPatch, planLooks,
   type ShiguangAutoPlan, type ShiguangClothing, type ShiguangFigureTry, type ShiguangLook,
@@ -54,7 +54,7 @@ export interface AutoPhoto {
 
 /** 这一单正在做什么，制作过程和各处的等待提示都看它。 */
 export interface ShiguangAutoActivity {
-  readonly agent?: "pick" | "judge";
+  readonly agent?: "pick";
   readonly figure?: { readonly step: "make" | "check"; readonly since: number; readonly status?: string };
 }
 
@@ -271,35 +271,26 @@ export function useShiguangAutoCompose({
     updateProject(projectId, ({ auto }) => (auto ? { patch: { auto: { ...auto, ...patch(auto) } } } : null)).catch(() => {}),
   [updateProject]);
 
-  /** AI 看图选墙、配色、选文案，再看真实小样定一套。没有结果时保留搭配表排好的版面。 */
+  /** AI 看图选墙、配色、选文案，第一套直接用于成片。没有结果时保留搭配表排好的版面。 */
   const runAgent = useCallback((from: ShiguangOrderState) => {
     const { projectId, auto: plan } = from;
     if (!library || !plan) return;
     const isLatest = () => agentRuns.current.get(projectId) === run;
     const work = async () => {
-      const agent = openShiguangAgent(from, plan, library, (order) => loadSceneAssets(order, ""));
-      const pick = await agent.pick();
+      const pick = await requestShiguangPick(from, plan, library);
       if (!pick || !isLatest()) return;
       const looks = pick.looks.map((look): ShiguangLook => ({
         ...look,
         framePresetId: frameFor(plan.read, library.cards.find((card) => card.style.id === look.wallId)?.tone ?? "light"),
       }));
-      if (looks.length > 1) showActivity(projectId, { agent: "judge" });
-      const verdict = looks.length > 1 ? await agent.judge(looks).catch(() => null) : null;
-      if (!isLatest()) return;
-      const chosen = looks[verdict?.choice ?? 0];
       // 等待期间又把照片类型改回去了，这次的结果就不用了。
       await updateProject(projectId, (current) => current.auto?.read?.scene === plan.read?.scene && current.auto ? {
         patch: {
-          ...(layoutKey(current) === layoutKey(from) ? lookPatch(chosen) : {}),
+          ...(layoutKey(current) === layoutKey(from) ? lookPatch(looks[0]) : {}),
           auto: {
             ...current.auto,
-            looks: [chosen, ...looks.filter((look) => look !== chosen)],
-            trace: {
-              figures: [], ...current.auto.trace,
-              saw: pick.saw || undefined,
-              compared: verdict ? { count: looks.length, why: verdict.why } : undefined,
-            },
+            looks,
+            trace: { figures: [], ...current.auto.trace, saw: undefined, compared: undefined },
           },
         },
       } : null);

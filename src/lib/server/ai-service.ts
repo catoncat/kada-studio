@@ -16,7 +16,7 @@ export interface AiJsonTaskOptions<T> {
   readonly parse: (raw: unknown) => T | null;
   readonly model?: string;
   /** 只对首选模型生效，备用模型用自己的默认值。 */
-  readonly reasoningEffort?: "low" | "medium" | "high";
+  readonly reasoningEffort?: "none" | "low" | "medium" | "high";
   readonly fallbackModels?: readonly string[];
   readonly timeoutMs?: number;
   readonly maxTokens?: number;

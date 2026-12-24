@@ -2,11 +2,10 @@ import type { ShiguangOrderState } from "@/data/shiguang-catalog";
 import type { ShiguangWallCard, ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
 import { sessionFetch } from "@/lib/authenticated-fetch";
 import { releaseCanvas } from "@/lib/image-memory";
-import type { ShiguangAutoPlan, ShiguangLook } from "@/lib/shiguang-auto-plan";
-import { allowedWalls, lookPatch } from "@/lib/shiguang-auto-plan";
-import { renderShiguangSceneToCanvas, type ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
+import type { ShiguangAutoPlan } from "@/lib/shiguang-auto-plan";
+import { allowedWalls } from "@/lib/shiguang-auto-plan";
 import { loadHtmlImage } from "@/lib/shiguang-matting";
-import type { ShiguangAgentPick, ShiguangAgentVerdict } from "@/types/shiguang-agent";
+import type { ShiguangAgentPick } from "@/types/shiguang-agent";
 
 const PHOTO_HEIGHT = 768;
 const GAP = 8;
@@ -14,8 +13,6 @@ const WALLS_PER_SHEET = 15;
 const WALL_COLUMNS = 3;
 const WALL_W = 420;
 const WALL_H = 210;
-const LOOK_W = 1200;
-const LOOK_H = 600;
 
 /** 画一张给 AI 看的拼图，画完就释放画布。 */
 async function toJpeg(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void | Promise<void>): Promise<string> {
@@ -71,58 +68,20 @@ async function drawWallSheets(cards: readonly ShiguangWallCard[]): Promise<reado
   }));
 }
 
-/** 用和成片同一套排版画出每一套方案，竖着排成一张图。 */
-async function drawLooks(
-  order: ShiguangOrderState, looks: readonly ShiguangLook[],
-  loadAssets: (order: ShiguangOrderState) => Promise<ResolvedShiguangAssets>,
-): Promise<string> {
-  const scenes = await Promise.all(looks.map(async (look) => {
-    const dressed = { ...order, ...lookPatch(look) };
-    return { dressed, assets: await loadAssets(dressed) };
-  }));
-  return toJpeg(LOOK_W, looks.length * (LOOK_H + GAP) - GAP, (ctx) => {
-    scenes.forEach(({ dressed, assets }, i) => {
-      const scene = document.createElement("canvas");
-      scene.width = LOOK_W;
-      scene.height = LOOK_H;
-      renderShiguangSceneToCanvas(scene, "crosspage", dressed, assets);
-      ctx.drawImage(scene, 0, i * (LOOK_H + GAP));
-      releaseCanvas(scene);
-      drawTag(ctx, String(i + 1), 0, i * (LOOK_H + GAP));
-    });
-  });
-}
-
-async function askAgent<T>(body: Record<string, unknown>): Promise<T | null> {
+/** AI 看两张照片和所有可用的墙，配出最多三套，第一套直接用于成片。 */
+export async function requestShiguangPick(
+  order: ShiguangOrderState, plan: ShiguangAutoPlan, library: ShiguangWallLibrary,
+): Promise<ShiguangAgentPick | null> {
+  const [pair, sheets] = await Promise.all([
+    drawPhotoPair(order.mainPhotoUrl, order.secondRefUrl), drawWallSheets(allowedWalls(library, plan.read)),
+  ]);
   const response = await sessionFetch("/api/shiguang/agent", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ step: "pick", read: plan.read, clothing: plan.clothing, images: [pair, ...sheets] }),
     cache: "no-store",
   });
   if (!response.ok) return null;
-  const data: { readonly result?: T | null } = await response.json();
+  const data: { readonly result?: ShiguangAgentPick | null } = await response.json();
   return data.result ?? null;
-}
-
-export interface ShiguangAgentSession {
-  /** AI 看两张照片和所有可用的墙，配出最多三套。 */
-  readonly pick: () => Promise<ShiguangAgentPick | null>;
-  /** AI 看真实小样，从中选一套。 */
-  readonly judge: (looks: readonly ShiguangLook[]) => Promise<ShiguangAgentVerdict | null>;
-}
-
-export function openShiguangAgent(
-  order: ShiguangOrderState, plan: ShiguangAutoPlan, library: ShiguangWallLibrary,
-  loadAssets: (order: ShiguangOrderState) => Promise<ResolvedShiguangAssets>,
-): ShiguangAgentSession {
-  const pair = drawPhotoPair(order.mainPhotoUrl, order.secondRefUrl);
-  return {
-    pick: async () => askAgent<ShiguangAgentPick>({
-      step: "pick", read: plan.read, clothing: plan.clothing, images: [await pair, ...await drawWallSheets(allowedWalls(library, plan.read))],
-    }),
-    judge: async (looks) => askAgent<ShiguangAgentVerdict>({
-      step: "judge", looks, images: [await pair, await drawLooks(order, looks, loadAssets)],
-    }),
-  };
 }

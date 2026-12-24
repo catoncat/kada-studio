@@ -145,7 +145,13 @@ export function tuneWallTone(
   return tintHex || shade ? { ...(tintHex ? { tintHex } : {}), shade } : undefined;
 }
 
-function whyTuned(tuned: ShiguangWallTone | undefined): string {
+/** 选这面墙的依据，显示在制作过程里。 */
+export function whyWallFits(card: ShiguangWallCard, read: ShiguangPairRead | null): string {
+  const scene = read?.scene ?? "daily";
+  return card.scenes.includes(scene) ? `搭配表里适合「${sceneLabel(scene)}」` : "搭配表里的通用墙";
+}
+
+export function whyTuned(tuned: ShiguangWallTone | undefined): string {
   if (tuned?.tintHex) return "墙色往衣服的颜色靠";
   if (tuned?.shade) return tuned.shade < 0 ? "墙调深一点，和衣服拉开" : "墙调浅一点，和衣服拉开";
   return "原色和衣服协调，保留";
@@ -164,7 +170,8 @@ export function planLooks(
     if (walls.length < MAX_LOOKS && !walls.includes(card)) walls.push(card);
   }
   const copies = [...copiesFor(read)];
-  return walls.map(({ style, tone: wallTone, scenes }) => {
+  return walls.map((card) => {
+    const { style, tone: wallTone } = card;
     // 这面墙的官配文案也适合这位顾客时优先用官配；《恰好十岁》除外，见 copiesFor。
     const paired = style.recommendedCopyNo === "08" ? -1 : copies.indexOf(style.recommendedCopyNo);
     const [copyNo] = copies.splice(Math.max(0, paired), 1);
@@ -174,7 +181,7 @@ export function planLooks(
       ...(tuned ? { wallTone: tuned } : {}),
       copyNo,
       framePresetId: frameFor(read, wallTone),
-      whyWall: scenes.includes(scene) ? `搭配表里适合「${sceneLabel(scene)}」` : "搭配表里的通用墙",
+      whyWall: whyWallFits(card, read),
       whyTone: whyTuned(tuned),
     };
   });

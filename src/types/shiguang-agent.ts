@@ -1,22 +1,15 @@
 import type { ShiguangWallTone } from "@/data/shiguang-catalog";
 
-/** AI 看图配出的一套方案，理由是它做决定时写下的。 */
+/** AI 看图配出的一套方案，理由由程序按结果写。 */
 export interface ShiguangAgentLook {
   readonly wallId: string;
   readonly wallTone?: ShiguangWallTone;
   readonly copyNo: string;
   readonly whyWall: string;
   readonly whyTone: string;
-  readonly whyCopy: string;
 }
 
+/** 第一套用于成片，其余是备选。 */
 export interface ShiguangAgentPick {
-  readonly saw: string;
   readonly looks: readonly ShiguangAgentLook[];
-}
-
-/** 看过真实小样后的最终选择；choice 从 0 开始。 */
-export interface ShiguangAgentVerdict {
-  readonly choice: number;
-  readonly why: string;
 }

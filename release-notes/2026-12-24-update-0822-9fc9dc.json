@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-24",
+  "time": "08:22",
+  "title": "图片导出支持自选保存位置",
+  "items": [
+    "在时光对望、成片墙、超清重绘、宫格切分与无损调色导出图片或压缩包时，支持弹出系统「另存为」窗口自选保存文件夹与文件名，并记住上次保存目录",
+    "在设置「默认画布与导出规格」中新增「导出图片或压缩包时询问保存位置」开关，不支持该能力的浏览器会自动回退默认下载"
+  ],
+  "costCny": 6.47,
+  "costDetail": {
+    "usd": 0.97,
+    "rate": 6.67,
+    "turns": 21,
+    "inputTokens": 96349,
+    "cacheReadTokens": 986070,
+    "outputTokens": 25702,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 6.47
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-24T00:17:18.000Z",
+    "untilIso": "2026-12-24T00:22:00.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "00a335ea-509d-48d1-90aa-1b0ee90c9f1e",
+        "sinceIso": "2026-12-24T00:17:18.000Z",
+        "untilIso": "2026-12-24T00:22:00.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 6.47,
+          "turns": 21,
+          "workOrderId": "wo_fb_my058w81_9eb6aa6fde1a"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 5 分钟 · 打包 2 项更新"
+  },
+  "commit": "7740d9ef642c6df33a321b8244e5634fa87f9617",
+  "workOrderId": "wo_fb_my058w81_9eb6aa6fde1a",
+  "watermarkIso": "2026-12-24T00:22:09.412Z"
+}

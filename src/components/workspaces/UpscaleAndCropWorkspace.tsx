@@ -63,6 +63,7 @@ import {
   saveToolOutputPrefs,
   triggerBrowserDownload,
 } from "@/lib/idb";
+import { pickSaveTarget, writeBlobToSaveTarget } from "@/lib/export-save";
 import { resolveImageModelForSpec } from "@/lib/model-routing";
 import {
   hasOpenOverlay,
@@ -633,6 +634,12 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       return;
     }
 
+    const suggestedFilename = `${orderName || "KADA"}_超清重绘_${exportList.length}P.zip`;
+    const target = await pickSaveTarget(suggestedFilename, {
+      askLocation: settings.askExportLocation,
+    });
+    if (target.status === "cancelled") return;
+
     setIsExportingUpscaleZip(true);
     try {
       const zip = new JSZip();
@@ -653,12 +660,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       }
 
       const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-      const url = URL.createObjectURL(blob);
-      triggerBrowserDownload(
-        url,
-        `${orderName || "KADA"}_超清重绘_${exportList.length}P.zip`
-      );
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      await writeBlobToSaveTarget(target, blob);
       toast.success(`已打包下载 ${exportList.length} 张成片 ZIP`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "打包导出 ZIP 失败");
@@ -671,6 +673,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     upscaleFormat,
     scaleTier,
     orderName,
+    settings.askExportLocation,
   ]);
 
   // Split handle & zoom pan handlers
@@ -1373,21 +1376,29 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
       return;
     }
 
+    const baseName =
+      gridSourceName
+        .replace(/\.[a-zA-Z0-9]+$/, "")
+        .replace(/[\\/:*?"<>|]+/g, "_") || "grid";
+    const suggestedZipName = `${baseName}_宫格切片_${selectedSlices.length}张.zip`;
+
     let writeToDir = Boolean(outputDirHandle) && cropTaskScope === "order";
+    let zipSaveTarget: Awaited<ReturnType<typeof pickSaveTarget>> | null = null;
     if (writeToDir && outputDirHandle) {
       const granted = await ensureOrderWritePermission();
       if (!granted) {
         toast.warning("文件夹写入未授权，改为打包下载 ZIP");
         writeToDir = false;
       }
+    } else {
+      zipSaveTarget = await pickSaveTarget(suggestedZipName, {
+        askLocation: settings.askExportLocation,
+      });
+      if (zipSaveTarget.status === "cancelled") return;
     }
 
     setIsExportingSlicesZip(true);
     try {
-      const baseName =
-        gridSourceName
-          .replace(/\.[a-zA-Z0-9]+$/, "")
-          .replace(/[\\/:*?"<>|]+/g, "_") || "grid";
       if (writeToDir && outputDirHandle) {
         const subdirs = resolveAutoSaveSubdirs(
           settings.autoSaveSubfolderMode,
@@ -1436,12 +1447,13 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         );
       }
       const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-      const url = URL.createObjectURL(blob);
-      triggerBrowserDownload(
-        url,
-        `${baseName}_宫格切片_${selectedSlices.length}张.zip`
-      );
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      if (zipSaveTarget) {
+        await writeBlobToSaveTarget(zipSaveTarget, blob);
+      } else {
+        const url = URL.createObjectURL(blob);
+        triggerBrowserDownload(url, suggestedZipName);
+        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
       toast.success(`已打包下载 ${selectedSlices.length} 张宫格切片`);
     } catch {
       toast.error("导出宫格切片失败");
@@ -1457,6 +1469,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
     cropTaskScope,
     ensureOrderWritePermission,
     settings.autoSaveSubfolderMode,
+    settings.askExportLocation,
     orderName,
   ]);
 

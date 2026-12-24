@@ -52,6 +52,7 @@ import {
   triggerBrowserDownload,
   urlToRawPhotoItem,
 } from "@/lib/idb";
+import { pickSaveTarget, writeBlobToSaveTarget } from "@/lib/export-save";
 import { promoteImageUrlToObjectUrl } from "@/lib/image-memory";
 import {
   SAMPLE_STUDIO_ASSETS,
@@ -784,14 +785,21 @@ export function LosslessColorWorkspace(): React.JSX.Element {
         Boolean(outputDirHandle) && colorTaskScope === "order";
       let writeToDir =
         (mode === "dir" || mode === "auto") && canWriteOrderDir;
+      const suggestedZipName = `${orderName || "KADA"}_无损调色_${queueEntries.length}P.zip`;
+      let zipSaveTarget: Awaited<ReturnType<typeof pickSaveTarget>> | null = null;
 
-      // Call permission request synchronously at the start of the click gesture
+      // Call permission / Save-As picker synchronously at the start of the click gesture
       if (writeToDir && outputDirHandle) {
         const granted = await ensureOrderWritePermission();
         if (!granted) {
           toast.warning("文件夹写入未授权，改为打包下载 ZIP");
           writeToDir = false;
         }
+      } else {
+        zipSaveTarget = await pickSaveTarget(suggestedZipName, {
+          askLocation: settings.askExportLocation,
+        });
+        if (zipSaveTarget.status === "cancelled") return;
       }
 
       setIsExporting(true);
@@ -893,12 +901,13 @@ export function LosslessColorWorkspace(): React.JSX.Element {
         }
 
         const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-        const url = URL.createObjectURL(blob);
-        triggerBrowserDownload(
-          url,
-          `${orderName || "KADA"}_无损调色_${queueEntries.length}P.zip`
-        );
-        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+        if (zipSaveTarget) {
+          await writeBlobToSaveTarget(zipSaveTarget, blob);
+        } else {
+          const url = URL.createObjectURL(blob);
+          triggerBrowserDownload(url, suggestedZipName);
+          window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+        }
         toast.success(`已打包导出 ${queueEntries.length} 张全分辨率调色成片`);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "批量导出失败");
@@ -916,6 +925,7 @@ export function LosslessColorWorkspace(): React.JSX.Element {
       resolveDeliverableRevUrl,
       settings.outputFormat,
       settings.autoSaveSubfolderMode,
+      settings.askExportLocation,
       orderName,
     ]
   );

@@ -211,6 +211,7 @@ export interface KadaSettings {
   resolution: ResolutionOption;
   concurrency: number;
   outputFormat: OutputFormatOption;
+  askExportLocation: boolean;
   canvasBg: CanvasBgMode;
   autoSaveToDisk: boolean;
   autoSaveSubfolderMode: AutoSaveSubfolderMode;
@@ -223,6 +224,7 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   resolution: "4K",
   concurrency: 3,
   outputFormat: "jpg",
+  askExportLocation: true,
   canvasBg: "dark",
   autoSaveToDisk: true,
   autoSaveSubfolderMode: "fx",

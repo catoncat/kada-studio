@@ -23,6 +23,7 @@ import {
   formatAutoSaveSubdirLabel,
   getStorageUsageEstimate,
 } from "@/lib/idb";
+import { isSaveFilePickerSupported } from "@/lib/export-save";
 import {
   AUTO_IMAGE_MODEL_ID,
   isAutoImageModelId,
@@ -439,6 +440,22 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                 <p className="text-[10px] leading-relaxed text-[#7E7E86]">
                   默认按最高画质（100%）导出 JPG，内部精修链路保持无损 PNG 避免反复压缩；需要无损交付时可切换 PNG。
                 </p>
+              </div>
+
+              <div className="space-y-1">
+                <DccCheckbox
+                  checked={settings.askExportLocation}
+                  disabled={!isSaveFilePickerSupported()}
+                  onChange={(askExportLocation) =>
+                    updateSettings({ askExportLocation })
+                  }
+                  label="导出图片或压缩包时询问保存位置"
+                />
+                {!isSaveFilePickerSupported() && (
+                  <p className="pl-5 text-[10px] text-[#7E7E86]">
+                    当前浏览器暂不支持自选保存位置，将使用浏览器默认下载位置。
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center justify-between gap-2">

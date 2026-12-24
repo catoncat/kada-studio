@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { getAiGatewayConfig } from "@/lib/server/ai-gateway";
+import { recordAiUsage, type AiFeature } from "@/lib/server/ai-usage";
 
 const DEFAULT_FAST_MODEL = "auto/deepseek-v4.1-flash";
 const DEFAULT_FALLBACK_MODELS: readonly string[] = ["google/models/gemini-flash-lite-latest"];
@@ -7,7 +8,7 @@ const DEFAULT_TIMEOUT_MS = 4_500;
 const MAX_CACHE_ENTRIES = 500;
 
 export interface AiJsonTaskOptions<T> {
-  readonly taskName: string;
+  readonly taskName: AiFeature;
   readonly systemPrompt: string;
   readonly userPrompt: string;
   /** 随文字一起给模型看的图片（data URL）。 */
@@ -154,6 +155,7 @@ export async function runAiJsonTask<T>(options: AiJsonTaskOptions<T>): Promise<A
   let lastReason = "unknown_error";
 
   for (const model of models) {
+    const call = { feature: options.taskName, modelId: model, startedAt: Date.now() };
     try {
       const response = await fetch(cfg.chatCompletionsUrl, {
         method: "POST",
@@ -186,20 +188,20 @@ export async function runAiJsonTask<T>(options: AiJsonTaskOptions<T>): Promise<A
       if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
         lastReason = `http_${response.status}`;
+        await recordAiUsage({ ...call, upstreamStatus: response.status, error: lastReason });
         continue;
       }
 
       const payload: unknown = await response.json().catch(() => null);
       const rawText = extractMessageText(payload);
-      if (!rawText) {
-        lastReason = "empty_response";
-        continue;
-      }
-
-      const jsonValue = parseJsonObject(rawText);
+      const jsonValue = rawText ? parseJsonObject(rawText) : null;
       const parsed = jsonValue !== null ? options.parse(jsonValue) : null;
+      const failure = !rawText ? "empty_response" : parsed === null ? "invalid_schema" : undefined;
+      // 结果用不上也照样扣费，所以先记账。
+      const { usage, id: responseId } = (payload ?? {}) as { readonly usage?: unknown; readonly id?: unknown };
+      await recordAiUsage({ ...call, upstreamStatus: response.status, usage, responseId, error: failure });
       if (parsed === null) {
-        lastReason = "invalid_schema";
+        lastReason = failure ?? "invalid_schema";
         continue;
       }
 
@@ -213,6 +215,7 @@ export async function runAiJsonTask<T>(options: AiJsonTaskOptions<T>): Promise<A
           : error instanceof Error
             ? error.message.slice(0, 80)
             : "fetch_error";
+      await recordAiUsage({ ...call, error: lastReason });
     }
   }
 
@@ -227,7 +230,7 @@ export async function runAiJsonTask<T>(options: AiJsonTaskOptions<T>): Promise<A
  * Convenience helper for structured enum/boolean business decisions in any KADA server feature.
  */
 export async function runAiDecision<const D extends string>(options: {
-  readonly taskName: string;
+  readonly taskName: AiFeature;
   readonly instruction: string;
   readonly choices: readonly D[];
   readonly context: string;

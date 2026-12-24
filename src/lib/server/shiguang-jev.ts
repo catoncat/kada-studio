@@ -6,6 +6,7 @@ import {
 import { SHIGUANG_SCENES, type ShiguangSceneId } from "@/data/shiguang-wall-cards";
 import { SHIGUANG_AGES } from "@/lib/shiguang-auto-plan";
 import { getAiGatewayConfig, normalizeSystemOneUrl as sharedNormalizeSystemOneUrl } from "@/lib/server/ai-gateway";
+import { recordAiUsage, type AiFeature } from "@/lib/server/ai-usage";
 import type {
   ShiguangJevCutoutQcResponse, ShiguangJevGazeQcResponse, ShiguangJevPairReadResponse, ShiguangJevPhotoPrefillResponse,
   ShiguangJevResponsePayload, ShiguangJevStylingMood, ShiguangJevSubjectProfile, ShiguangWallRecommendationItem,
@@ -97,6 +98,7 @@ function encodeAssets(images: readonly DecodedImage[]) {
 }
 
 async function callSystemOne(
+  feature: AiFeature,
   criteria: Readonly<Record<string, string>>,
   images: readonly DecodedImage[],
   buildQuestions: (refs: readonly string[]) => Readonly<Record<string, SystemOneQuestion>>,
@@ -106,6 +108,7 @@ async function callSystemOne(
   const { refs, photos, assets } = encodeAssets(images);
   const questions = buildQuestions(refs);
   const t0 = performance.now();
+  const call = { feature, modelId: JEV_MODEL, startedAt: Date.now() };
   let res: Response;
   try {
     res = await fetch(cfg.endpoint, {
@@ -115,23 +118,25 @@ async function callSystemOne(
       signal: AbortSignal.timeout(JEV_TIMEOUT_MS),
     });
   } catch (error) {
-    console.warn(`[shiguang-jev] request failed: ${error instanceof Error ? error.name : "unknown"}`);
+    const reason = error instanceof Error ? error.name : "unknown";
+    console.warn(`[shiguang-jev] request failed: ${reason}`);
+    await recordAiUsage({ ...call, error: reason });
     return null;
   }
   const latencyMs = Math.max(1, Math.round(performance.now() - t0));
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     console.warn(`[shiguang-jev] HTTP ${res.status}: ${detail.replace(/\s+/g, " ").slice(0, 200)}`);
+    await recordAiUsage({ ...call, upstreamStatus: res.status, error: `http_${res.status}` });
     return null;
   }
-  const rawText = await res.text().catch(() => "");
-  let root: unknown;
-  try { root = JSON.parse(rawText); } catch { return null; }
-  if (!root || typeof root !== "object" || Array.isArray(root)) return null;
-  const obj = root as Record<string, unknown>;
-  if (typeof obj.model !== "string" || !obj.model.toLowerCase().includes("jev")) return null;
-  if (!obj.answers || typeof obj.answers !== "object" || Array.isArray(obj.answers)) return null;
-  return { answers: obj.answers as Record<string, unknown>, latencyMs };
+  const root: unknown = await res.json().catch(() => null);
+  const obj = root && typeof root === "object" && !Array.isArray(root) ? root as Record<string, unknown> : {};
+  const answers = typeof obj.model === "string" && obj.model.toLowerCase().includes("jev")
+    && obj.answers && typeof obj.answers === "object" && !Array.isArray(obj.answers)
+    ? obj.answers as Record<string, unknown> : null;
+  await recordAiUsage({ ...call, upstreamStatus: res.status, usage: obj.usage, error: answers ? undefined : "invalid_schema" });
+  return answers && { answers, latencyMs };
 }
 
 const round3 = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
@@ -254,6 +259,7 @@ export async function runShiguangJevPhotoPrefill(mainPhotoDataUrl: string): Prom
   if (cached) return cached;
 
   const res = await callSystemOne(
+    "shiguang-read",
     { task: "Analyze this studio portrait for framed composition, mirror safety, eye anchor, cutout strategy, and backdrop matching." },
     [img],
     ([ref]) => ({
@@ -333,6 +339,7 @@ export async function runShiguangJevCutoutQc(
   if (cached) return cached;
 
   const res = await callSystemOne(
+    "shiguang-check",
     { task: "Inspect a side-by-side cutout diagnostic board (left bright green #00D26A, right dark charcoal #18181C) for matting defects and eye location." },
     images,
     ([boardRef, sourceRef]) => {
@@ -391,6 +398,7 @@ export async function runShiguangJevPairRead(photoDataUrls: readonly unknown[]):
   if (cached) return cached;
 
   const res = await callSystemOne(
+    "shiguang-read",
     { task: "Two studio photos belong to the same customer order. Identify what was shot and who is in it, judging both photos together." },
     images,
     ([a, b]) => {
@@ -435,6 +443,7 @@ export async function runShiguangJevWallScenes(thumbDataUrl: string): Promise<re
   if (!img) return null;
   const themed = SHIGUANG_SCENES.filter((scene) => scene.id !== "daily");
   const res = await callSystemOne(
+    "shiguang-wall-scenes",
     { task: "Decide which portrait themes an empty studio wall suits, judging its structure, light pattern, and mood. Ignore its colour, because the wall is recoloured later." },
     [img],
     ([ref]) => Object.fromEntries(themed.map((scene) => [
@@ -468,6 +477,7 @@ export async function runShiguangJevGazeQc(
   if (cached) return cached;
 
   const res = await callSystemOne(
+    "shiguang-check",
     { task: "Verify eye-contact gaze quality between a standing figure on the right and a framed portrait on the left." },
     [pairImg, headImg],
     ([pairRef, headRef]) => ({

@@ -6,6 +6,7 @@ export function initializeInferenceSchema(connection: DatabaseSync) {
     ["trace_id", "TEXT"], ["parent_id", "INTEGER"], ["attempt_no", "INTEGER NOT NULL DEFAULT 0"],
     ["attempt_key", "TEXT"], ["endpoint", "TEXT"], ["error_message", "TEXT"],
     ["reported_at", "INTEGER"], ["lease_until", "INTEGER"], ["context_json", "TEXT"],
+    ["feature", "TEXT"], ["cost_micro_cny", "INTEGER"],
   ]) {
     if (!columns.has(name)) connection.exec(`ALTER TABLE usage ADD COLUMN ${name} ${type}`);
   }

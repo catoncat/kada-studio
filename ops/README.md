@@ -28,6 +28,8 @@
 - 数据：`/var/lib/kada/kada.sqlite`，模板 `/var/lib/kada/layout-refs`，时光对望墙图 `/var/lib/kada/shiguang-walls`。
 - 运行配置：`/etc/kada/env`（root 0600），包括模型加密密钥和 Shipbox 签名密钥；不能随意替换加密密钥。
 - HTTPS：Caddy 2.11.4，`/etc/caddy/Caddyfile`，Let's Encrypt IP 短期证书自动续签，证书存储 `/var/lib/caddy`。
+- 访问日志：只记 HTTPS 站点，看 `journalctl -u caddy -o cat | grep http.log.access`。`received_at` 是请求到达时间（毫秒），`duration` 是总用时（秒），`upstream_ms` 是应用处理用时（毫秒）。对上传照片这类返回很小的请求，`duration` 减去 `upstream_ms` 约等于上传用时；请求体超过 4MB 时，超出部分的上传会算进 `upstream_ms`。不记网址参数、请求头和 Cookie。
+- 改 Caddy 配置：发布脚本不会带上 `ops/Caddyfile`，要手动复制到 `/etc/caddy/Caddyfile`，先 `caddy validate` 再 `systemctl reload caddy`。
 - 原静态测试页：`http://106.52.243.126` 继续可用，经 Caddy 转发到 `lumen-test` 的 `127.0.0.1:8081`。
 - 反馈：Shipbox 的 kada 应用已允许新 IP 来源。
 

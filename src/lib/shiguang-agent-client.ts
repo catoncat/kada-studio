@@ -1,9 +1,9 @@
 import type { ShiguangOrderState } from "@/data/shiguang-catalog";
-import type { ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
+import type { ShiguangWallCard, ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
 import { sessionFetch } from "@/lib/authenticated-fetch";
 import { releaseCanvas } from "@/lib/image-memory";
 import type { ShiguangAutoPlan, ShiguangLook } from "@/lib/shiguang-auto-plan";
-import { lookPatch } from "@/lib/shiguang-auto-plan";
+import { allowedWalls, lookPatch } from "@/lib/shiguang-auto-plan";
 import { renderShiguangSceneToCanvas, type ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
 import { loadHtmlImage } from "@/lib/shiguang-matting";
 import type { ShiguangAgentPick, ShiguangAgentVerdict } from "@/types/shiguang-agent";
@@ -53,8 +53,8 @@ async function drawPhotoPair(framedUrl: string, outsideUrl: string): Promise<str
   });
 }
 
-async function drawWallSheets(library: ShiguangWallLibrary): Promise<readonly string[]> {
-  const styles = library.cards.filter((card) => card.enabled).map((card) => card.style);
+async function drawWallSheets(cards: readonly ShiguangWallCard[]): Promise<readonly string[]> {
+  const styles = cards.map((card) => card.style);
   const groups = Array.from({ length: Math.ceil(styles.length / WALLS_PER_SHEET) }, (_, i) =>
     styles.slice(i * WALLS_PER_SHEET, (i + 1) * WALLS_PER_SHEET));
   return Promise.all(groups.map(async (group) => {
@@ -119,7 +119,7 @@ export function openShiguangAgent(
   const pair = drawPhotoPair(order.mainPhotoUrl, order.secondRefUrl);
   return {
     pick: async () => askAgent<ShiguangAgentPick>({
-      step: "pick", read: plan.read, clothing: plan.clothing, images: [await pair, ...await drawWallSheets(library)],
+      step: "pick", read: plan.read, clothing: plan.clothing, images: [await pair, ...await drawWallSheets(allowedWalls(library, plan.read))],
     }),
     judge: async (looks) => askAgent<ShiguangAgentVerdict>({
       step: "judge", looks, images: [await pair, await drawLooks(order, looks, loadAssets)],

@@ -93,6 +93,15 @@ function copiesFor(read: ShiguangPairRead | null): readonly string[] {
   return read.age === "mature" ? ["10", "12", "15"] : ["15", "03", "13"];
 }
 
+/** 这几类的墙上有皇冠、花蝶、远山、拱窗，用在别的照片上会文不对题。 */
+const MOTIF_SCENES: readonly ShiguangSceneId[] = ["wedding", "crown", "fairy", "chinese"];
+
+/** AI 选墙时的可选范围，图和清单都按它给。 */
+export function allowedWalls(library: ShiguangWallLibrary, read: ShiguangPairRead | null): readonly ShiguangWallCard[] {
+  return library.cards.filter(({ enabled, scenes }) => enabled &&
+    (!read || scenes.length === 0 || scenes.some((id) => id === read.scene || !MOTIF_SCENES.includes(id))));
+}
+
 /** AI 自己挑文案时的可选范围：写明了身份的文案，对得上人才给。 */
 export function allowedCopies(read: ShiguangPairRead | null): readonly string[] {
   const young = read?.age === "baby" || read?.age === "child" || read?.age === "about_ten";

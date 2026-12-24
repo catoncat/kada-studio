@@ -1,12 +1,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, BarChart3, Coins, Layers, LayoutGrid, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, Bot, Coins, Layers, LayoutGrid, Users } from "lucide-react";
 import { AccountControls } from "@/components/shell/AccountControls";
 import { listAccounts, requireAccount } from "@/lib/server/accounts";
 import { listGatewayConnections } from "@/lib/server/models";
 import { InferenceBatchRecords } from "@/components/admin/InferenceBatchRecords";
+import { AI_FEATURES } from "@/lib/server/ai-usage";
 import { readUsage } from "@/lib/server/model-usage";
+import { AiSpendPanel, yuan } from "./AiSpendPanel";
 import { getReleaseCostsSummary } from "@/lib/server/release-notes";
 import { getShipboxClientConfig } from "@/lib/server/shipbox";
 import {
@@ -25,6 +27,7 @@ const tabs = [
   { id: "layouts", label: "特色版模板", icon: LayoutGrid },
   { id: "users", label: "用户管理", icon: Users },
   { id: "usage", label: "请求用量", icon: BarChart3 },
+  { id: "ai-spend", label: "AI 消耗", icon: Bot },
   { id: "dev-cost", label: "开发投入", icon: Coins },
 ];
 const panel = "rounded-[3px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] p-5 sm:p-6";
@@ -127,9 +130,9 @@ function UsagePanel({ query }: { query: Query }) {
       )}
       {records.length === 0 ? <p className="py-6 text-sm text-[var(--kada-text-secondary)]">当前条件下没有请求记录。</p> : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[840px] border-collapse text-left text-sm">
             <thead className="text-xs text-[var(--kada-text-secondary)]">
-              <tr>{["时间 / 耗时", "账号", "模型", "状态", "输入 / 输出 / 总 Token", "图片", "上游请求 ID", "照片 / 排障"].map((heading) => <th key={heading} scope="col" className="px-2.5 py-2 font-medium">{heading}</th>)}</tr>
+              <tr>{["时间 / 耗时", "账号", "模型", "状态", "输入 / 输出 / 总 Token", "花费", "图片", "上游请求 ID", "照片 / 排障"].map((heading) => <th key={heading} scope="col" className="px-2.5 py-2 font-medium">{heading}</th>)}</tr>
             </thead>
             <tbody className="text-[var(--kada-text)]">
               {records.map((record) => (
@@ -138,16 +141,17 @@ function UsagePanel({ query }: { query: Query }) {
                     <span className="block text-xs text-[var(--kada-text-secondary)]">{record.durationMs !== null ? `${(record.durationMs / 1000).toFixed(1)} 秒` : "—"}</span>
                   </td>
                   <td className="max-w-36 break-all px-2.5 py-3">{record.username}</td>
-                  <td className="max-w-44 px-2.5 py-3"><span className="break-all">{record.modelName}</span><span className="block break-all text-xs text-[var(--kada-text-secondary)]">{record.kind === "image" ? "生图" : "助手"} · {record.modelId}</span></td>
+                  <td className="max-w-44 px-2.5 py-3"><span className="break-all">{record.modelName}</span><span className="block break-all text-xs text-[var(--kada-text-secondary)]">{record.feature ? AI_FEATURES[record.feature] ?? record.feature : record.kind === "image" ? "生图" : "助手"} · {record.modelId}</span></td>
                   <td className="whitespace-nowrap px-2.5 py-3">
                     <span className={record.status === "failed" ? "text-rose-300" : record.status === "success" ? "text-emerald-300" : "text-amber-300"}>{record.overdue ? "结果待补报" : disambiguatedStatus[record.status]}</span>
                     {record.upstreamStatus !== null && <span className="block text-xs text-[var(--kada-text-secondary)]">HTTP {record.upstreamStatus}</span>}
                   </td>
                   <td className="whitespace-nowrap px-2.5 py-3 tabular-nums">{[record.inputTokens, record.outputTokens, record.totalTokens].map((value) => value ?? "—").join(" / ")}</td>
+                  <td className="whitespace-nowrap px-2.5 py-3 tabular-nums">{record.costMicroCny === null ? "—" : yuan(record.costMicroCny)}</td>
                   <td className="px-2.5 py-3 tabular-nums">{record.imageCount ?? "—"}</td>
                   <td className="max-w-40 break-all px-2.5 py-3 font-mono text-xs text-[var(--kada-text-secondary)]">{record.upstreamRequestId || "—"}</td>
                   <td className="max-w-72 px-2.5 py-3 text-xs">
-                    <details><summary className="cursor-pointer">{record.traceId ? record.attemptNo ? `第 ${record.attemptNo} 次调用` : "准备阶段" : "历史记录"}</summary>
+                    <details><summary className="cursor-pointer">{record.traceId ? record.attemptNo ? `第 ${record.attemptNo} 次调用` : "准备阶段" : record.feature ? "单次调用" : "历史记录"}</summary>
                       <p className="mt-2 break-all font-mono">{record.traceId}</p>
                       <p className="break-all">{record.endpoint}</p>
                       {record.contextJson && <p className="break-words">{(() => { const context = JSON.parse(record.contextJson); return context.title || context.sourceName || ""; })()}</p>}
@@ -211,6 +215,7 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
       })()}
       {active === "users" && <UserPanel />}
       {active === "usage" && <UsagePanel query={query} />}
+      {active === "ai-spend" && <AiSpendPanel range={query.range} />}
       {active === "dev-cost" && <DevCostPanel summary={getReleaseCostsSummary()} />}
       </div>
     </main>

@@ -170,8 +170,9 @@ interface FigureCheck {
 async function checkFigure(order: ShiguangOrderState): Promise<FigureCheck> {
   const assets = await loadSceneAssets(order, order.cutoutDataUrl);
   const canvas = document.createElement("canvas");
-  canvas.width = 1600;
-  canvas.height = 800;
+  // 头部要裁出来单独看眼神，画布太小会糊。
+  canvas.width = 3200;
+  canvas.height = 1600;
   try {
     renderShiguangSceneToCanvas(canvas, "crosspage", order, assets, {
       showGazeGuide: false, showSeamGuide: false, previewBg: "wall",
@@ -184,7 +185,6 @@ async function checkFigure(order: ShiguangOrderState): Promise<FigureCheck> {
         ? requestJevGazeQc(canvas, computeSceneGeometry(canvas.width, canvas.height, order, assets))
         : null,
     ]);
-    if (!cutout.available || (gaze && !gaze.available)) return { issues: null, thumb };
     const issues = [
       (cutout.garmentEatenProb ?? 0) >= 0.5 && "衣服或头发有缺损",
       (cutout.backdropRemnantProb ?? 0) >= 0.5 && "边缘残留了原来的背景",
@@ -192,7 +192,9 @@ async function checkFigure(order: ShiguangOrderState): Promise<FigureCheck> {
       (cutout.samePersonProb ?? 1) < 0.5 && "长相和原片不够像",
       gaze && ((gaze.lookingAtCameraProb ?? 0) >= 0.55 || (gaze.gazeTowardFrameProb ?? 1) < 0.5) && GAZE_ISSUE,
     ].filter((issue) => typeof issue === "string");
-    return { issues, thumb };
+    // 有一项没查成时，另一项查出的问题照样算；什么都没查出就不能说没问题。
+    const complete = cutout.available && (!gaze || gaze.available);
+    return { issues: complete || issues.length > 0 ? issues : null, thumb };
   } finally {
     releaseCanvas(canvas);
   }

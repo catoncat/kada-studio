@@ -290,7 +290,7 @@ export function useShiguangAutoCompose({
           auto: {
             ...current.auto,
             looks,
-            trace: { figures: [], ...current.auto.trace, saw: undefined, compared: undefined },
+            trace: { figures: [], ...current.auto.trace, saw: pick.saw || undefined, compared: undefined },
           },
         },
       } : null);

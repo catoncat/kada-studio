@@ -1,7 +1,11 @@
 import { executeKadaGenerate, type KadaGenerateResult } from "@/lib/ai-client";
 import { readDataUrlDimensions } from "@/lib/direct-assets";
 import { readImageDimensions } from "@/lib/idb";
-import { pickSaveTarget, writeBlobToSaveTarget } from "@/lib/export-save";
+import {
+  discardUnusedSaveTarget,
+  pickSaveTarget,
+  writeBlobToSaveTarget,
+} from "@/lib/export-save";
 import { releaseCanvas } from "@/lib/image-memory";
 import {
   DEFAULT_SHIGUANG_FRAME_CROP,
@@ -265,38 +269,35 @@ export const SHIGUANG_PRINT_SIZE = {
   crosspage: { width: 7200, height: 3600 },
 };
 
+export async function renderVerifiedPrintSingleBlob(
+  kind: "vertical" | "crosspage",
+  order: ShiguangOrderState,
+  assets: ResolvedShiguangAssets,
+): Promise<Blob> {
+  const size = SHIGUANG_PRINT_SIZE[kind];
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, size);
+  try {
+    renderShiguangSceneToCanvas(canvas, kind, order, assets, {
+      showGazeGuide: false,
+      showSeamGuide: false,
+      previewBg: "wall",
+    });
+    const blob = await encodeShiguangPrintJpeg(canvas);
+    await verifyShiguangPrintJpeg(blob, size.width, size.height);
+    return blob;
+  } finally {
+    releaseCanvas(canvas);
+  }
+}
+
 export async function renderVerifiedPrintDualBlobs(
   order: ShiguangOrderState,
   assets: ResolvedShiguangAssets,
 ): Promise<{ readonly verticalBlob: Blob; readonly crossPageBlob: Blob }> {
-  const vCanvas = document.createElement("canvas");
-  Object.assign(vCanvas, SHIGUANG_PRINT_SIZE.vertical);
-  const hCanvas = document.createElement("canvas");
-  Object.assign(hCanvas, SHIGUANG_PRINT_SIZE.crosspage);
-  try {
-    renderShiguangSceneToCanvas(vCanvas, "vertical", order, assets, {
-      showGazeGuide: false,
-      showSeamGuide: false,
-      previewBg: "wall",
-    });
-    renderShiguangSceneToCanvas(hCanvas, "crosspage", order, assets, {
-      showGazeGuide: false,
-      showSeamGuide: false,
-      previewBg: "wall",
-    });
-    const [verticalBlob, crossPageBlob] = await Promise.all([
-      encodeShiguangPrintJpeg(vCanvas),
-      encodeShiguangPrintJpeg(hCanvas),
-    ]);
-    await Promise.all([
-      verifyShiguangPrintJpeg(verticalBlob, 2400, 3000),
-      verifyShiguangPrintJpeg(crossPageBlob, 7200, 3600),
-    ]);
-    return { verticalBlob, crossPageBlob };
-  } finally {
-    releaseCanvas(vCanvas);
-    releaseCanvas(hCanvas);
-  }
+  const verticalBlob = await renderVerifiedPrintSingleBlob("vertical", order, assets);
+  const crossPageBlob = await renderVerifiedPrintSingleBlob("crosspage", order, assets);
+  return { verticalBlob, crossPageBlob };
 }
 
 export async function downloadPrintDualZip(
@@ -315,12 +316,17 @@ export async function downloadPrintDualZip(
   });
   if (target.status === "cancelled") return null;
 
-  const { verticalBlob, crossPageBlob } = await renderVerifiedPrintDualBlobs(order, assets);
-  const zipBlob = await buildShiguangDeliveryZip({ verticalBlob, crossPageBlob });
-  const saved = await writeBlobToSaveTarget(target, zipBlob);
-  const vMb = (verticalBlob.size / (1024 * 1024)).toFixed(2);
-  const hMb = (crossPageBlob.size / (1024 * 1024)).toFixed(2);
-  return `已导出 ${saved.filename}（竖版 2400×3000 ${vMb}MB · 跨页 7200×3600 ${hMb}MB · sRGB 120px/cm）`;
+  try {
+    const { verticalBlob, crossPageBlob } = await renderVerifiedPrintDualBlobs(order, assets);
+    const zipBlob = await buildShiguangDeliveryZip({ verticalBlob, crossPageBlob });
+    const saved = await writeBlobToSaveTarget(target, zipBlob);
+    const vMb = (verticalBlob.size / (1024 * 1024)).toFixed(2);
+    const hMb = (crossPageBlob.size / (1024 * 1024)).toFixed(2);
+    return `已导出 ${saved.filename}（竖版 2400×3000 ${vMb}MB · 跨页 7200×3600 ${hMb}MB · sRGB 120px/cm）`;
+  } catch (err) {
+    await discardUnusedSaveTarget(target);
+    throw err;
+  }
 }
 
 export async function downloadPrintSingleJpeg(
@@ -336,10 +342,14 @@ export async function downloadPrintSingleJpeg(
   });
   if (target.status === "cancelled") return null;
 
-  const { verticalBlob, crossPageBlob } = await renderVerifiedPrintDualBlobs(order, assets);
-  const blob = kind === "vertical" ? verticalBlob : crossPageBlob;
-  const saved = await writeBlobToSaveTarget(target, blob);
-  return saved.filename;
+  try {
+    const blob = await renderVerifiedPrintSingleBlob(kind, order, assets);
+    const saved = await writeBlobToSaveTarget(target, blob);
+    return saved.filename;
+  } catch (err) {
+    await discardUnusedSaveTarget(target);
+    throw err;
+  }
 }
 
 export function blobToDataUrl(blob: Blob): Promise<string> {

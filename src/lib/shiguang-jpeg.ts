@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { generateVerifiedZipBlob } from "@/lib/export-save";
 import { releaseCanvas } from "@/lib/image-memory";
 
 // CC0 compact sRGB ICC profile (identical to V4.2 print specification)
@@ -267,8 +268,15 @@ export async function buildShiguangDeliveryZip(options: {
   verticalBlob: Blob;
   crossPageBlob: Blob;
 }): Promise<Blob> {
+  const [verticalBytes, crossPageBytes] = await Promise.all([
+    options.verticalBlob.arrayBuffer().then((buf) => new Uint8Array(buf)),
+    options.crossPageBlob.arrayBuffer().then((buf) => new Uint8Array(buf)),
+  ]);
+  if (verticalBytes.byteLength === 0 || crossPageBytes.byteLength === 0) {
+    throw new Error("成片图像数据为空，无法打包压缩包");
+  }
   const zip = new JSZip();
-  zip.file("01-无字摆台-20x25cm.jpg", options.verticalBlob, { compression: "STORE" });
-  zip.file("02-相册跨页-60x30cm.jpg", options.crossPageBlob, { compression: "STORE" });
-  return zip.generateAsync({ type: "blob", compression: "STORE" });
+  zip.file("01-无字摆台-20x25cm.jpg", verticalBytes, { compression: "STORE" });
+  zip.file("02-相册跨页-60x30cm.jpg", crossPageBytes, { compression: "STORE" });
+  return generateVerifiedZipBlob(zip);
 }

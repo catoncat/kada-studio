@@ -49,10 +49,14 @@ import {
   formatAutoSaveSubdirLabel,
   resolveAutoSaveSubdirs,
   saveDataUrlToDirectory,
-  triggerBrowserDownload,
   urlToRawPhotoItem,
 } from "@/lib/idb";
-import { pickSaveTarget, writeBlobToSaveTarget } from "@/lib/export-save";
+import {
+  discardUnusedSaveTarget,
+  generateVerifiedZipBlob,
+  pickSaveTarget,
+  writeBlobToSaveTarget,
+} from "@/lib/export-save";
 import { promoteImageUrlToObjectUrl } from "@/lib/image-memory";
 import {
   SAMPLE_STUDIO_ASSETS,
@@ -900,16 +904,14 @@ export function LosslessColorWorkspace(): React.JSX.Element {
           zip.file(fileName, dataUrlToUint8Array(res.dataUrl));
         }
 
-        const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-        if (zipSaveTarget) {
-          await writeBlobToSaveTarget(zipSaveTarget, blob);
-        } else {
-          const url = URL.createObjectURL(blob);
-          triggerBrowserDownload(url, suggestedZipName);
-          window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-        }
+        const blob = await generateVerifiedZipBlob(zip);
+        await writeBlobToSaveTarget(
+          zipSaveTarget ?? { status: "download", filename: suggestedZipName },
+          blob
+        );
         toast.success(`已打包导出 ${queueEntries.length} 张全分辨率调色成片`);
       } catch (err) {
+        await discardUnusedSaveTarget(zipSaveTarget);
         toast.error(err instanceof Error ? err.message : "批量导出失败");
       } finally {
         setIsExporting(false);

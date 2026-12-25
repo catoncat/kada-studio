@@ -12,6 +12,8 @@ import {
   SHIGUANG_FRAME_ZOOM_MIN,
   SHIGUANG_SIG_SCALE_MAX,
   SHIGUANG_SIG_SCALE_MIN,
+  type ShiguangCopyPlacement,
+  type ShiguangFrameSlot,
 } from "@/data/shiguang-catalog";
 import { normalizeHexColor } from "@/lib/color-picker";
 import { getDefaultLeftMountForOrder } from "@/lib/shiguang-wall-warp";
@@ -111,7 +113,13 @@ function CopyInkPopover({
 
 export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchOrder, edgeBg, onEdgeBg, onChangeEdgeRefine }: ControlsProps) {
   const gesture = useRef<symbol | undefined>(undefined);
+  const [photoSlot, setPhotoSlot] = useState<ShiguangFrameSlot>("primary");
+  const isDual = order.frameLayout === "dual";
+  const activePhotoSlot: ShiguangFrameSlot = isDual ? photoSlot : "primary";
+  const isSecondaryPhoto = activePhotoSlot === "secondary";
   const { mount, placement, shadows, frameCrop } = order;
+  const activeCrop = isSecondaryPhoto ? (order.secondaryFrameCrop ?? DEFAULT_SHIGUANG_FRAME_CROP) : frameCrop;
+  const activeFit = isSecondaryPhoto ? (order.secondaryFrameFit ?? "cover") : order.frameFit;
   const activeWallStyle = getShiguangStyleById(
     order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
   );
@@ -121,11 +129,12 @@ export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchO
   function resetLayer() {
     switch (layer) {
       case "photo":
-        onPatchOrder({ frameCrop: DEFAULT_SHIGUANG_FRAME_CROP }, Symbol());
+        if (isSecondaryPhoto) onPatchOrder({ secondaryFrameCrop: DEFAULT_SHIGUANG_FRAME_CROP }, Symbol());
+        else onPatchOrder({ frameCrop: DEFAULT_SHIGUANG_FRAME_CROP }, Symbol());
         break;
       case "copy": {
-        const { angleDeg, curvePct, perspectivePct, shiftPct, verticalShiftPct, scalePct } = getDefaultLeftMountForOrder(order);
-        onPatchOrder({ mount: { ...mount, angleDeg, curvePct, perspectivePct, shiftPct, verticalShiftPct, scalePct } }, Symbol());
+        const { angleDeg, curvePct, perspectivePct, shiftPct, verticalShiftPct, scalePct, copyPlacement } = getDefaultLeftMountForOrder(order);
+        onPatchOrder({ mount: { ...mount, angleDeg, curvePct, perspectivePct, shiftPct, verticalShiftPct, scalePct, copyPlacement } }, Symbol());
         break;
       }
       case "signature":
@@ -158,6 +167,19 @@ export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchO
       </div>
       {layer === "copy" && (
         <>
+          <SegmentedPills<ShiguangCopyPlacement>
+            ariaLabel="文案落位"
+            columns={3}
+            value={mount.copyPlacement ?? "left-wall"}
+            onChange={(copyPlacement) =>
+              onPatchOrder({ mount: { ...mount, copyPlacement, shiftPct: 0, verticalShiftPct: 0 } }, Symbol())
+            }
+            options={[
+              { value: "left-wall", label: "左墙" },
+              { value: "bottom-left", label: "左下" },
+              { value: "vertical", label: "竖排" },
+            ]}
+          />
           <CompactSlider className={slider} label="文案大小" value={mount.scalePct} min={SHIGUANG_COPY_SCALE_MIN} max={SHIGUANG_COPY_SCALE_MAX} unit="%"
             onChange={(scalePct) => patch({ mount: { ...mount, scalePct } })} />
           <CopyInkPopover
@@ -175,14 +197,30 @@ export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchO
       )}
       {layer === "photo" && (
         <>
+          {isDual && (
+            <SegmentedPills<ShiguangFrameSlot>
+              ariaLabel="画框选择"
+              value={activePhotoSlot}
+              onChange={setPhotoSlot}
+              options={[{ value: "primary", label: "左框" }, { value: "secondary", label: "右框" }]}
+            />
+          )}
           <SegmentedPills<typeof order.frameFit>
-            ariaLabel="画框裁切" value={order.frameFit}
-            onChange={(frameFit) => onPatchOrder({ frameFit }, Symbol())}
+            ariaLabel="画框裁切" value={activeFit}
+            onChange={(frameFit) =>
+              isSecondaryPhoto
+                ? onPatchOrder({ secondaryFrameFit: frameFit }, Symbol())
+                : onPatchOrder({ frameFit }, Symbol())
+            }
             options={[{ value: "cover", label: "铺满画框" }, { value: "contain", label: "完整留边" }]}
           />
-          {order.frameFit === "cover" && (
-            <CompactSlider className="w-52" label="照片缩放" value={frameCrop.zoom} min={SHIGUANG_FRAME_ZOOM_MIN} max={SHIGUANG_FRAME_ZOOM_MAX}
-              step={0.01} formatValue={(v) => `${Math.round(v * 100)}%`} onChange={(zoom) => patch({ frameCrop: { ...frameCrop, zoom } })} />
+          {activeFit === "cover" && (
+            <CompactSlider className="w-52" label="照片缩放" value={activeCrop.zoom} min={SHIGUANG_FRAME_ZOOM_MIN} max={SHIGUANG_FRAME_ZOOM_MAX}
+              step={0.01} formatValue={(v) => `${Math.round(v * 100)}%`} onChange={(zoom) =>
+                isSecondaryPhoto
+                  ? patch({ secondaryFrameCrop: { ...activeCrop, zoom } })
+                  : patch({ frameCrop: { ...activeCrop, zoom } })
+              } />
           )}
         </>
       )}
@@ -214,7 +252,7 @@ export function ShiguangFocusControls({ layers, layer, onSelect, order, onPatchO
         <CompactSlider className="w-52" label="落款大小" value={mount.sigScalePct ?? SHIGUANG_DEFAULT_SIG_SCALE_PCT} min={SHIGUANG_SIG_SCALE_MIN} max={SHIGUANG_SIG_SCALE_MAX} unit="%"
           onChange={(sigScalePct) => patch({ mount: { ...mount, sigScalePct } })} />
       )}
-      {(layer !== "photo" || order.frameFit === "cover") && (
+      {(layer !== "photo" || activeFit === "cover") && (
         <button type="button" onClick={resetLayer} className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[var(--sg-text-secondary)] hover:bg-[var(--sg-bg-hover)]">
           <RotateCcw className="size-3.5" />{layer === "figure" ? "脚底归位" : layer === "edge" ? "复位边缘" : `复位${names[layer]}`}
         </button>

@@ -170,6 +170,10 @@ export const SHIGUANG_AUTO_TABS: readonly Pick<ShiguangWizardStepMeta, "id" | "s
 
 export type ShiguangStageViewMode = "crosspage" | "dual" | "vertical" | "mockup";
 export type ShiguangFrameFitMode = "cover" | "contain";
+export type ShiguangFrameLayout = "single" | "dual";
+export type ShiguangFrameShape = "rect" | "circle" | "arch";
+export type ShiguangFrameSlot = "primary" | "secondary";
+export type ShiguangCopyPlacement = "left-wall" | "bottom-left" | "vertical";
 export type ShiguangCutoutPreviewBg = "wall" | "black" | "white";
 export type ShiguangCopyAudienceKind = "general" | "child" | "adult_woman" | "family" | "maternity" | "wedding";
 
@@ -559,6 +563,7 @@ export type ShiguangSignatureConfig =
 
 export interface ShiguangLeftMountSettings {
   readonly inkChoice: string;
+  readonly copyPlacement?: ShiguangCopyPlacement;
   readonly angleDeg: number;
   readonly curvePct?: number;
   readonly perspectivePct?: number;
@@ -584,6 +589,7 @@ export function createDefaultLeftMount(
   if (typeof styleOrAngle === "number") {
     return {
       inkChoice: "preset",
+      copyPlacement: "left-wall",
       angleDeg: styleOrAngle,
       curvePct: 0,
       perspectivePct: 0,
@@ -597,6 +603,7 @@ export function createDefaultLeftMount(
   }
   return {
     inkChoice: "preset",
+    copyPlacement: "left-wall",
     angleDeg: styleOrAngle.angle,
     curvePct: styleOrAngle.curve ?? 0,
     perspectivePct: styleOrAngle.perspective ?? 0,
@@ -626,6 +633,8 @@ export interface ShiguangShopRecipe {
   readonly wallStyleId: string;
   readonly wallTone?: ShiguangWallTone;
   readonly framePresetId: string;
+  readonly frameLayout?: ShiguangFrameLayout;
+  readonly frameShape?: ShiguangFrameShape;
   readonly frameTone?: ShiguangFrameTone;
   readonly frameFit: ShiguangFrameFitMode;
   readonly copyNo: string;
@@ -650,9 +659,17 @@ export interface ShiguangOrderState {
   readonly mainPhotoUrl: string;
   readonly mainPhotoName: string;
   readonly mainPhotoRawId?: string;
+  readonly secondaryPhotoUrl?: string;
+  readonly secondaryPhotoName?: string;
+  readonly secondaryPhotoRawId?: string;
+  readonly secondaryFaceDirection?: ShiguangFaceDirection;
+  readonly secondaryFrameFit?: ShiguangFrameFitMode;
+  readonly secondaryFrameCrop?: ShiguangFrameCrop;
   readonly peopleKind: ShiguangPeopleKind;
   readonly faceDirection: ShiguangFaceDirection;
   readonly groupProtagonistNote: string;
+  readonly frameLayout?: ShiguangFrameLayout;
+  readonly frameShape?: ShiguangFrameShape;
   readonly frameFit: ShiguangFrameFitMode;
   readonly frameCrop: ShiguangFrameCrop;
   readonly wall: ShiguangWallConfig;

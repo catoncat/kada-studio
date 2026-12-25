@@ -81,6 +81,7 @@ export function ShiguangStudioWorkspace() {
 
   const crossCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hiddenMainInputRef = useRef<HTMLInputElement | null>(null);
+  const hiddenSecondaryInputRef = useRef<HTMLInputElement | null>(null);
   const [wallLibrary, setWallLibrary] = useShiguangWallLibrary(activeWorkspace === "shiguang");
   const wallStyles = useMemo(
     () => (wallLibrary?.cards ?? []).filter((card) => card.enabled).map((card) => card.style),
@@ -89,6 +90,7 @@ export function ShiguangStudioWorkspace() {
   const assetsRef = useRef<ResolvedShiguangAssets>({
     wallImg: null,
     mainPhotoImg: null,
+    secondaryPhotoImg: null,
     cutoutImg: null,
     copyMaskImg: null,
     signatureImg: null,
@@ -237,10 +239,20 @@ export function ShiguangStudioWorkspace() {
     }
   }, [rawPool.length]);
 
+  const handleRequestSecondaryPhoto = useCallback(() => {
+    if (rawPool.length > 0) {
+      setModal({ kind: "raw-picker", target: "secondary" });
+    } else {
+      hiddenSecondaryInputRef.current?.click();
+    }
+  }, [rawPool.length]);
+
   const handlePickRawFromModal = useCallback(
-    async (target: "main" | "second", raw: RawPhotoItem) => {
+    async (target: "main" | "secondary" | "second", raw: RawPhotoItem) => {
       if (target === "main") {
         await acts.handlePickMainFromRaw(raw);
+      } else if (target === "secondary") {
+        await acts.handlePickSecondaryFromRaw(raw);
       } else {
         const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
         patchOrder({ secondRefUrl: fullUrl, secondRefName: raw.name });
@@ -250,9 +262,11 @@ export function ShiguangStudioWorkspace() {
   );
 
   const handleUploadFromModal = useCallback(
-    async (target: "main" | "second", file: File) => {
+    async (target: "main" | "secondary" | "second", file: File) => {
       if (target === "main") {
         await acts.handleUploadMainFile(file);
+      } else if (target === "secondary") {
+        await acts.handleUploadSecondaryFile(file);
       } else {
         const url = registerManagedBlob(file) || (await fileToDataUrl(file));
         patchOrder({ secondRefUrl: url, secondRefName: file.name });
@@ -297,6 +311,17 @@ export function ShiguangStudioWorkspace() {
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) void acts.handleUploadMainFile(f);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={hiddenSecondaryInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void acts.handleUploadSecondaryFile(f);
           e.target.value = "";
         }}
       />
@@ -491,6 +516,7 @@ export function ShiguangStudioWorkspace() {
               }}
               order={order}
               mainPhotoImg={assets.mainPhotoImg}
+              secondaryPhotoImg={assets.secondaryPhotoImg}
               rawPool={rawPool}
               jevState={jevState}
               rawCutoutExists={rawCutoutExists}
@@ -512,6 +538,8 @@ export function ShiguangStudioWorkspace() {
               onOpenRawPickerModal={(target) => setModal({ kind: "raw-picker", target })}
               onPickMainFromRaw={(r) => void acts.handlePickMainFromRaw(r)}
               onUploadMainFile={(f) => void acts.handleUploadMainFile(f)}
+              onPickSecondaryFromRaw={(r) => void acts.handlePickSecondaryFromRaw(r)}
+              onUploadSecondaryFile={(f) => void acts.handleUploadSecondaryFile(f)}
               onOpenWallModal={() => setModal({ kind: "walls" })}
               onUploadCustomWallFile={async (file) => {
                 const url = registerManagedBlob(file) || (await fileToDataUrl(file));
@@ -604,6 +632,7 @@ export function ShiguangStudioWorkspace() {
               assets={assets}
               onPatchOrder={patchOrder}
               onRequestMainPhoto={handleRequestMainPhoto}
+              onRequestSecondaryPhoto={handleRequestSecondaryPhoto}
               onDropMainFile={(f) => void acts.handleUploadMainFile(f)}
             />
           </div>

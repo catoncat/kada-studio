@@ -40,6 +40,7 @@ function sanitizeFileTag(raw: string): string {
 export function hasOrderMeaningfulChanges(order: ShiguangOrderState): boolean {
   return Boolean(
     order.mainPhotoUrl ||
+      order.secondaryPhotoUrl ||
       order.secondRefUrl ||
       order.cutoutDataUrl ||
       order.customerName.trim() ||
@@ -69,6 +70,8 @@ export function buildShopRecipeFromOrder(
     wallStyleId: styleId,
     wallTone: order.wallTone ? { ...order.wallTone } : undefined,
     framePresetId: order.framePresetId,
+    frameLayout: order.frameLayout ?? "single",
+    frameShape: order.frameShape ?? "rect",
     frameTone: order.frameTone ? { ...order.frameTone } : undefined,
     frameFit: order.frameFit,
     copyNo,
@@ -100,6 +103,12 @@ export function applyShopRecipeToOrder(
     mainPhotoUrl: forNextCustomer ? "" : prev.mainPhotoUrl,
     mainPhotoName: forNextCustomer ? "" : prev.mainPhotoName,
     mainPhotoRawId: forNextCustomer ? undefined : prev.mainPhotoRawId,
+    secondaryPhotoUrl: forNextCustomer ? "" : prev.secondaryPhotoUrl,
+    secondaryPhotoName: forNextCustomer ? "" : prev.secondaryPhotoName,
+    secondaryPhotoRawId: forNextCustomer ? undefined : prev.secondaryPhotoRawId,
+    secondaryFrameCrop: forNextCustomer ? { ...DEFAULT_SHIGUANG_FRAME_CROP } : prev.secondaryFrameCrop,
+    frameLayout: recipe.frameLayout ?? prev.frameLayout ?? "single",
+    frameShape: recipe.frameShape ?? prev.frameShape ?? "rect",
     frameFit: recipe.frameFit,
     frameCrop: forNextCustomer ? { ...DEFAULT_SHIGUANG_FRAME_CROP } : prev.frameCrop,
     wall: { kind: "builtin", styleId: style.id },

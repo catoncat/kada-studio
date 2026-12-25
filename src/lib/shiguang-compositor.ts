@@ -1,6 +1,8 @@
 import {
   getShiguangFrameById,
   type ShiguangCutoutPreviewBg,
+  type ShiguangFaceDirection,
+  type ShiguangFrameShape,
   type ShiguangOrderState,
 } from "@/data/shiguang-catalog";
 import {
@@ -33,6 +35,7 @@ import {
   hexToRgbTuple,
   mapMainPhotoPointToCanvas,
   rgbLuma,
+  type FrameSlotGeometry,
   type MountedLayerBounds,
   type RenderSceneResult,
   type ResolvedShiguangAssets,
@@ -47,6 +50,7 @@ export {
   mapHorizonY,
   mapMainPhotoPointToCanvas,
   runShiguangPreflight,
+  type FrameSlotGeometry,
   type MountedLayerBounds,
   type PreflightCheckItem,
   type RenderSceneResult,
@@ -81,78 +85,176 @@ function drawWallBackground(
   applyWallToneToCanvas(ctx, w, h, style.wallToneRgb, order.wallTone);
 }
 
-function drawGalleryFrameAndPhoto(ctx: CanvasRenderingContext2D, g: SceneGeometry, order: ShiguangOrderState, mainPhotoImg: HTMLImageElement | null): void {
-  const preset = getShiguangFrameById(order.framePresetId);
-  const frameColors = resolveEffectiveFrameColors(preset, order.frameTone);
-  const { fx, fy, fw, fh, side, innerX, innerY, innerW, innerH, photoX, photoY, photoW, photoH, photoSrcX, photoSrcY, photoSrcW, photoSrcH, height: h } = g;
+function traceFrameShapePath(
+  ctx: CanvasRenderingContext2D,
+  shape: ShiguangFrameShape,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  ctx.beginPath();
+  if (shape === "circle") {
+    ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    ctx.closePath();
+    return;
+  }
+  if (shape === "arch") {
+    const r = Math.min(w / 2, h * 0.48);
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, y + r);
+    ctx.arc(x + w / 2, y + r, r, Math.PI, 0, false);
+    ctx.lineTo(x + w, y + h);
+    ctx.closePath();
+    return;
+  }
+  ctx.rect(x, y, w, h);
+}
+
+function drawSingleGalleryFrame(
+  ctx: CanvasRenderingContext2D,
+  slot: FrameSlotGeometry,
+  canvasH: number,
+  frameColors: { readonly frontHex: string; readonly sideHex: string; readonly matHex: string },
+  photoImg: HTMLImageElement | null | undefined,
+  faceDirection: ShiguangFaceDirection,
+  placeholderLabel: string,
+): void {
+  const {
+    shape,
+    fx,
+    fy,
+    fw,
+    fh,
+    side,
+    innerX,
+    innerY,
+    innerW,
+    innerH,
+    photoX,
+    photoY,
+    photoW,
+    photoH,
+    photoSrcX,
+    photoSrcY,
+    photoSrcW,
+    photoSrcH,
+  } = slot;
 
   // Frame drop shadow on wall
   ctx.save();
   ctx.shadowColor = "rgba(12, 7, 4, 0.56)";
-  ctx.shadowBlur = h * 0.018;
-  ctx.shadowOffsetX = -h * 0.008;
-  ctx.shadowOffsetY = h * 0.012;
+  ctx.shadowBlur = canvasH * 0.018;
+  ctx.shadowOffsetX = -canvasH * 0.008;
+  ctx.shadowOffsetY = canvasH * 0.012;
   ctx.fillStyle = frameColors.frontHex;
-  ctx.fillRect(fx, fy, fw, fh);
+  traceFrameShapePath(ctx, shape, fx, fy, fw, fh);
+  ctx.fill();
   ctx.restore();
 
   // Left & bottom 3D bevels
   ctx.save();
-  ctx.fillStyle = frameColors.sideHex;
-  ctx.beginPath();
-  ctx.moveTo(fx - side, fy + side);
-  ctx.lineTo(fx, fy);
-  ctx.lineTo(fx, fy + fh);
-  ctx.lineTo(fx - side, fy + fh + side);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = "#12100F";
-  ctx.globalAlpha = 0.85;
-  ctx.beginPath();
-  ctx.moveTo(fx - side, fy + fh + side);
-  ctx.lineTo(fx, fy + fh);
-  ctx.lineTo(fx + fw, fy + fh);
-  ctx.lineTo(fx + fw - side, fy + fh + side);
-  ctx.closePath();
-  ctx.fill();
+  if (shape === "rect") {
+    ctx.fillStyle = frameColors.sideHex;
+    ctx.beginPath();
+    ctx.moveTo(fx - side, fy + side);
+    ctx.lineTo(fx, fy);
+    ctx.lineTo(fx, fy + fh);
+    ctx.lineTo(fx - side, fy + fh + side);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#12100F";
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(fx - side, fy + fh + side);
+    ctx.lineTo(fx, fy + fh);
+    ctx.lineTo(fx + fw, fy + fh);
+    ctx.lineTo(fx + fw - side, fy + fh + side);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.fillStyle = frameColors.sideHex;
+    traceFrameShapePath(ctx, shape, fx - side * 0.85, fy + side * 0.85, fw, fh);
+    ctx.fill();
+  }
   ctx.restore();
 
   // Front bezel & inner mat
+  ctx.save();
   ctx.fillStyle = frameColors.frontHex;
-  ctx.fillRect(fx, fy, fw, fh);
-  ctx.fillStyle = mainPhotoImg ? frameColors.matHex : "#EDE4D7";
-  ctx.fillRect(innerX, innerY, innerW, innerH);
+  traceFrameShapePath(ctx, shape, fx, fy, fw, fh);
+  ctx.fill();
+  ctx.fillStyle = photoImg ? frameColors.matHex : "#EDE4D7";
+  traceFrameShapePath(ctx, shape, innerX, innerY, innerW, innerH);
+  ctx.fill();
+  ctx.restore();
 
-  if (mainPhotoImg) {
+  if (photoImg) {
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(innerX, innerY, innerW, innerH);
+    traceFrameShapePath(ctx, shape, innerX, innerY, innerW, innerH);
     ctx.clip();
     const sx = photoSrcW > 0 ? photoSrcX : 0;
     const sy = photoSrcH > 0 ? photoSrcY : 0;
-    const sw = photoSrcW > 0 ? photoSrcW : mainPhotoImg.naturalWidth || mainPhotoImg.width;
-    const sh = photoSrcH > 0 ? photoSrcH : mainPhotoImg.naturalHeight || mainPhotoImg.height;
-    if (order.faceDirection === "left") {
+    const sw = photoSrcW > 0 ? photoSrcW : photoImg.naturalWidth || photoImg.width;
+    const sh = photoSrcH > 0 ? photoSrcH : photoImg.naturalHeight || photoImg.height;
+    if (faceDirection === "left") {
       ctx.translate(photoX + photoW, photoY);
       ctx.scale(-1, 1);
-      ctx.drawImage(mainPhotoImg, sx, sy, sw, sh, 0, 0, photoW, photoH);
+      ctx.drawImage(photoImg, sx, sy, sw, sh, 0, 0, photoW, photoH);
     } else {
-      ctx.drawImage(mainPhotoImg, sx, sy, sw, sh, photoX, photoY, photoW, photoH);
+      ctx.drawImage(photoImg, sx, sy, sw, sh, photoX, photoY, photoW, photoH);
     }
     ctx.restore();
   } else {
     ctx.save();
     ctx.fillStyle = "#8B7B6E";
-    ctx.font = `400 ${Math.max(13, Math.round(h * 0.024))}px "Songti SC", "STSong", serif`;
+    ctx.font = `400 ${Math.max(13, Math.round(canvasH * 0.022))}px "Songti SC", "STSong", serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("放入原片", innerX + innerW / 2, innerY + innerH / 2);
+    ctx.fillText(placeholderLabel, innerX + innerW / 2, innerY + innerH / 2);
     ctx.restore();
   }
 
+  ctx.save();
   ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-  ctx.lineWidth = Math.max(0.75, h / 2200);
-  ctx.strokeRect(fx + 0.5, fy + 0.5, fw - 1, fh - 1);
+  ctx.lineWidth = Math.max(0.75, canvasH / 2200);
+  traceFrameShapePath(ctx, shape, fx + 0.5, fy + 0.5, fw - 1, fh - 1);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawGalleryFrameAndPhoto(
+  ctx: CanvasRenderingContext2D,
+  g: SceneGeometry,
+  order: ShiguangOrderState,
+  assets: ResolvedShiguangAssets,
+): void {
+  const preset = getShiguangFrameById(order.framePresetId);
+  const frameColors = resolveEffectiveFrameColors(preset, order.frameTone);
+  const isDual = g.frames.length > 1;
+  for (const slot of g.frames) {
+    if (slot.slot === "primary") {
+      drawSingleGalleryFrame(
+        ctx,
+        slot,
+        g.height,
+        frameColors,
+        assets.mainPhotoImg,
+        order.faceDirection,
+        isDual ? "左框照片" : "放入原片",
+      );
+    } else {
+      drawSingleGalleryFrame(
+        ctx,
+        slot,
+        g.height,
+        frameColors,
+        assets.secondaryPhotoImg,
+        order.secondaryFaceDirection ?? "right",
+        "右框照片",
+      );
+    }
+  }
 }
 
 function drawOutsideFigureAndShadows(
@@ -392,7 +494,7 @@ export function renderShiguangSceneToCanvas(
 
   const mountedLayers =
     kind === "crosspage" && !isEdgeInspectBg ? drawLeftWallMount(ctx, geometry, order, assets) : [];
-  drawGalleryFrameAndPhoto(ctx, geometry, order, assets.mainPhotoImg);
+  drawGalleryFrameAndPhoto(ctx, geometry, order, assets);
   drawOutsideFigureAndShadows(ctx, geometry, order, assets.cutoutImg, isEdgeInspectBg);
 
   // Non-export viewport auxiliary guides

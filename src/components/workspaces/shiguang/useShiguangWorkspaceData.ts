@@ -77,6 +77,7 @@ export function useShiguangResolvedAssets(order: ShiguangOrderState): {
 
   const wallImg = useLoadedHtmlImage(wallSrcUrl);
   const mainPhotoImg = useLoadedHtmlImage(order.mainPhotoUrl);
+  const secondaryPhotoImg = useLoadedHtmlImage(order.secondaryPhotoUrl || "");
   const cutoutImg = useLoadedHtmlImage(cutoutSrcUrl);
   const stockBaseImg = useLoadedHtmlImage(copySrcUrl);
   const signatureImg = useLoadedHtmlImage(sigSrcUrl);
@@ -84,14 +85,19 @@ export function useShiguangResolvedAssets(order: ShiguangOrderState): {
   const copyMaskImg = useMemo<ResolvedShiguangAssets["copyMaskImg"]>(
     () =>
       order.copy.kind === "stock"
-        ? resolveShiguangCopyMask(stockBaseImg, order.copy.copyNo, order.copy.text)
+        ? resolveShiguangCopyMask(
+            stockBaseImg,
+            order.copy.copyNo,
+            order.copy.text,
+            order.mount.copyPlacement,
+          )
         : stockBaseImg,
-    [order.copy, stockBaseImg],
+    [order.copy, order.mount.copyPlacement, stockBaseImg],
   );
 
   const assets = useMemo<ResolvedShiguangAssets>(
-    () => ({ wallImg, mainPhotoImg, cutoutImg, copyMaskImg, signatureImg }),
-    [wallImg, mainPhotoImg, cutoutImg, copyMaskImg, signatureImg],
+    () => ({ wallImg, mainPhotoImg, secondaryPhotoImg, cutoutImg, copyMaskImg, signatureImg }),
+    [wallImg, mainPhotoImg, secondaryPhotoImg, cutoutImg, copyMaskImg, signatureImg],
   );
 
   return { assets, copySrcUrl, sigSrcUrl };

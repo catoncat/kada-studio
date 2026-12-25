@@ -235,6 +235,7 @@ function dehydrateOrderState(
   return {
     ...order,
     mainPhotoUrl: d(order.mainPhotoUrl),
+    secondaryPhotoUrl: order.secondaryPhotoUrl ? d(order.secondaryPhotoUrl) : order.secondaryPhotoUrl,
     secondRefUrl: d(order.secondRefUrl),
     cutoutDataUrl: d(order.cutoutDataUrl),
     wall:
@@ -260,6 +261,7 @@ function collectOrderBlobRefIds(order: ShiguangOrderState): Set<string> {
     if (val && isBlobRef(val)) ids.add(extractBlobRefId(val));
   };
   add(order.mainPhotoUrl);
+  add(order.secondaryPhotoUrl);
   add(order.secondRefUrl);
   add(order.cutoutDataUrl);
   if (order.wall.kind === "custom") add(order.wall.customWallUrl);
@@ -293,6 +295,7 @@ function rehydrateOrderState(
   return {
     ...order,
     mainPhotoUrl: r(order.mainPhotoUrl),
+    secondaryPhotoUrl: order.secondaryPhotoUrl ? r(order.secondaryPhotoUrl) : order.secondaryPhotoUrl,
     secondRefUrl: r(order.secondRefUrl),
     cutoutDataUrl: r(order.cutoutDataUrl),
     wall:

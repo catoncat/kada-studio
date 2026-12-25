@@ -3,6 +3,7 @@
 import type React from "react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import {
+  DEFAULT_SHIGUANG_FRAME_CROP,
   SHIGUANG_COPY_SCALE_MAX,
   SHIGUANG_COPY_SCALE_MIN,
   SHIGUANG_DEFAULT_SIG_SCALE_PCT,
@@ -10,6 +11,7 @@ import {
   SHIGUANG_FRAME_ZOOM_MIN,
   SHIGUANG_SIG_SCALE_MAX,
   SHIGUANG_SIG_SCALE_MIN,
+  type ShiguangFrameSlot,
   type ShiguangOrderState,
 } from "@/data/shiguang-catalog";
 import {
@@ -38,6 +40,7 @@ export interface StageEditorProps {
   readonly assets: ResolvedShiguangAssets;
   readonly onPatchOrder: PatchOrder;
   readonly onRequestMainPhoto: () => void;
+  readonly onRequestSecondaryPhoto?: () => void;
 }
 
 export interface InteractionOptions extends StageEditorProps {
@@ -55,7 +58,7 @@ export interface InteractionOptions extends StageEditorProps {
 
 export type Hit =
   | { kind: "copy"; handle: CopyGizmoHandleKind; center: Point2D; right: number }
-  | { kind: "photo"; sourceWidth: number; sourceHeight: number; width: number; height: number }
+  | { kind: "photo"; slot: ShiguangFrameSlot; sourceWidth: number; sourceHeight: number; width: number; height: number }
   | { kind: "figure" | "signature" };
 
 interface DragSession {
@@ -84,8 +87,17 @@ function hitTest(el: HTMLCanvasElement, { x, y }: Point2D, order: ShiguangOrderS
   if (g.figW && x >= g.figX && x <= g.figX + g.figW && y >= g.figY && y <= g.figY + g.figH) {
     return { kind: "figure" };
   }
-  if (x >= g.fx && x <= g.fx + g.fw && y >= g.fy && y <= g.fy + g.fh) {
-    return { kind: "photo", sourceWidth: g.photoSrcW, sourceHeight: g.photoSrcH, width: g.innerW, height: g.innerH };
+  for (const frame of g.frames) {
+    if (x >= frame.fx && x <= frame.fx + frame.fw && y >= frame.fy && y <= frame.fy + frame.fh) {
+      return {
+        kind: "photo",
+        slot: frame.slot,
+        sourceWidth: frame.photoSrcW,
+        sourceHeight: frame.photoSrcH,
+        width: frame.innerW,
+        height: frame.innerH,
+      };
+    }
   }
   if (!g.isCrossPage || !wallVisible) return null;
   const gizmo = computeCopyGizmoGeometry(width, height, order, assets.copyMaskImg);
@@ -119,6 +131,19 @@ function dragPatch(d: DragSession, el: HTMLCanvasElement, point: Point2D, assets
         },
       };
     case "photo":
+      if (hit.slot === "secondary") {
+        return {
+          secondaryFrameCrop: computeFrameCropDrag({
+            startCrop: order.secondaryFrameCrop ?? DEFAULT_SHIGUANG_FRAME_CROP,
+            dxCanvasPx: dx, dyCanvasPx: dy,
+            innerW: hit.width, innerH: hit.height,
+            photoSrcW: hit.sourceWidth, photoSrcH: hit.sourceHeight,
+            mainPhotoW: assets.secondaryPhotoImg?.naturalWidth ?? 0,
+            mainPhotoH: assets.secondaryPhotoImg?.naturalHeight ?? 0,
+            faceDirection: order.secondaryFaceDirection ?? "right",
+          }),
+        };
+      }
       return {
         frameCrop: computeFrameCropDrag({
           startCrop: order.frameCrop,
@@ -150,7 +175,7 @@ function dragPatch(d: DragSession, el: HTMLCanvasElement, point: Point2D, assets
 }
 
 export function useShiguangStageInteractions({
-  canvasRef, target, order, assets, wallVisible, onPatchOrder, onOpenFocus, onRequestMainPhoto,
+  canvasRef, target, order, assets, wallVisible, onPatchOrder, onOpenFocus, onRequestMainPhoto, onRequestSecondaryPhoto,
   onSelectLayer, onSelectWall, onHover, onActive, onEditCopy,
 }: InteractionOptions) {
   const dragRef = useRef<DragSession | null>(null);
@@ -161,7 +186,14 @@ export function useShiguangStageInteractions({
     const el = canvasRef.current;
     if (!el || !event.deltaY || event.ctrlKey || dragRef.current) return;
     const hit = hitTest(el, pointOnCanvas(el, event), order, assets, wallVisible);
-    if (!hit || (hit.kind === "photo" && (!assets.mainPhotoImg || order.frameFit !== "cover"))) return;
+    if (!hit) return;
+    if (hit.kind === "photo") {
+      if (hit.slot === "secondary") {
+        if (!assets.secondaryPhotoImg || (order.secondaryFrameFit ?? "cover") !== "cover") return;
+      } else if (!assets.mainPhotoImg || order.frameFit !== "cover") {
+        return;
+      }
+    }
     event.preventDefault();
     onSelectLayer?.(hit.kind);
     const step = event.deltaY < 0 ? 1 : -1;
@@ -191,8 +223,14 @@ export function useShiguangStageInteractions({
         onPatchOrder({ placement: { ...placement, heightPct: clamp(round(placement.heightPct + step * 2), 25, 85) } });
         break;
       case "photo": {
-        const zoom = clamp(Number((frameCrop.zoom + step * 0.08).toFixed(2)), SHIGUANG_FRAME_ZOOM_MIN, SHIGUANG_FRAME_ZOOM_MAX);
-        onPatchOrder({ frameCrop: { ...frameCrop, zoom } });
+        if (hit.slot === "secondary") {
+          const cur = order.secondaryFrameCrop ?? DEFAULT_SHIGUANG_FRAME_CROP;
+          const zoom = clamp(Number((cur.zoom + step * 0.08).toFixed(2)), SHIGUANG_FRAME_ZOOM_MIN, SHIGUANG_FRAME_ZOOM_MAX);
+          onPatchOrder({ secondaryFrameCrop: { ...cur, zoom } });
+        } else {
+          const zoom = clamp(Number((frameCrop.zoom + step * 0.08).toFixed(2)), SHIGUANG_FRAME_ZOOM_MIN, SHIGUANG_FRAME_ZOOM_MAX);
+          onPatchOrder({ frameCrop: { ...frameCrop, zoom } });
+        }
       }
     }
   });
@@ -219,8 +257,13 @@ export function useShiguangStageInteractions({
     }
     onSelectLayer?.(hit.kind);
     if (hit.kind === "photo") {
-      if (!order.mainPhotoUrl) onRequestMainPhoto();
-      if (!assets.mainPhotoImg || order.frameFit !== "cover") return;
+      if (hit.slot === "secondary") {
+        if (!order.secondaryPhotoUrl) onRequestSecondaryPhoto?.();
+        if (!assets.secondaryPhotoImg || (order.secondaryFrameFit ?? "cover") !== "cover") return;
+      } else {
+        if (!order.mainPhotoUrl) onRequestMainPhoto();
+        if (!assets.mainPhotoImg || order.frameFit !== "cover") return;
+      }
     }
     if (hit.kind === "copy" && hit.handle !== "body") {
       const time = performance.now();
@@ -245,9 +288,13 @@ export function useShiguangStageInteractions({
     if (!d) {
       const hit = hitTest(el, point, order, assets, wallVisible);
       onHover(hit?.kind === "copy" ? hit.handle : null);
-      if (hit?.kind === "photo" && !order.mainPhotoUrl) el.style.cursor = "pointer";
-      else if (hit?.kind === "photo" && order.frameFit === "contain") el.style.cursor = onSelectLayer ? "pointer" : "default";
-      else if (hit?.kind === "copy") el.style.cursor = getCopyGizmoCursor(hit.handle, false);
+      if (hit?.kind === "photo") {
+        const hasPhoto = hit.slot === "secondary" ? Boolean(order.secondaryPhotoUrl) : Boolean(order.mainPhotoUrl);
+        const fitMode = hit.slot === "secondary" ? (order.secondaryFrameFit ?? "cover") : order.frameFit;
+        if (!hasPhoto) el.style.cursor = "pointer";
+        else if (fitMode === "contain") el.style.cursor = onSelectLayer ? "pointer" : "default";
+        else el.style.cursor = "grab";
+      } else if (hit?.kind === "copy") el.style.cursor = getCopyGizmoCursor(hit.handle, false);
       else el.style.cursor = hit ? "grab" : "default";
       return;
     }

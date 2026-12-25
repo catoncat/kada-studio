@@ -11,6 +11,9 @@ import {
   SHIGUANG_COPY_SCALE_MIN,
   SHIGUANG_FRAME_COLOR_SWATCHES,
   SHIGUANG_FRAME_PRESETS,
+  type ShiguangCopyPlacement,
+  type ShiguangFrameLayout,
+  type ShiguangFrameShape,
 } from "@/data/shiguang-catalog";
 import {
   hasCustomFrameTone,
@@ -203,7 +206,33 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
 
         {order.copy.kind !== "none" && (
           <div className="space-y-2 rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] px-3 py-2.5">
-            <div className="flex items-center justify-between">
+            <div className="space-y-1.5">
+              <span className="block text-[12.5px] font-medium text-[var(--sg-text-secondary)]">
+                文案落位
+              </span>
+              <SegmentedPills<ShiguangCopyPlacement>
+                ariaLabel="文案落位"
+                columns={3}
+                value={order.mount.copyPlacement ?? "left-wall"}
+                onChange={(copyPlacement) =>
+                  props.onPatchOrder({
+                    mount: {
+                      ...order.mount,
+                      copyPlacement,
+                      shiftPct: 0,
+                      verticalShiftPct: 0,
+                    },
+                  })
+                }
+                options={[
+                  { value: "left-wall", label: "左墙" },
+                  { value: "bottom-left", label: "左下" },
+                  { value: "vertical", label: "竖排" },
+                ]}
+              />
+            </div>
+
+            <div className="flex items-center justify-between pt-1">
               <span className="text-[12.5px] font-medium text-[var(--sg-text-secondary)]">
                 墙面贴合 · 画布可直接拖调
               </span>
@@ -268,6 +297,34 @@ export function ShiguangStepWallCopyControls(props: ShiguangStepControlsProps) {
 
       <div className="space-y-2.5 border-t border-[var(--sg-border-subtle)] pt-3.5">
         <span className="block text-[14px] font-semibold text-[var(--sg-text)]">画框款式</span>
+        <div className="space-y-2 rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-2.5">
+          <div className="space-y-1.5">
+            <span className="block text-[12.5px] font-medium text-[var(--sg-text-secondary)]">画框版式</span>
+            <SegmentedPills<ShiguangFrameLayout>
+              ariaLabel="画框版式"
+              value={order.frameLayout ?? "single"}
+              onChange={(frameLayout) => props.onPatchOrder({ frameLayout })}
+              options={[
+                { value: "single", label: "单框" },
+                { value: "dual", label: "双框" },
+              ]}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <span className="block text-[12.5px] font-medium text-[var(--sg-text-secondary)]">画框形状</span>
+            <SegmentedPills<ShiguangFrameShape>
+              ariaLabel="画框形状"
+              columns={3}
+              value={order.frameShape ?? "rect"}
+              onChange={(frameShape) => props.onPatchOrder({ frameShape })}
+              options={[
+                { value: "rect", label: "矩形" },
+                { value: "circle", label: "圆框" },
+                { value: "arch", label: "拱框" },
+              ]}
+            />
+          </div>
+        </div>
         <div className="grid grid-cols-2 gap-1.5">
           {SHIGUANG_FRAME_PRESETS.map((fp) => {
             const active = order.framePresetId === fp.id;

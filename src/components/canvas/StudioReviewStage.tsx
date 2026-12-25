@@ -70,6 +70,8 @@ import {
   fileToDataUrl,
 } from "@/lib/idb";
 import {
+  discardUnusedSaveTarget,
+  generateVerifiedZipBlob,
   pickSaveTarget,
   saveUrlWithSavePicker,
   writeBlobToSaveTarget,
@@ -692,7 +694,10 @@ export function StudioReviewStage(
         : rev.diskSaved
           ? await resolveDeliverableRevUrl(rev)
           : rev.thumbDataUrl || "";
-      if (!revUrl) return;
+      if (!revUrl) {
+        await discardUnusedSaveTarget(target);
+        return;
+      }
       try {
         const blob = await convertImageUrlToFormatBlob(
           revUrl,
@@ -706,6 +711,7 @@ export function StudioReviewStage(
         ].filter(Boolean);
         toast.success(`已导出 ${saved.filename}（${specParts.join(" · ")}）`);
       } catch {
+        await discardUnusedSaveTarget(target);
         triggerBrowserDownload(
           revUrl,
           `${sanitizeExportBaseName(card.title)}.png`
@@ -728,6 +734,7 @@ export function StudioReviewStage(
       try {
         const zip = new JSZip();
         const usedNames = new Set<string>();
+        let addedCount = 0;
 
         for (let i = 0; i < cards.length; i++) {
           const card = cards[i];
@@ -753,24 +760,29 @@ export function StudioReviewStage(
             revUrl,
             settings.outputFormat
           );
-          zip.file(`${base}.${settings.outputFormat}`, blob, {
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          if (bytes.byteLength === 0) continue;
+          zip.file(`${base}.${settings.outputFormat}`, bytes, {
             compression: "STORE",
           });
+          addedCount += 1;
           setZipProgress({ done: i + 1, total: cards.length });
         }
 
-        const content = await zip.generateAsync({
-          type: "blob",
-          compression: "STORE",
-        });
+        if (addedCount === 0) {
+          throw new Error("未找到可导出的成片图像");
+        }
+
+        const content = await generateVerifiedZipBlob(zip);
         await writeBlobToSaveTarget(target, content);
         const sizeLabel = formatExportFileSize(content.size);
         toast.success(
-          `已打包导出 ${cards.length} 张成片 (${settings.outputFormat.toUpperCase()}${
+          `已打包导出 ${addedCount} 张成片 (${settings.outputFormat.toUpperCase()}${
             sizeLabel ? ` · ${sizeLabel}` : ""
           })`
         );
       } catch (err) {
+        await discardUnusedSaveTarget(target);
         toast.error(err instanceof Error ? err.message : "ZIP 打包失败");
       } finally {
         setExportingZip(false);

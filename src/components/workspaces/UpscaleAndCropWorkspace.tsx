@@ -61,9 +61,13 @@ import {
   resolveAutoSaveSubdirs,
   saveDataUrlToDirectory,
   saveToolOutputPrefs,
-  triggerBrowserDownload,
 } from "@/lib/idb";
-import { pickSaveTarget, writeBlobToSaveTarget } from "@/lib/export-save";
+import {
+  discardUnusedSaveTarget,
+  generateVerifiedZipBlob,
+  pickSaveTarget,
+  writeBlobToSaveTarget,
+} from "@/lib/export-save";
 import { resolveImageModelForSpec } from "@/lib/model-routing";
 import {
   hasOpenOverlay,
@@ -648,6 +652,7 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
         const item = exportList[i];
         const url = item.upscaledUrl || item.sourceUrl;
         const fileBlob = await convertImageUrlToFormatBlob(url, upscaleFormat);
+        const fileBytes = new Uint8Array(await fileBlob.arrayBuffer());
         const safeBase =
           item.title.replace(/[\\/:*?"<>|]+/g, "_") || `upscale_${i + 1}`;
         const suffix = item.upscaledUrl ? `_${scaleTier}` : "_原图";
@@ -656,13 +661,14 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
           fileName = `${safeBase}_${i + 1}${suffix}.${upscaleFormat}`;
         }
         usedNames.add(fileName);
-        zip.file(fileName, fileBlob, { compression: "STORE" });
+        zip.file(fileName, fileBytes, { compression: "STORE" });
       }
 
-      const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+      const blob = await generateVerifiedZipBlob(zip);
       await writeBlobToSaveTarget(target, blob);
       toast.success(`已打包下载 ${exportList.length} 张成片 ZIP`);
     } catch (err) {
+      await discardUnusedSaveTarget(target);
       toast.error(err instanceof Error ? err.message : "打包导出 ZIP 失败");
     } finally {
       setIsExportingUpscaleZip(false);
@@ -1446,16 +1452,14 @@ export function UpscaleAndCropWorkspace(): React.JSX.Element {
           dataUrlToUint8Array(s.dataUrl)
         );
       }
-      const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-      if (zipSaveTarget) {
-        await writeBlobToSaveTarget(zipSaveTarget, blob);
-      } else {
-        const url = URL.createObjectURL(blob);
-        triggerBrowserDownload(url, suggestedZipName);
-        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-      }
+      const blob = await generateVerifiedZipBlob(zip);
+      await writeBlobToSaveTarget(
+        zipSaveTarget ?? { status: "download", filename: suggestedZipName },
+        blob
+      );
       toast.success(`已打包下载 ${selectedSlices.length} 张宫格切片`);
     } catch {
+      await discardUnusedSaveTarget(zipSaveTarget);
       toast.error("导出宫格切片失败");
     } finally {
       setIsExportingSlicesZip(false);

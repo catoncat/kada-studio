@@ -82,6 +82,7 @@ export function isLeftMountAtPreset(order: ShiguangOrderState): boolean {
   const preset = getDefaultLeftMountForOrder(order);
   const m = order.mount;
   return (
+    (m.copyPlacement ?? "left-wall") === "left-wall" &&
     Math.abs(m.angleDeg - preset.angleDeg) < 0.08 &&
     Math.abs(m.shiftPct - preset.shiftPct) < 0.15 &&
     Math.abs((m.verticalShiftPct ?? 0) - (preset.verticalShiftPct ?? 0)) < 0.15 &&
@@ -111,6 +112,37 @@ export function computeUnwarpedCopyRect(
   const ay = 0.42 * height;
   const zoom = order.mount.scalePct / 100;
   const isArch19 = order.wall.kind === "builtin" && style.id === "19";
+  const placement = order.mount.copyPlacement ?? "left-wall";
+
+  if (placement === "vertical") {
+    const { w: cw, h: ch } = layerPixelSize(copyMaskImg);
+    const sc = Math.min((0.18 * width) / cw, (0.48 * height) / ch) * zoom;
+    const dw = cw * sc;
+    const dh = ch * sc;
+    let x = (isArch19 ? 0.265 : 0.265) * width - dw / 2;
+    if (isArch19) x = Math.max(0.145 * width, x);
+    const y = 0.41 * height - dh / 2;
+    return { kind: "copy", lx: x - ax, ly: y - ay, dw, dh };
+  }
+
+  if (placement === "bottom-left") {
+    let dw: number;
+    let dh: number;
+    if (order.copy.kind === "stock") {
+      const meta = getShiguangCopyByNo(order.copy.copyNo);
+      const sc = zoom * 0.78 * (width / SHIGUANG_COPY_MASTER_WIDTH);
+      dw = meta.cropW * sc;
+      dh = meta.cropH * sc;
+    } else {
+      const { w: cw, h: ch } = layerPixelSize(copyMaskImg);
+      const sc = Math.min((0.14 * width) / cw, (0.31 * height) / ch) * zoom;
+      dw = cw * sc;
+      dh = ch * sc;
+    }
+    const x = (isArch19 ? 0.145 : 0.058) * width;
+    const y = 0.745 * height - dh;
+    return { kind: "copy", lx: x - ax, ly: y - ay, dw, dh };
+  }
 
   if (order.copy.kind === "stock") {
     const meta = getShiguangCopyByNo(order.copy.copyNo);
@@ -156,12 +188,19 @@ export function computeUnwarpedSignatureRect(
   const sigOffsetYNorm = (order.mount.sigOffsetYPct ?? 0) / 100;
   const sigScale = (order.mount.sigScalePct ?? SHIGUANG_DEFAULT_SIG_SCALE_PCT) / 100;
   const isArch19 = order.wall.kind === "builtin" && style.id === "19";
+  const placement = order.mount.copyPlacement ?? "left-wall";
 
   const sw = Math.max(1, signatureImg.naturalWidth || signatureImg.width);
   const sh = Math.max(1, signatureImg.naturalHeight || signatureImg.height);
-  const sc = Math.min((0.103 * width) / sw, (0.066 * height) / sh) * sigScale;
+  const placementScale = placement === "bottom-left" ? 0.84 : 1;
+  const sc = Math.min((0.103 * width) / sw, (0.066 * height) / sh) * sigScale * placementScale;
   const dw = sw * sc;
   const dh = sh * sc;
+  if (placement === "bottom-left") {
+    const x = (isArch19 ? 0.145 : 0.062) * width + sigOffsetXNorm * width;
+    const y = 0.79 * height - dh / 2 + sigOffsetYNorm * height;
+    return { kind: "signature", lx: x - ax, ly: y - ay, dw, dh };
+  }
   const rightEnd = (isArch19 ? 0.318 : 0.362) * width;
   const x = rightEnd - dw + sigOffsetXNorm * width;
   const y = 0.732 * height - dh / 2 + sigOffsetYNorm * height;

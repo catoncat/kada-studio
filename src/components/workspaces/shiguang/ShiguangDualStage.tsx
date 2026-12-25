@@ -29,7 +29,10 @@ export function ShiguangDualStage({
   const verticalCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [focus, setFocus] = useState<StageTarget | null>(null);
   const [copyEdit, setCopyEdit] = useState<{ readonly xNorm: number; readonly yNorm: number } | null>(null);
-  const copyEditReady = stepId === "wall-copy" && editor.order.copy.kind === "stock";
+  const copyEditReady =
+    stepId === "wall-copy" &&
+    editor.order.copy.kind === "stock" &&
+    (editor.order.mount.copyPlacement ?? "left-wall") !== "vertical";
   const stageDrop = useShiguangPhotoDrop(onDropMainFile);
   const figureTool = editor.order.cutoutPreviewBg === "wall" ? "figure" : "edge";
   const initialTool = stepId === "figure" ? figureTool

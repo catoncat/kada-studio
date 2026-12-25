@@ -12,6 +12,7 @@ import {
   SHIGUANG_SIG_SCALE_MIN,
   SHIGUANG_SIGNATURE_FONTS,
   SHIGUANG_SIGNATURE_PRESETS,
+  type ShiguangCopyPlacement,
 } from "@/data/shiguang-catalog";
 import { INPUT_FIELD, SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
 import { ShiguangInkColorPicker } from "./ShiguangInkColorPicker";
@@ -283,6 +284,31 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
           </div>
 
           <div className="space-y-2.5 border-t border-[var(--sg-border-subtle)] pt-3.5">
+            {order.copy.kind !== "none" && (
+              <div className="space-y-1.5">
+                <span className={SECTION_LABEL}>文案落位</span>
+                <SegmentedPills<ShiguangCopyPlacement>
+                  ariaLabel="文案落位"
+                  columns={3}
+                  value={order.mount.copyPlacement ?? "left-wall"}
+                  onChange={(copyPlacement) =>
+                    props.onPatchOrder({
+                      mount: {
+                        ...order.mount,
+                        copyPlacement,
+                        shiftPct: 0,
+                        verticalShiftPct: 0,
+                      },
+                    })
+                  }
+                  options={[
+                    { value: "left-wall", label: "左墙" },
+                    { value: "bottom-left", label: "左下" },
+                    { value: "vertical", label: "竖排" },
+                  ]}
+                />
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <span className="text-[13.5px] font-semibold text-[var(--sg-text)]">墙面贴合</span>
               <button

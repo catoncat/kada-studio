@@ -1,3 +1,4 @@
+import type { ShiguangCopyPlacement } from "@/data/shiguang-catalog";
 import {
   getShiguangCopyTextLayout,
   type ShiguangCopyTextLayout,
@@ -191,14 +192,134 @@ export function buildShiguangCopyTextMask(
   return canvas;
 }
 
-/** 预设文案在某单里当前应使用的墨稿（未改字时就是原版图，导出结果与现状完全一致）。 */
+const verticalMaskCache = new Map<string, HTMLCanvasElement>();
+
+const VERTICAL_ROTATED_PUNCT = new Set(["「", "」", "『", "』", "（", "）", "—", "…"]);
+const VERTICAL_CORNER_PUNCT = new Set(["，", "。", "、", "；", "：", "！", "？"]);
+
+/**
+ * 将预设文案排成传统竖排墨稿（右列大字竖排标题 + 细竖分割线 + 从右向左排列的竖排诗句列）。
+ * 黑色纯墨迹输出，由合成器按墙面墨色统一着色并贴合墙面弧度透视。
+ */
+export function buildShiguangVerticalCopyMask(
+  layout: ShiguangCopyTextLayout,
+  rows: readonly string[],
+): HTMLCanvasElement {
+  const key = `${layout.no}|${rows.join("\u0001")}`;
+  const hit = verticalMaskCache.get(key);
+  if (hit) return hit;
+
+  const titleText = rows
+    .slice(0, Math.max(1, layout.titleRows))
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join("");
+  const bodyLines = rows
+    .slice(Math.max(1, layout.titleRows))
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const titleChars = [...titleText];
+  const bodyCharCols = bodyLines.map((line) => [...line]);
+  const maxBodyLen = Math.max(1, ...bodyCharCols.map((c) => c.length));
+
+  const titleFontSize = titleChars.length <= 2 ? 176 : titleChars.length <= 4 ? 144 : 118;
+  const titleStepY = Math.round(titleFontSize * 1.18);
+  const titleColW = Math.round(titleFontSize * 1.15);
+
+  const bodyFontSize = maxBodyLen <= 8 ? 58 : maxBodyLen <= 11 ? 52 : 46;
+  const bodyStepY = Math.round(bodyFontSize * 1.24);
+  const bodyColStepX = Math.round(bodyFontSize * 1.72);
+
+  const padX = 48;
+  const padY = 48;
+  const dividerGap = 64;
+  const bodyBlockW = bodyCharCols.length > 0 ? (bodyCharCols.length - 1) * bodyColStepX + bodyFontSize : 0;
+  const canvasW = Math.max(320, Math.round(padX * 2 + bodyBlockW + (bodyBlockW > 0 ? dividerGap : 0) + titleColW));
+
+  const titleH = titleChars.length * titleStepY;
+  const bodyH = maxBodyLen * bodyStepY;
+  const canvasH = Math.max(640, Math.round(padY * 2 + Math.max(titleH, bodyH)));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = canvasW;
+  canvas.height = canvasH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.fillStyle = "#000000";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  // Rightmost column: vertical title
+  const titleCenterX = canvasW - padX - titleColW / 2;
+  const titleTopY = padY + Math.max(0, (canvasH - padY * 2 - titleH) * 0.12);
+  ctx.font = `400 ${titleFontSize}px ${SHIGUANG_COPY_TEXT_FONT}`;
+  titleChars.forEach((ch, idx) => {
+    const cy = titleTopY + idx * titleStepY + titleStepY / 2;
+    ctx.fillText(ch, titleCenterX, cy);
+  });
+
+  // Delicate vertical hairline divider
+  if (bodyCharCols.length > 0) {
+    const lineX = canvasW - padX - titleColW - dividerGap * 0.45;
+    const lineTop = padY + 12;
+    const lineBottom = canvasH - padY - 12;
+    ctx.save();
+    ctx.strokeStyle = "#000000";
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(lineX, lineTop);
+    ctx.lineTo(lineX, lineBottom);
+    ctx.stroke();
+    ctx.restore();
+
+    // Body columns right-to-left
+    const firstBodyColX = canvasW - padX - titleColW - dividerGap - bodyFontSize / 2;
+    const bodyTopY = padY + Math.max(0, (canvasH - padY * 2 - bodyH) * 0.16);
+    ctx.font = `400 ${bodyFontSize}px ${SHIGUANG_COPY_TEXT_FONT}`;
+    bodyCharCols.forEach((chars, colIdx) => {
+      const cx = firstBodyColX - colIdx * bodyColStepX;
+      chars.forEach((ch, charIdx) => {
+        const cy = bodyTopY + charIdx * bodyStepY + bodyStepY / 2;
+        if (VERTICAL_ROTATED_PUNCT.has(ch)) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(Math.PI / 2);
+          ctx.fillText(ch, 0, 0);
+          ctx.restore();
+        } else if (VERTICAL_CORNER_PUNCT.has(ch)) {
+          ctx.fillText(ch, cx + bodyFontSize * 0.28, cy - bodyFontSize * 0.18);
+        } else {
+          ctx.fillText(ch, cx, cy);
+        }
+      });
+    });
+  }
+
+  if (verticalMaskCache.size >= 48) {
+    const oldest = verticalMaskCache.keys().next().value;
+    if (oldest) verticalMaskCache.delete(oldest);
+  }
+  verticalMaskCache.set(key, canvas);
+  return canvas;
+}
+
+/** 预设文案在某单里当前应使用的墨稿（未改字且左墙/左下时就是原版图，竖排时按排版生成竖排墨稿）。 */
 export function resolveShiguangCopyMask(
   base: ShiguangLayerImage | null,
   copyNo: string,
   override?: ShiguangCopyTextOverride,
+  copyPlacement: ShiguangCopyPlacement = "left-wall",
 ): ShiguangLayerImage | null {
-  if (!base || !override) return base;
+  if (!base) return null;
   const layout = getShiguangCopyTextLayout(copyNo);
-  if (!layout || !isShiguangCopyTextEdited(layout, override)) return base;
+  if (copyPlacement === "vertical" && layout) {
+    return buildShiguangVerticalCopyMask(layout, resolveShiguangCopyTextRows(layout, override));
+  }
+  if (!override || !layout || !isShiguangCopyTextEdited(layout, override)) return base;
   return buildShiguangCopyTextMask(base, layout, resolveShiguangCopyTextRows(layout, override));
 }

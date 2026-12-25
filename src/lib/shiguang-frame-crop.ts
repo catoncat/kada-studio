@@ -6,14 +6,21 @@ import {
   type NormalizedRect,
   type ShiguangFaceDirection,
   type ShiguangFrameCrop,
+  type ShiguangFrameLayout,
+  type ShiguangFrameShape,
 } from "@/data/shiguang-catalog";
 
-export function getShiguangFrameInnerAspect(framePresetId: string): number {
+export function getShiguangFrameInnerAspect(
+  framePresetId: string,
+  frameLayout: ShiguangFrameLayout = "single",
+  frameShape: ShiguangFrameShape = "rect",
+): number {
+  if (frameShape === "circle") return 1;
   const framePreset = getShiguangFrameById(framePresetId);
   const h = 3000;
   const zoneW = h * 0.8;
-  const fw = Math.round(zoneW * 0.6);
-  const fh = Math.round(h * 0.72);
+  const fw = frameLayout === "dual" ? Math.round(zoneW * 0.296) : Math.round(zoneW * 0.6);
+  const fh = frameLayout === "dual" ? Math.round(fw * 1.48) : Math.round(h * 0.72);
   const rim = Math.max(2, Math.ceil(fw * 0.008 * framePreset.rimScale));
   return Math.max(1, fw - rim * 2) / Math.max(1, fh - rim * 2);
 }

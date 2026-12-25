@@ -23,6 +23,7 @@ export interface ShiguangStepControlsProps {
   readonly onNextStep: () => void;
   readonly order: ShiguangOrderState;
   readonly mainPhotoImg?: HTMLImageElement | null;
+  readonly secondaryPhotoImg?: HTMLImageElement | null;
   readonly rawPool: readonly RawPhotoItem[];
   readonly cutoutDiagnostic: string;
   readonly gazeSummary: GazeVectorSummary | null;
@@ -32,9 +33,11 @@ export interface ShiguangStepControlsProps {
   readonly exportBusy: boolean;
   readonly isOrderBound: boolean;
   readonly onPatchOrder: (patch: Partial<ShiguangOrderState>) => void;
-  readonly onOpenRawPickerModal: (target: "main" | "second") => void;
+  readonly onOpenRawPickerModal: (target: "main" | "secondary" | "second") => void;
   readonly onPickMainFromRaw: (raw: RawPhotoItem) => void;
   readonly onUploadMainFile: (file: File) => void;
+  readonly onPickSecondaryFromRaw?: (raw: RawPhotoItem) => void;
+  readonly onUploadSecondaryFile?: (file: File) => void;
   readonly onOpenWallModal: () => void;
   readonly onUploadCustomWallFile: (file: File) => void;
   readonly onRevertBuiltinWall: () => void;

@@ -109,10 +109,11 @@ export function useShiguangStudioActions({
         mount: {
           ...createDefaultLeftMount(st),
           inkChoice: order.mount.inkChoice,
+          copyPlacement: order.mount.copyPlacement ?? "left-wall",
         },
       });
     },
-    [order.edition, order.mount.inkChoice, patchOrder],
+    [order.edition, order.mount.copyPlacement, order.mount.inkChoice, patchOrder],
   );
 
   const handlePickMainFromRaw = useCallback(
@@ -138,6 +139,32 @@ export function useShiguangStudioActions({
         mainPhotoRawId: undefined,
         frameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
         eyesIn: null,
+      });
+    },
+    [patchOrder],
+  );
+
+  const handlePickSecondaryFromRaw = useCallback(
+    async (raw: RawPhotoItem) => {
+      const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
+      patchOrder({
+        secondaryPhotoUrl: fullUrl,
+        secondaryPhotoName: raw.name,
+        secondaryPhotoRawId: raw.id,
+        secondaryFrameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
+      });
+    },
+    [patchOrder, resolveRawFullUrl],
+  );
+
+  const handleUploadSecondaryFile = useCallback(
+    async (file: File) => {
+      const url = await fileToShiguangUrl(file);
+      patchOrder({
+        secondaryPhotoUrl: url,
+        secondaryPhotoName: file.name,
+        secondaryPhotoRawId: undefined,
+        secondaryFrameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
       });
     },
     [patchOrder],
@@ -392,6 +419,8 @@ export function useShiguangStudioActions({
     handleSelectWallInsideEditor,
     handlePickMainFromRaw,
     handleUploadMainFile,
+    handlePickSecondaryFromRaw,
+    handleUploadSecondaryFile,
     handleUploadCustomCopyFile,
     handlePickSecondFromRaw,
     handleUploadDirectCutoutFile,

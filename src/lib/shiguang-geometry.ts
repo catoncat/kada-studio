@@ -1,9 +1,14 @@
 import {
+  DEFAULT_SHIGUANG_FRAME_CROP,
   getShiguangFrameById,
   getShiguangStyleById,
   SHIGUANG_FRAME_ZOOM_MAX,
   SHIGUANG_FRAME_ZOOM_MIN,
   type NormalizedPoint,
+  type ShiguangFrameCrop,
+  type ShiguangFrameFitMode,
+  type ShiguangFrameShape,
+  type ShiguangFrameSlot,
   type ShiguangOrderState,
   type ShiguangWallStyle,
 } from "@/data/shiguang-catalog";
@@ -20,9 +25,33 @@ import {
 export interface ResolvedShiguangAssets {
   readonly wallImg: HTMLImageElement | null;
   readonly mainPhotoImg: HTMLImageElement | null;
+  readonly secondaryPhotoImg?: HTMLImageElement | null;
   readonly cutoutImg: HTMLImageElement | null;
   readonly copyMaskImg: ShiguangLayerImage | null;
   readonly signatureImg: HTMLImageElement | null;
+}
+
+export interface FrameSlotGeometry {
+  readonly slot: ShiguangFrameSlot;
+  readonly shape: ShiguangFrameShape;
+  readonly fx: number;
+  readonly fy: number;
+  readonly fw: number;
+  readonly fh: number;
+  readonly rim: number;
+  readonly side: number;
+  readonly innerX: number;
+  readonly innerY: number;
+  readonly innerW: number;
+  readonly innerH: number;
+  readonly photoX: number;
+  readonly photoY: number;
+  readonly photoW: number;
+  readonly photoH: number;
+  readonly photoSrcX: number;
+  readonly photoSrcY: number;
+  readonly photoSrcW: number;
+  readonly photoSrcH: number;
 }
 
 export interface SceneGeometry {
@@ -32,6 +61,7 @@ export interface SceneGeometry {
   readonly style: ShiguangWallStyle;
   readonly fromHorizon: number;
   readonly toHorizon: number;
+  readonly frames: readonly FrameSlotGeometry[];
   readonly fx: number;
   readonly fy: number;
   readonly fw: number;
@@ -90,34 +120,21 @@ export function rgbLuma(rgb: readonly [number, number, number]): number {
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
 }
 
-export function computeSceneGeometry(
-  width: number,
-  height: number,
-  order: ShiguangOrderState,
-  assets: ResolvedShiguangAssets,
-): SceneGeometry {
-  const isCrossPage = width > height;
-  const style = getShiguangStyleById(
-    order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
-  );
-  const framePreset = getShiguangFrameById(order.framePresetId);
-  const isCustomWall = order.wall.kind === "custom" && Boolean(order.wall.customWallUrl);
-  const fromHorizon = isCustomWall ? 0.884 : style.horizon;
-  const toHorizon = Math.max(fromHorizon, 0.89);
-
-  // V4.2 exact frame math: vertical 4:5 zone vs cross-page right-page 2880x3600 zone
-  // "couple" standingZone shifts frame slightly left & compact (still strict 2:3) to give generous room for couples & bridal trains
-  const zoneW = height * 0.8;
-  const zoneOffsetX = (width - zoneW) / 2 + (isCrossPage ? width * 0.25 : 0);
-  const isCoupleZone = order.placement.standingZone === "couple";
-  const fx = Math.round(
-    zoneOffsetX + zoneW * (isCoupleZone ? (isCrossPage ? -0.03 : 0.025) : 0.035),
-  );
-  const fy = Math.round(height * (isCoupleZone ? 0.16 : 0.14));
-  const fw = Math.round(zoneW * (isCoupleZone ? 0.5 : 0.6));
-  const fh = Math.round(height * (isCoupleZone ? 0.6 : 0.72));
-  const rim = Math.max(2, Math.ceil(fw * 0.008 * framePreset.rimScale));
-  const side = Math.max(3, Math.round(fw * 0.015 * framePreset.rimScale));
+function buildFrameSlotGeometry(params: {
+  readonly slot: ShiguangFrameSlot;
+  readonly shape: ShiguangFrameShape;
+  readonly fx: number;
+  readonly fy: number;
+  readonly fw: number;
+  readonly fh: number;
+  readonly rimScale: number;
+  readonly photoImg: HTMLImageElement | null | undefined;
+  readonly frameFit: ShiguangFrameFitMode;
+  readonly frameCrop: ShiguangFrameCrop;
+}): FrameSlotGeometry {
+  const { slot, shape, fx, fy, fw, fh, rimScale, photoImg, frameFit, frameCrop } = params;
+  const rim = Math.max(2, Math.ceil(fw * 0.008 * rimScale));
+  const side = Math.max(3, Math.round(fw * 0.015 * rimScale));
 
   const innerX = fx + rim;
   const innerY = fy + rim;
@@ -133,10 +150,10 @@ export function computeSceneGeometry(
   let photoSrcW = 0;
   let photoSrcH = 0;
 
-  if (assets.mainPhotoImg) {
-    const mw = Math.max(1, assets.mainPhotoImg.naturalWidth || assets.mainPhotoImg.width);
-    const mh = Math.max(1, assets.mainPhotoImg.naturalHeight || assets.mainPhotoImg.height);
-    if (order.frameFit === "cover") {
+  if (photoImg) {
+    const mw = Math.max(1, photoImg.naturalWidth || photoImg.width);
+    const mh = Math.max(1, photoImg.naturalHeight || photoImg.height);
+    if (frameFit === "cover") {
       photoX = innerX;
       photoY = innerY;
       photoW = innerW;
@@ -144,13 +161,13 @@ export function computeSceneGeometry(
       const targetAspect = innerW / innerH;
       const baseSrcW = mw / mh > targetAspect ? mh * targetAspect : mw;
       const baseSrcH = mw / mh > targetAspect ? mh : mw / targetAspect;
-      const zoom = Math.min(SHIGUANG_FRAME_ZOOM_MAX, Math.max(SHIGUANG_FRAME_ZOOM_MIN, order.frameCrop.zoom || 1));
+      const zoom = Math.min(SHIGUANG_FRAME_ZOOM_MAX, Math.max(SHIGUANG_FRAME_ZOOM_MIN, frameCrop.zoom || 1));
       photoSrcW = Math.max(1, Math.min(mw, baseSrcW / zoom));
       photoSrcH = Math.max(1, Math.min(mh, baseSrcH / zoom));
       const maxPanX = Math.max(0, mw - photoSrcW);
       const maxPanY = Math.max(0, mh - photoSrcH);
-      const panXNorm = Math.max(-1, Math.min(1, order.frameCrop.panX || 0));
-      const panYNorm = Math.max(-1, Math.min(1, order.frameCrop.panY || 0));
+      const panXNorm = Math.max(-1, Math.min(1, frameCrop.panX || 0));
+      const panYNorm = Math.max(-1, Math.min(1, frameCrop.panY || 0));
       photoSrcX = Math.max(0, Math.min(maxPanX, maxPanX * (0.5 + panXNorm * 0.5)));
       photoSrcY = Math.max(0, Math.min(maxPanY, maxPanY * (0.5 + panYNorm * 0.5)));
     } else {
@@ -166,40 +183,9 @@ export function computeSceneGeometry(
     }
   }
 
-  const baseFoot = isCustomWall ? 0.929 : style.foot;
-  const footNorm = Math.min(
-    0.988,
-    Math.max(0.84, mapHorizonY(baseFoot, fromHorizon, toHorizon) + order.placement.footOffsetPct * 0.01),
-  );
-  const footY = Math.round(height * footNorm);
-
-  let figW = 0;
-  let figH = 0;
-  let figX = fx + fw;
-  let figY = footY;
-
-  if (order.figureSource !== "none" && assets.cutoutImg) {
-    const cw = Math.max(1, assets.cutoutImg.naturalWidth || assets.cutoutImg.width);
-    const ch = Math.max(1, assets.cutoutImg.naturalHeight || assets.cutoutImg.height);
-    const desiredH = height * (order.placement.heightPct / 100);
-    const gapPx = zoneW * (order.placement.gapPct / 100);
-    const availRightW = Math.max(24, width - (fx + fw + gapPx) - width * 0.014);
-    const rawW = (cw / ch) * desiredH;
-    const clampScale = rawW > availRightW ? availRightW / rawW : 1;
-    figH = Math.max(1, Math.round(desiredH * clampScale));
-    figW = Math.max(1, Math.round(rawW * clampScale));
-    figX = Math.round(fx + fw + gapPx);
-    const footMetrics = getCutoutFootMetrics(assets.cutoutImg);
-    figY = Math.round(footY - footMetrics.soleBottomNorm * figH);
-  }
-
   return {
-    width,
-    height,
-    isCrossPage,
-    style,
-    fromHorizon,
-    toHorizon,
+    slot,
+    shape,
     fx,
     fy,
     fw,
@@ -218,6 +204,162 @@ export function computeSceneGeometry(
     photoSrcY,
     photoSrcW,
     photoSrcH,
+  };
+}
+
+export function computeSceneGeometry(
+  width: number,
+  height: number,
+  order: ShiguangOrderState,
+  assets: ResolvedShiguangAssets,
+): SceneGeometry {
+  const isCrossPage = width > height;
+  const style = getShiguangStyleById(
+    order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
+  );
+  const framePreset = getShiguangFrameById(order.framePresetId);
+  const frameLayout = order.frameLayout ?? "single";
+  const frameShape = order.frameShape ?? "rect";
+  const isCustomWall = order.wall.kind === "custom" && Boolean(order.wall.customWallUrl);
+  const fromHorizon = isCustomWall ? 0.884 : style.horizon;
+  const toHorizon = Math.max(fromHorizon, 0.89);
+
+  // V4.2 exact frame math: vertical 4:5 zone vs cross-page right-page 2880x3600 zone
+  // "couple" standingZone shifts frame slightly left & compact to give generous room for couples & bridal trains
+  const zoneW = height * 0.8;
+  const zoneOffsetX = (width - zoneW) / 2 + (isCrossPage ? width * 0.25 : 0);
+  const isCoupleZone = order.placement.standingZone === "couple";
+
+  const frames: FrameSlotGeometry[] = [];
+  if (frameLayout === "dual") {
+    const startX = isCrossPage
+      ? Math.max(
+          Math.round(width * 0.518),
+          Math.round(zoneOffsetX - zoneW * (isCoupleZone ? 0.065 : 0.03)),
+        )
+      : Math.round(zoneW * 0.03);
+    const totalW = isCrossPage
+      ? Math.round(zoneW * (isCoupleZone ? 0.6 : 0.66))
+      : Math.round(zoneW * (isCoupleZone ? 0.56 : 0.62));
+    const frameGap = Math.round(zoneW * (isCrossPage ? 0.032 : 0.028));
+    const eachW = Math.max(40, Math.round((totalW - frameGap) / 2));
+    const eachH = frameShape === "circle" ? eachW : Math.round(eachW * 1.48);
+    const slotFy =
+      frameShape === "circle"
+        ? Math.round(height * 0.29)
+        : Math.round(height * (isCoupleZone ? 0.22 : 0.2));
+
+    frames.push(
+      buildFrameSlotGeometry({
+        slot: "primary",
+        shape: frameShape,
+        fx: startX,
+        fy: slotFy,
+        fw: eachW,
+        fh: eachH,
+        rimScale: framePreset.rimScale,
+        photoImg: assets.mainPhotoImg,
+        frameFit: order.frameFit,
+        frameCrop: order.frameCrop,
+      }),
+      buildFrameSlotGeometry({
+        slot: "secondary",
+        shape: frameShape,
+        fx: startX + eachW + frameGap,
+        fy: slotFy,
+        fw: eachW,
+        fh: eachH,
+        rimScale: framePreset.rimScale,
+        photoImg: assets.secondaryPhotoImg,
+        frameFit: order.secondaryFrameFit ?? "cover",
+        frameCrop: order.secondaryFrameCrop ?? DEFAULT_SHIGUANG_FRAME_CROP,
+      }),
+    );
+  } else {
+    const baseFx = Math.round(
+      zoneOffsetX + zoneW * (isCoupleZone ? (isCrossPage ? -0.03 : 0.025) : 0.035),
+    );
+    const baseFy = Math.round(height * (isCoupleZone ? 0.16 : 0.14));
+    const baseFw = Math.round(zoneW * (isCoupleZone ? 0.5 : 0.6));
+    const baseFh = Math.round(height * (isCoupleZone ? 0.6 : 0.72));
+    const fw = frameShape === "circle" ? Math.min(baseFw, baseFh) : baseFw;
+    const fh = frameShape === "circle" ? fw : baseFh;
+    const fx = baseFx;
+    const fy = frameShape === "circle" ? Math.round(baseFy + (baseFh - fh) / 2) : baseFy;
+
+    frames.push(
+      buildFrameSlotGeometry({
+        slot: "primary",
+        shape: frameShape,
+        fx,
+        fy,
+        fw,
+        fh,
+        rimScale: framePreset.rimScale,
+        photoImg: assets.mainPhotoImg,
+        frameFit: order.frameFit,
+        frameCrop: order.frameCrop,
+      }),
+    );
+  }
+
+  const primary = frames[0];
+  const lastFrame = frames[frames.length - 1];
+  const framesRightEdge = lastFrame.fx + lastFrame.fw;
+
+  const baseFoot = isCustomWall ? 0.929 : style.foot;
+  const footNorm = Math.min(
+    0.988,
+    Math.max(0.84, mapHorizonY(baseFoot, fromHorizon, toHorizon) + order.placement.footOffsetPct * 0.01),
+  );
+  const footY = Math.round(height * footNorm);
+
+  let figW = 0;
+  let figH = 0;
+  let figX = framesRightEdge;
+  let figY = footY;
+
+  if (order.figureSource !== "none" && assets.cutoutImg) {
+    const cw = Math.max(1, assets.cutoutImg.naturalWidth || assets.cutoutImg.width);
+    const ch = Math.max(1, assets.cutoutImg.naturalHeight || assets.cutoutImg.height);
+    const desiredH = height * (order.placement.heightPct / 100);
+    const gapPx = zoneW * (order.placement.gapPct / 100);
+    const availRightW = Math.max(24, width - (framesRightEdge + gapPx) - width * 0.014);
+    const rawW = (cw / ch) * desiredH;
+    const clampScale = rawW > availRightW ? availRightW / rawW : 1;
+    figH = Math.max(1, Math.round(desiredH * clampScale));
+    figW = Math.max(1, Math.round(rawW * clampScale));
+    figX = Math.round(framesRightEdge + gapPx);
+    const footMetrics = getCutoutFootMetrics(assets.cutoutImg);
+    figY = Math.round(footY - footMetrics.soleBottomNorm * figH);
+  }
+
+  return {
+    width,
+    height,
+    isCrossPage,
+    style,
+    fromHorizon,
+    toHorizon,
+    frames,
+    fx: primary.fx,
+    fy: primary.fy,
+    fw: primary.fw,
+    fh: primary.fh,
+    rim: primary.rim,
+    side: primary.side,
+    innerX: primary.innerX,
+    innerY: primary.innerY,
+    innerW: primary.innerW,
+    innerH: primary.innerH,
+    photoX: primary.photoX,
+    photoY: primary.photoY,
+    photoW: primary.photoW,
+    photoH: primary.photoH,
+    photoSrcX: primary.photoSrcX,
+    photoSrcY: primary.photoSrcY,
+    photoSrcW: primary.photoSrcW,
+    photoSrcH: primary.photoSrcH,
     figX,
     figY,
     figW,
@@ -379,6 +521,15 @@ export function runShiguangPreflight(
     });
   }
 
+  if (order.frameLayout === "dual" && (!order.secondaryPhotoUrl || !assets.secondaryPhotoImg)) {
+    items.push({
+      id: "secondary-photo",
+      label: "尚未放入右框照片",
+      status: "block",
+      detail: "当前为双框版式，请在「1 框内照片」为右框放入照片，或切回单框版式。",
+    });
+  }
+
   // 2. Outside figure
   if (order.figureSource === "none") {
     items.push({ id: "figure", label: "框外人物与落地光影", status: "pass", detail: "本单已选「不放框外人物」，画面无残影。" });
@@ -411,7 +562,7 @@ export function runShiguangPreflight(
     items.push({ id: "mount", label: "左墙文案与中缝 108px 安全距", status: "block", detail: "文案图层尚未就绪，请选择原版文案或导入定稿。" });
   } else {
     const outOfBounds = mountedLayers.some(
-      (l) => l.leftNorm < 0.015 || l.rightNorm > seamLimit || l.topNorm < 0.02 || l.bottomNorm > 0.84,
+      (l) => l.leftNorm < 0.015 || l.rightNorm > seamLimit || l.topNorm < 0.02 || l.bottomNorm > 0.855,
     );
     const overlap = Boolean(copyLayer && sigLayer && copyLayer.bottomNorm >= sigLayer.topNorm);
     const archWarn =

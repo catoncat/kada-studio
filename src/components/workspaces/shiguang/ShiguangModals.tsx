@@ -17,7 +17,7 @@ import { ShiguangRawPickerModal } from "./ShiguangRawPickerModal";
 
 export type ActiveShiguangModal =
   | { readonly kind: "none" }
-  | { readonly kind: "raw-picker"; readonly target: "main" | "second" }
+  | { readonly kind: "raw-picker"; readonly target: "main" | "secondary" | "second" }
   | { readonly kind: "walls" }
   | { readonly kind: "copies" }
   | { readonly kind: "sig-presets" }
@@ -33,8 +33,8 @@ export interface ShiguangModalsProps {
   readonly assets: ResolvedShiguangAssets;
   readonly gazeSummary: GazeVectorSummary | null;
   readonly onClose: () => void;
-  readonly onPickRawPhoto: (target: "main" | "second", raw: RawPhotoItem) => void;
-  readonly onUploadPhotoFile: (target: "main" | "second", file: File) => void;
+  readonly onPickRawPhoto: (target: "main" | "secondary" | "second", raw: RawPhotoItem) => void;
+  readonly onUploadPhotoFile: (target: "main" | "secondary" | "second", file: File) => void;
   readonly onSelectWallStyle: (styleId: string) => void;
   readonly onSelectCopyNo: (copyNo: string) => void;
   readonly onSelectSignatureStyle: (
@@ -64,7 +64,13 @@ export function ShiguangModals(props: ShiguangModalsProps) {
         <ShiguangRawPickerModal
           target={modal.target}
           rawPool={props.rawPool}
-          selectedRawId={modal.target === "main" ? props.order.mainPhotoRawId : undefined}
+          selectedRawId={
+            modal.target === "main"
+              ? props.order.mainPhotoRawId
+              : modal.target === "secondary"
+                ? props.order.secondaryPhotoRawId
+                : undefined
+          }
           onPickRaw={(raw) => props.onPickRawPhoto(modal.target, raw)}
           onUploadLocalFile={(file) => props.onUploadPhotoFile(modal.target, file)}
           onClose={onClose}

@@ -26,6 +26,7 @@ import {
 import { isSaveFilePickerSupported } from "@/lib/export-save";
 import {
   AUTO_IMAGE_MODEL_ID,
+  formatModelImagePrice,
   isAutoImageModelId,
   listSelectableImageModels,
   resolveImageModelForSpec,
@@ -126,6 +127,7 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
       preferredImageModel &&
       preferredImageModel.modelId !== effectiveImageModel.modelId,
   );
+  const effectivePrice = formatModelImagePrice(effectiveImageModel?.pricePerImageMicroCny);
   const agentModel = managedModels.find(({ kind }) => kind === "agent");
 
   async function refreshModelList() {
@@ -220,7 +222,7 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
           <PanelSection title="团队模型" defaultOpen>
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="kada-image-model" className="text-[#A4A4AC]">生图模型</label>
-              <select id="kada-image-model" className="kada-account-input w-64 max-w-[70%]"
+              <select id="kada-image-model" className="kada-account-input w-72 max-w-[75%]"
                 value={isAutoModel ? AUTO_IMAGE_MODEL_ID : settings.imageModelId}
                 onChange={(event) => updateSettings({ imageModelId: event.target.value })}
                 disabled={selectableImageModels.length === 0}>
@@ -228,15 +230,18 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                 {selectableImageModels.length > 0 && (
                   <option value={AUTO_IMAGE_MODEL_ID}>
                     {effectiveImageModel
-                      ? `自动匹配（当前：${effectiveImageModel.name}${isFallbackActive ? " · 备用" : ""}）`
+                      ? `自动匹配（当前：${effectiveImageModel.name}${effectivePrice ? ` · ${effectivePrice}` : ""}${isFallbackActive ? " · 备用" : ""}）`
                       : "自动匹配（按清晰度自动选最优，推荐）"}
                   </option>
                 )}
-                {selectableImageModels.map(({ name, modelId, coolingDown }) => (
-                  <option key={modelId} value={modelId}>
-                    {name}{coolingDown ? "（通道繁忙）" : ""}
-                  </option>
-                ))}
+                {selectableImageModels.map(({ name, modelId, coolingDown, pricePerImageMicroCny }) => {
+                  const price = formatModelImagePrice(pricePerImageMicroCny);
+                  return (
+                    <option key={modelId} value={modelId}>
+                      {name}{price ? ` · ${price}` : ""}{coolingDown ? "（通道繁忙）" : ""}
+                    </option>
+                  );
+                })}
               </select>
             </div>
             <div className="flex items-center justify-between gap-3">
@@ -247,9 +252,11 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
               <p className={`text-[11px] ${isFallbackActive ? "text-[#E8BA7E]" : "text-[#9E9EA6]"}`}>
                 {isAutoModel && effectiveImageModel
                   ? isFallbackActive
-                    ? `当前 ${settings.resolution} 首选通道繁忙，已自动使用备用：${effectiveImageModel.name}（通道恢复后将自动切回）。`
-                    : `当前 ${settings.resolution} 将自动使用：${effectiveImageModel.name}（可用模型由管理员配置）。`
-                  : "可用模型由管理员配置。"}
+                    ? `当前 ${settings.resolution} 首选通道繁忙，已自动使用备用：${effectiveImageModel.name}${effectivePrice ? `（${effectivePrice}）` : ""}（通道恢复后将自动切回）。`
+                    : `当前 ${settings.resolution} 将自动使用：${effectiveImageModel.name}${effectivePrice ? `（${effectivePrice}）` : ""}（可用模型由管理员配置）。`
+                  : effectiveImageModel
+                    ? `当前已选用：${effectiveImageModel.name}${effectivePrice ? `（${effectivePrice}）` : ""}（可用模型由管理员配置）。`
+                    : "可用模型由管理员配置。"}
               </p>
               <DccButton size="xs" loading={refreshing} onClick={refreshModelList}>刷新模型</DccButton>
             </div>

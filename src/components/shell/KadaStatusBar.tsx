@@ -3,7 +3,7 @@
 import React from "react";
 import { toast } from "sonner";
 import { formatImageSizeLabel } from "@/lib/image-output";
-import { isAutoImageModelId, resolveImageModelForSpec } from "@/lib/model-routing";
+import { formatModelImagePrice, isAutoImageModelId, resolveImageModelForSpec } from "@/lib/model-routing";
 import { formatAutoSaveFolderPath } from "@/lib/idb";
 import { useModifierLabels } from "@/lib/multi-select";
 import { useKadaStore } from "@/store/kada-store";
@@ -46,6 +46,7 @@ export function KadaStatusBar() {
   const isFallbackActive = Boolean(
     isAutoModel && imageModel && preferredModel && preferredModel.modelId !== imageModel.modelId,
   );
+  const modelPrice = formatModelImagePrice(imageModel?.pricePerImageMicroCny);
   const specLabel = settings.imageOutputSize
     ? formatImageSizeLabel(settings.imageOutputSize)
     : settings.ratio && settings.ratio !== "auto"
@@ -196,7 +197,7 @@ export function KadaStatusBar() {
                   ? `自动 → ${imageModel.name}（备用）`
                   : `自动 → ${imageModel.name}`
                 : imageModel.name
-              : "未配模型"} · {specLabel} · {formatLabel}
+              : "未配模型"}{modelPrice ? ` · ${modelPrice}` : ""} · {specLabel} · {formatLabel}
           </span>
         </button>
       </div>

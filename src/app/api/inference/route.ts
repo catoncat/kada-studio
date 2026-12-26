@@ -5,7 +5,7 @@ import { RequestInputError } from "@/lib/server/http";
 import { createRequestId } from "@/lib/server/shipbox-errors";
 import { cleanContext } from "@/lib/inference-types";
 import { authorizeInference, inferenceJson as json, inferenceInput, inferenceError } from "@/lib/server/inference-http";
-import { saveInferenceReports } from "@/lib/server/inference-records";
+import { getModelBillingMeta, saveInferenceReports } from "@/lib/server/inference-records";
 import { gatewayFallbackBaseUrls } from "@/lib/server/gateway-mirrors";
 
 export const dynamic = "force-dynamic";
@@ -27,11 +27,26 @@ export async function POST(req: NextRequest) {
       ? resolveImageModel(requestedModelId, { resolution, ratio, mode })
       : findModel("agent", requestedModelId);
     if (!model) return input.kind === "agent" ? json({ model: null }) : json({ error: "该模型不可用，请重新选择" }, 400);
+    const billingMeta = getModelBillingMeta(model.kind, model.modelId);
+    if (model.kind === "image" && billingMeta.deliveryMode === "proxy") {
+      return json({ proxyRequired: true, modelId: model.modelId });
+    }
     const traceId = createRequestId();
     const { lastInsertRowid } = db().prepare(`INSERT INTO usage
-      (user_id, username, kind, model_id, model_name, started_at, status, trace_id, context_json)
-      VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`)
-      .run(account.id, account.username, model.kind, model.modelId, model.name, Date.now(), traceId, JSON.stringify(cleanContext(input.context)));
+      (user_id, username, kind, model_id, model_name, started_at, status, trace_id, context_json, billing_owner, service_category, delivery_mode)
+      VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, 'direct')`)
+      .run(
+        account.id,
+        account.username,
+        model.kind,
+        model.modelId,
+        model.name,
+        Date.now(),
+        traceId,
+        JSON.stringify(cleanContext(input.context)),
+        billingMeta.billingOwner,
+        model.kind === "image" ? "image" : "agent",
+      );
     return json({ id: Number(lastInsertRowid), accountId: account.id, traceId, model: {
       modelId: model.modelId, baseUrl: model.baseUrl, fallbackBaseUrls: gatewayFallbackBaseUrls(model.baseUrl),
       apiKey: model.apiKey, outputSizes: model.outputSizes,

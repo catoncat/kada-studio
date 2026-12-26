@@ -4,6 +4,16 @@ import { safeCount, safeText, type AttemptReport, type InferenceContext } from "
 import { sleepWithAbort, UpstreamTimeoutError } from "./upstream-errors";
 
 export interface DirectModel { modelId: string; baseUrl: string; fallbackBaseUrls?: string[]; apiKey: string; outputSizes?: string[] }
+
+export class ProxyRequiredError extends Error {
+  readonly modelId: string;
+  constructor(modelId: string) {
+    super("该模型需要通过服务端代发");
+    this.name = "ProxyRequiredError";
+    this.modelId = modelId;
+  }
+}
+
 export interface DirectSession {
   id: number; traceId: string; model: DirectModel;
   fetch: (url: string, init: RequestInit, timeoutMs: number) => Promise<Response>;
@@ -105,6 +115,9 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
   });
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error(data.error || "无法连接模型"), { requestId: data.requestId });
+  if (data.proxyRequired === true) {
+    throw new ProxyRequiredError(typeof data.modelId === "string" && data.modelId ? data.modelId : modelId);
+  }
   if (!data.model) return null;
   const model = data.model as DirectModel;
   let report: AttemptReport | undefined = { kind: "attempt", id: data.id, success: false, durationMs: 0 };

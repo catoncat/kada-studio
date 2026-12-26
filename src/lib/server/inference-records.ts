@@ -1,3 +1,5 @@
+import type { DatabaseSync } from "node:sqlite";
+import type { BillingOwner, DeliveryMode } from "@/types/billing";
 import { db, transaction } from "./database";
 import type { Account } from "./accounts";
 import { findModel } from "./models";
@@ -6,6 +8,105 @@ import { reportServerError } from "./shipbox-errors";
 import { safeCount, safeText, type AttemptReport, type InferenceContext } from "@/lib/inference-types";
 
 export class InferenceSlotsFull extends Error {}
+
+export interface ModelBillingMeta {
+  billingOwner: BillingOwner;
+  deliveryMode: DeliveryMode;
+  pricePerImageMicroCny: number | null;
+  priceInputPerMMicroCny: number | null;
+  priceOutputPerMMicroCny: number | null;
+}
+
+export interface UsageCostResult {
+  costMicroCny: number | null;
+  unitPriceSnapshot: string | null;
+}
+
+function parseNullablePrice(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.round(value)
+    : null;
+}
+
+export function getModelBillingMeta(
+  kind: "image" | "agent",
+  modelId: string,
+  connection: DatabaseSync = db(),
+): ModelBillingMeta {
+  const row = connection
+    .prepare(
+      `SELECT billing_owner, delivery_mode, price_per_image_micro_cny,
+        price_input_per_m_micro_cny, price_output_per_m_micro_cny
+       FROM models WHERE kind = ? AND model_id = ? LIMIT 1`,
+    )
+    .get(kind, modelId) as
+    | {
+        billing_owner: string | null;
+        delivery_mode: string | null;
+        price_per_image_micro_cny: number | null;
+        price_input_per_m_micro_cny: number | null;
+        price_output_per_m_micro_cny: number | null;
+      }
+    | undefined;
+  return {
+    billingOwner: row?.billing_owner === "customer" ? "customer" : "provider",
+    deliveryMode: row?.delivery_mode === "proxy" ? "proxy" : "direct",
+    pricePerImageMicroCny: parseNullablePrice(row?.price_per_image_micro_cny),
+    priceInputPerMMicroCny: parseNullablePrice(row?.price_input_per_m_micro_cny),
+    priceOutputPerMMicroCny: parseNullablePrice(row?.price_output_per_m_micro_cny),
+  };
+}
+
+export function computeUsageCost(
+  meta: ModelBillingMeta,
+  outcome: {
+    success: boolean;
+    imageCount: number;
+    inputTokens?: number;
+    outputTokens?: number;
+  },
+): UsageCostResult {
+  const hasImagePrice = meta.pricePerImageMicroCny !== null;
+  const hasTokenPrice =
+    meta.priceInputPerMMicroCny !== null || meta.priceOutputPerMMicroCny !== null;
+  const unitPriceSnapshot =
+    hasImagePrice || hasTokenPrice
+      ? JSON.stringify({
+          pricePerImageMicroCny: meta.pricePerImageMicroCny,
+          priceInputPerMMicroCny: meta.priceInputPerMMicroCny,
+          priceOutputPerMMicroCny: meta.priceOutputPerMMicroCny,
+        })
+      : null;
+
+  const hasTokens =
+    outcome.inputTokens !== undefined || outcome.outputTokens !== undefined;
+  const tokenCost = () =>
+    Math.round(
+      (outcome.inputTokens ?? 0) * ((meta.priceInputPerMMicroCny ?? 0) / 1_000_000) +
+        (outcome.outputTokens ?? 0) * ((meta.priceOutputPerMMicroCny ?? 0) / 1_000_000),
+    );
+
+  if (outcome.success) {
+    if (hasImagePrice && outcome.imageCount > 0) {
+      return {
+        costMicroCny: Math.round(outcome.imageCount * meta.pricePerImageMicroCny!),
+        unitPriceSnapshot,
+      };
+    }
+    if (hasTokenPrice && hasTokens) {
+      return { costMicroCny: tokenCost(), unitPriceSnapshot };
+    }
+    return { costMicroCny: null, unitPriceSnapshot };
+  }
+
+  // Failed calls: only bill tokens when upstream reported tokens and model is token-priced;
+  // never charge full per-image price for failed retries.
+  if (hasTokenPrice && hasTokens) {
+    return { costMicroCny: tokenCost(), unitPriceSnapshot };
+  }
+  return { costMicroCny: 0, unitPriceSnapshot };
+}
+
 interface UsageRow {
   id: number; user_id: string; kind: "image" | "agent"; username: string;
   model_id: string; model_name: string; trace_id: string; attempt_no: number;
@@ -30,6 +131,10 @@ export function beginInferenceAttempt(account: Account, parentId: unknown, attem
     if (!root) throw new RequestInputError("请求不存在");
     const model = findModel(root.kind, root.model_id);
     if (!model) throw new RequestInputError("该模型已停用，请重新选择");
+    const meta = getModelBillingMeta(root.kind, model.modelId, connection);
+    if (root.kind === "image" && meta.deliveryMode === "proxy") {
+      throw new RequestInputError("该模型配置为服务端代发，禁止浏览器直连");
+    }
     const existing = connection.prepare("SELECT id, attempt_no, status, lease_until FROM usage WHERE user_id = ? AND attempt_key = ?")
       .get(account.id, attemptKey) as { id: number; attempt_no: number; status: string; lease_until: number | null } | undefined;
     if (existing) {
@@ -53,10 +158,11 @@ export function beginInferenceAttempt(account: Account, parentId: unknown, attem
         .get(root.id, root.id) as { count: number };
       attempt = latest.count + 1;
       id = Number(connection.prepare(`INSERT INTO usage
-        (user_id, username, kind, model_id, model_name, started_at, status, trace_id, parent_id, attempt_no, attempt_key, endpoint, lease_until, context_json)
-        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`)
+        (user_id, username, kind, model_id, model_name, started_at, status, trace_id, parent_id, attempt_no, attempt_key, endpoint, lease_until, context_json, billing_owner, service_category, delivery_mode)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'direct')`)
         .run(account.id, account.username, root.kind, model.modelId, model.name, now, root.trace_id, root.id,
-          attempt, attemptKey, String(endpoint), lease, root.context_json).lastInsertRowid);
+          attempt, attemptKey, String(endpoint), lease, root.context_json,
+          meta.billingOwner, root.kind === "image" ? "image" : "agent").lastInsertRowid);
     }
     return { id, attempt, traceId: root.trace_id, model };
   });
@@ -94,14 +200,24 @@ export function saveInferenceReports(account: Account, inputs: unknown[], legacy
     const total = safeCount(incoming.totalTokens) ?? (inputTokens !== undefined && outputTokens !== undefined ? safeCount(inputTokens + outputTokens) : undefined);
     const upstreamStatus = safeCount(incoming.upstreamStatus, 599);
     const error = incoming.success ? "" : safeText(incoming.error) || (upstreamStatus ? `HTTP ${upstreamStatus}` : "未收到完整结果");
+    const imageCount = incoming.success ? Math.min(safeCount(incoming.images) ?? 0, row.kind === "image" ? 1 : 0) : 0;
+    const billingMeta = getModelBillingMeta(row.kind, row.model_id, connection);
+    const { costMicroCny, unitPriceSnapshot } = computeUsageCost(billingMeta, {
+      success: incoming.success,
+      imageCount,
+      inputTokens,
+      outputTokens,
+    });
     const changed = connection.prepare(`UPDATE usage SET status = ?, duration_ms = ?, upstream_status = ?,
       upstream_request_id = ?, input_tokens = ?, output_tokens = ?, total_tokens = ?, image_count = ?,
-      error_message = ?, reported_at = ?, lease_until = NULL, attempt_no = MAX(attempt_no, ?) WHERE id = ? AND status = 'pending'`)
+      error_message = ?, reported_at = ?, lease_until = NULL, attempt_no = MAX(attempt_no, ?),
+      cost_micro_cny = ?, unit_price_snapshot = ?
+      WHERE id = ? AND status = 'pending' AND COALESCE(delivery_mode, 'direct') != 'proxy'`)
       .run(incoming.success ? "success" : "failed", safeCount(incoming.durationMs, 86_400_000) ?? Math.max(0, Date.now() - row.started_at),
         upstreamStatus !== undefined && upstreamStatus >= 100 ? upstreamStatus : null, safeText(incoming.requestId, 200) || null,
         inputTokens ?? null, outputTokens ?? null, total ?? null,
-        incoming.success ? Math.min(safeCount(incoming.images) ?? 0, row.kind === "image" ? 1 : 0) : 0,
-        error || null, Date.now(), legacy ? 1 : 0, row.id).changes;
+        imageCount, error || null, Date.now(), legacy ? 1 : 0,
+        costMicroCny, unitPriceSnapshot, row.id).changes;
     if (changed && !incoming.success) {
       const context = JSON.parse(row.context_json || "{}") as InferenceContext;
       failures.push({ message: `${row.model_id} ${row.trace_id || row.id} #${row.attempt_no} ${context.title || ""}: ${error}`, traceId: row.trace_id || String(row.id), status: upstreamStatus });

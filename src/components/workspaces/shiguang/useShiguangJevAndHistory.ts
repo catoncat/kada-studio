@@ -11,7 +11,8 @@ import {
 } from "@/data/shiguang-catalog";
 import type { ShiguangPairRead } from "@/lib/shiguang-auto-plan";
 import { computeSceneGeometry, type ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
-import { promoteImageUrlToObjectUrl } from "@/lib/image-memory";
+import { collectShiguangOrderManagedBlobIds } from "@/lib/shiguang-idb";
+import { getManagedBlobEntry, promoteImageUrlToObjectUrl } from "@/lib/image-memory";
 import { applyCutoutEdgeRefine } from "@/lib/shiguang-matting";
 import {
   requestJevCutoutQc,
@@ -139,8 +140,12 @@ export function useShiguangJevAndHistory({
   }, []);
 
   const resetOrderClean = useCallback((nextOrder: ShiguangOrderState, nextRawCutout = "") => {
-    // 自动出片已经按两张照片定好这几项，单看框内照片的识别不再覆盖。
-    manualFieldsRef.current = new Set(nextOrder.auto ? ["peopleKind", "faceDirection", "eyesIn", "figureSource"] : []);
+    // 自动出片已经按两张照片定好这几项，单看框内照片的识别不再覆盖；仅入框模式也不得被识别改成有人像。
+    const initialManual = new Set<string>(
+      nextOrder.auto ? ["peopleKind", "faceDirection", "eyesIn", "figureSource"] : [],
+    );
+    if (nextOrder.figureSource === "none") initialManual.add("figureSource");
+    manualFieldsRef.current = initialManual;
     lastPatch.current = null;
     refineSeqRef.current += 1;
     activeProjectIdRef.current = nextOrder.projectId;
@@ -148,6 +153,50 @@ export function useShiguangJevAndHistory({
     setHistory({ current: { order: nextOrder, rawCutoutUrl: derivedRaw }, past: [], future: [] });
     setJevState(INITIAL_SHIGUANG_JEV_STATE);
   }, []);
+
+  /** Sync only committed store revision / export metadata without touching undo/redo stacks. */
+  const syncOrderRevisions = useCallback(
+    (
+      projectId: string,
+      revisions: {
+        readonly orderRevision?: number;
+        readonly inputRevision?: number;
+        readonly lastExportedRevision?: number;
+        readonly lastExportedVersionId?: string;
+      },
+    ) => {
+      setHistory((state) => {
+        const cur = state.current.order;
+        if (cur.projectId !== projectId) return state;
+        const nextOrderRevision = revisions.orderRevision !== undefined ? revisions.orderRevision : cur.orderRevision;
+        const nextInputRevision = revisions.inputRevision !== undefined ? revisions.inputRevision : cur.inputRevision;
+        const nextLastExportedRevision = revisions.lastExportedRevision !== undefined ? revisions.lastExportedRevision : cur.lastExportedRevision;
+        const nextLastExportedVersionId = revisions.lastExportedVersionId !== undefined ? revisions.lastExportedVersionId : cur.lastExportedVersionId;
+        if (
+          nextOrderRevision === cur.orderRevision &&
+          nextInputRevision === cur.inputRevision &&
+          nextLastExportedRevision === cur.lastExportedRevision &&
+          nextLastExportedVersionId === cur.lastExportedVersionId
+        ) {
+          return state;
+        }
+        return {
+          ...state,
+          current: {
+            ...state.current,
+            order: {
+              ...cur,
+              ...(revisions.orderRevision !== undefined ? { orderRevision: nextOrderRevision } : {}),
+              ...(revisions.inputRevision !== undefined ? { inputRevision: nextInputRevision } : {}),
+              ...(revisions.lastExportedRevision !== undefined ? { lastExportedRevision: nextLastExportedRevision } : {}),
+              ...(revisions.lastExportedVersionId !== undefined ? { lastExportedVersionId: nextLastExportedVersionId } : {}),
+            },
+          },
+        };
+      });
+    },
+    [],
+  );
 
   /** Sync background store updates (e.g. new cutoutVersion or auto trace) without clearing undo/redo stacks. */
   const syncFromExternalStore = useCallback((nextOrder: ShiguangOrderState) => {
@@ -374,7 +423,7 @@ export function useShiguangJevAndHistory({
           if (!touched.has("eyesIn") && !prev.eyesIn && res.mainEyesCenter) {
             jevPatch.eyesIn = res.mainEyesCenter;
           }
-          if (!touched.has("figureSource") && res.recommendedFigureSource && res.recommendedFigureSource !== prev.figureSource) {
+          if (!touched.has("figureSource") && prev.figureSource !== "none" && res.recommendedFigureSource && res.recommendedFigureSource !== prev.figureSource) {
             jevPatch.figureSource = res.recommendedFigureSource;
           }
           if (Object.keys(jevPatch).length === 0) return;
@@ -392,7 +441,7 @@ export function useShiguangJevAndHistory({
             if (!curTouched.has("eyesIn") && !cur.eyesIn && jevPatch.eyesIn !== undefined) {
               safe.eyesIn = jevPatch.eyesIn;
             }
-            if (!curTouched.has("figureSource") && jevPatch.figureSource !== undefined) {
+            if (!curTouched.has("figureSource") && cur.figureSource !== "none" && jevPatch.figureSource !== undefined) {
               safe.figureSource = jevPatch.figureSource;
             }
             return Object.keys(safe).length > 0 ? { ...cur, ...safe } : cur;
@@ -490,6 +539,18 @@ export function useShiguangJevAndHistory({
     return ids;
   }, [future, order, past]);
 
+  const protectedBlobIds = useMemo<ReadonlySet<string>>(() => {
+    const ids = new Set<string>();
+    for (const snap of [...past, ...future]) {
+      for (const id of collectShiguangOrderManagedBlobIds(snap.order)) ids.add(id);
+      if (snap.rawCutoutUrl) {
+        const entry = getManagedBlobEntry(snap.rawCutoutUrl);
+        if (entry) ids.add(entry.id);
+      }
+    }
+    return ids;
+  }, [future, past]);
+
   const effectiveJevState = useMemo<ShiguangJevOrderState>(
     () => (suppressAutoJev ? { ...jevState, prefillLoading: false, cutoutQcLoading: false, gazeQcLoading: false } : jevState),
     [jevState, suppressAutoJev],
@@ -502,9 +563,9 @@ export function useShiguangJevAndHistory({
   }, [effectiveJevState.prefill]);
 
   return {
-    order, setOrder, patchOrder, resetOrderClean, syncFromExternalStore, setFreshCutout, selectVersion,
+    order, setOrder, patchOrder, resetOrderClean, syncFromExternalStore, syncOrderRevisions, setFreshCutout, selectVersion,
     rawCutoutExists: Boolean(deriveRawCutoutUrl(order, rawCutoutUrl)),
     handleChangeEdgeRefine, canUndo: past.length > 0, canRedo: future.length > 0,
-    handleUndo, handleRedo, protectedVersionIds, jevState: effectiveJevState, recommendationReasons,
+    handleUndo, handleRedo, protectedVersionIds, protectedBlobIds, jevState: effectiveJevState, recommendationReasons,
   };
 }

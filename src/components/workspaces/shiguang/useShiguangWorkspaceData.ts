@@ -288,7 +288,7 @@ export function useSavedShiguangProjects(accountId: string) {
     const targetStore = activeStore ?? getShiguangOrderStore(accountId);
     const ok = await targetStore.tabLock.requestTakeover();
     if (!ok) {
-      toast.error("另一标签页有正在生成的任务，请待完成后再接管");
+      toast.error(targetStore.getLastTakeoverError() || "另一标签页暂无法让出编辑权，请稍后再试");
     }
     return ok;
   }, [accountId, activeStore]);

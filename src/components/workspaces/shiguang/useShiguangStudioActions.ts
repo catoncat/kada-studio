@@ -113,6 +113,7 @@ export function useShiguangStudioActions({
   resetOrderClean,
   setFreshCutout,
   setStepId,
+  syncOrderRevisions,
   assets,
   gazeSummary,
   settings,
@@ -136,6 +137,15 @@ export function useShiguangStudioActions({
     extraPatch?: Partial<ShiguangOrderState>,
   ) => void;
   readonly setStepId: (step: ShiguangWizardStepId) => void;
+  readonly syncOrderRevisions?: (
+    projectId: string,
+    revisions: {
+      readonly orderRevision?: number;
+      readonly inputRevision?: number;
+      readonly lastExportedRevision?: number;
+      readonly lastExportedVersionId?: string;
+    },
+  ) => void;
   readonly assets: ResolvedShiguangAssets;
   readonly gazeSummary: GazeVectorSummary | null;
   readonly settings: KadaSettings;
@@ -448,18 +458,18 @@ export function useShiguangStudioActions({
       const reqProjectId = order.projectId;
       try {
         await ensureOrderPersistedForQueue(store, order);
-        let extraPatch: Partial<ShiguangOrderState> | undefined;
+        let extraPlacementPatch: Partial<ShiguangOrderState["placement"]> | undefined;
         if (kind === "outside") {
           const frameTouch = isShiguangFrameTouchPose(order.poseInstruction);
           const editionDefaultGap =
             getShiguangNewbornEdition(order.edition)?.defaultGapPct ?? SHIGUANG_DEFAULT_GAP_PCT;
-          const nextPlacement =
+          const nextGapPct =
             frameTouch && order.placement.gapPct > 0
-              ? { ...order.placement, gapPct: SHIGUANG_FRAME_TOUCH_GAP_PCT }
+              ? SHIGUANG_FRAME_TOUCH_GAP_PCT
               : !frameTouch && order.placement.gapPct === SHIGUANG_FRAME_TOUCH_GAP_PCT
-                ? { ...order.placement, gapPct: editionDefaultGap }
+                ? editionDefaultGap
                 : undefined;
-          if (nextPlacement) extraPatch = { placement: nextPlacement };
+          if (nextGapPct !== undefined) extraPlacementPatch = { gapPct: nextGapPct };
         }
         await activeQueue.enqueueFigureJob({
           projectId: reqProjectId,
@@ -467,7 +477,7 @@ export function useShiguangStudioActions({
           settings,
           gazeSummary,
           confirmedRetryUnknown: confirmed,
-          extraPatch,
+          extraPlacementPatch,
         });
         if (confirmed) await dismissUnconfirmedJobs(reqProjectId);
         toast.success(kind === "matting" ? "已加入 AI 锁姿精抠队列" : "已加入全身对望生成队列");
@@ -598,13 +608,22 @@ export function useShiguangStudioActions({
                     },
                   }
                 : null,
+          }).then((res) => {
+            if (res.applied && res.order) {
+              syncOrderRevisions?.(res.order.projectId, {
+                orderRevision: res.order.orderRevision,
+                inputRevision: res.order.inputRevision,
+                lastExportedRevision: res.order.lastExportedRevision,
+                lastExportedVersionId: res.order.lastExportedVersionId,
+              });
+            }
           }).catch(() => {});
         }
       } catch {
         // Keep unrendered font signature state on font failure
       }
     },
-    [isStale, order.projectId, patchOrder, setOrder, store],
+    [isStale, order.projectId, patchOrder, setOrder, store, syncOrderRevisions],
   );
 
   const handleUploadPaperOrPngSignature = useCallback(
@@ -628,19 +647,52 @@ export function useShiguangStudioActions({
     [isStale, order.projectId, patchOrder],
   );
 
+  const captureExportSnapshot = useCallback(async (reqProjectId: string) => {
+    if (store) {
+      await store.flushProject(reqProjectId);
+    }
+    const latestStoreOrder = store?.getCachedOrder(reqProjectId);
+    return {
+      orderRevision: latestStoreOrder?.orderRevision ?? order.orderRevision,
+      activeCutoutVersionId: latestStoreOrder?.activeCutoutVersionId ?? order.activeCutoutVersionId,
+    };
+  }, [order.activeCutoutVersionId, order.orderRevision, store]);
+
+  const finalizeExportMark = useCallback(async (
+    reqProjectId: string,
+    exportSnap: { readonly orderRevision?: number; readonly activeCutoutVersionId?: string },
+  ) => {
+    if (!store) {
+      syncOrderRevisions?.(reqProjectId, {
+        lastExportedRevision: exportSnap.orderRevision,
+        lastExportedVersionId: exportSnap.activeCutoutVersionId,
+      });
+      return;
+    }
+    try {
+      await store.markExported(reqProjectId, exportSnap);
+      const after = store.getCachedOrder(reqProjectId);
+      if (after) {
+        syncOrderRevisions?.(reqProjectId, {
+          lastExportedRevision: after.lastExportedRevision,
+          lastExportedVersionId: after.lastExportedVersionId,
+        });
+      }
+    } catch {
+      // Keep completed export result intact if export metadata persistence fails
+    }
+  }, [store, syncOrderRevisions]);
+
   const handleExportZip = useCallback(async () => {
     const reqProjectId = order.projectId;
-    const exportSnap = {
-      orderRevision: order.orderRevision,
-      activeCutoutVersionId: order.activeCutoutVersionId,
-    };
     setExportBusy(true);
     try {
+      const exportSnap = await captureExportSnapshot(reqProjectId);
       const receipt = await downloadPrintDualZip(order, assets, {
         askLocation: settings.askExportLocation,
       });
       if (!receipt) return;
-      void store?.markExported(reqProjectId, exportSnap);
+      await finalizeExportMark(reqProjectId, exportSnap);
       setLastExportReceipt(receipt);
       toast.success("已通过 120px/cm sRGB 印刷质检，打包导出双图 ZIP");
     } catch (err) {
@@ -648,22 +700,19 @@ export function useShiguangStudioActions({
     } finally {
       setExportBusy(false);
     }
-  }, [assets, order, settings.askExportLocation, store]);
+  }, [assets, captureExportSnapshot, finalizeExportMark, order, settings.askExportLocation]);
 
   const handleExportSingle = useCallback(
     async (kind: "vertical" | "crosspage") => {
       const reqProjectId = order.projectId;
-      const exportSnap = {
-        orderRevision: order.orderRevision,
-        activeCutoutVersionId: order.activeCutoutVersionId,
-      };
       setExportBusy(true);
       try {
+        const exportSnap = await captureExportSnapshot(reqProjectId);
         const name = await downloadPrintSingleJpeg(kind, order, assets, {
           askLocation: settings.askExportLocation,
         });
         if (!name) return;
-        void store?.markExported(reqProjectId, exportSnap);
+        await finalizeExportMark(reqProjectId, exportSnap);
         toast.success(`已导出 ${name}`);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "单图导出失败");
@@ -671,17 +720,14 @@ export function useShiguangStudioActions({
         setExportBusy(false);
       }
     },
-    [assets, order, settings.askExportLocation, store],
+    [assets, captureExportSnapshot, finalizeExportMark, order, settings.askExportLocation],
   );
 
   const handleSaveToKadaDeliverables = useCallback(async () => {
     const reqProjectId = order.projectId;
-    const exportSnap = {
-      orderRevision: order.orderRevision,
-      activeCutoutVersionId: order.activeCutoutVersionId,
-    };
     setExportBusy(true);
     try {
+      const exportSnap = await captureExportSnapshot(reqProjectId);
       const scope: TaskScope = isOrderBound ? "order" : "scratch";
       const inputs = await buildShiguangDeliverableInputs(order, assets, scope);
       const cards = addDeliverablesBatch(inputs, { focusStage: false });
@@ -691,13 +737,13 @@ export function useShiguangStudioActions({
       } else {
         toast.success("已同步推入 KADA 成片墙（竖版摆台 + 横版跨页共 2 张）");
       }
-      void store?.markExported(reqProjectId, exportSnap);
+      await finalizeExportMark(reqProjectId, exportSnap);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "同步成片墙失败");
     } finally {
       setExportBusy(false);
     }
-  }, [addDeliverablesBatch, assets, isOrderBound, order, outputDirHandle, saveDeliverableCardsToDirectory, store]);
+  }, [addDeliverablesBatch, assets, captureExportSnapshot, finalizeExportMark, isOrderBound, order, outputDirHandle, saveDeliverableCardsToDirectory]);
 
   const handleNextCustomerWithRecipe = useCallback(() => {
     const currentRecipe = buildShopRecipeFromOrder(order, order.title);

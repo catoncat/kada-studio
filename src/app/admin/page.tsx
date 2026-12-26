@@ -6,14 +6,11 @@ import { AccountControls } from "@/components/shell/AccountControls";
 import { getAppEdition, isShiguangEdition } from "@/lib/edition";
 import { listAccounts, requireAccount } from "@/lib/server/accounts";
 import { readBillingSummary } from "@/lib/server/billing";
-import { db } from "@/lib/server/database";
 import { listGatewayConnections } from "@/lib/server/models";
 import { getManagedServiceConfigs } from "@/lib/server/service-configs";
-import { InferenceBatchRecords } from "@/components/admin/InferenceBatchRecords";
-import { AI_FEATURES } from "@/lib/server/ai-usage";
-import { readUsage } from "@/lib/server/model-usage";
-import { AiSpendPanel, yuan } from "./AiSpendPanel";
+import { AiSpendPanel } from "./AiSpendPanel";
 import { BillingPanel } from "./BillingPanel";
+import { UsagePanel } from "./UsagePanel";
 import { getReleaseCostsSummary } from "@/lib/server/release-notes";
 import { getShipboxClientConfig } from "@/lib/server/shipbox";
 import {
@@ -21,7 +18,6 @@ import {
   listSharedLayoutTemplates,
 } from "@/lib/server/layout-templates";
 import {
-  BILLING_OWNER_LABELS,
   type BillingOwner,
   type ServiceCategory,
 } from "@/types/billing";
@@ -54,12 +50,7 @@ const VALID_BILLING_OWNERS = new Set<BillingOwner>(["provider", "customer"]);
 const VALID_CATEGORIES = new Set<ServiceCategory>(["image", "jev", "multimodal", "agent"]);
 const VALID_BILLING_RANGES = new Set(["today", "7d", "month", "last-month", "30d", "all"]);
 const panel = "rounded-[3px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] p-5 sm:p-6";
-const control = "mt-1 block h-9 rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-recessed)] px-2.5 text-sm text-[var(--kada-text)]";
 const link = "rounded-[2px] border border-[var(--kada-border-strong)] px-3 py-2 text-sm text-[var(--kada-text)] hover:bg-[var(--kada-hover)]";
-const dateTime = new Intl.DateTimeFormat("zh-CN", {
-  dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Shanghai",
-});
-const disambiguatedStatus = { pending: "待确认", success: "成功", failed: "失败" };
 
 function UserPanel({ adminUsername }: { adminUsername: string }) {
   const users = listAccounts();
@@ -105,19 +96,6 @@ function day(value: Query[string]) {
 
 function shDayString(ms: number) {
   return new Date(ms + SH_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-function readUsageOwners(ids: number[]) {
-  const map = new Map<number, BillingOwner>();
-  if (ids.length === 0) return map;
-  const placeholders = ids.map(() => "?").join(",");
-  const rows = db()
-    .prepare(`SELECT id, billing_owner AS billingOwner FROM usage WHERE id IN (${placeholders})`)
-    .all(...ids) as unknown as { id: number; billingOwner: string | null }[];
-  for (const row of rows) {
-    map.set(row.id, row.billingOwner === "customer" ? "customer" : "provider");
-  }
-  return map;
 }
 
 function resolveBillingWindow(query: Query, start: string, end: string, invalidRange: boolean) {
@@ -183,143 +161,6 @@ function BillingTab({ query }: { query: Query }) {
       users={users}
       filters={{ range, start, end, exportStart, exportEnd, userId, billingOwner, serviceCategory, invalidRange }}
     />
-  );
-}
-
-function readContextSummary(contextJson: string | null): string {
-  if (!contextJson) return "";
-  try {
-    const context = JSON.parse(contextJson) as { title?: unknown; sourceName?: unknown };
-    return String(context.title || context.sourceName || "");
-  } catch {
-    return "";
-  }
-}
-
-function UsagePanel({ query }: { query: Query }) {
-  const users = listAccounts(true);
-  const userId = typeof query.user === "string" && users.some((user) => user.id === query.user) ? query.user : "";
-  const start = day(query.start);
-  const end = day(query.end);
-  const before = Number(query.before);
-  const invalidRange = Boolean(start && end && start > end);
-  const { records, next, totals } = readUsage({
-    userId,
-    from: start ? Date.parse(`${start}T00:00:00+08:00`) : 0,
-    until: end ? Date.parse(`${end}T00:00:00+08:00`) + DAY_MS : Number.MAX_SAFE_INTEGER,
-    before: Number.isSafeInteger(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER,
-  });
-  const usageOwners = readUsageOwners(records.map((record) => record.id));
-  const first = new URLSearchParams({ tab: "usage" });
-  if (userId) first.set("user", userId);
-  if (start) first.set("start", start);
-  if (end) first.set("end", end);
-  const nextQuery = new URLSearchParams(first);
-  if (next) nextQuery.set("before", String(next));
-
-  return (
-    <section className={panel}>
-      <form action="/admin" method="get" className="flex flex-wrap items-end gap-3">
-        <input type="hidden" name="tab" value="usage" />
-        <label className="text-sm text-[var(--kada-text-secondary)]">账号
-          <select name="user" defaultValue={userId} className={control}>
-            <option value="">全部账号</option>
-            {users.map((user) => <option key={user.id} value={user.id}>{user.username}{user.deletedAt !== null ? "（已删除）" : user.role === "admin" ? "（管理员）" : !user.enabled ? "（已停用）" : ""}</option>)}
-          </select>
-        </label>
-        <label className="text-sm text-[var(--kada-text-secondary)]">开始日期
-          <input type="date" name="start" defaultValue={start} className={control} />
-        </label>
-        <label className="text-sm text-[var(--kada-text-secondary)]">结束日期
-          <input type="date" name="end" defaultValue={end} className={control} />
-        </label>
-        <button className={link}>查询</button>
-        <span className="pb-2 text-xs text-[var(--kada-text-secondary)]">UTC+8</span>
-      </form>
-      {invalidRange && <p role="alert" className="mt-3 text-sm text-rose-300">结束日期不能早于开始日期。</p>}
-      <dl className="my-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="min-w-0 rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-recessed)] p-3">
-          <dt className="text-xs text-[var(--kada-text-secondary)]">请求数</dt>
-          <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--kada-text)]">{totals.requests.toLocaleString("zh-CN")}</dd>
-        </div>
-        <div className="min-w-0 rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-recessed)] p-3">
-          <dt className="text-xs text-[var(--kada-text-secondary)]">成功 / 失败</dt>
-          <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--kada-text)]">
-            {totals.succeeded.toLocaleString("zh-CN")} / {totals.failed.toLocaleString("zh-CN")}
-          </dd>
-          {totals.pending > 0 && (
-            <p className="mt-0.5 text-xs tabular-nums text-[var(--kada-text-secondary)]">
-              待确认 {totals.pending.toLocaleString("zh-CN")}
-            </p>
-          )}
-        </div>
-        <div className="min-w-0 rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-recessed)] p-3">
-          <dt className="text-xs text-[var(--kada-text-secondary)]">已知 Token</dt>
-          <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--kada-text)]">{totals.tokens !== null ? totals.tokens.toLocaleString("zh-CN") : "—"}</dd>
-        </div>
-        <div className="min-w-0 rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-recessed)] p-3">
-          <dt className="text-xs text-[var(--kada-text-secondary)]">返回图片</dt>
-          <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--kada-text)]">{totals.images.toLocaleString("zh-CN")}</dd>
-        </div>
-      </dl>
-      <p className="mb-3 text-xs text-[var(--kada-text-secondary)]">每轮调用分别登记，完成记录支持断网补传。未回报不计为失败；实际扣费以上游网关为准。</p>
-      {totals.knownTokenRequests < totals.requests && (
-        <p className="mb-3 text-xs text-[var(--kada-text-secondary)]">{totals.requests - totals.knownTokenRequests} 笔请求缺少 Token 数据，汇总仅包含已知用量。</p>
-      )}
-      {records.length === 0 ? <p className="py-6 text-sm text-[var(--kada-text-secondary)]">当前条件下没有请求记录。</p> : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1060px] border-collapse text-left text-sm">
-            <thead className="text-xs text-[var(--kada-text-secondary)]">
-              <tr>{["时间 / 耗时", "账号", "模型", "计费归属", "状态", "输入 / 输出 / 总 Token", "花费", "图片", "上游请求 ID", "照片 / 排障"].map((heading) => <th key={heading} scope="col" className="whitespace-nowrap px-2.5 py-2 font-medium">{heading}</th>)}</tr>
-            </thead>
-            <tbody className="text-[var(--kada-text)]">
-              {records.map((record) => {
-                const owner = usageOwners.get(record.id) ?? "provider";
-                const modelSubtitle = `${record.feature ? AI_FEATURES[record.feature] ?? record.feature : record.kind === "image" ? "生图" : "助手"} · ${record.modelId}`;
-                const contextSummary = readContextSummary(record.contextJson);
-                return (
-                <tr key={record.id} className="border-t border-[var(--kada-border-strong)] align-top">
-                  <td className="whitespace-nowrap px-2.5 py-3 tabular-nums">{dateTime.format(record.startedAt)}
-                    <span className="block text-xs text-[var(--kada-text-secondary)]">{record.durationMs !== null ? `${(record.durationMs / 1000).toFixed(1)} 秒` : "—"}</span>
-                  </td>
-                  <td className="max-w-32 truncate whitespace-nowrap px-2.5 py-3" title={record.username}>{record.username}</td>
-                  <td className="min-w-[160px] max-w-[220px] px-2.5 py-3">
-                    <span className="block truncate" title={record.modelName}>{record.modelName}</span>
-                    <span className="block truncate text-xs text-[var(--kada-text-secondary)]" title={modelSubtitle}>{modelSubtitle}</span>
-                  </td>
-                  <td className="whitespace-nowrap px-2.5 py-3 text-xs">
-                    <span className={owner === "provider" ? "text-amber-300" : "text-[var(--kada-text-secondary)]"}>{BILLING_OWNER_LABELS[owner]}</span>
-                  </td>
-                  <td className="whitespace-nowrap px-2.5 py-3">
-                    <span className={record.status === "failed" ? "text-rose-300" : record.status === "success" ? "text-emerald-300" : "text-amber-300"}>{record.overdue ? "结果待补报" : disambiguatedStatus[record.status]}</span>
-                    {record.upstreamStatus !== null && <span className="block text-xs text-[var(--kada-text-secondary)]">HTTP {record.upstreamStatus}</span>}
-                  </td>
-                  <td className="whitespace-nowrap px-2.5 py-3 tabular-nums">{[record.inputTokens, record.outputTokens, record.totalTokens].map((value) => value ?? "—").join(" / ")}</td>
-                  <td className="whitespace-nowrap px-2.5 py-3 tabular-nums">{record.costMicroCny === null ? "—" : yuan(record.costMicroCny)}</td>
-                  <td className="whitespace-nowrap px-2.5 py-3 tabular-nums">{record.imageCount ?? "—"}</td>
-                  <td className="max-w-[140px] truncate whitespace-nowrap px-2.5 py-3 font-mono text-xs text-[var(--kada-text-secondary)]" title={record.upstreamRequestId || undefined}>{record.upstreamRequestId || "—"}</td>
-                  <td className="min-w-[120px] max-w-64 px-2.5 py-3 text-xs">
-                    <details><summary className="cursor-pointer whitespace-nowrap">{record.traceId ? record.attemptNo ? `第 ${record.attemptNo} 次调用` : "准备阶段" : record.feature ? "单次调用" : "历史记录"}</summary>
-                      {record.traceId && <p className="mt-2 break-all font-mono">{record.traceId}</p>}
-                      {record.upstreamRequestId && <p className="mt-1 break-all font-mono text-[var(--kada-text-secondary)]">{record.upstreamRequestId}</p>}
-                      {record.endpoint && <p className="break-all">{record.endpoint}</p>}
-                      {contextSummary && <p className="break-words">{contextSummary}</p>}
-                      {record.error && <p className="mt-1 break-words text-rose-300">{record.error}</p>}
-                    </details>
-                  </td>
-                </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <InferenceBatchRecords userId={userId} />
-      {(next || query.before) && <nav aria-label="请求记录分页" className="mt-5 flex gap-2">
-        {query.before && <Link prefetch={false} href={`/admin?${first}`} className={link}>返回第一页</Link>}
-        {next && <Link prefetch={false} href={`/admin?${nextQuery}`} className={link}>下一页</Link>}
-      </nav>}
-    </section>
   );
 }
 

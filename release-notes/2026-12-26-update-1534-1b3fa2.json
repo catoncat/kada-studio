@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-26",
+  "time": "15:34",
+  "title": "管理后台请求用量支持按天按账号汇总",
+  "items": [
+    "请求用量默认按北京时区全天统计，支持一键切换今日、昨日、近 7 天、本月与全部，不再因明细分页条数限制只能看到近半小时记录",
+    "新增按账号合并汇总表，集中展示全部成员（含未使用账号）的生图成功张数、失败张数、待确认张数与最近活跃时间，并支持一键联动筛选该账号明细",
+    "优化请求明细列表单元格截断与行高排版，避免长请求编号导致单行空白过高"
+  ],
+  "costCny": 10.09,
+  "costDetail": {
+    "usd": 1.51,
+    "rate": 6.67,
+    "turns": 22,
+    "inputTokens": 127656,
+    "cacheReadTokens": 1576993,
+    "outputTokens": 43793,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 10.09
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T07:27:10.000Z",
+    "untilIso": "2026-12-26T07:34:20.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "987972c4-4d68-4668-b111-0aef7e705b57",
+        "sinceIso": "2026-12-26T07:27:10.000Z",
+        "untilIso": "2026-12-26T07:34:20.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 10.09,
+          "turns": 22,
+          "workOrderId": "wo_fb_my43ijmn_ab11ec2a973c"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 7 分钟 · 打包 3 项更新"
+  },
+  "commit": "94b62a77620f92dd5906bd033e4dd94724c7e6e7",
+  "workOrderId": "wo_fb_my43ijmn_ab11ec2a973c",
+  "watermarkIso": "2026-12-26T07:34:33.659Z"
+}

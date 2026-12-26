@@ -1,9 +1,10 @@
 import { db } from "./database";
+import { listAccounts } from "./accounts";
 import { WORKSPACE_FOLDER_NAME } from "@/types/kada";
 import { AI_FEATURES, type AiFeature } from "./ai-usage";
 import type { ModelKind } from "./models";
 
-interface UsageRecord {
+export interface UsageRecord {
   id: number;
   username: string;
   kind: ModelKind;
@@ -27,6 +28,30 @@ interface UsageRecord {
   feature: AiFeature | null;
   costMicroCny: number | null;
   overdue: boolean;
+}
+
+export interface AccountUsageSummaryRow {
+  userId: string;
+  username: string;
+  role: "admin" | "user";
+  enabled: boolean;
+  deleted: boolean;
+  imageSucceeded: number;
+  imageFailed: number;
+  imagePending: number;
+  otherRequests: number;
+  totalRequests: number;
+  lastActiveAt: number | null;
+}
+
+export interface UsageAccountSummary {
+  rows: AccountUsageSummaryRow[];
+  activeCount: number;
+  inactiveCount: number;
+  totalImageSucceeded: number;
+  totalImageFailed: number;
+  totalImagePending: number;
+  maxImageTotal: number;
 }
 
 export function readUsage(filters: { userId: string; from: number; until: number; before: number }) {
@@ -56,6 +81,91 @@ export function readUsage(filters: { userId: string; from: number; until: number
     records: records.slice(0, 50),
     next: records.length > 50 ? records[49].id : null,
     totals,
+  };
+}
+
+/** 按账号全量汇总所选时间段内的生图成功/失败/待确认张数，并关联全部可见成员（含未使用账号）。 */
+export function readUsageAccountSummary(filters: { from: number; until: number }): UsageAccountSummary {
+  const { from, until } = filters;
+  const accounts = listAccounts(true);
+  const aggregated = until > from
+    ? (db().prepare(`
+        SELECT
+          user_id AS userId,
+          COALESCE(SUM(CASE WHEN kind = 'image' AND feature IS NULL AND status = 'success' THEN COALESCE(image_count, 1) ELSE 0 END), 0) AS imageSucceeded,
+          COUNT(CASE WHEN kind = 'image' AND feature IS NULL AND status = 'failed' THEN 1 END) AS imageFailed,
+          COUNT(CASE WHEN kind = 'image' AND feature IS NULL AND status = 'pending' THEN 1 END) AS imagePending,
+          COUNT(CASE WHEN NOT (kind = 'image' AND feature IS NULL) THEN 1 END) AS otherRequests,
+          COUNT(*) AS totalRequests,
+          MAX(started_at) AS lastActiveAt
+        FROM usage
+        WHERE started_at >= ? AND started_at < ?
+        GROUP BY user_id
+      `).all(from, until) as unknown as {
+        userId: string;
+        imageSucceeded: number;
+        imageFailed: number;
+        imagePending: number;
+        otherRequests: number;
+        totalRequests: number;
+        lastActiveAt: number | null;
+      }[])
+    : [];
+
+  const statsByUser = new Map(aggregated.map((row) => [row.userId, row]));
+  const rows: AccountUsageSummaryRow[] = [];
+
+  for (const account of accounts) {
+    const stat = statsByUser.get(account.id);
+    const deleted = account.deletedAt !== null;
+    if (deleted && (!stat || stat.totalRequests === 0)) continue;
+    rows.push({
+      userId: account.id,
+      username: account.username,
+      role: account.role,
+      enabled: Boolean(account.enabled),
+      deleted,
+      imageSucceeded: stat?.imageSucceeded ?? 0,
+      imageFailed: stat?.imageFailed ?? 0,
+      imagePending: stat?.imagePending ?? 0,
+      otherRequests: stat?.otherRequests ?? 0,
+      totalRequests: stat?.totalRequests ?? 0,
+      lastActiveAt: stat?.lastActiveAt ?? null,
+    });
+  }
+
+  rows.sort((a, b) => {
+    const aImg = a.imageSucceeded + a.imageFailed + a.imagePending;
+    const bImg = b.imageSucceeded + b.imageFailed + b.imagePending;
+    if (bImg !== aImg) return bImg - aImg;
+    if (b.imageSucceeded !== a.imageSucceeded) return b.imageSucceeded - a.imageSucceeded;
+    if (b.totalRequests !== a.totalRequests) return b.totalRequests - a.totalRequests;
+    if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
+    return a.username.localeCompare(b.username, "zh-CN");
+  });
+
+  let activeCount = 0;
+  let totalImageSucceeded = 0;
+  let totalImageFailed = 0;
+  let totalImagePending = 0;
+  let maxImageTotal = 0;
+  for (const row of rows) {
+    if (row.totalRequests > 0) activeCount += 1;
+    totalImageSucceeded += row.imageSucceeded;
+    totalImageFailed += row.imageFailed;
+    totalImagePending += row.imagePending;
+    const imageTotal = row.imageSucceeded + row.imageFailed + row.imagePending;
+    if (imageTotal > maxImageTotal) maxImageTotal = imageTotal;
+  }
+
+  return {
+    rows,
+    activeCount,
+    inactiveCount: rows.length - activeCount,
+    totalImageSucceeded,
+    totalImageFailed,
+    totalImagePending,
+    maxImageTotal,
   };
 }
 

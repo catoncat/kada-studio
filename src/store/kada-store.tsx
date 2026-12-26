@@ -281,6 +281,9 @@ export interface KadaStoreContextValue {
     photoIds: string[],
     assignment: PinnedThemeAssignment
   ) => void;
+  pinThemeAssignments: (
+    entries: Array<{ photoId: string; assignment: PinnedThemeAssignment }>
+  ) => void;
   unpinPhotos: (photoIds?: string[]) => void;
 
   identityCard: IdentityCard;
@@ -1308,6 +1311,25 @@ export function KadaProvider({
             ? { ...photo, pinnedAssignment: { ...assignment } }
             : photo
         );
+        rawPoolRef.current = next;
+        return next;
+      });
+    },
+    []
+  );
+
+  const pinThemeAssignments = useCallback(
+    (entries: Array<{ photoId: string; assignment: PinnedThemeAssignment }>) => {
+      if (entries.length === 0) return;
+      const byPhotoId = new Map<string, PinnedThemeAssignment>();
+      for (const entry of entries) {
+        byPhotoId.set(entry.photoId, { ...entry.assignment });
+      }
+      setRawPool((prev) => {
+        const next = prev.map((photo) => {
+          const assignment = byPhotoId.get(photo.id);
+          return assignment ? { ...photo, pinnedAssignment: assignment } : photo;
+        });
         rawPoolRef.current = next;
         return next;
       });
@@ -3828,6 +3850,7 @@ export function KadaProvider({
       removeRawPhotos,
       clearRawPhotos,
       pinThemeToPhotos,
+      pinThemeAssignments,
       unpinPhotos,
 
       identityCard,
@@ -3952,6 +3975,7 @@ export function KadaProvider({
       removeRawPhotos,
       clearRawPhotos,
       pinThemeToPhotos,
+      pinThemeAssignments,
       unpinPhotos,
       identityCard,
       assignRawToIdentity,

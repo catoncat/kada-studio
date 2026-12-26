@@ -241,6 +241,16 @@ export interface PinnedThemeAssignment {
   referenceUrl: string;
   prompt: string;
   flipHorizontal?: boolean;
+  /** 配对来源："auto" 为智能匹配自动分配（可被重新匹配覆盖，也可随时换款或锁定）；缺省或 "manual" 为手动锁定 */
+  source?: "manual" | "auto";
+  /** 智能匹配依据（构图/姿势/角度/人数简述） */
+  matchReason?: string;
+}
+
+export function isManuallyPinnedAssignment(
+  assignment?: PinnedThemeAssignment | null
+): boolean {
+  return Boolean(assignment && assignment.source !== "auto");
 }
 
 export type AssetSourceKind = "order" | "external";

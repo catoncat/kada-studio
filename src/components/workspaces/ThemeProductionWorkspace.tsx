@@ -23,6 +23,7 @@ import {
   FolderOpen,
   FolderUp,
   Layers,
+  Loader2,
   MoreHorizontal,
   Palette,
   Pin,
@@ -46,6 +47,7 @@ import {
   getActiveRevision,
   getDeliveryRevIndex,
   getDeliveryRevision,
+  isManuallyPinnedAssignment,
   type DeliverableCard,
   type DeliverablePairSourceMode,
   type IdentitySlotKey,
@@ -91,6 +93,7 @@ import {
 } from "@/lib/idb";
 import { ThemePreviewModal } from "@/components/canvas/ThemePreviewModal";
 import { flipImageHorizontalToObjectUrl } from "@/lib/ai-client";
+import { runThemeSmartMatchClient } from "@/lib/theme-smart-match-client";
 import {
   hasOpenOverlay,
   isEditableEventTarget,
@@ -350,6 +353,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     removeRawPhotos,
     clearRawPhotos,
     pinThemeToPhotos,
+    pinThemeAssignments,
     unpinPhotos,
     identityCard,
     assignRawToIdentity,
@@ -424,6 +428,10 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
   const [roundRobinVariants, setRoundRobinVariants] = useState<boolean>(false);
   const [extraInstruction, setExtraInstruction] = useState<string>("");
   const [isDispatching, setIsDispatching] = useState<boolean>(false);
+  const [isSmartMatching, setIsSmartMatching] = useState<boolean>(false);
+  const [smartMatchStatus, setSmartMatchStatus] = useState<string>("");
+  const [switchingPinPhotoId, setSwitchingPinPhotoId] = useState<string | null>(null);
+  const smartMatchAbortRef = useRef<AbortController | null>(null);
   const [themePreview, setThemePreview] = useState<ThemePreviewDraft | null>(null);
   const previewAbortRef = useRef<AbortController | null>(null);
   const previewSeqRef = useRef(0);
@@ -446,6 +454,8 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     return () => {
       previewAbortRef.current?.abort();
       previewAbortRef.current = null;
+      smartMatchAbortRef.current?.abort();
+      smartMatchAbortRef.current = null;
     };
   }, []);
 
@@ -814,8 +824,23 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     () => rawPool.filter((p) => Boolean(p.pinnedAssignment)).length,
     [rawPool]
   );
+  const manuallyPinnedCount = useMemo(
+    () => rawPool.filter((p) => isManuallyPinnedAssignment(p.pinnedAssignment)).length,
+    [rawPool]
+  );
+  const autoMatchedCount = useMemo(
+    () => rawPool.filter((p) => p.pinnedAssignment?.source === "auto").length,
+    [rawPool]
+  );
+  const unlockedForSmartMatchCount = rawPool.length - manuallyPinnedCount;
   const unpinnedCount = rawPool.length - pinnedCount;
   const hasAnyPinned = pinnedCount > 0;
+  const canSmartMatchCurrentTheme = Boolean(
+    selectedTheme &&
+      selectedTheme.intentMode === "one-click" &&
+      selectedTheme.variants.length > 1 &&
+      rawPool.length > 0
+  );
 
   // Auto-reset rawFilter to "all" when all pins are cleared
   const effectiveRawFilter: RawFilmstripFilter = hasAnyPinned ? rawFilter : "all";
@@ -834,6 +859,20 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     () => new Map(rawPool.map((p, i) => [p.id, i + 1])),
     [rawPool]
   );
+
+  const drilledVariantAssignedFrames = useMemo(() => {
+    const map = new Map<string, string[]>();
+    if (!drilledTheme) return map;
+    rawPool.forEach((photo, idx) => {
+      const pin = photo.pinnedAssignment;
+      if (!pin || pin.themeId !== drilledTheme.id) return;
+      const frame = `#${String(rawFrameMap.get(photo.id) ?? idx + 1).padStart(2, "0")}`;
+      const list = map.get(pin.variantId) ?? [];
+      list.push(frame);
+      map.set(pin.variantId, list);
+    });
+    return map;
+  }, [drilledTheme, rawFrameMap, rawPool]);
 
   const allVisibleSelected = useMemo(
     () =>
@@ -1403,6 +1442,252 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     pinThemeToPhotos,
     sampleTargetPhoto,
     setActiveLib,
+  ]);
+
+  const effectiveSinglePinTheme = useMemo<UnifiedThemeItem | null>(() => {
+    if (!effectiveSinglePin) return null;
+    if (selectedTheme?.id === effectiveSinglePin.themeId) return selectedTheme;
+    return (
+      unifiedThemesForIntent.find((t) => t.id === effectiveSinglePin.themeId) ??
+      allCustomUnifiedThemes.find((t) => t.id === effectiveSinglePin.themeId) ??
+      null
+    );
+  }, [allCustomUnifiedThemes, effectiveSinglePin, selectedTheme, unifiedThemesForIntent]);
+
+  // Sync left variant highlight when switching between paired raw photos in the same theme
+  const lastSyncedPhotoIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const photoId = !isViewingDeliverable ? (sampleTargetPhoto?.id ?? null) : null;
+    if (photoId === lastSyncedPhotoIdRef.current) return;
+    lastSyncedPhotoIdRef.current = photoId;
+    if (switchingPinPhotoId && switchingPinPhotoId !== photoId) {
+      setSwitchingPinPhotoId(null);
+    }
+    const pin = !isViewingDeliverable && selectedPhotosForRun.length === 1
+      ? sampleTargetPhoto?.pinnedAssignment
+      : undefined;
+    if (pin && selectedTheme && pin.themeId === selectedTheme.id) {
+      setRawLibState((prev) =>
+        prev.selectedThemeId === pin.themeId && prev.selectedVariantId === pin.variantId
+          ? prev
+          : {
+              ...prev,
+              selectedThemeId: pin.themeId,
+              selectedVariantId: pin.variantId,
+            }
+      );
+    }
+  }, [
+    isViewingDeliverable,
+    sampleTargetPhoto,
+    selectedPhotosForRun.length,
+    selectedTheme,
+    switchingPinPhotoId,
+  ]);
+
+  const handleLockSingleAssignment = useCallback(() => {
+    if (!sampleTargetPhoto || !effectiveSinglePin) return;
+    pinThemeToPhotos([sampleTargetPhoto.id], {
+      ...effectiveSinglePin,
+      source: "manual",
+    });
+    setSwitchingPinPhotoId(null);
+    toast.success("已锁定配对，后续智能匹配将保留此方案");
+  }, [effectiveSinglePin, pinThemeToPhotos, sampleTargetPhoto]);
+
+  const handleSelectVariantFromGrid = useCallback(
+    (theme: UnifiedThemeItem, variant: UnifiedVariantItem) => {
+      handleSelectVariant(theme, variant);
+      if (
+        !isViewingDeliverable &&
+        selectedPhotosForRun.length === 1 &&
+        sampleTargetPhoto
+      ) {
+        const pin = sampleTargetPhoto.pinnedAssignment;
+        const isSwitchingThisPhoto = switchingPinPhotoId === sampleTargetPhoto.id;
+        const isAutoSameTheme =
+          pin?.source === "auto" && pin.themeId === theme.id;
+        if (isSwitchingThisPhoto || isAutoSameTheme) {
+          pinThemeToPhotos([sampleTargetPhoto.id], {
+            intentMode: theme.intentMode,
+            themeId: theme.id,
+            themeName: theme.name,
+            variantId: variant.id,
+            variantName: variant.name,
+            referenceUrl: variant.imageUrl,
+            prompt: variant.prompt,
+            flipHorizontal:
+              pin?.themeId === theme.id && pin?.variantId === variant.id
+                ? pin.flipHorizontal
+                : undefined,
+            source: "manual",
+          });
+          setSwitchingPinPhotoId(null);
+          const frameCode = `#${String(rawFrameMap.get(sampleTargetPhoto.id) ?? 1).padStart(2, "0")}`;
+          toast.success(`已为 ${frameCode} 换款并锁定：${theme.name} · ${variant.name}`);
+        }
+      }
+    },
+    [
+      handleSelectVariant,
+      isViewingDeliverable,
+      pinThemeToPhotos,
+      rawFrameMap,
+      sampleTargetPhoto,
+      selectedPhotosForRun.length,
+      switchingPinPhotoId,
+    ]
+  );
+
+  const handleCancelSmartMatch = useCallback(() => {
+    smartMatchAbortRef.current?.abort();
+    smartMatchAbortRef.current = null;
+    setIsSmartMatching(false);
+    setSmartMatchStatus("");
+  }, []);
+
+  const handleSmartMatchTheme = useCallback(async () => {
+    if (isSmartMatching) {
+      handleCancelSmartMatch();
+      return;
+    }
+    if (
+      !selectedTheme ||
+      selectedTheme.intentMode !== "one-click" ||
+      selectedTheme.variants.length < 2
+    ) {
+      toast.error("请先在「一键同款」中选择包含多个场景的主题");
+      return;
+    }
+    if (rawPool.length === 0) {
+      toast.error("请先导入或拖入客片原图");
+      return;
+    }
+
+    const targetPhotos = rawPool.filter(
+      (p) => !isManuallyPinnedAssignment(p.pinnedAssignment)
+    );
+    if (targetPhotos.length === 0) {
+      toast.info("全部客片均已手动锁定，如需重新匹配请先解除部分锁定");
+      return;
+    }
+
+    const lockedCount = rawPool.length - targetPhotos.length;
+    const lockedVariantIds = rawPool
+      .filter(
+        (p) =>
+          isManuallyPinnedAssignment(p.pinnedAssignment) &&
+          p.pinnedAssignment?.themeId === selectedTheme.id
+      )
+      .map((p) => p.pinnedAssignment!.variantId);
+
+    smartMatchAbortRef.current?.abort();
+    const controller = new AbortController();
+    smartMatchAbortRef.current = controller;
+    setIsSmartMatching(true);
+    setSmartMatchStatus("正在整理客片与主题参考图...");
+
+    try {
+      const outcome = await runThemeSmartMatchClient({
+        themeName: selectedTheme.name,
+        photos: targetPhotos.map((p) => ({
+          id: p.id,
+          name: p.name,
+          imageUrl: p.dataUrl,
+        })),
+        variants: selectedTheme.variants.map((v) => ({
+          id: v.id,
+          name: v.name,
+          imageUrl: v.imageUrl,
+        })),
+        lockedVariantIds,
+        signal: controller.signal,
+        onProgress: (msg) => {
+          if (!controller.signal.aborted) {
+            setSmartMatchStatus(msg);
+          }
+        },
+      });
+
+      if (controller.signal.aborted) return;
+
+      const variantById = new Map(
+        selectedTheme.variants.map((v) => [v.id, v])
+      );
+      const entries: Array<{ photoId: string; assignment: PinnedThemeAssignment }> = [];
+      for (const item of outcome.assignments) {
+        const variant = variantById.get(item.variantId);
+        if (!variant) continue;
+        entries.push({
+          photoId: item.photoId,
+          assignment: {
+            intentMode: selectedTheme.intentMode,
+            themeId: selectedTheme.id,
+            themeName: selectedTheme.name,
+            variantId: variant.id,
+            variantName: variant.name,
+            referenceUrl: variant.imageUrl,
+            prompt: variant.prompt,
+            source: "auto",
+            matchReason: item.reason,
+          },
+        });
+      }
+
+      if (entries.length === 0) {
+        toast.error("未能生成有效配对方案，请重试");
+        return;
+      }
+
+      pinThemeAssignments(entries);
+      if (isViewingDeliverable) {
+        setStageSourceMode("preview");
+      }
+
+      const activeEntry =
+        (sampleTargetPhoto
+          ? entries.find((e) => e.photoId === sampleTargetPhoto.id)
+          : undefined) ?? entries[0];
+      if (activeEntry) {
+        setRawLibState((prev) => ({
+          ...prev,
+          intentMode: selectedTheme.intentMode,
+          selectedThemeId: selectedTheme.id,
+          selectedVariantId: activeEntry.assignment.variantId,
+          drilledThemeId: selectedTheme.id,
+        }));
+      }
+
+      const lockedNote = lockedCount > 0 ? `，保留 ${lockedCount} 张手动锁定` : "";
+      const reuseNote =
+        outcome.reusedCount > 0 ? `（含 ${outcome.reusedCount} 张场景复用）` : "";
+      toast.success(
+        `已为 ${entries.length} 张客片智能匹配「${selectedTheme.name}」，覆盖 ${outcome.uniqueVariantCount} 个场景${reuseNote}${lockedNote}`
+      );
+    } catch (err) {
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+        toast.info("已取消智能匹配");
+        return;
+      }
+      toast.error(
+        err instanceof Error ? err.message : "智能匹配失败，请稍后重试"
+      );
+    } finally {
+      if (smartMatchAbortRef.current === controller) {
+        smartMatchAbortRef.current = null;
+      }
+      setIsSmartMatching(false);
+      setSmartMatchStatus("");
+    }
+  }, [
+    handleCancelSmartMatch,
+    isSmartMatching,
+    isViewingDeliverable,
+    pinThemeAssignments,
+    rawPool,
+    sampleTargetPhoto,
+    selectedTheme,
+    setStageSourceMode,
   ]);
 
   const relatedDeliverablesForSample = useMemo(() => {
@@ -2465,6 +2750,39 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
             </button>
           )}
 
+          {canSmartMatchCurrentTheme && (
+            <button
+              type="button"
+              data-testid="filmstrip-smart-match-btn"
+              onClick={() => void handleSmartMatchTheme()}
+              title={
+                isSmartMatching
+                  ? "点击取消当前智能匹配"
+                  : `按构图、姿势、角度与人数，在「${selectedTheme?.name}」内自动为未锁定客片匹配不重复参考场景`
+              }
+              className={cx(
+                "inline-flex h-[20px] shrink-0 items-center gap-1 rounded-[2px] border px-2 text-[10px] font-medium transition-colors",
+                isSmartMatching
+                  ? "border-[#C89352] bg-[#C89352]/20 text-[#F4D5A6] hover:bg-[#361D1F] hover:border-[#613034] hover:text-[#F0A0A4]"
+                  : "border-[#C89352]/65 bg-[#C89352]/14 text-[#E8C088] hover:border-[#C89352] hover:bg-[#C89352]/24 hover:text-[#FFFFFF]"
+              )}
+            >
+              {isSmartMatching ? (
+                <>
+                  <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                  <span>匹配中 · 取消</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-2.5 w-2.5" />
+                  <span>
+                    {autoMatchedCount > 0 ? "重新智能匹配" : "智能匹配"}
+                  </span>
+                </>
+              )}
+            </button>
+          )}
+
           {hasAnyPinned && (
             <>
               <span className="h-3 w-[1px] bg-[#262629]" />
@@ -2475,7 +2793,11 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                 options={[
                   { value: "all", label: "全部", count: rawPool.length },
                   { value: "unpinned", label: "待排片", count: unpinnedCount },
-                  { value: "pinned", label: "已锁定", count: pinnedCount },
+                  {
+                    value: "pinned",
+                    label: autoMatchedCount > 0 ? "已配对" : "已锁定",
+                    count: pinnedCount,
+                  },
                 ]}
               />
               <button
@@ -2658,7 +2980,9 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                 }}
                 title={`${photo.name}${
                   pin
-                    ? ` · 已锁定: ${pin.themeName} (${pin.variantName}${pin.flipHorizontal ? " · 已水平翻转" : ""})`
+                    ? pin.source === "auto"
+                      ? ` · 智能匹配: ${pin.themeName} (${pin.variantName}${pin.flipHorizontal ? " · 已水平翻转" : ""})${pin.matchReason ? ` · ${pin.matchReason}` : ""}`
+                      : ` · 已锁定: ${pin.themeName} (${pin.variantName}${pin.flipHorizontal ? " · 已水平翻转" : ""})`
                     : ""
                 } · Shift 连选 / ${modLabels.primaryClick}多选`}
                 className={cx(
@@ -2751,7 +3075,11 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                 {pin ? (
                   <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-0.5 border-t border-[#C89352]/65 bg-[#111113]/92 px-1 py-[2px]">
                     <span className="inline-flex min-w-0 items-center gap-0.5 truncate text-[9px] leading-none text-[#E8C088]">
-                      <Pin className="h-2.5 w-2.5 shrink-0 text-[#C89352]" />
+                      {pin.source === "auto" ? (
+                        <Sparkles className="h-2.5 w-2.5 shrink-0 text-[#E8C088]" />
+                      ) : (
+                        <Pin className="h-2.5 w-2.5 shrink-0 text-[#C89352]" />
+                      )}
                       <span className="truncate">{formatPinBadgeText(pin)}</span>
                     </span>
                     <button
@@ -2760,7 +3088,7 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                         e.stopPropagation();
                         unpinPhotos([photo.id]);
                       }}
-                      title="解除配对"
+                      title={pin.source === "auto" ? "清除智能配对" : "解除配对"}
                       className="shrink-0 text-[#9E9EA6] hover:text-[#FFFFFF]"
                     >
                       <X className="h-2.5 w-2.5" />
@@ -2794,11 +3122,17 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
     showVariantName: boolean;
     canSwitchVariant: boolean;
     isFlipped: boolean;
+    onSwitchVariant?: () => void;
   }) => (
     <button
       type="button"
       onClick={() => {
-        if (opts.canSwitchVariant && selectedTheme) {
+        if (!opts.canSwitchVariant) return;
+        if (opts.onSwitchVariant) {
+          opts.onSwitchVariant();
+          return;
+        }
+        if (selectedTheme) {
           setActiveLib((prev) => ({
             ...prev,
             drilledThemeId: selectedTheme.id,
@@ -2959,11 +3293,15 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                     selectedTheme?.id === drilledTheme.id &&
                     selectedVariant?.id === variant.id;
                   const isVarFlipped = isVarActive && isActiveLibRefFlipped;
+                  const assignedFrames =
+                    drilledVariantAssignedFrames.get(variant.id) ?? [];
                   return (
                     <button
                       key={variant.id}
                       type="button"
-                      onClick={() => handleSelectVariant(drilledTheme, variant)}
+                      onClick={() =>
+                        handleSelectVariantFromGrid(drilledTheme, variant)
+                      }
                       onContextMenu={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
@@ -2975,14 +3313,22 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                           y: e.clientY,
                         });
                       }}
-                      title={
-                        isVarFlipped ? `${variant.name}（已水平翻转）` : variant.name
-                      }
+                      title={`${
+                        isVarFlipped
+                          ? `${variant.name}（已水平翻转）`
+                          : variant.name
+                      }${
+                        assignedFrames.length > 0
+                          ? ` · 已配对 ${assignedFrames.join("、")}`
+                          : ""
+                      }`}
                       className={cx(
                         "group relative aspect-[3/4] overflow-hidden rounded-[2px] border bg-[#111113] text-left transition-colors",
                         isVarActive
                           ? "border-[#C89352] shadow-[0_0_0_1px_#C89352]"
-                          : "border-[#262629] hover:border-[#4A4A52]"
+                          : assignedFrames.length > 0
+                            ? "border-[#8C683B] hover:border-[#C89352]"
+                            : "border-[#262629] hover:border-[#4A4A52]"
                       )}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -3006,6 +3352,13 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                       >
                         {formatVariantShortLabel(variant.name, vIdx)}
                       </span>
+                      {assignedFrames.length > 0 && (
+                        <span className="dcc-mono pointer-events-none absolute bottom-1 right-1 rounded-[2px] border border-[#C89352]/70 bg-[#111113]/92 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]">
+                          {assignedFrames.length === 1
+                            ? assignedFrames[0]
+                            : `配 ${assignedFrames.length} 张`}
+                        </span>
+                      )}
                       {isVarFlipped && (
                         <span className="dcc-mono pointer-events-none absolute bottom-1 left-1 rounded-[2px] border border-[#C89352]/75 bg-[#111113]/90 px-1 py-[1px] text-[9px] leading-none text-[#E8C088]">
                           已翻转
@@ -3420,15 +3773,37 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
               selectedPhotosForRun.length === 1 &&
               sampleTargetPhoto ? (
                 sampleTargetPhoto.pinnedAssignment ? (
-                  <button
-                    type="button"
-                    onClick={() => unpinPhotos([sampleTargetPhoto.id])}
-                    title="取消该客片的独立主题锁定"
-                    className="inline-flex h-[18px] items-center gap-1 rounded-[2px] border border-[#C89352]/65 bg-[#C89352]/14 px-1.5 text-[10px] text-[#E8C088] hover:bg-[#361D1F] hover:border-[#613034] hover:text-[#F0A0A4] transition-colors"
-                  >
-                    <Pin className="h-2.5 w-2.5" />
-                    <span>已锁定 · 解除</span>
-                  </button>
+                  sampleTargetPhoto.pinnedAssignment.source === "auto" ? (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={handleLockSingleAssignment}
+                        title="锁定当前智能匹配结果（再次智能匹配时保留此方案）"
+                        className="inline-flex h-[18px] items-center gap-1 rounded-[2px] border border-[#C89352]/65 bg-[#C89352]/14 px-1.5 text-[10px] text-[#E8C088] hover:border-[#C89352] hover:bg-[#C89352]/24 hover:text-[#FFFFFF] transition-colors"
+                      >
+                        <Pin className="h-2.5 w-2.5" />
+                        <span>锁定配对</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => unpinPhotos([sampleTargetPhoto.id])}
+                        title="清除该客片的智能匹配"
+                        className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-[2px] border border-[#2E2E34] bg-[#202024] text-[#9E9EA6] hover:border-[#613034] hover:bg-[#361D1F] hover:text-[#F0A0A4] transition-colors"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => unpinPhotos([sampleTargetPhoto.id])}
+                      title="取消该客片的独立主题锁定"
+                      className="inline-flex h-[18px] items-center gap-1 rounded-[2px] border border-[#C89352]/65 bg-[#C89352]/14 px-1.5 text-[10px] text-[#E8C088] hover:bg-[#361D1F] hover:border-[#613034] hover:text-[#F0A0A4] transition-colors"
+                    >
+                      <Pin className="h-2.5 w-2.5" />
+                      <span>已锁定 · 解除</span>
+                    </button>
+                  )
                 ) : (
                   <button
                     type="button"
@@ -3682,14 +4057,87 @@ export function ThemeProductionWorkspace(): React.JSX.Element {
                       showVariantName:
                         selectedTheme.variants.length > 1 ||
                         Boolean(effectiveSinglePin),
-                      canSwitchVariant:
-                        selectedTheme.variants.length > 1 &&
-                        !effectiveSinglePin,
+                      canSwitchVariant: effectiveSinglePin
+                        ? Boolean(
+                            effectiveSinglePinTheme &&
+                              effectiveSinglePinTheme.variants.length > 1
+                          )
+                        : selectedTheme.variants.length > 1,
                       isFlipped: isEffectivePairRefFlipped,
+                      onSwitchVariant: effectiveSinglePin
+                        ? () => {
+                            if (!effectiveSinglePinTheme) return;
+                            if (sampleTargetPhoto) {
+                              setSwitchingPinPhotoId(sampleTargetPhoto.id);
+                            }
+                            setActiveLib((prev) => ({
+                              ...prev,
+                              intentMode: effectiveSinglePinTheme.intentMode,
+                              selectedThemeId: effectiveSinglePinTheme.id,
+                              selectedVariantId: effectiveSinglePin.variantId,
+                              drilledThemeId: effectiveSinglePinTheme.id,
+                            }));
+                          }
+                        : undefined,
                     })}
                   </div>
 
+                  {effectiveSinglePin?.source === "auto" && (
+                    <div
+                      data-testid="smart-match-reason-badge"
+                      className="flex items-center gap-1.5 rounded-[2px] border border-[#C89352]/35 bg-[#C89352]/10 px-2 py-1 text-[10px] leading-snug text-[#E8C088]"
+                    >
+                      <Sparkles className="h-3 w-3 shrink-0 text-[#C89352]" />
+                      <span className="truncate">
+                        {effectiveSinglePin.matchReason || "已按构图与姿势智能配对"}
+                      </span>
+                    </div>
+                  )}
+
                   {renderReferenceFlipToggle(isEffectivePairRefFlipped)}
+
+                  {canSmartMatchCurrentTheme && (
+                    <div className="space-y-1">
+                      <button
+                        type="button"
+                        data-testid="panel-smart-match-btn"
+                        onClick={() => void handleSmartMatchTheme()}
+                        className={cx(
+                          "flex h-[28px] w-full items-center justify-center gap-1.5 rounded-[2px] border px-2 text-[11px] font-medium transition-colors",
+                          isSmartMatching
+                            ? "border-[#C89352] bg-[#C89352]/18 text-[#F4D5A6] hover:border-[#613034] hover:bg-[#361D1F] hover:text-[#F0A0A4]"
+                            : "border-[#C89352]/65 bg-[#C89352]/14 text-[#E8C088] hover:border-[#C89352] hover:bg-[#C89352]/24 hover:text-[#FFFFFF]"
+                        )}
+                      >
+                        {isSmartMatching ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span className="truncate">
+                              {smartMatchStatus || "正在智能匹配..."}
+                            </span>
+                            <span className="shrink-0 text-[10px] opacity-80">
+                              · 取消
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-3.5 w-3.5 text-[#C89352]" />
+                            <span>
+                              {autoMatchedCount > 0
+                                ? `重新智能匹配整组${
+                                    manuallyPinnedCount > 0
+                                      ? ` (${unlockedForSmartMatchCount} 张未锁定)`
+                                      : ""
+                                  }`
+                                : manuallyPinnedCount > 0
+                                  ? `智能匹配 ${unlockedForSmartMatchCount} 张未锁定客片`
+                                  : `智能匹配整组客片 (${rawPool.length} 张)`}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
 
                   {/* Multi-photo controls: ONLY shown when multi-selecting (>1) photos */}
                   {selectedPhotosForRun.length > 1 && (

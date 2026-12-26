@@ -200,10 +200,8 @@ export async function generateAiOutsideFigureCutout(
   }
   const hasSecond = Boolean(order.secondRefUrl && order.mainPhotoUrl);
   const prompt = buildInAppOutsideFigurePrompt(order, gazeSummary, hasSecond);
-  const [preparedSource, preparedSecond] = await Promise.all([
-    prepareShiguangModelInput(primarySource),
-    hasSecond ? prepareShiguangModelInput(order.mainPhotoUrl) : Promise.resolve(""),
-  ]);
+  const preparedSource = await prepareShiguangModelInput(primarySource);
+  const preparedSecond = hasSecond ? await prepareShiguangModelInput(order.mainPhotoUrl) : "";
   const res = await executeKadaGenerate(
     {
       mode: "shiguang-cutout",

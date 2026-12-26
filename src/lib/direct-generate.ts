@@ -271,7 +271,9 @@ async function callOpenAiImagesUpstream(options: ImageCall): Promise<UpstreamAtt
     }
   } catch (error) {
     account.meter.failure(error);
-    if (error instanceof Error && error.name === "TimeoutError" && !reqSignal.aborted) throw new UpstreamTimeoutError();
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") && !reqSignal.aborted) {
+      throw new UpstreamTimeoutError();
+    }
     if (compileInput.mode === "shiguang-cutout" && upstreamAccepted && error instanceof Error) {
       throw Object.assign(error, { resultUnknown: true });
     }
@@ -358,7 +360,9 @@ async function callChatCompletionsUpstream(options: ImageCall): Promise<Upstream
     }
   } catch (error) {
     account.meter.failure(error);
-    if (error instanceof Error && error.name === "TimeoutError" && !reqSignal.aborted) throw new UpstreamTimeoutError();
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") && !reqSignal.aborted) {
+      throw new UpstreamTimeoutError();
+    }
     throw error;
   }
 }
@@ -408,7 +412,9 @@ async function callGeminiNativeUpstream(options: ImageCall): Promise<UpstreamAtt
     };
   } catch (error) {
     account.meter.failure(error);
-    if (error instanceof Error && error.name === "TimeoutError" && !reqSignal.aborted) throw new UpstreamTimeoutError();
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") && !reqSignal.aborted) {
+      throw new UpstreamTimeoutError();
+    }
     throw error;
   }
 }

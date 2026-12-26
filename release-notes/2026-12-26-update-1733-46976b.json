@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-26",
+  "time": "17:33",
+  "title": "时光对望：修复人物生图检测报错与长时间卡住问题",
+  "items": [
+    "修复生成全身照前检测生图线路时未附带身份凭证导致报未授权的问题",
+    "为连接与排队等待增加超时上限，并修复老版本浏览器超时提示误判，异常时自动提示并恢复按钮状态"
+  ],
+  "nav": "shiguang",
+  "costCny": 7.99,
+  "costDetail": {
+    "usd": 1.2,
+    "rate": 6.67,
+    "turns": 18,
+    "inputTokens": 129267,
+    "cacheReadTokens": 1403525,
+    "outputTokens": 25960,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 7.99
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T09:28:31.000Z",
+    "untilIso": "2026-12-26T09:33:10.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "be4ec21a-9817-46be-9d4c-e55bde0d2f51",
+        "sinceIso": "2026-12-26T09:28:31.000Z",
+        "untilIso": "2026-12-26T09:33:10.000Z",
+        "attribution": {
+          "kind": "unassigned",
+          "cny": 7.99,
+          "turns": 18
+        }
+      }
+    ],
+    "note": "未归属 · 历时 5 分钟 · 打包 2 项更新"
+  },
+  "commit": "7970d8e312bacad3897fe81494439c8c23158c2b",
+  "watermarkIso": "2026-12-26T09:33:18.692Z"
+}

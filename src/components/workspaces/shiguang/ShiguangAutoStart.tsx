@@ -1,11 +1,11 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { FolderOpen, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { fileToDataUrl } from "@/lib/idb";
-import { registerManagedBlob } from "@/lib/image-memory";
+import { ensureOwnedManagedBlob, registerManagedBlob } from "@/lib/image-memory";
 import type { RawPhotoItem } from "@/types/kada";
 import { prefetchSignatureFont } from "@/lib/shiguang-typography";
 import { ShiguangTimelineList } from "./ShiguangAutoTimeline";
@@ -30,6 +30,8 @@ export function ShiguangAutoStart({ reading, rawPool, defaultOrderNo = "", resol
   readonly onStart: (photos: readonly [AutoPhoto, AutoPhoto], assignRoles: boolean, customerName: string, orderNo: string) => void;
 }) {
   const [photos, setPhotos] = useState<readonly [AutoPhoto | null, AutoPhoto | null]>([null, null]);
+  const photosRef = useRef<readonly [AutoPhoto | null, AutoPhoto | null]>([null, null]);
+  const pickSeqRef = useRef<[number, number]>([0, 0]);
   const [name, setName] = useState("");
   const [orderNo, setOrderNo] = useState(defaultOrderNo);
   const [prevDefaultOrderNo, setPrevDefaultOrderNo] = useState(defaultOrderNo);
@@ -40,7 +42,9 @@ export function ShiguangAutoStart({ reading, rawPool, defaultOrderNo = "", resol
   const [picking, setPicking] = useState<Slot | null>(null);
 
   const place = (slot: Slot, photo: AutoPhoto) => {
-    const next: readonly [AutoPhoto | null, AutoPhoto | null] = slot === 0 ? [photo, photos[1]] : [photos[0], photo];
+    const current = photosRef.current;
+    const next: readonly [AutoPhoto | null, AutoPhoto | null] = slot === 0 ? [photo, current[1]] : [current[0], photo];
+    photosRef.current = next;
     setPhotos(next);
     if (next[0] && next[1]) onStart([next[0], next[1]], false, name, orderNo);
   };
@@ -54,16 +58,22 @@ export function ShiguangAutoStart({ reading, rawPool, defaultOrderNo = "", resol
       toast.error("一次最多放两张照片");
       return;
     }
+    const seq0 = files.length === 2 ? ++pickSeqRef.current[0] : ++pickSeqRef.current[slot];
+    const seq1 = files.length === 2 ? ++pickSeqRef.current[1] : 0;
     const [first, second] = await Promise.all(files.map(toPhoto));
     if (!second) {
+      if (pickSeqRef.current[slot] !== seq0) return;
       place(slot, first);
       return;
     }
-    setPhotos([first, second]);
-    onStart([first, second], true, name, orderNo);
+    if (pickSeqRef.current[0] !== seq0 || pickSeqRef.current[1] !== seq1) return;
+    const next: readonly [AutoPhoto, AutoPhoto] = [first, second];
+    photosRef.current = next;
+    setPhotos(next);
+    onStart(next, true, name, orderNo);
   };
 
-  const pageDrop = useShiguangPhotoDrop((_, all) => void addFiles(all, photos[0] ? 1 : 0));
+  const pageDrop = useShiguangPhotoDrop((_, all) => void addFiles(all, photosRef.current[0] ? 1 : 0));
 
   return (
     <div {...pageDrop.dropHandlers} className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-[var(--sg-bg-page)] px-6 py-8 text-[var(--sg-text)]">
@@ -139,7 +149,17 @@ export function ShiguangAutoStart({ reading, rawPool, defaultOrderNo = "", resol
             selectedRawId={photos[picking]?.rawId}
             onPickRaw={(raw) => {
               const slot = picking;
-              void resolveRawFullUrl(raw.id, raw.dataUrl).then((url) => place(slot, { url, name: raw.name, rawId: raw.id }));
+              const seq = ++pickSeqRef.current[slot];
+              void resolveRawFullUrl(raw.id, raw.dataUrl)
+                .then((url) => ensureOwnedManagedBlob(url))
+                .then((ownedUrl) => {
+                  if (pickSeqRef.current[slot] !== seq) return;
+                  place(slot, { url: ownedUrl, name: raw.name, rawId: raw.id });
+                })
+                .catch((err) => {
+                  if (pickSeqRef.current[slot] !== seq) return;
+                  toast.error(err instanceof Error ? err.message : "原片读取失败，请重新选择该照片");
+                });
             }}
             onUploadLocalFile={(file) => void addFiles([file], picking)}
             onClose={() => setPicking(null)}

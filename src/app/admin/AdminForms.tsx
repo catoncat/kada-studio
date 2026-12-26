@@ -5,6 +5,8 @@ import { DccButton } from "@/components/ui/dcc-primitives";
 import { useRouter } from "next/navigation";
 import type { ManagedAccount } from "@/lib/server/accounts";
 import type { ManagedModel } from "@/lib/server/models";
+import type { AppEdition } from "@/lib/edition";
+import { BILLING_OWNER_LABELS, DELIVERY_MODE_LABELS } from "@/types/billing";
 import { postJson } from "@/lib/authenticated-fetch";
 
 const input = "kada-account-input mt-1 block w-full";
@@ -91,7 +93,10 @@ export function UserEditor({ user }: { user?: ManagedAccount }) {
   );
 }
 
-export function ModelEditor({ model }: { model?: ManagedModel }) {
+export function ModelEditor({ model, edition = "kada" }: { model?: ManagedModel; edition?: AppEdition }) {
+  const defaultDelivery = model?.deliveryMode ?? (edition === "shiguang" ? "proxy" : "direct");
+  const defaultPriceYuan = model?.pricePerImageMicroCny != null ? String(model.pricePerImageMicroCny / 1_000_000) : "";
+
   return (
     <Editor resource="models" id={model?.id} deleteLabel="删除模型">
       <label className="text-sm text-[var(--kada-text-secondary)]">显示名称
@@ -100,7 +105,7 @@ export function ModelEditor({ model }: { model?: ManagedModel }) {
       <label className="text-sm text-[var(--kada-text-secondary)]">模型用途
         <select name="kind" defaultValue={model?.kind || "image"} className={input}>
           <option value="image">生图</option>
-          <option value="agent">视觉助手</option>
+          {(edition !== "shiguang" || model?.kind === "agent") && <option value="agent">视觉助手</option>}
         </select>
       </label>
       <label className="text-sm text-[var(--kada-text-secondary)]">上游 Base URL
@@ -109,14 +114,40 @@ export function ModelEditor({ model }: { model?: ManagedModel }) {
       <label className="text-sm text-[var(--kada-text-secondary)]">模型 ID
         <input name="modelId" required maxLength={200} defaultValue={model?.modelId} placeholder="上游提供的模型 ID" className={input} />
       </label>
-      <label className="text-sm text-[var(--kada-text-secondary)] sm:col-span-2">API Key
+      <label className="text-sm text-[var(--kada-text-secondary)]">计费归属
+        <select name="billingOwner" defaultValue={model?.billingOwner ?? "provider"} className={input}>
+          <option value="provider">{BILLING_OWNER_LABELS.provider}</option>
+          <option value="customer">{BILLING_OWNER_LABELS.customer}</option>
+        </select>
+      </label>
+      <label className="text-sm text-[var(--kada-text-secondary)]">调用方式
+        <select name="deliveryMode" defaultValue={defaultDelivery} className={input}>
+          <option value="proxy">{DELIVERY_MODE_LABELS.proxy}</option>
+          <option value="direct">{DELIVERY_MODE_LABELS.direct}</option>
+        </select>
+      </label>
+      <label className="text-sm text-[var(--kada-text-secondary)]">单张价格（元 / 张）
+        <input
+          name="pricePerImageYuan"
+          type="number"
+          min="0"
+          max="100000"
+          step="0.0001"
+          defaultValue={defaultPriceYuan}
+          placeholder="留空表示未设单价"
+          className={input}
+        />
+      </label>
+      <label className="text-sm text-[var(--kada-text-secondary)]">API Key
         <input name="apiKey" type="password" autoComplete="new-password" required={!model} maxLength={2048} placeholder={model ? "已配置，留空保留原 Key" : "上游 API Key"} className={input} />
       </label>
       <label className="inline-flex items-center gap-2 text-sm text-[var(--kada-text-secondary)] sm:col-span-2">
         <input name="enabled" type="checkbox" defaultChecked={!model || model.enabled === 1} className="accent-[var(--kada-amber)]" />
         启用
       </label>
-      <p className="text-xs text-[var(--kada-text-secondary)] sm:col-span-2">生图模型可同时启用多个。启用新的视觉助手模型会自动停用原助手模型。</p>
+      {edition !== "shiguang" && (
+        <p className="text-xs text-[var(--kada-text-secondary)] sm:col-span-2">生图模型可同时启用多个。启用新的视觉助手模型会自动停用原助手模型。</p>
+      )}
     </Editor>
   );
 }

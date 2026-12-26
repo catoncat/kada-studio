@@ -35,3 +35,32 @@ https://106.52.243.126 {
 		request_buffers 4MB
 	}
 }
+
+https://106.52.243.126:8443 {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+	# Timing only: query strings, headers and cookies stay out of the log.
+	log {
+		format filter {
+			request>uri regexp \?.* ""
+			request>headers delete
+			request>tls delete
+			resp_headers delete
+			wrap json {
+				time_format iso8601
+				time_local
+			}
+		}
+	}
+	log_append <received_at {time.now.unix_ms}
+	log_append upstream_ms {http.reverse_proxy.upstream.latency_ms}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3081 {
+		flush_interval -1
+		# Receive the body before calling the app, so upstream_ms excludes the upload.
+		request_buffers 4MB
+	}
+}

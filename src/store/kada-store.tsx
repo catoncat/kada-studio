@@ -115,6 +115,12 @@ import {
   normalizeSelectableModelId,
   resolveImageModelForSpec,
 } from "@/lib/model-routing";
+import { flushAllShiguangStores } from "@/lib/shiguang-order-store";
+import {
+  buildKadaWorkspaceUrl,
+  commitBrowserUrl,
+  parseWorkspaceFromSearch,
+} from "@/lib/shiguang-route";
 
 export interface CreateDeliverableInput {
   id?: string;
@@ -525,6 +531,7 @@ export function KadaProvider({
   );
   const [orderName, setOrderName] = useState<string>("");
 
+  const isStandaloneShiguang = initialWorkspace === "shiguang";
   const [activeWorkspace, setActiveWorkspaceState] =
     useState<WorkspaceId>(initialWorkspace);
   const [stageSourceMode, setStageSourceMode] = useState<
@@ -702,6 +709,28 @@ export function KadaProvider({
     }
   }, []);
 
+  useEffect(() => {
+    if (isStandaloneShiguang) return;
+    let cancelled = false;
+    const urlWs = parseWorkspaceFromSearch(window.location.search);
+    if (urlWs) {
+      Promise.resolve().then(() => {
+        if (cancelled) return;
+        setActiveWorkspaceState(urlWs);
+      });
+    }
+    const handlePopState = () => {
+      setActiveWorkspaceState(
+        parseWorkspaceFromSearch(window.location.search) ?? "theme"
+      );
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, [isStandaloneShiguang]);
+
   const setActiveWorkspace = useCallback((ws: WorkspaceId) => {
     setActiveWorkspaceState(ws);
     if (
@@ -711,7 +740,14 @@ export function KadaProvider({
     ) {
       setStageSourceMode("preview");
     }
-  }, []);
+    if (!isStandaloneShiguang && typeof window !== "undefined") {
+      const nextUrl = buildKadaWorkspaceUrl(ws, {
+        currentSearch: window.location.search,
+        currentPathname: window.location.pathname,
+      });
+      commitBrowserUrl(nextUrl, "push");
+    }
+  }, [isStandaloneShiguang]);
 
   const watchedFileKeysRef = useRef<Set<string>>(new Set());
   const rawFileHandlesRef = useRef<Map<string, FileSystemFileHandle>>(new Map());
@@ -1067,22 +1103,36 @@ export function KadaProvider({
     };
   }, [hydrated, refreshModels]);
 
-  const persistOrderSession = useCallback(() => {
-    if (!hydrated) return Promise.resolve();
-    const save = () => saveKadaSession(accountId, {
-      sessionId: orderSessionIdRef.current,
-      orderName: orderNameRef.current,
-      hasOrderDir: Boolean(outputDirHandleRef.current),
-      isWatching: watchFolderActive,
-      rawPool: rawPoolRef.current,
-      identityCard: identityCardRef.current,
-      deliverables: deliverablesRef.current,
-      scratchDeliverables: scratchDeliverablesRef.current,
-      updatedAt: Date.now(),
-    });
-    const pending = sessionSaveChainRef.current.then(save, save);
-    sessionSaveChainRef.current = pending.catch(() => undefined);
-    return pending;
+  const persistOrderSession = useCallback(async (): Promise<void> => {
+    const kadaSave = hydrated
+      ? (() => {
+          const save = () => saveKadaSession(accountId, {
+            sessionId: orderSessionIdRef.current,
+            orderName: orderNameRef.current,
+            hasOrderDir: Boolean(outputDirHandleRef.current),
+            isWatching: watchFolderActive,
+            rawPool: rawPoolRef.current,
+            identityCard: identityCardRef.current,
+            deliverables: deliverablesRef.current,
+            scratchDeliverables: scratchDeliverablesRef.current,
+            updatedAt: Date.now(),
+          });
+          const pending = sessionSaveChainRef.current.then(save, save);
+          sessionSaveChainRef.current = pending.catch(() => undefined);
+          return pending;
+        })()
+      : Promise.resolve();
+
+    const [kadaResult, shiguangResult] = await Promise.allSettled([
+      kadaSave,
+      flushAllShiguangStores(),
+    ]);
+    if (shiguangResult.status === "rejected") {
+      throw shiguangResult.reason;
+    }
+    if (kadaResult.status === "rejected") {
+      throw kadaResult.reason;
+    }
   }, [accountId, hydrated, watchFolderActive]);
 
   useEffect(() => {
@@ -1264,7 +1314,7 @@ export function KadaProvider({
       if (remaining.length > 0) return remaining;
       return next[0] ? [next[0].id] : [];
     });
-    void persistOrderSession();
+    void persistOrderSession().catch(() => {});
   }, [accountId, persistOrderSession]);
 
   const removeRawPhoto = useCallback(
@@ -1278,7 +1328,7 @@ export function KadaProvider({
     void clearRawFileHandles(accountId);
     setRawPool([]);
     setSelectedRawIds([]);
-    void persistOrderSession();
+    void persistOrderSession().catch(() => {});
   }, [accountId, persistOrderSession]);
 
   const selectSingleRawPhoto = useCallback((id: string) => {
@@ -2234,7 +2284,7 @@ export function KadaProvider({
       if (nextOrder.length === 0 && nextScratch.length === 0) {
         setStageSourceMode("preview");
       }
-      void persistOrderSession();
+      void persistOrderSession().catch(() => {});
     },
     [commitDeliverables, commitScratchDeliverables, persistOrderSession]
   );
@@ -2250,7 +2300,7 @@ export function KadaProvider({
         setActiveDeliverableScope("order");
         setActiveDeliverableId(deliverablesRef.current[0]?.id ?? null);
       }
-      void persistOrderSession();
+      void persistOrderSession().catch(() => {});
     },
     [commitScratchDeliverables, persistOrderSession]
   );
@@ -2264,7 +2314,7 @@ export function KadaProvider({
         setStageSourceMode("preview");
       }
     }
-    void persistOrderSession();
+    void persistOrderSession().catch(() => {});
   }, [commitScratchDeliverables, persistOrderSession]);
 
   const removeDeliverable = useCallback(
@@ -2281,7 +2331,7 @@ export function KadaProvider({
         setStageSourceMode("preview");
       }
     }
-    void persistOrderSession();
+    void persistOrderSession().catch(() => {});
   }, [commitDeliverables, persistOrderSession]);
 
   const importExternalToDeliverables = useCallback(

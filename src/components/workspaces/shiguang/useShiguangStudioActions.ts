@@ -16,6 +16,9 @@ import {
   DEFAULT_SHIGUANG_FRAME_CROP,
   getShiguangNewbornEdition,
   getShiguangStyleById,
+  isShiguangFrameTouchPose,
+  SHIGUANG_DEFAULT_GAP_PCT,
+  SHIGUANG_FRAME_TOUCH_GAP_PCT,
   type ShiguangOrderState,
   type ShiguangSignatureFontId,
   type ShiguangSignaturePresetId,
@@ -445,12 +448,26 @@ export function useShiguangStudioActions({
       const reqProjectId = order.projectId;
       try {
         await ensureOrderPersistedForQueue(store, order);
+        let extraPatch: Partial<ShiguangOrderState> | undefined;
+        if (kind === "outside") {
+          const frameTouch = isShiguangFrameTouchPose(order.poseInstruction);
+          const editionDefaultGap =
+            getShiguangNewbornEdition(order.edition)?.defaultGapPct ?? SHIGUANG_DEFAULT_GAP_PCT;
+          const nextPlacement =
+            frameTouch && order.placement.gapPct > 0
+              ? { ...order.placement, gapPct: SHIGUANG_FRAME_TOUCH_GAP_PCT }
+              : !frameTouch && order.placement.gapPct === SHIGUANG_FRAME_TOUCH_GAP_PCT
+                ? { ...order.placement, gapPct: editionDefaultGap }
+                : undefined;
+          if (nextPlacement) extraPatch = { placement: nextPlacement };
+        }
         await activeQueue.enqueueFigureJob({
           projectId: reqProjectId,
           kind: kind === "matting" ? "ai-matting" : "ai-outside",
           settings,
           gazeSummary,
           confirmedRetryUnknown: confirmed,
+          extraPatch,
         });
         if (confirmed) await dismissUnconfirmedJobs(reqProjectId);
         toast.success(kind === "matting" ? "已加入 AI 锁姿精抠队列" : "已加入全身对望生成队列");
@@ -613,13 +630,17 @@ export function useShiguangStudioActions({
 
   const handleExportZip = useCallback(async () => {
     const reqProjectId = order.projectId;
+    const exportSnap = {
+      orderRevision: order.orderRevision,
+      activeCutoutVersionId: order.activeCutoutVersionId,
+    };
     setExportBusy(true);
     try {
       const receipt = await downloadPrintDualZip(order, assets, {
         askLocation: settings.askExportLocation,
       });
       if (!receipt) return;
-      void store?.markExported(reqProjectId);
+      void store?.markExported(reqProjectId, exportSnap);
       setLastExportReceipt(receipt);
       toast.success("已通过 120px/cm sRGB 印刷质检，打包导出双图 ZIP");
     } catch (err) {
@@ -632,13 +653,17 @@ export function useShiguangStudioActions({
   const handleExportSingle = useCallback(
     async (kind: "vertical" | "crosspage") => {
       const reqProjectId = order.projectId;
+      const exportSnap = {
+        orderRevision: order.orderRevision,
+        activeCutoutVersionId: order.activeCutoutVersionId,
+      };
       setExportBusy(true);
       try {
         const name = await downloadPrintSingleJpeg(kind, order, assets, {
           askLocation: settings.askExportLocation,
         });
         if (!name) return;
-        void store?.markExported(reqProjectId);
+        void store?.markExported(reqProjectId, exportSnap);
         toast.success(`已导出 ${name}`);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "单图导出失败");
@@ -651,6 +676,10 @@ export function useShiguangStudioActions({
 
   const handleSaveToKadaDeliverables = useCallback(async () => {
     const reqProjectId = order.projectId;
+    const exportSnap = {
+      orderRevision: order.orderRevision,
+      activeCutoutVersionId: order.activeCutoutVersionId,
+    };
     setExportBusy(true);
     try {
       const scope: TaskScope = isOrderBound ? "order" : "scratch";
@@ -662,7 +691,7 @@ export function useShiguangStudioActions({
       } else {
         toast.success("已同步推入 KADA 成片墙（竖版摆台 + 横版跨页共 2 张）");
       }
-      void store?.markExported(reqProjectId);
+      void store?.markExported(reqProjectId, exportSnap);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "同步成片墙失败");
     } finally {

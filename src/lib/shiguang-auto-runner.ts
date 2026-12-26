@@ -9,7 +9,7 @@ import { editionFor, frameFor, lookPatch, planLooks, type ShiguangClothing, type
 import { measureClothing } from "@/lib/shiguang-clothing";
 import { computeGazeVectorSummary, computeSceneGeometry, renderShiguangSceneToCanvas } from "@/lib/shiguang-compositor";
 import { computeSubjectCenteredFrameCrop, getShiguangFrameInnerAspect } from "@/lib/shiguang-frame-crop";
-import { captureShiguangPreviewThumb, type ShiguangPersistedJob } from "@/lib/shiguang-idb";
+import { captureShiguangPreviewThumb, ShiguangProjectDeletedError, type ShiguangPersistedJob } from "@/lib/shiguang-idb";
 import { requestJevCutoutQc, requestJevGazeQc, requestJevPairRead, requestJevPhotoPrefill } from "@/lib/shiguang-jev-client";
 import { loadHtmlImage, type CutoutResult } from "@/lib/shiguang-matting";
 import { generateAiOutsideFigureCutout, generateAiStrictMattingCutout, ShiguangUpstreamResultUnknownError } from "@/lib/shiguang-order-actions";
@@ -68,7 +68,8 @@ export function buildCutoutVersion(
   return {
     id, rawCutoutUrl: meta?.pendingRawImageUrl ? "" : url, displayCutoutUrl: url, source, label,
     createdAt: Date.now(), parentVersionId: meta?.parentVersionId, instruction: meta?.instruction,
-    figureSource: order.figureSource, mirror: Boolean(order.placement.mirror), defaultEyesOut: null,
+    // generateAiTextEditCutout already flips a mirrored cutout before sending to AI.
+    figureSource: order.figureSource, mirror: source === "ai-text-edit" ? false : Boolean(order.placement.mirror), defaultEyesOut: null,
     pendingRawImageUrl: meta?.pendingRawImageUrl, qcStatus: meta?.qc?.status, qcIssues: meta?.qc?.issues,
   };
 }
@@ -127,14 +128,43 @@ export async function prepareAutoOrderDraft(params: PrepareAutoOrderDraftParams)
 
   const [ownedFirstUrl, ownedSecondUrl] = await Promise.all([ensureOwnedManagedBlob(photos[0].url), ensureOwnedManagedBlob(photos[1].url)]);
   const ownedPhotos: readonly [AutoPhotoInput, AutoPhotoInput] = [{ ...photos[0], url: ownedFirstUrl }, { ...photos[1], url: ownedSecondUrl }];
-  const baseSkeleton = createInitialShiguangOrder("01", projectId);
-  const skeleton: ShiguangOrderState = {
-    ...baseSkeleton, customerName, orderNo,
-    mainPhotoUrl: ownedPhotos[0].url, mainPhotoName: ownedPhotos[0].name, mainPhotoRawId: ownedPhotos[0].rawId,
-    secondRefUrl: ownedPhotos[1].url, secondRefName: ownedPhotos[1].name,
-    auto: { read: null, clothing: null, looks: [], trace: { figures: [] } },
-  };
-  const persistedSkeleton = await store.registerNewOrder(skeleton, { immediate: true });
+  const existing = params.projectId ? await store.openProject(params.projectId) : null;
+  let persistedSkeleton: ShiguangOrderState;
+  if (existing) {
+    const swapRes = await store.commitPatch(projectId, {
+      source: "background-auto",
+      immediate: true,
+      apply: (cur) => ({
+        customerName: customerName || cur.customerName,
+        orderNo: orderNo || cur.orderNo,
+        mainPhotoUrl: ownedPhotos[0].url,
+        mainPhotoName: ownedPhotos[0].name,
+        mainPhotoRawId: ownedPhotos[0].rawId,
+        secondRefUrl: ownedPhotos[1].url,
+        secondRefName: ownedPhotos[1].name,
+        auto: { read: null, clothing: null, looks: [], trace: { figures: [] } },
+        cutoutVersions: cur.cutoutVersions,
+        activeCutoutVersionId: cur.activeCutoutVersionId,
+        createdAt: cur.createdAt,
+      }),
+    });
+    if (!swapRes.applied || !swapRes.order) {
+      if (swapRes.reason === "deleted") throw new ShiguangProjectDeletedError(projectId);
+      throw new Error("当前无法更新该制作单，请稍后重试");
+    }
+    persistedSkeleton = swapRes.order;
+  } else {
+    const baseSkeleton = createInitialShiguangOrder("01", projectId);
+    const skeleton: ShiguangOrderState = {
+      ...baseSkeleton, customerName, orderNo,
+      mainPhotoUrl: ownedPhotos[0].url, mainPhotoName: ownedPhotos[0].name, mainPhotoRawId: ownedPhotos[0].rawId,
+      secondRefUrl: ownedPhotos[1].url, secondRefName: ownedPhotos[1].name,
+      auto: { read: null, clothing: null, looks: [], trace: { figures: [] } },
+    };
+    persistedSkeleton = await store.registerNewOrder(skeleton, { immediate: true });
+  }
+  const effectiveCustomerName = existing ? (customerName || existing.customerName) : customerName;
+  if (effectiveCustomerName && !customerName) prefetchSignatureFont("zhimangxing");
   const baseInputRevision = persistedSkeleton.inputRevision ?? 1;
   if (isCancelled?.()) return { projectId, order: persistedSkeleton, inputRevision: baseInputRevision, applied: false };
 
@@ -165,8 +195,8 @@ export async function prepareAutoOrderDraft(params: PrepareAutoOrderDraftParams)
     const outsideTurn = outsideRead.suggestedDirection;
     const canKeepPose = isFullBodyRead(outsideRead) && (edition !== "standard" || outsideTurn === "left" || (outsideTurn === "right" && !outsideRead.hasReadableTextRisk));
     const frameFit = edition === "standard" && peopleKind === "group" ? "contain" : "cover";
-    const signaturePng = customerName && editionBase.signature.kind === "font"
-      ? await renderFontSignatureToPng(customerName, editionBase.signature.fontId, editionBase.signature.presetId).catch(() => "")
+    const signaturePng = effectiveCustomerName && editionBase.signature.kind === "font"
+      ? await renderFontSignatureToPng(effectiveCustomerName, editionBase.signature.fontId, editionBase.signature.presetId).catch(() => "")
       : "";
     const frameCrop = (frameFit === "cover" && framedImg && computeSubjectCenteredFrameCrop({
       mainPhotoW: framedImg.naturalWidth, mainPhotoH: framedImg.naturalHeight,
@@ -181,7 +211,7 @@ export async function prepareAutoOrderDraft(params: PrepareAutoOrderDraftParams)
       frameFit, frameCrop, eyesIn,
       figureSource: (canKeepPose ? "ai-matting" : "ai") as ShiguangOrderState["figureSource"],
       placement: { ...editionBase.placement, mirror: canKeepPose && edition === "standard" && outsideTurn === "right", standingZone: (outsideIsGroup ? "couple" : "single") as "couple" | "single" },
-      signature: editionBase.signature.kind === "font" ? { ...editionBase.signature, text: customerName, renderedDataUrl: signaturePng } : editionBase.signature,
+      signature: editionBase.signature.kind === "font" ? { ...editionBase.signature, text: effectiveCustomerName, renderedDataUrl: signaturePng } : editionBase.signature,
     } satisfies Partial<ShiguangOrderState>;
   });
 

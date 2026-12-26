@@ -5,8 +5,11 @@ import { toast } from "sonner";
 import type { ShiguangOrderState } from "@/data/shiguang-catalog";
 import type { ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
 import { runAutoWallPickStage } from "@/lib/shiguang-auto-runner";
+import { computeGazeVectorSummary } from "@/lib/shiguang-compositor";
 import type { SavedShiguangProjectSummary } from "@/lib/shiguang-idb";
 import { getShiguangOrderStore, type ShiguangOrderStore } from "@/lib/shiguang-order-store";
+import type { GazeVectorSummary } from "@/lib/shiguang-prompts";
+import { loadShiguangSceneAssets } from "@/lib/shiguang-scene-assets";
 import { getShiguangTaskQueue, type ShiguangTaskQueue } from "@/lib/shiguang-task-queue";
 import type { KadaSettings } from "@/types/kada";
 import type { ShiguangNavMode } from "./ShiguangEditorShell";
@@ -32,6 +35,7 @@ export function useShiguangAutoCompose({
   settings,
   library,
   order,
+  gazeSummary = null,
   store,
   queue,
   navMode = "start",
@@ -44,6 +48,7 @@ export function useShiguangAutoCompose({
   readonly settings: KadaSettings;
   readonly library: ShiguangWallLibrary | null;
   readonly order: ShiguangOrderState;
+  readonly gazeSummary?: GazeVectorSummary | null;
   readonly store?: ShiguangOrderStore | null;
   readonly queue?: ShiguangTaskQueue | null;
   readonly navMode?: ShiguangNavMode;
@@ -154,17 +159,26 @@ export function useShiguangAutoCompose({
           else await activeStore.registerNewOrder(from, { immediate: true });
         }
         const kind = from.figureSource === "ai-matting" ? "ai-matting" : "ai-outside";
+        let resolvedGaze = from.projectId === order.projectId ? gazeSummary : null;
+        if (kind === "ai-outside" && !resolvedGaze) {
+          try {
+            resolvedGaze = computeGazeVectorSummary(from, await loadShiguangSceneAssets(from, ""));
+          } catch {
+            resolvedGaze = null;
+          }
+        }
         await activeQueue.enqueueFigureJob({
           projectId: from.projectId,
           kind,
           settings,
+          gazeSummary: resolvedGaze,
         });
         toast.success("已加入框外人物生成队列");
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "人物生成请求未能启动");
       }
     },
-    [activeQueue, activeStore, settings],
+    [activeQueue, activeStore, gazeSummary, order.projectId, settings],
   );
 
   const start = useCallback(

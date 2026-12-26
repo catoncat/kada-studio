@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Standalone, deterministic, zero-external-dependency verification harness for the
- * 11 high-risk Shiguang v2 redesign scenarios (S1..S11).
+ * 11 high-risk Shiguang v2 redesign scenarios (S1..S11) plus 10 AMP Opus 5.6
+ * behavioral regression tests (R1..R10).
  *
  * Loads the real repository TypeScript modules from src/ via Node v26
  * module.registerHooks + stripTypeScriptTypes(..., { mode: "transform" })
@@ -743,6 +744,7 @@ const {
 const { putShiguangJob, getShiguangJob, listShiguangJobs, markInflightJobsInterrupted } = idbJobsMod;
 const {
   checkShiguangRetentionPressure,
+  deleteShiguangProject,
   duplicateShiguangProject,
   ensureShiguangMigration,
   listShiguangProjects,
@@ -760,7 +762,7 @@ const {
   parseShiguangRouteFromSearch,
   parseWorkspaceFromSearch,
 } = routeMod;
-const { compareQcOutcomes } = autoRunnerMod;
+const { buildCutoutVersion, compareQcOutcomes } = autoRunnerMod;
 const {
   ShiguangFigureResultUnknown,
   ShiguangPostProcessError,
@@ -807,6 +809,15 @@ async function readStoreValue(accountId, storeName, key) {
 
 async function waitTicks(ms = 30) {
   await new Promise((r) => setTimeout(r, ms));
+}
+
+async function waitForCondition(predicate, timeoutMs = 2_000, label = "condition") {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await waitTicks(10);
+  }
+  throw new Error(`Timed out waiting for ${label} after ${timeoutMs}ms`);
 }
 
 function deferred() {
@@ -1641,6 +1652,624 @@ const scenarios = [
       assert.equal(dupSum.previewThumbUrl, realCover);
     },
   },
+  {
+    id: "R1",
+    name: "P0-A 标签页接管重载 + 运行中防接管守卫",
+    async run() {
+      const accountId = "acc_r1";
+      const projectId = "sg_r1_p1";
+      const storeA = new ShiguangOrderStore(accountId, { debounceMs: 50 });
+      await storeA.tabLock.ready();
+      const storeB = new ShiguangOrderStore(accountId, { debounceMs: 50 });
+      await storeB.tabLock.ready();
+
+      try {
+        assert.equal(storeA.tabLock.getRole(), "leader");
+        assert.equal(storeB.tabLock.getRole(), "readonly");
+
+        // Tab A saves P1 (rev 1), Tab B opens P1 (caches rev 1)
+        await storeA.registerNewOrder(
+          {
+            ...createInitialShiguangOrder("01", projectId),
+            customerName: "旧名",
+            inputRevision: 1,
+            orderRevision: 1,
+            mainPhotoUrl: "data:image/jpeg;base64,R1_MAIN",
+          },
+          { immediate: true },
+        );
+        const cachedByB = await storeB.openProject(projectId);
+        assert.ok(cachedByB);
+        assert.equal(cachedByB.customerName, "旧名");
+        assert.equal(cachedByB.orderRevision, 1);
+
+        // Tab A updates customerName (rev 2) and commits paid cutout V1 (rev 3)
+        const nameRes = await storeA.commitPatch(projectId, {
+          source: "user",
+          immediate: true,
+          apply: () => ({ customerName: "张小姐" }),
+        });
+        assert.equal(nameRes.applied, true);
+        assert.equal(nameRes.order.orderRevision, 2);
+
+        const v1 = makeVersion("v1_r1", "data:image/png;base64,R1_PAID_V1");
+        const verRes = await storeA.commitCutoutVersion(projectId, v1, {
+          expectedInputRevision: 1,
+          autoSelectIfMatching: true,
+        });
+        assert.equal(verRes.applied, true);
+        assert.equal(verRes.order.orderRevision, 3);
+        await storeA.flushAll();
+
+        // In-flight guard on leader rejects takeover
+        storeA.setTakeoverGuard(() => true);
+        const deniedTakeover = await storeB.tabLock.requestTakeover();
+        assert.equal(deniedTakeover, false);
+        assert.equal(storeA.tabLock.getRole(), "leader");
+        assert.equal(storeB.tabLock.getRole(), "readonly");
+
+        // Clear guard -> Tab B takes over, reloads latest disk state, then edits orderNo
+        storeA.setTakeoverGuard(null);
+        const tookOver = await storeB.tabLock.requestTakeover();
+        assert.equal(tookOver, true);
+        assert.equal(storeB.tabLock.getRole(), "leader");
+        await waitForCondition(
+          () => storeB.getSnapshot().takeoverEpoch >= 1 && storeB.getSnapshot().hydrated,
+          2_000,
+          "storeB takeover reload",
+        );
+
+        const editRes = await storeB.commitPatch(projectId, {
+          source: "user",
+          immediate: true,
+          apply: () => ({ orderNo: "NO-99" }),
+        });
+        assert.equal(editRes.applied, true);
+        await storeB.flushAll();
+
+        const diskOrder = await loadShiguangProject(accountId, projectId);
+        assert.ok(diskOrder);
+        assert.equal(diskOrder.orderNo, "NO-99");
+        assert.equal(diskOrder.customerName, "张小姐");
+        assert.equal(diskOrder.cutoutVersions.length, 1);
+        assert.equal(diskOrder.cutoutVersions[0].id, "v1_r1");
+        assert.equal(diskOrder.activeCutoutVersionId, "v1_r1");
+        assert.equal(diskOrder.orderRevision, 4);
+      } finally {
+        storeA.dispose();
+        storeB.dispose();
+      }
+    },
+  },
+  {
+    id: "R2",
+    name: "P0-B 失去编辑权时不丢弃付费人物结果",
+    async run() {
+      const accountId = "acc_r2";
+      const projectId = "sg_r2_p2";
+      const jobId = "job_r2_pp";
+      const { getShiguangOrderStore } = orderStoreMod;
+      const sharedStore = getShiguangOrderStore(accountId);
+      const queue = getShiguangTaskQueue(accountId);
+
+      try {
+        await sharedStore.tabLock.ready();
+        await sharedStore.registerNewOrder(
+          {
+            ...createInitialShiguangOrder("01", projectId),
+            mainPhotoUrl: "data:image/jpeg;base64,R2_MAIN",
+            inputRevision: 1,
+          },
+          { immediate: true },
+        );
+        const rawBlob = makeManagedBlobUrl("r2_paid_raw");
+        await putShiguangJob(accountId, {
+          jobId,
+          accountId,
+          projectId,
+          kind: "ai-outside",
+          stage: "make",
+          status: "postprocess_failed",
+          inputRevision: 1,
+          inputRefs: [],
+          rawResultUrl: rawBlob.url,
+          startedAt: Date.now() - 2_000,
+          updatedAt: Date.now() - 1_000,
+        });
+        await queue.hydrate();
+
+        // Yield leadership so commitCutoutVersion returns { applied: false, reason: "readonly_tab" }
+        sharedStore.tabLock.yieldLeadership();
+        assert.equal(sharedStore.tabLock.getRole(), "readonly");
+
+        const committed = await queue.retryPostProcess(jobId, "use-raw");
+        assert.equal(committed, false);
+
+        const jobAfterFail = queue.getSnapshot().jobs.find((j) => j.jobId === jobId);
+        assert.ok(jobAfterFail);
+        assert.equal(jobAfterFail.status, "persist_failed");
+        assert.notEqual(jobAfterFail.status, "completed");
+        assert.equal(queue.getSnapshot().projectStates[projectId]?.status, "persist_failed");
+        assert.equal(queue.getSnapshot().projectStates[projectId]?.hasPersistFailed, true);
+        assert.equal(queue.canRetryPersist(jobId), true);
+
+        // Regain leadership and verify queued paid result persists cleanly on retry
+        const regained = await sharedStore.tabLock.requestTakeover();
+        assert.equal(regained, true);
+        await waitForCondition(
+          () => sharedStore.getSnapshot().takeoverEpoch >= 1 && sharedStore.getSnapshot().hydrated,
+          2_000,
+          "sharedStore regain reload",
+        );
+        const retried = await queue.retryPersistJob(jobId);
+        assert.equal(retried, true);
+        assert.equal(queue.canRetryPersist(jobId), false);
+        assert.equal(queue.getSnapshot().jobs.find((j) => j.jobId === jobId)?.status, "completed");
+        const loaded = await loadShiguangProject(accountId, projectId);
+        assert.ok(loaded);
+        assert.equal(loaded.cutoutVersions.length, 1);
+      } finally {
+        disposeShiguangTaskQueue(accountId);
+        disposeShiguangOrderStore(accountId);
+      }
+    },
+  },
+  {
+    id: "R3",
+    name: "P0-C 手动抠图防后台 AI 结果覆盖",
+    async run() {
+      const accountId = "acc_r3";
+      const projectId = "sg_r3_p3";
+
+      await withStore(accountId, async (store) => {
+        await store.registerNewOrder(
+          {
+            ...createInitialShiguangOrder("01", projectId),
+            inputRevision: 1,
+            orderRevision: 1,
+            mainPhotoUrl: "data:image/jpeg;base64,R3_MAIN",
+          },
+          { immediate: true },
+        );
+
+        const manualVer = makeVersion("v_manual", "data:image/png;base64,R3_MANUAL", {
+          source: "manual-lasso",
+          label: "套索抠图",
+        });
+        const manualRes = await store.commitCutoutVersion(projectId, manualVer, {
+          expectedInputRevision: 1,
+          autoSelectIfMatching: true,
+          bumpInputRevision: true,
+        });
+        assert.equal(manualRes.applied, true);
+        assert.equal(manualRes.autoSelected, true);
+        assert.equal(manualRes.order.inputRevision, 2);
+        assert.equal(manualRes.order.activeCutoutVersionId, manualVer.id);
+
+        const aiVer = makeVersion("v_ai_late", "data:image/png;base64,R3_AI", {
+          source: "ai-outside",
+          label: "AI 后台人物",
+        });
+        const aiRes = await store.commitCutoutVersion(projectId, aiVer, {
+          expectedInputRevision: 1,
+          autoSelectIfMatching: true,
+        });
+        assert.equal(aiRes.applied, true);
+        assert.equal(aiRes.autoSelected, false);
+        assert.equal(aiRes.order.activeCutoutVersionId, manualVer.id);
+        assert.equal(aiRes.order.cutoutDataUrl, manualVer.displayCutoutUrl);
+        assert.equal(aiRes.order.cutoutVersions.length, 2);
+
+        const diskOrder = await loadShiguangProject(accountId, projectId);
+        assert.ok(diskOrder);
+        assert.equal(diskOrder.inputRevision, 2);
+        assert.equal(diskOrder.activeCutoutVersionId, manualVer.id);
+        assert.equal(diskOrder.cutoutVersions.length, 2);
+      });
+    },
+  },
+  {
+    id: "R4",
+    name: "P0-D 原子 Blob GC 与并发保存互斥 (20 轮零丢失)",
+    async run() {
+      const accountId = "acc_r4";
+      for (let i = 1; i <= 20; i += 1) {
+        const idA = `sg_r4_a_${i}`;
+        const idB = `sg_r4_b_${i}`;
+        const blobA = makeManagedBlobUrl(`r4_a_${i}`);
+        const blobB = makeManagedBlobUrl(`r4_b_${i}`);
+
+        const orderA = {
+          ...createInitialShiguangOrder("01", idA),
+          mainPhotoUrl: "data:image/jpeg;base64,R4_MAIN_A",
+          cutoutDataUrl: blobA.url,
+          activeCutoutVersionId: `va_${i}`,
+          cutoutVersions: [makeVersion(`va_${i}`, blobA.url)],
+        };
+        await saveShiguangProject(accountId, orderA, "");
+
+        const orderB = {
+          ...createInitialShiguangOrder("01", idB),
+          mainPhotoUrl: "data:image/jpeg;base64,R4_MAIN_B",
+          cutoutDataUrl: blobB.url,
+          activeCutoutVersionId: `vb_${i}`,
+          cutoutVersions: [makeVersion(`vb_${i}`, blobB.url)],
+        };
+
+        await Promise.all([
+          deleteShiguangProject(accountId, idA),
+          saveShiguangProject(accountId, orderB, ""),
+        ]);
+
+        // Force full IDB rehydration of B's blob from disk
+        releaseManagedBlobById(blobA.id);
+        releaseManagedBlobById(blobB.id);
+        resetShiguangDbConnectionsForTest();
+
+        const loadedB = await loadShiguangProject(accountId, idB);
+        assert.ok(loadedB, `iteration ${i}: project B missing`);
+        assert.ok(loadedB.cutoutDataUrl.startsWith("blob:"), `iteration ${i}: cutoutDataUrl empty/invalid`);
+        assert.equal(loadedB.missingAssetFields?.length ?? 0, 0, `iteration ${i}: unexpected missingAssetFields`);
+        assert.equal(
+          await (await fetch(loadedB.cutoutDataUrl)).text(),
+          `BLOB_r4_b_${i}`,
+          `iteration ${i}: corrupted blob payload`,
+        );
+
+        const storedBlobKeys = new Set(await readStoreAllKeys(accountId, BLOBS_STORE));
+        assert.equal(storedBlobKeys.has(blobA.id), false, `iteration ${i}: deleted project A blob should be GC'd`);
+        assert.equal(storedBlobKeys.has(blobB.id), true, `iteration ${i}: project B blob must survive GC`);
+      }
+    },
+  },
+  {
+    id: "R5",
+    name: "P0-F 镜像人物文字调整后重置 mirror 为 false",
+    async run() {
+      const base = createInitialShiguangOrder("01", "sg_r5");
+      const mirroredOrder = {
+        ...base,
+        placement: { ...base.placement, mirror: true },
+      };
+
+      const editedVer = buildCutoutVersion(
+        "ver_r5_edit",
+        "data:image/png;base64,R5_EDIT",
+        "ai-text-edit",
+        "AI 文字调整",
+        mirroredOrder,
+      );
+      assert.equal(editedVer.mirror, false);
+
+      // Non-text-edit retains mirror state
+      const outsideVer = buildCutoutVersion(
+        "ver_r5_outside",
+        "data:image/png;base64,R5_OUTSIDE",
+        "ai-outside",
+        "AI 全身对望",
+        mirroredOrder,
+      );
+      assert.equal(outsideVer.mirror, true);
+    },
+  },
+  {
+    id: "R6",
+    name: "P0-G 同步双击提交互斥守卫",
+    async run() {
+      const accountId = "acc_r6";
+      const projectId = "sg_r6_p6";
+      const { getShiguangOrderStore } = orderStoreMod;
+      const store = getShiguangOrderStore(accountId);
+      const queue = getShiguangTaskQueue(accountId);
+
+      try {
+        await store.tabLock.ready();
+        await store.registerNewOrder(
+          {
+            ...createInitialShiguangOrder("01", projectId),
+            mainPhotoUrl: "data:image/jpeg;base64,R6_MAIN",
+            cutoutDataUrl: "data:image/png;base64,R6_CUT",
+          },
+          { immediate: true },
+        );
+        await queue.hydrate();
+
+        const outcomes = await Promise.allSettled([
+          queue.enqueueFigureJob({ projectId, kind: "ai-outside", settings: {} }),
+          queue.enqueueFigureJob({ projectId, kind: "ai-outside", settings: {} }),
+        ]);
+        const fulfilled = outcomes.filter((o) => o.status === "fulfilled");
+        const rejected = outcomes.filter((o) => o.status === "rejected");
+        assert.equal(fulfilled.length, 1);
+        assert.equal(rejected.length, 1);
+        assert.match(String(rejected[0].reason?.message ?? rejected[0].reason), /正在处理中/);
+
+        const jobsForProject = await listShiguangJobs(accountId, projectId);
+        assert.equal(jobsForProject.length, 1);
+        assert.equal(jobsForProject[0].jobId, fulfilled[0].value);
+      } finally {
+        await queue.cancelProjectJobs(projectId);
+        await waitTicks(20);
+        disposeShiguangTaskQueue(accountId);
+        disposeShiguangOrderStore(accountId);
+      }
+    },
+  },
+  {
+    id: "R7",
+    name: "P1-1 只读标签页 hydrate 不误改 + inflight/queued 区分恢复",
+    async run() {
+      const accountId = "acc_r7";
+      const projectId = "sg_r7_p7";
+      const holder = new ShiguangTabLockManager(accountId);
+      await holder.start();
+      assert.equal(holder.getRole(), "leader");
+
+      try {
+        await saveShiguangProject(accountId, createInitialShiguangOrder("01", projectId), "");
+        await putShiguangJob(accountId, {
+          jobId: "job_r7_inflight",
+          accountId,
+          projectId,
+          kind: "ai-outside",
+          stage: "make",
+          status: "inflight",
+          inputRevision: 1,
+          inputRefs: [],
+          startedAt: Date.now() - 5_000,
+          updatedAt: Date.now() - 4_000,
+        });
+        await putShiguangJob(accountId, {
+          jobId: "job_r7_queued",
+          accountId,
+          projectId,
+          kind: "ai-outside",
+          stage: "queued",
+          status: "queued",
+          inputRevision: 1,
+          inputRefs: [],
+          startedAt: Date.now() - 3_000,
+          updatedAt: Date.now() - 2_000,
+        });
+
+        const { getShiguangOrderStore } = orderStoreMod;
+        const readonlyStore = getShiguangOrderStore(accountId);
+        const queue = getShiguangTaskQueue(accountId);
+        await queue.hydrate();
+        assert.equal(readonlyStore.tabLock.getRole(), "readonly");
+
+        // Readonly tab hydrate MUST leave IDB inflight/queued untouched
+        assert.equal((await getShiguangJob(accountId, "job_r7_inflight"))?.status, "inflight");
+        assert.equal((await getShiguangJob(accountId, "job_r7_queued"))?.status, "queued");
+
+        // Leader recovery: inflight -> interrupted_unconfirmed, queued -> cancelled (zero-cost)
+        holder.dispose();
+        const recovered = await markInflightJobsInterrupted(accountId);
+        assert.equal(recovered.length, 2);
+
+        const inflightAfter = await getShiguangJob(accountId, "job_r7_inflight");
+        const queuedAfter = await getShiguangJob(accountId, "job_r7_queued");
+        assert.equal(inflightAfter?.status, "interrupted_unconfirmed");
+        assert.equal(queuedAfter?.status, "cancelled");
+        assert.match(queuedAfter?.errorMessage ?? "", /未产生费用/);
+        assert.doesNotMatch(queuedAfter?.errorMessage ?? "", /可能产生新费用/);
+      } finally {
+        holder.dispose();
+        disposeShiguangTaskQueue(accountId);
+        disposeShiguangOrderStore(accountId);
+      }
+    },
+  },
+  {
+    id: "R8",
+    name: "P1-2 取消语义区分 + 排队任务即时释放锁",
+    async run() {
+      // Subcase A: cancel queued job -> zeroCostGuaranteed === true & immediate lock release
+      const accA = "acc_r8_queued";
+      const projA = "sg_r8_a";
+      const { getShiguangOrderStore } = orderStoreMod;
+      const storeA = getShiguangOrderStore(accA);
+      const queueA = getShiguangTaskQueue(accA);
+      try {
+        await storeA.tabLock.ready();
+        await storeA.registerNewOrder(
+          {
+            ...createInitialShiguangOrder("01", projA),
+            mainPhotoUrl: "data:image/jpeg;base64,R8_MAIN",
+            cutoutDataUrl: "data:image/png;base64,R8_CUT",
+          },
+          { immediate: true },
+        );
+        await queueA.hydrate();
+
+        const jobId1 = await queueA.enqueueFigureJob({ projectId: projA, kind: "ai-outside", settings: {} });
+        assert.equal(queueA.getSnapshot().jobs.find((j) => j.jobId === jobId1)?.status, "queued");
+
+        const cancelQueued = await queueA.cancelJob(jobId1);
+        assert.equal(cancelQueued.zeroCostGuaranteed, true);
+
+        // Lock must be immediately released so re-enqueueing on same projectId succeeds
+        const jobId2 = await queueA.enqueueFigureJob({ projectId: projA, kind: "ai-outside", settings: {} });
+        assert.notEqual(jobId2, jobId1);
+        await queueA.cancelProjectJobs(projA);
+
+        // Subcase C: cancel auto-compose with { stopRedoOnly: true } -> zeroCostGuaranteed === true
+        const emptyLibrary = { cards: [], firstPicks: {} };
+        const autoRes = await queueA.enqueueAutoCompose({
+          photos: [
+            { url: "data:image/jpeg;base64,R8_P1", name: "p1.jpg" },
+            { url: "data:image/jpeg;base64,R8_P2", name: "p2.jpg" },
+          ],
+          assignRoles: false,
+          customerName: "R8自动",
+          library: emptyLibrary,
+          settings: {},
+        });
+        const stopRedoRes = await queueA.cancelJob(autoRes.jobId, { stopRedoOnly: true });
+        assert.equal(stopRedoRes.zeroCostGuaranteed, true);
+        await queueA.cancelProjectJobs(autoRes.projectId);
+      } finally {
+        await waitTicks(20);
+        disposeShiguangTaskQueue(accA);
+        disposeShiguangOrderStore(accA);
+      }
+
+      // Subcase B: cancel auto-compose at stage "check" (post Pass 1) without stopRedoOnly -> zeroCostGuaranteed === false
+      const accB = "acc_r8_check";
+      const projB = "sg_r8_b";
+      const holder = new ShiguangTabLockManager(accB);
+      await holder.start();
+      const queueB = getShiguangTaskQueue(accB);
+      try {
+        await saveShiguangProject(accB, createInitialShiguangOrder("01", projB), "");
+        await putShiguangJob(accB, {
+          jobId: "job_r8_check",
+          accountId: accB,
+          projectId: projB,
+          kind: "auto-compose",
+          stage: "check",
+          status: "inflight",
+          inputRevision: 1,
+          inputRefs: [],
+          allowAutoRedo: true,
+          attempt: 1,
+          startedAt: Date.now() - 5_000,
+          updatedAt: Date.now() - 1_000,
+        });
+        // Hydrate as readonly so the inflight stage:"check" job is loaded intact into queueB
+        await queueB.hydrate();
+        const cancelCheck = await queueB.cancelJob("job_r8_check");
+        assert.equal(cancelCheck.zeroCostGuaranteed, false);
+      } finally {
+        holder.dispose();
+        disposeShiguangTaskQueue(accB);
+        disposeShiguangOrderStore(accB);
+      }
+    },
+  },
+  {
+    id: "R9",
+    name: "P1-6 缺失资产保留 + P1-7 导出版本快照 + P1-10 切版重置精修",
+    async run() {
+      const accountId = "acc_r9";
+      const projectId = "sg_r9_p9";
+      const mainBlob = makeManagedBlobUrl("r9_main_asset");
+      const v1Url = "data:image/png;base64,R9_V1";
+      const v2Url = "data:image/png;base64,R9_V2";
+
+      await withStore(accountId, async (store) => {
+        await store.registerNewOrder(
+          {
+            ...createInitialShiguangOrder("01", projectId),
+            orderRevision: 1,
+            inputRevision: 1,
+            mainPhotoUrl: mainBlob.url,
+            cutoutDataUrl: v2Url,
+            activeCutoutVersionId: "v2",
+            cutoutVersions: [makeVersion("v1", v1Url), makeVersion("v2", v2Url)],
+          },
+          { immediate: true },
+        );
+      });
+
+      // Delete the persisted mainPhotoUrl blob to simulate missing asset on rehydration
+      const db = await openShiguangDb(accountId);
+      const delTx = db.transaction(BLOBS_STORE, "readwrite");
+      delTx.objectStore(BLOBS_STORE).delete(mainBlob.id);
+      await waitTx(delTx, "delete r9 main blob");
+      releaseManagedBlobById(mainBlob.id);
+      resetShiguangDbConnectionsForTest();
+
+      await withStore(accountId, async (store) => {
+        // P1-6: missingAssetFields detected, retained across unrelated edit, cleared on replacement
+        const opened = await store.openProject(projectId);
+        assert.ok(opened);
+        assert.ok(opened.missingAssetFields?.includes("mainPhotoUrl"));
+
+        const namePatch = await store.commitPatch(projectId, {
+          source: "user",
+          immediate: true,
+          apply: () => ({ customerName: "赵女士" }),
+        });
+        assert.equal(namePatch.applied, true);
+        assert.equal(namePatch.order.orderRevision, 2);
+        assert.ok(namePatch.order.missingAssetFields?.includes("mainPhotoUrl"));
+
+        const replacePatch = await store.commitPatch(projectId, {
+          source: "user",
+          immediate: true,
+          apply: () => ({ mainPhotoUrl: "data:image/jpeg;base64,R9_MAIN_FIXED" }),
+        });
+        assert.equal(replacePatch.applied, true);
+        assert.equal(replacePatch.order.orderRevision, 3);
+        assert.equal(replacePatch.order.missingAssetFields?.includes("mainPhotoUrl") ?? false, false);
+
+        // P1-7: capture export snapshot at rev 2, markExported while order is at rev 3
+        await store.markExported(projectId, { orderRevision: 2 });
+        const afterExport = await loadShiguangProject(accountId, projectId);
+        assert.ok(afterExport);
+        assert.equal(afterExport.lastExportedRevision, 2);
+        assert.equal(afterExport.orderRevision, 3);
+        assert.equal(afterExport.lastExportedRevision < afterExport.orderRevision, true);
+
+        // P1-10: set edgeRefine non-zero, selectCutoutVersion resets edgeRefine to { shrinkPx: 0, featherPx: 0 }
+        const refinePatch = await store.commitPatch(projectId, {
+          source: "user",
+          immediate: true,
+          apply: () => ({ edgeRefine: { shrinkPx: 2, featherPx: 3 } }),
+        });
+        assert.equal(refinePatch.applied, true);
+        assert.deepEqual(refinePatch.order.edgeRefine, { shrinkPx: 2, featherPx: 3 });
+
+        const selected = await store.selectCutoutVersion(projectId, "v1");
+        assert.ok(selected);
+        assert.deepEqual(selected.edgeRefine, { shrinkPx: 0, featherPx: 0 });
+        const afterSelect = await loadShiguangProject(accountId, projectId);
+        assert.ok(afterSelect);
+        assert.deepEqual(afterSelect.edgeRefine, { shrinkPx: 0, featherPx: 0 });
+      });
+    },
+  },
+  {
+    id: "R10",
+    name: "P2 淘汰旧单同步移出 Store summaries",
+    async run() {
+      const accountId = "acc_r10";
+      const origDateNow = Date.now;
+      let fakeClock = 1_710_000_000_000;
+      Date.now = () => {
+        fakeClock += 100;
+        return fakeClock;
+      };
+
+      try {
+        await withStore(accountId, async (store) => {
+          for (let i = 1; i <= 41; i += 1) {
+            const id = `sg_r10_${String(i).padStart(2, "0")}`;
+            await store.registerNewOrder(
+              {
+                ...createInitialShiguangOrder("01", id),
+                orderRevision: 1,
+                lastExportedRevision: 1,
+              },
+              { immediate: true },
+            );
+          }
+
+          const summaries = store.getSnapshot().summaries;
+          assert.equal(summaries.length, 40);
+          assert.equal(summaries.some((s) => s.projectId === "sg_r10_01"), false);
+          assert.equal(summaries.some((s) => s.projectId === "sg_r10_41"), true);
+
+          const diskSummaries = await listShiguangProjects(accountId);
+          assert.equal(diskSummaries.length, 40);
+          assert.equal(diskSummaries.some((s) => s.projectId === "sg_r10_01"), false);
+        });
+      } finally {
+        Date.now = origDateNow;
+      }
+    },
+  },
 ];
 
 /* -------------------------------------------------------------------------- */
@@ -1668,7 +2297,7 @@ for (const scenario of scenarios) {
 
 resetShiguangDbConnectionsForTest();
 
-console.log("\nShiguang v2 High-Risk Behavioral Verification (S1..S11)");
+console.log("\nShiguang v2 High-Risk Behavioral Verification (S1..S11 + R1..R10)");
 console.log("─".repeat(76));
 for (const r of results) {
   const badge = r.status === "PASS" ? "PASS" : "FAIL";

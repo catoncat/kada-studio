@@ -1023,7 +1023,7 @@ export async function executeProxyGenerate(
       ok: false,
       status: isTimeout ? 504 : 502,
       error: isTimeout
-        ? "上游生图网关超时，请稍后核对结果再重试"
+        ? "生成等待时间过长，暂未收到结果"
         : sanitizedMessage || "生图服务暂时异常，请稍后重试",
       code: resultUnknown ? "RESULT_UNKNOWN" : undefined,
       resultUnknown,

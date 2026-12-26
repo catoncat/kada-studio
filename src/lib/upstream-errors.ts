@@ -1,5 +1,8 @@
+export const RESULT_UNKNOWN_HINT =
+  "暂未确认是否已出图。可稍等片刻，没有结果再重新生成；如担心重复计费，请把排障编号发给管理员。";
+
 export class UpstreamTimeoutError extends Error {
-  constructor(message = "上游生图请求超时") {
+  constructor(message = "生成等待时间过长，暂未收到结果") {
     super(message);
     this.name = "UpstreamTimeoutError";
   }

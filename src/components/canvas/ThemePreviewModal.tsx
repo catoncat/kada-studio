@@ -140,7 +140,7 @@ export function ThemePreviewModal({
 
           <p className="mt-2 rounded-[2px] border border-[#242428] bg-[#141416] px-2 py-1.5 text-[10px] leading-relaxed text-[#8E8E96]">
             {resultUnknown
-              ? "上游请求结果不确定，网关可能已生成并扣费，请先核对记录后再决定是否重试。"
+              ? "这次等待时间过长，暂未确认是否已出图。稍等片刻没有结果再重试。"
               : "预览会调用一次生图；取消或关闭不会写入成片墙，也不改动现有作品，确认套用后才会保存为成片。"}
           </p>
         </div>

@@ -316,7 +316,7 @@ export function useShiguangStudioActions({
     } catch (err) {
       if (err instanceof ShiguangFigureResultUnknown) {
         markFigureUnconfirmed(order.projectId, err.requestId);
-        toast.error("本次全身照结果待确认，请先核对出片与扣费");
+        toast.error("这次等待时间过长，暂未收到全身照结果。稍等片刻没有结果再重新生成");
       } else {
         toast.error(err instanceof Error ? err.message : "AI 全身照生成失败，请稍后再试");
       }

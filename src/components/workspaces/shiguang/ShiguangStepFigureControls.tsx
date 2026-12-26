@@ -293,18 +293,18 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
               ) : (
                 <div className="space-y-2 rounded-[8px] border border-[var(--sg-accent-border)] px-3 py-2 text-[13px] text-[var(--sg-text-secondary)]">
                   <p role="status">
-                    本次结果待确认。请让管理员核对是否已出片或扣费。
+                    这次等待时间过长，暂未收到结果，可能是生成服务此刻比较忙。请稍等片刻，没有结果再点下方重新生成；如担心重复计费，请把排障编号发给管理员。
                     {props.unconfirmedFigure && <span className="block">排障编号 {props.unconfirmedFigure}</span>}
                   </p>
                   <details className="space-y-2">
-                    <summary className="cursor-pointer text-[var(--sg-accent-text)]">核对后重新生成</summary>
+                    <summary className="cursor-pointer text-[var(--sg-accent-text)]">重新生成</summary>
                     <button
                       type="button"
                       disabled={generationDisabled}
                       onClick={() => props.onRunAiFigure(figureKind, true)}
                       className="rounded-[6px] border border-[var(--sg-border-strong)] px-2.5 py-1.5 disabled:opacity-45"
                     >
-                      确认未出片且未扣费，重新生成
+                      仍要重新生成（可能重复计费）
                     </button>
                   </details>
                 </div>

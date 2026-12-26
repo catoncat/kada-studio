@@ -98,6 +98,24 @@ function pickBestAutoModel(
   return pool[0];
 }
 
+// Cutouts only need a clean transparent PNG, so among healthy candidates take the lowest
+// per-image price (non-4K variants first); priority order only breaks price ties.
+function pickCheapestAutoModel(
+  candidates: ManagedModelOption[],
+  tier: ResolutionOption,
+  deprioritized: ReadonlySet<string>,
+): ManagedModelOption | undefined {
+  if (!candidates.length) return undefined;
+  const healthy = candidates.filter((m) => !deprioritized.has(m.modelId.trim().toLowerCase()));
+  const base = healthy.length > 0 ? healthy : candidates;
+  const non4k = base.filter((m) => !is4kModelVariant(m.modelId));
+  const pool = non4k.length > 0 ? non4k : base;
+  const priced = pool.filter((m) => typeof m.pricePerImageMicroCny === "number");
+  if (priced.length === 0) return pickBestAutoModel(pool, tier);
+  const lowest = Math.min(...priced.map((m) => m.pricePerImageMicroCny as number));
+  return pickBestAutoModel(priced.filter((m) => m.pricePerImageMicroCny === lowest), tier);
+}
+
 function pickAutoWithHealth(
   candidates: ManagedModelOption[],
   tier: ResolutionOption,
@@ -155,7 +173,7 @@ export function resolveImageModelForSpec(options: {
         );
         if (matched) return matched;
       }
-      return pickAutoWithHealth(gptImages, tier, deprioritized);
+      return pickCheapestAutoModel(gptImages, tier, deprioritized);
     }
     if (isAuto && excluded.size > 0) {
       return undefined;

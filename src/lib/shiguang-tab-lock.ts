@@ -3,11 +3,15 @@ export type ShiguangTabRole = "leader" | "readonly" | "upgrading";
 type LockMessage =
   | { readonly type: "request-takeover" | "leader-alive"; readonly tabId: string; readonly ts: number }
   | { readonly type: "leader-yielded"; readonly tabId: string; readonly targetTabId?: string; readonly ts: number }
+  | { readonly type: "takeover-denied"; readonly tabId: string; readonly targetTabId?: string; readonly reason: string; readonly ts: number }
   | { readonly type: "schema-upgrade"; readonly tabId: string; readonly active: boolean; readonly ts: number };
+
+type TakeoverWaitOutcome = "yielded" | "denied" | "timeout";
 
 const LEASE_TTL_MS = 6_000;
 const HEARTBEAT_MS = 2_000;
-const TAKEOVER_WAIT_MS = 1_500;
+const TAKEOVER_WAIT_MS = 3_000;
+const TAKEOVER_DENIED_MESSAGE = "另一标签页有正在生成的任务，请待完成后再接管";
 
 const createTabId = () =>
   typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -28,13 +32,16 @@ export class ShiguangTabLockManager {
   private readonly lockName: string;
   private readonly leaseKey: string;
   private readonly listeners = new Set<(role: ShiguangTabRole) => void>();
-  private readonly waiters = new Set<() => void>();
+  private readonly waiters = new Set<(outcome: TakeoverWaitOutcome) => void>();
   private channel: BroadcastChannel | null = null;
   private role: ShiguangTabRole = "readonly";
   private disposed = false;
   private releaseWebLock: (() => void) | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private startPromise: Promise<ShiguangTabRole> | null = null;
+  private beforeYieldHandler: (() => Promise<boolean>) | null = null;
+  private lastTakeoverError: string | null = null;
+  private yieldingForTakeover = false;
 
   private readonly onStorage = (ev: StorageEvent) => {
     if (ev.key === this.leaseKey && !this.disposed && this.role === "leader" && !this.ownsLocalLease()) {
@@ -54,6 +61,11 @@ export class ShiguangTabLockManager {
   getRole = (): ShiguangTabRole => this.role;
   isLeader = (): boolean => this.role === "leader";
   ready = (): Promise<ShiguangTabRole> => this.startPromise ?? Promise.resolve(this.role);
+  getLastTakeoverError = (): string | null => this.lastTakeoverError;
+
+  setBeforeYieldHandler(handler: (() => Promise<boolean>) | null): void {
+    this.beforeYieldHandler = handler;
+  }
 
   subscribe(listener: (role: ShiguangTabRole) => void): () => void {
     this.listeners.add(listener);
@@ -78,26 +90,34 @@ export class ShiguangTabLockManager {
   }
 
   async requestTakeover(): Promise<boolean> {
+    this.lastTakeoverError = null;
     if (this.disposed) return false;
     await this.start();
     if (this.role === "leader" || (await this.tryAcquire())) return true;
-    const yielded = new Promise<void>((resolve) => {
+    const outcome = await new Promise<TakeoverWaitOutcome>((resolve) => {
       let settled = false;
-      const done = () => {
+      const done = (result: TakeoverWaitOutcome) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         this.waiters.delete(done);
-        resolve();
+        resolve(result);
       };
-      const timer = setTimeout(done, TAKEOVER_WAIT_MS);
+      const timer = setTimeout(() => done("timeout"), TAKEOVER_WAIT_MS);
       this.waiters.add(done);
+      this.post({ type: "request-takeover", tabId: this.tabId, ts: Date.now() });
     });
-    this.post({ type: "request-takeover", tabId: this.tabId, ts: Date.now() });
-    await yielded;
     if (this.disposed) return false;
+    if (outcome === "denied") {
+      this.lastTakeoverError = TAKEOVER_DENIED_MESSAGE;
+      return false;
+    }
     await new Promise<void>((r) => setTimeout(r, 30));
-    return this.tryAcquire();
+    const acquired = await this.tryAcquire();
+    if (!acquired && !this.lastTakeoverError) {
+      this.lastTakeoverError = "暂时无法接管编辑权，请稍后重试";
+    }
+    return acquired;
   }
 
   yieldLeadership(targetTabId?: string): void {
@@ -121,7 +141,7 @@ export class ShiguangTabLockManager {
     if (this.disposed) return;
     this.disposed = true;
     this.yieldLeadership();
-    for (const w of this.waiters) w();
+    for (const w of Array.from(this.waiters)) w("timeout");
     this.waiters.clear();
     try { this.channel?.close(); } catch { /* ignore */ }
     this.channel = null;
@@ -143,14 +163,41 @@ export class ShiguangTabLockManager {
     if (!raw || typeof raw !== "object" || this.disposed) return;
     const msg = raw as Partial<LockMessage>;
     if (!msg.tabId || msg.tabId === this.tabId) return;
-    if (msg.type === "request-takeover" && this.role === "leader") { this.yieldLeadership(msg.tabId); return; }
+    if (msg.type === "request-takeover" && this.role === "leader") {
+      void this.handleTakeoverRequest(msg.tabId);
+      return;
+    }
     if (msg.type === "leader-yielded" && (!msg.targetTabId || msg.targetTabId === this.tabId)) {
-      for (const w of Array.from(this.waiters)) w();
+      for (const w of Array.from(this.waiters)) w("yielded");
+      return;
+    }
+    if (msg.type === "takeover-denied" && (!msg.targetTabId || msg.targetTabId === this.tabId)) {
+      for (const w of Array.from(this.waiters)) w("denied");
       return;
     }
     if (msg.type === "schema-upgrade") {
       if (msg.active) this.setRole("upgrading");
       else if (this.role === "upgrading") this.setRole("readonly");
+    }
+  }
+
+  private async handleTakeoverRequest(targetTabId: string): Promise<void> {
+    if (this.disposed || this.role !== "leader" || this.yieldingForTakeover) return;
+    this.yieldingForTakeover = true;
+    try {
+      const allowed = this.beforeYieldHandler ? await this.beforeYieldHandler() : true;
+      if (this.disposed || this.role !== "leader") return;
+      if (!allowed) {
+        this.post({ type: "takeover-denied", tabId: this.tabId, targetTabId, reason: "active_inflight_job", ts: Date.now() });
+        return;
+      }
+      this.yieldLeadership(targetTabId);
+    } catch {
+      if (!this.disposed && this.role === "leader") {
+        this.post({ type: "takeover-denied", tabId: this.tabId, targetTabId, reason: "active_inflight_job", ts: Date.now() });
+      }
+    } finally {
+      this.yieldingForTakeover = false;
     }
   }
 

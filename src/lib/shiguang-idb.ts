@@ -10,7 +10,7 @@ import {
   gcBlobsOnDb, idbReq, isRecord, isShiguangProjectTombstoned, JOBS_STORE, loadBlobsByIds,
   META_STORE, openShiguangDb, PROJECTS_STORE, RECIPES_STORE, rehydrateOrderState,
   resetShiguangBlobDbConnections, ShiguangProjectDeletedError, SUMMARIES_STORE,
-  TOMBSTONES_STORE, waitTx,
+  TOMBSTONES_STORE, waitTx, withBlobGcMutex,
 } from "@/lib/shiguang-idb-blobs";
 import { deleteProjectJobsInTx, getActiveJobProjectIds } from "@/lib/shiguang-idb-jobs";
 
@@ -20,7 +20,7 @@ export {
   ShiguangProjectDeletedError,
 } from "@/lib/shiguang-idb-blobs";
 export {
-  deleteShiguangJob, getShiguangJob, listShiguangJobs, markInflightJobsInterrupted, putShiguangJob,
+  cleanupTerminalShiguangJobs, deleteShiguangJob, getShiguangJob, listShiguangJobs, markInflightJobsInterrupted, putShiguangJob,
   type ShiguangJobKind, type ShiguangJobStatus, type ShiguangPersistedJob,
 } from "@/lib/shiguang-idb-jobs";
 
@@ -44,6 +44,12 @@ export interface SavedShiguangProjectSummary {
   readonly activeCutoutVersionId?: string;
   readonly hasMissingAssets?: boolean;
   readonly retentionProtected?: boolean;
+}
+
+export interface SaveShiguangProjectResult {
+  readonly summary: SavedShiguangProjectSummary;
+  readonly evictedIds: readonly string[];
+  readonly overLimitProtectedCount: number;
 }
 
 export interface ShiguangRetentionPressureInfo {
@@ -262,14 +268,16 @@ export async function ensureShiguangMigration(accountId: string): Promise<{ migr
           cutoutVersions = [legacy];
           activeCutoutVersionId = legacy.id;
         }
-        const compactOrder = await dehydrateAndPersistOrderBlobs(db, accountId, {
-          ...o, schemaVersion: SHIGUANG_ORDER_SCHEMA_VERSION, orderRevision: o.orderRevision ?? 1, inputRevision: o.inputRevision ?? 1, cutoutVersions, activeCutoutVersionId,
+        await withBlobGcMutex(accountId, async () => {
+          const compactOrder = await dehydrateAndPersistOrderBlobs(db, accountId, {
+            ...o, schemaVersion: SHIGUANG_ORDER_SCHEMA_VERSION, orderRevision: o.orderRevision ?? 1, inputRevision: o.inputRevision ?? 1, cutoutVersions, activeCutoutVersionId,
+          });
+          const summary = buildSummaryFromRecord({ ...rawRecord, orderState: compactOrder });
+          const tx = db.transaction([PROJECTS_STORE, SUMMARIES_STORE], "readwrite");
+          tx.objectStore(PROJECTS_STORE).put({ ...rawRecord, previewThumbUrl: summary.previewThumbUrl, orderState: compactOrder });
+          tx.objectStore(SUMMARIES_STORE).put(summary);
+          await waitTx(tx, "迁移历史制作记录失败");
         });
-        const summary = buildSummaryFromRecord({ ...rawRecord, orderState: compactOrder });
-        const tx = db.transaction([PROJECTS_STORE, SUMMARIES_STORE], "readwrite");
-        tx.objectStore(PROJECTS_STORE).put({ ...rawRecord, previewThumbUrl: summary.previewThumbUrl, orderState: compactOrder });
-        tx.objectStore(SUMMARIES_STORE).put(summary);
-        await waitTx(tx, "迁移历史制作记录失败");
         migratedCount += 1;
       } catch { failedCount += 1; }
     }
@@ -285,53 +293,72 @@ export async function ensureShiguangMigration(accountId: string): Promise<{ migr
   return task;
 }
 
+export async function saveShiguangProjectWithMeta(
+  accountId: string,
+  order: ShiguangOrderState,
+  previewThumbUrl: string,
+  options?: { readonly protectedProjectIds?: ReadonlySet<string>; readonly protectedBlobIds?: ReadonlySet<string>; readonly allowSkipTrim?: boolean },
+): Promise<SaveShiguangProjectResult> {
+  const now = Date.now();
+  const styleId = (order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId) || "01";
+  const baseSummary = buildProjectSummary(order, styleId, previewThumbUrl, countCompletedSteps(order), now);
+  if (typeof indexedDB === "undefined") {
+    return { summary: baseSummary, evictedIds: [], overLimitProtectedCount: 0 };
+  }
+
+  const ownedOrder = await ensureOrderBlobFieldsOwned(order);
+  return withBlobGcMutex(accountId, async () => {
+    const db = await openShiguangDb(accountId);
+    if (await isShiguangProjectTombstoned(accountId, order.projectId)) throw new ShiguangProjectDeletedError(order.projectId);
+    const dehydrated = await dehydrateAndPersistOrderBlobs(db, accountId, { ...ownedOrder, updatedAt: now });
+
+    let savedSummary = baseSummary;
+    let tombstoned = false;
+    let existingSummary: SavedShiguangProjectSummary | null = null;
+    let pending = 2;
+    const tx = db.transaction([TOMBSTONES_STORE, PROJECTS_STORE, SUMMARIES_STORE], "readwrite");
+    const commit = () => {
+      if ((pending -= 1) > 0) return;
+      if (tombstoned) { tx.abort(); return; }
+      const thumb = previewThumbUrl || (existingSummary && !isSampleThumb(existingSummary.previewThumbUrl) ? existingSummary.previewThumbUrl : `/shiguang/samples-thumb/${styleId}.webp`);
+      savedSummary = { ...baseSummary, previewThumbUrl: thumb };
+      tx.objectStore(PROJECTS_STORE).put({ projectId: order.projectId, title: order.title, styleId, createdAt: order.createdAt, updatedAt: now, completedSteps: savedSummary.completedSteps, previewThumbUrl: thumb, orderState: dehydrated } satisfies StoredProjectRecord);
+      tx.objectStore(SUMMARIES_STORE).put(savedSummary);
+    };
+    const tombReq = tx.objectStore(TOMBSTONES_STORE).get(order.projectId);
+    tombReq.onsuccess = () => { tombstoned = Boolean(tombReq.result); commit(); };
+    tombReq.onerror = () => commit();
+    const sumReq = tx.objectStore(SUMMARIES_STORE).get(order.projectId);
+    sumReq.onsuccess = () => { existingSummary = isSummary(sumReq.result) ? sumReq.result : null; commit(); };
+    sumReq.onerror = () => commit();
+
+    try { await waitTx(tx, "保存制作记录失败"); } catch (err) {
+      if (tombstoned) throw new ShiguangProjectDeletedError(order.projectId);
+      throw err;
+    }
+    const trim = options?.allowSkipTrim
+      ? { evictedIds: [], overLimitProtectedCount: 0 }
+      : await trimOverflowProjects(db, accountId, options?.protectedProjectIds, options?.protectedBlobIds);
+    return { summary: savedSummary, evictedIds: trim.evictedIds, overLimitProtectedCount: trim.overLimitProtectedCount };
+  });
+}
+
 export async function saveShiguangProject(
   accountId: string,
   order: ShiguangOrderState,
   previewThumbUrl: string,
   options?: { readonly protectedProjectIds?: ReadonlySet<string>; readonly protectedBlobIds?: ReadonlySet<string>; readonly allowSkipTrim?: boolean },
 ): Promise<SavedShiguangProjectSummary> {
-  const now = Date.now();
-  const styleId = (order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId) || "01";
-  const baseSummary = buildProjectSummary(order, styleId, previewThumbUrl, countCompletedSteps(order), now);
-  if (typeof indexedDB === "undefined") return baseSummary;
-
-  const db = await openShiguangDb(accountId);
-  if (await isShiguangProjectTombstoned(accountId, order.projectId)) throw new ShiguangProjectDeletedError(order.projectId);
-  const ownedOrder = await ensureOrderBlobFieldsOwned(order);
-  const dehydrated = await dehydrateAndPersistOrderBlobs(db, accountId, { ...ownedOrder, updatedAt: now });
-
-  let savedSummary = baseSummary;
-  let tombstoned = false;
-  let existingSummary: SavedShiguangProjectSummary | null = null;
-  let pending = 2;
-  const tx = db.transaction([TOMBSTONES_STORE, PROJECTS_STORE, SUMMARIES_STORE], "readwrite");
-  const commit = () => {
-    if ((pending -= 1) > 0) return;
-    if (tombstoned) { tx.abort(); return; }
-    const thumb = previewThumbUrl || (existingSummary && !isSampleThumb(existingSummary.previewThumbUrl) ? existingSummary.previewThumbUrl : `/shiguang/samples-thumb/${styleId}.webp`);
-    savedSummary = { ...baseSummary, previewThumbUrl: thumb };
-    tx.objectStore(PROJECTS_STORE).put({ projectId: order.projectId, title: order.title, styleId, createdAt: order.createdAt, updatedAt: now, completedSteps: savedSummary.completedSteps, previewThumbUrl: thumb, orderState: dehydrated } satisfies StoredProjectRecord);
-    tx.objectStore(SUMMARIES_STORE).put(savedSummary);
-  };
-  const tombReq = tx.objectStore(TOMBSTONES_STORE).get(order.projectId);
-  tombReq.onsuccess = () => { tombstoned = Boolean(tombReq.result); commit(); };
-  tombReq.onerror = () => commit();
-  const sumReq = tx.objectStore(SUMMARIES_STORE).get(order.projectId);
-  sumReq.onsuccess = () => { existingSummary = isSummary(sumReq.result) ? sumReq.result : null; commit(); };
-  sumReq.onerror = () => commit();
-
-  try { await waitTx(tx, "保存制作记录失败"); } catch (err) {
-    if (tombstoned) throw new ShiguangProjectDeletedError(order.projectId);
-    throw err;
-  }
-  if (!options?.allowSkipTrim) await trimOverflowProjects(db, accountId, options?.protectedProjectIds, options?.protectedBlobIds);
-  return savedSummary;
+  const { summary } = await saveShiguangProjectWithMeta(accountId, order, previewThumbUrl, options);
+  return summary;
 }
 
-export async function listShiguangProjects(accountId: string): Promise<SavedShiguangProjectSummary[]> {
+export async function listShiguangProjects(
+  accountId: string,
+  options?: { readonly skipMigration?: boolean },
+): Promise<SavedShiguangProjectSummary[]> {
   if (typeof indexedDB === "undefined") return [];
-  await ensureShiguangMigration(accountId);
+  if (!options?.skipMigration) await ensureShiguangMigration(accountId);
   return (await readAll(await openShiguangDb(accountId), SUMMARIES_STORE)).filter(isSummary).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -407,14 +434,16 @@ export async function updateShiguangProjectOrderNo(accountId: string, projectId:
 
 export async function deleteShiguangProject(accountId: string, projectId: string, options?: { readonly protectedBlobIds?: ReadonlySet<string> }): Promise<void> {
   if (typeof indexedDB === "undefined") return;
-  const db = await openShiguangDb(accountId);
-  const tx = db.transaction([TOMBSTONES_STORE, PROJECTS_STORE, SUMMARIES_STORE, JOBS_STORE], "readwrite");
-  tx.objectStore(TOMBSTONES_STORE).put({ projectId, deletedAt: Date.now() });
-  tx.objectStore(PROJECTS_STORE).delete(projectId);
-  tx.objectStore(SUMMARIES_STORE).delete(projectId);
-  deleteProjectJobsInTx(tx, projectId);
-  await waitTx(tx, "删除制作记录失败");
-  await gcBlobsOnDb(db, accountId, options?.protectedBlobIds).catch(() => undefined);
+  await withBlobGcMutex(accountId, async () => {
+    const db = await openShiguangDb(accountId);
+    const tx = db.transaction([TOMBSTONES_STORE, PROJECTS_STORE, SUMMARIES_STORE, JOBS_STORE], "readwrite");
+    tx.objectStore(TOMBSTONES_STORE).put({ projectId, deletedAt: Date.now() });
+    tx.objectStore(PROJECTS_STORE).delete(projectId);
+    tx.objectStore(SUMMARIES_STORE).delete(projectId);
+    deleteProjectJobsInTx(tx, projectId);
+    await waitTx(tx, "删除制作记录失败");
+    await gcBlobsOnDb(db, accountId, options?.protectedBlobIds).catch(() => undefined);
+  });
 }
 
 export async function saveShiguangShopRecipe(accountId: string, recipe: ShiguangShopRecipe): Promise<void> {

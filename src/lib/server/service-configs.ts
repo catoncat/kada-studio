@@ -104,7 +104,6 @@ const SERVICE_COLUMNS = `service_key AS serviceKey, enabled, base_url AS baseUrl
 const VALID_REASONING_EFFORTS: readonly ReasoningEffortOption[] = ["", "none", "low", "medium", "high"];
 const MAX_FALLBACK_MODELS = 5;
 const MAX_PRICE_MICRO_CNY = 100_000 * 1_000_000;
-const TEST_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAXklEQVR4nO3PMQ0AMAzAsEIf9ILYYVWKESTzjhsd8KsBrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BbQEfPgFpLSbCLgAAAABJRU5ErkJggg==";
 
 function parseStoredFallbackModels(raw: string): string[] {
   try {
@@ -457,23 +456,16 @@ export async function testServiceConfig(
   const headers: Record<string, string> = {
     Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",
-    ...(key === "jev" ? { "TypeSafe-Danger-Zone-Images": "true" } : {}),
   };
   const body = key === "jev"
     ? {
         model,
-        state: {
-          criteria: { task: "Connectivity check." },
-          photos: { sample: "asample" },
-        },
-        assets: {
-          asample: { type: "image", format: "png", data_base64: TEST_PNG_BASE64 },
-        },
+        state: { note: "Connectivity check." },
         questions: {
           ok: {
             type: "noul",
-            instructions: "Is photos.sample a valid image?",
-            criteria: { true: "valid image", false: "not an image" },
+            instructions: "Is state.note present?",
+            criteria: { true: "yes", false: "no" },
           },
         },
       }

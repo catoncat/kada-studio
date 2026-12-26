@@ -9,7 +9,12 @@ import type { ShiguangJevOrderState } from "@/types/shiguang-jev";
 import type { RawPhotoItem } from "@/types/kada";
 import type { PreflightCheckItem } from "@/lib/shiguang-compositor";
 import type { ShiguangAssetLoadStatus } from "@/lib/shiguang-geometry";
+import type { ShiguangPersistedJob } from "@/lib/shiguang-idb";
 import type { GazeVectorSummary } from "@/lib/shiguang-prompts";
+
+export type ShiguangWorkbenchPanel = "result" | "refine";
+export type ShiguangRefineSection = "photo" | "wall-copy" | "figure" | "gaze-shadow" | "signature-mount";
+export type ShiguangNextOrderMode = "same-customer" | "next-customer-keep-layout" | "fresh-new";
 
 export const SECTION_LABEL = "block text-[12.5px] font-medium text-[var(--sg-text-secondary)] mb-1.5";
 export const INPUT_FIELD =
@@ -84,4 +89,20 @@ export interface ShiguangStepControlsProps {
   readonly standalone?: boolean;
   readonly lastExportReceipt?: string | null;
   readonly onNextCustomerWithRecipe?: () => void;
+  readonly panel?: ShiguangWorkbenchPanel;
+  readonly onSelectPanel?: (panel: ShiguangWorkbenchPanel) => void;
+  readonly focusedSection?: ShiguangRefineSection;
+  readonly onFocusSection?: (section: ShiguangRefineSection) => void;
+  readonly onSelectCutoutVersion?: (versionId: string) => void;
+  readonly activeJob?: ShiguangPersistedJob | null;
+  readonly postProcessJob?: ShiguangPersistedJob | null;
+  readonly persistFailedJob?: ShiguangPersistedJob | null;
+  readonly onRetryPostProcess?: (jobId: string, mode: "rematte" | "use-raw") => void;
+  readonly onRetryPersist?: (jobId: string) => void;
+  readonly onCancelJob?: (jobId: string, stopRedoOnly?: boolean) => void;
+  readonly onSameCustomerAnotherStyle?: () => void;
+  readonly onFreshNewOrder?: () => void;
+  readonly lastNextOrderMode?: ShiguangNextOrderMode;
+  readonly onSelectNextOrderMode?: (mode: ShiguangNextOrderMode) => void;
+  readonly isReadonlyTab?: boolean;
 }

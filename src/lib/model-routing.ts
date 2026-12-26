@@ -159,10 +159,17 @@ export function resolveImageModelForSpec(options: {
     ? images.filter((m) => !excluded.has(m.modelId.trim().toLowerCase()))
     : images;
   if (!availableImages.length) return undefined;
+  // Auto-routing only picks team models when available so it never silently spends a user's personal key.
+  const autoPool = isAuto
+    ? (() => {
+        const team = availableImages.filter((m) => !m.personal);
+        return team.length > 0 ? team : availableImages;
+      })()
+    : availableImages;
 
   // Transparent RGBA cutouts require OpenAI gpt-image-* native background=transparent support.
   if (options.mode === "shiguang-cutout") {
-    const gptImages = availableImages.filter((m) => GPT_IMAGE_MODEL_RE.test(modelIdentity(m)));
+    const gptImages = autoPool.filter((m) => GPT_IMAGE_MODEL_RE.test(modelIdentity(m)));
     if (gptImages.length > 0) {
       if (!isAuto) {
         const requested = options.requestedModelId!.trim().toLowerCase();
@@ -185,14 +192,14 @@ export function resolveImageModelForSpec(options: {
   }
 
   if (options.ratio === "2:1") {
-    const exact2to1 = availableImages.filter((m) => supportsRatio(m, "2:1"));
+    const exact2to1 = autoPool.filter((m) => supportsRatio(m, "2:1"));
     if (exact2to1.length > 0) {
       return pickAutoWithHealth(exact2to1, tier, deprioritized);
     }
   }
 
   if (isAuto && options.ratio && options.ratio !== "auto") {
-    const ratioCompatible = availableImages.filter((m) => supportsRequestedRatio(m, options.ratio));
+    const ratioCompatible = autoPool.filter((m) => supportsRequestedRatio(m, options.ratio));
     if (ratioCompatible.length > 0) {
       return pickAutoWithHealth(ratioCompatible, tier, deprioritized);
     }
@@ -201,7 +208,7 @@ export function resolveImageModelForSpec(options: {
     }
   }
 
-  return pickAutoWithHealth(availableImages, tier, deprioritized);
+  return pickAutoWithHealth(autoPool, tier, deprioritized);
 }
 
 export function listSelectableImageModels(models: ManagedModelOption[]): ManagedModelOption[] {

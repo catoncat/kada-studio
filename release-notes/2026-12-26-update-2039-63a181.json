@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-26",
+  "time": "20:39",
+  "title": "修复个人模型连接安全校验与自动匹配隔离",
+  "items": [
+    "加强个人模型连接测试的安全校验，仅允许连接公网加密地址，拦截异常内网地址请求",
+    "修复个人模型在自动匹配模式下可能误被选中的问题，同时确保手动选用个人生图模型时能正确匹配规格"
+  ],
+  "nav": "shiguang",
+  "costCny": 40.24,
+  "costDetail": {
+    "usd": 6.03,
+    "rate": 6.67,
+    "turns": 13,
+    "inputTokens": 447190,
+    "cacheReadTokens": 4930478,
+    "outputTokens": 17409,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 40.24
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T12:24:10.000Z",
+    "untilIso": "2026-12-26T12:39:17.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "8e4975ac-bee0-474f-9bc4-1d0015cd134e",
+        "sinceIso": "2026-12-26T12:24:10.000Z",
+        "untilIso": "2026-12-26T12:39:17.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 40.24,
+          "turns": 13
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 15 分钟 · 打包 2 项更新"
+  },
+  "commit": "ce59fe6660ea6f65222d548ba18e9d1dd4274749",
+  "watermarkIso": "2026-12-26T12:39:45.568Z"
+}

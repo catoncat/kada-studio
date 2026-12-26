@@ -5,6 +5,7 @@ import { db, transaction } from "./database";
 import {
   decryptSecret, encryptSecret, ModelInputError, parseApiKey, parseBaseUrl, text,
 } from "./model-input";
+import { assertPublicHttpsUrlSyntax } from "./ssrf-guard";
 import type { UpstreamModel } from "./models";
 
 export interface PersonalModel {
@@ -45,6 +46,7 @@ export function listPersonalModelOptions(userId: string): ManagedModelOption[] {
     name: model.name,
     kind: "image",
     modelId: `personal:${model.id}`,
+    upstreamModelId: model.modelId,
     outputSizes: model.outputSizes,
     deliveryMode: "direct",
     personal: true,
@@ -55,6 +57,7 @@ export function createPersonalModel(userId: string, input: Record<string, unknow
   const modelId = text(input.modelId, "模型 ID", 200);
   const name = text(input.name ?? modelId, "显示名称", 100);
   const baseUrl = parseBaseUrl(input.baseUrl);
+  assertPublicHttpsUrlSyntax(baseUrl);
   const apiKey = parseApiKey(input.apiKey);
   const id = randomUUID();
   const now = Date.now();
@@ -75,6 +78,7 @@ export function updatePersonalModel(userId: string, id: string, input: Record<st
     .get(id, userId) as unknown as PersonalRow | undefined;
   if (!row) throw new ModelInputError("个人模型不存在");
   const baseUrl = input.baseUrl !== undefined ? parseBaseUrl(input.baseUrl) : row.baseUrl;
+  assertPublicHttpsUrlSyntax(baseUrl);
   const rawKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
   if (baseUrl !== row.baseUrl && !rawKey) throw new ModelInputError("更换网关地址时，请填写对应的 API Key");
   const encryptedKey = rawKey ? encryptSecret(parseApiKey(rawKey)) : row.encryptedKey;

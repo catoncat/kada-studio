@@ -58,12 +58,12 @@ rendered_caddyfile="$(
 )"
 
 # Ship required unit/template files in a single archive.
-tar -czf - \
-  ops/backup.mjs \
-  ops/caddy.service \
-  ops/shiguang.service \
-  ops/shiguang-backup.service \
-  ops/shiguang-backup.timer | \
+tar -C ops -czf - \
+  backup.mjs \
+  caddy.service \
+  shiguang.service \
+  shiguang-backup.service \
+  shiguang-backup.timer | \
   ssh "$HOST" "mkdir -p /tmp/shiguang-bootstrap && tar -xzf - -C /tmp/shiguang-bootstrap"
 
 printf '%s\n' "$rendered_caddyfile" | ssh "$HOST" "cat > /tmp/shiguang-bootstrap/Caddyfile"
@@ -132,8 +132,8 @@ install -d -m750 -o caddy -g caddy /var/lib/caddy
 if [[ ! -x /usr/local/bin/caddy ]]; then
   echo "Installing Caddy v${caddy_ver} (${caddy_arch})..."
   tmp_caddy="/tmp/caddy-${caddy_ver}.tar.gz"
-  curl -fsSL --connect-timeout 15 --max-time 90 "https://github.com/caddyserver/caddy/releases/download/v${caddy_ver}/caddy_${caddy_ver}_linux_${caddy_arch}.tar.gz" -o "$tmp_caddy" \
-    || curl -fsSL --connect-timeout 15 --max-time 90 "https://gh-proxy.org/https://github.com/caddyserver/caddy/releases/download/v${caddy_ver}/caddy_${caddy_ver}_linux_${caddy_arch}.tar.gz" -o "$tmp_caddy" \
+  curl -fsSL --connect-timeout 10 --max-time 60 "https://gh-proxy.org/https://github.com/caddyserver/caddy/releases/download/v${caddy_ver}/caddy_${caddy_ver}_linux_${caddy_arch}.tar.gz" -o "$tmp_caddy" \
+    || curl -fsSL --connect-timeout 15 --max-time 90 "https://github.com/caddyserver/caddy/releases/download/v${caddy_ver}/caddy_${caddy_ver}_linux_${caddy_arch}.tar.gz" -o "$tmp_caddy" \
     || curl -fsSL --connect-timeout 15 --max-time 90 "https://caddyserver.com/api/download?os=linux&arch=${caddy_arch}" -o /usr/local/bin/caddy
   if [[ -f "$tmp_caddy" ]]; then
     tar -xzf "$tmp_caddy" -C /usr/local/bin caddy

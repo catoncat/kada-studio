@@ -317,7 +317,8 @@ function main() {
     }
   }
 
-  const exp = spawnSync("ssh", [fromHost, "/usr/local/node24/bin/node", "-e", EXPORT_REMOTE_JS], {
+  const exp = spawnSync("ssh", [fromHost, "/usr/local/node24/bin/node", "-"], {
+    input: EXPORT_REMOTE_JS,
     encoding: "utf8",
     maxBuffer: 20 * 1024 * 1024,
   });
@@ -334,11 +335,16 @@ function main() {
     overwrite: args.overwrite,
   };
 
-  const imp = spawnSync("ssh", [toHost, "/usr/local/node24/bin/node", "-e", IMPORT_REMOTE_JS], {
-    input: JSON.stringify(payload),
-    encoding: "utf8",
-    maxBuffer: 20 * 1024 * 1024,
-  });
+  const importB64 = Buffer.from(IMPORT_REMOTE_JS, "utf8").toString("base64");
+  const imp = spawnSync(
+    "ssh",
+    [toHost, `/usr/local/node24/bin/node -e 'eval(Buffer.from("${importB64}","base64").toString("utf8"))'`],
+    {
+      input: JSON.stringify(payload),
+      encoding: "utf8",
+      maxBuffer: 20 * 1024 * 1024,
+    },
+  );
   if (imp.status !== 0) {
     process.stderr.write(imp.stderr || "");
     throw new Error(`Failed importing to ${toHost}`);

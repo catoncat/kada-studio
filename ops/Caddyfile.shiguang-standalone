@@ -1,7 +1,4 @@
-# Standalone single-tenant Shiguang Caddyfile template.
-# Placeholders replaced by scripts/bootstrap-shiguang-host.sh:
-#   __PUBLIC_HOST__ : public IPv4 (e.g. 8.138.36.160) or domain name
-#   __TLS_BLOCK__   : IP shortlived ACME block when IPv4, or empty for standard domain ACME
+# Standalone single-tenant Shiguang Caddyfile (rendered by scripts/bootstrap-shiguang-host.sh).
 {
 	default_sni __PUBLIC_HOST__
 }

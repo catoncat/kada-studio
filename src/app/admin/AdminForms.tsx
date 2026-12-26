@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import type { ManagedAccount } from "@/lib/server/accounts";
 import type { ManagedModel } from "@/lib/server/models";
 import type { AppEdition } from "@/lib/edition";
-import { BILLING_OWNER_LABELS, DELIVERY_MODE_LABELS } from "@/types/billing";
+import { BILLING_OWNER_LABELS } from "@/types/billing";
 import { postJson } from "@/lib/authenticated-fetch";
 
 const input = "kada-account-input mt-1 block w-full";
@@ -93,8 +93,56 @@ export function UserEditor({ user }: { user?: ManagedAccount }) {
   );
 }
 
+export function AdminPasswordForm() {
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ text: string; error: boolean }>();
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const currentPassword = String(fields.get("currentPassword") ?? "");
+    const newPassword = String(fields.get("newPassword") ?? "");
+    const confirmPassword = String(fields.get("confirmPassword") ?? "");
+    if (newPassword !== confirmPassword) {
+      setFeedback({ text: "两次输入的新密码不一致", error: true });
+      return;
+    }
+    setBusy(true);
+    setFeedback(undefined);
+    try {
+      await postJson("/api/session/password", "PATCH", { currentPassword, newPassword });
+      form.reset();
+      setFeedback({ text: "密码已更新，其他设备需重新登录", error: false });
+    } catch (error) {
+      setFeedback({ text: error instanceof Error ? error.message : "密码修改失败", error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form method="post" onSubmit={submit} className="space-y-4">
+      <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2 disabled:opacity-65">
+        <label className="text-sm text-[var(--kada-text-secondary)] sm:col-span-2">当前密码
+          <input name="currentPassword" type="password" required maxLength={256} className={input} autoComplete="current-password" />
+        </label>
+        <label className="text-sm text-[var(--kada-text-secondary)]">新密码
+          <input name="newPassword" type="password" required minLength={8} maxLength={256} placeholder="至少 8 个字符" className={input} autoComplete="new-password" />
+        </label>
+        <label className="text-sm text-[var(--kada-text-secondary)]">确认新密码
+          <input name="confirmPassword" type="password" required minLength={8} maxLength={256} placeholder="再次输入新密码" className={input} autoComplete="new-password" />
+        </label>
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-3">
+        <DccButton type="submit" variant="accent" size="md" loading={busy}>更新密码</DccButton>
+        {feedback && <p role={feedback.error ? "alert" : "status"} className={`text-sm ${feedback.error ? "text-rose-300" : "text-emerald-300"}`}>{feedback.text}</p>}
+      </div>
+    </form>
+  );
+}
+
 export function ModelEditor({ model, edition = "kada" }: { model?: ManagedModel; edition?: AppEdition }) {
-  const defaultDelivery = model?.deliveryMode ?? (edition === "shiguang" ? "proxy" : "direct");
   const defaultPriceYuan = model?.pricePerImageMicroCny != null ? String(model.pricePerImageMicroCny / 1_000_000) : "";
 
   return (
@@ -120,12 +168,6 @@ export function ModelEditor({ model, edition = "kada" }: { model?: ManagedModel;
           <option value="customer">{BILLING_OWNER_LABELS.customer}</option>
         </select>
       </label>
-      <label className="text-sm text-[var(--kada-text-secondary)]">调用方式
-        <select name="deliveryMode" defaultValue={defaultDelivery} className={input}>
-          <option value="proxy">{DELIVERY_MODE_LABELS.proxy}</option>
-          <option value="direct">{DELIVERY_MODE_LABELS.direct}</option>
-        </select>
-      </label>
       <label className="text-sm text-[var(--kada-text-secondary)]">单张价格（元 / 张）
         <input
           name="pricePerImageYuan"
@@ -138,7 +180,7 @@ export function ModelEditor({ model, edition = "kada" }: { model?: ManagedModel;
           className={input}
         />
       </label>
-      <label className="text-sm text-[var(--kada-text-secondary)]">API Key
+      <label className="text-sm text-[var(--kada-text-secondary)] sm:col-span-2">API Key
         <input name="apiKey" type="password" autoComplete="new-password" required={!model} maxLength={2048} placeholder={model ? "已配置，留空保留原 Key" : "上游 API Key"} className={input} />
       </label>
       <label className="inline-flex items-center gap-2 text-sm text-[var(--kada-text-secondary)] sm:col-span-2">

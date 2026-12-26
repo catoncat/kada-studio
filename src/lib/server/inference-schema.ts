@@ -1,6 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 
 export function initializeInferenceSchema(connection: DatabaseSync) {
+  connection.exec("DROP INDEX IF EXISTS users_admin;");
+  const userColumns = new Set((connection.prepare("PRAGMA table_info(users)").all() as { name: string }[]).map((row) => row.name));
+  if (!userColumns.has("hidden")) {
+    connection.exec("ALTER TABLE users ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;");
+  }
+
   const modelColumns = new Set((connection.prepare("PRAGMA table_info(models)").all() as { name: string }[]).map((row) => row.name));
   for (const [name, type] of [
     ["billing_owner", "TEXT NOT NULL DEFAULT 'provider'"],

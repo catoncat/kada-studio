@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-26",
+  "time": "11:25",
+  "title": "管理员支持自行修改密码，精简接口配置页",
+  "items": [
+    "管理员可在管理后台账号管理页直接修改登录密码，修改后其他设备需重新登录",
+    "移除接口配置与账单中的内部技术方式选项，界面与导出的对账表只保留计费归属与单价等业务信息"
+  ],
+  "nav": "shiguang",
+  "costCny": 28.66,
+  "costDetail": {
+    "usd": 4.3,
+    "rate": 6.67,
+    "turns": 61,
+    "inputTokens": 368405,
+    "cacheReadTokens": 20543387,
+    "outputTokens": 55081,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 14.67
+      },
+      {
+        "name": "Gemini Helium",
+        "cny": 13.99
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T03:05:13.000Z",
+    "untilIso": "2026-12-26T03:25:41.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "be4f8f7d-59f7-4cb4-9191-fb3bba844c8f",
+        "sinceIso": "2026-12-26T03:05:13.000Z",
+        "untilIso": "2026-12-26T03:25:41.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 28.66,
+          "turns": 61
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 20 分钟 · 打包 2 项更新"
+  },
+  "commit": "05e1a6ea04890f7262ecf4f4b7e44880c255f11a",
+  "watermarkIso": "2026-12-26T03:25:51.824Z"
+}

@@ -1,14 +1,12 @@
 import {
   BILLING_OWNER_LABELS,
   SERVICE_CATEGORY_LABELS,
-  USAGE_DELIVERY_MODE_LABELS,
   type BillingBucketSummary,
   type BillingFilterParams,
   type BillingModelSummary,
   type BillingOwner,
   type BillingSummary,
   type ServiceCategory,
-  type UsageDeliveryMode,
 } from "@/types/billing";
 import { PRICES } from "./ai-usage";
 import { db, transaction } from "./database";
@@ -170,7 +168,6 @@ interface ExportUsageRow {
   username: string;
   serviceCategory: ServiceCategory;
   billingOwner: BillingOwner;
-  deliveryMode: UsageDeliveryMode | null;
   feature: string | null;
   modelName: string;
   modelId: string;
@@ -192,7 +189,6 @@ export function exportBillingCsv(filters: BillingFilterParams): string {
       username,
       ${CATEGORY_EXPR} AS serviceCategory,
       ${OWNER_EXPR} AS billingOwner,
-      delivery_mode AS deliveryMode,
       feature,
       model_name AS modelName,
       model_id AS modelId,
@@ -213,7 +209,6 @@ export function exportBillingCsv(filters: BillingFilterParams): string {
     "账号",
     "类别",
     "计费归属",
-    "调用方式",
     "模型名称",
     "模型ID",
     "状态",
@@ -227,8 +222,6 @@ export function exportBillingCsv(filters: BillingFilterParams): string {
   ];
   const lines = [header.map(escapeCsvCell).join(",")];
   for (const row of rows) {
-    const modeKey = row.deliveryMode ?? (row.feature ? "server" : null);
-    const modeLabel = modeKey ? USAGE_DELIVERY_MODE_LABELS[modeKey] ?? modeKey : "";
     const costYuan = row.costMicroCny === null ? "" : (row.costMicroCny / MICRO_PER_YUAN).toFixed(6);
     lines.push(
       [
@@ -236,7 +229,6 @@ export function exportBillingCsv(filters: BillingFilterParams): string {
         row.username,
         SERVICE_CATEGORY_LABELS[row.serviceCategory] ?? row.serviceCategory,
         BILLING_OWNER_LABELS[row.billingOwner] ?? row.billingOwner,
-        modeLabel,
         row.modelName,
         row.modelId,
         STATUS_LABELS[row.status] ?? row.status,

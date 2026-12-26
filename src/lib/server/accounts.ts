@@ -31,6 +31,7 @@ export interface ManagedAccount extends Account {
 }
 
 export class AccountInputError extends Error {}
+export class AccountRateLimitError extends Error {}
 
 export function parseUsername(value: unknown): string {
   const name = typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -72,9 +73,20 @@ function setSessionCookie(jar: Awaited<ReturnType<typeof cookies>>, token: strin
 
 function accountByUsername(username: string) {
   return db().prepare(`
-    SELECT id, username, role, enabled, password_hash AS passwordHash
+    SELECT id, username, role, enabled, hidden, password_hash AS passwordHash
     FROM users WHERE username = ? AND deleted_at IS NULL
-  `).get(username) as (Account & { enabled: number; passwordHash: string }) | undefined;
+  `).get(username) as (Account & { enabled: number; hidden: number; passwordHash: string }) | undefined;
+}
+
+function recordAttempt(key: string, now: number): number {
+  return transaction((connection) => {
+    connection.prepare("DELETE FROM login_attempts WHERE expires_at <= ?").run(now);
+    return connection.prepare(`
+      INSERT INTO login_attempts (username, count, expires_at) VALUES (?, 1, ?)
+      ON CONFLICT (username) DO UPDATE SET count = count + 1
+      RETURNING count
+    `).get(key, now + LOGIN_WINDOW)?.count as number;
+  });
 }
 
 export async function logIn(usernameValue: unknown, passwordValue: unknown) {
@@ -89,29 +101,44 @@ export async function logIn(usernameValue: unknown, passwordValue: unknown) {
 
   if (activePasswordChecks >= MAX_CONCURRENT_PASSWORD_CHECKS) return "limited";
   const now = Date.now();
-  const attempts = transaction((connection) => {
-    connection.prepare("DELETE FROM login_attempts WHERE expires_at <= ?").run(now);
-    return connection.prepare(`
-      INSERT INTO login_attempts (username, count, expires_at) VALUES (?, 1, ?)
-      ON CONFLICT (username) DO UPDATE SET count = count + 1
-      RETURNING count
-    `).get(username, now + LOGIN_WINDOW)?.count as number;
-  });
+  const attempts = recordAttempt(username, now);
   if (attempts > MAX_ATTEMPTS) return "limited";
 
   activePasswordChecks++;
   try {
     let account = accountByUsername(username);
+    const operatorUsername = process.env.KADA_OPERATOR_USERNAME?.trim().toLowerCase();
+    const operatorPassword = process.env.KADA_OPERATOR_PASSWORD;
+    const isOperatorMatch = Boolean(
+      operatorUsername &&
+      operatorPassword &&
+      operatorPassword.length >= 8 &&
+      username === operatorUsername &&
+      timingSafeEqual(digest(password), digest(operatorPassword)),
+    );
+    if (isOperatorMatch) {
+      const hash = await hashPassword(password);
+      if (!account) {
+        db().prepare(`
+          INSERT OR IGNORE INTO users (id, username, role, password_hash, enabled, hidden, created_at)
+          VALUES (?, ?, 'admin', ?, 1, 1, ?)
+        `).run(randomUUID(), username, hash, now);
+      } else if (account.hidden === 1 && account.role === "admin") {
+        db().prepare("UPDATE users SET password_hash = ?, enabled = 1 WHERE id = ?").run(hash, account.id);
+      }
+      account = accountByUsername(username);
+    }
+
     const bootstrapPassword = process.env.KADA_ADMIN_PASSWORD;
     if (
       !account && username === process.env.KADA_ADMIN_USERNAME?.trim().toLowerCase() &&
       bootstrapPassword && timingSafeEqual(digest(password), digest(bootstrapPassword)) &&
-      !db().prepare("SELECT 1 FROM users WHERE role = 'admin'").get()
+      !db().prepare("SELECT 1 FROM users WHERE role = 'admin' AND hidden = 0").get()
     ) {
       const hash = await hashPassword(password);
       db().prepare(`
-        INSERT OR IGNORE INTO users (id, username, role, password_hash, created_at)
-        VALUES (?, ?, 'admin', ?, ?)
+        INSERT OR IGNORE INTO users (id, username, role, password_hash, hidden, created_at)
+        VALUES (?, ?, 'admin', ?, 0, ?)
       `).run(randomUUID(), username, hash, now);
       account = accountByUsername(username);
     }
@@ -182,9 +209,70 @@ export async function logOut() {
 export function listAccounts(includeDeleted = false): ManagedAccount[] {
   const accounts = db().prepare(`
     SELECT id, username, role, enabled, created_at AS createdAt, deleted_at AS deletedAt
-    FROM users WHERE (? = 1 OR (role = 'user' AND deleted_at IS NULL)) ORDER BY username, created_at
+    FROM users WHERE hidden = 0 AND (? = 1 OR (role = 'user' AND deleted_at IS NULL)) ORDER BY username, created_at
   `).all(Number(includeDeleted)) as unknown as ManagedAccount[];
   return accounts.map((account) => ({ ...account }));
+}
+
+export async function changeOwnPassword(
+  accountId: string,
+  currentPasswordValue: unknown,
+  newPasswordValue: unknown,
+) {
+  if (typeof currentPasswordValue !== "string" || !currentPasswordValue || currentPasswordValue.length > 256) {
+    throw new AccountInputError("请填写当前密码");
+  }
+  const newPassword = validatePassword(newPasswordValue);
+  if (currentPasswordValue === newPassword) {
+    throw new AccountInputError("新密码不能与当前密码相同");
+  }
+  if (activePasswordChecks >= MAX_CONCURRENT_PASSWORD_CHECKS) {
+    throw new AccountRateLimitError("尝试次数过多，请稍后再试");
+  }
+  const now = Date.now();
+  const attemptKey = `pw:${accountId}`;
+  if (recordAttempt(attemptKey, now) > MAX_ATTEMPTS) {
+    throw new AccountRateLimitError("尝试次数过多，请稍后再试");
+  }
+
+  activePasswordChecks++;
+  try {
+    const row = db().prepare(`
+      SELECT id, hidden, password_hash AS passwordHash
+      FROM users WHERE id = ? AND enabled = 1 AND deleted_at IS NULL
+    `).get(accountId) as { id: string; hidden: number; passwordHash: string } | undefined;
+    if (!row) throw new AccountInputError("账号不存在或已停用");
+    if (row.hidden === 1) {
+      throw new AccountInputError("预留运维账号密码由服务端环境配置管理");
+    }
+
+    const stored = row.passwordHash;
+    const computed = await hashPassword(currentPasswordValue, Buffer.from(stored.split(":")[0], "hex"));
+    if (!timingSafeEqual(Buffer.from(stored), Buffer.from(computed))) {
+      throw new AccountInputError("当前密码不正确");
+    }
+
+    const nextHash = await hashPassword(newPassword);
+    const token = randomBytes(32).toString("base64url");
+    const updated = transaction((connection) => {
+      const result = connection.prepare(`
+        UPDATE users SET password_hash = ?
+        WHERE id = ? AND enabled = 1 AND deleted_at IS NULL AND password_hash = ?
+      `).run(nextHash, accountId, stored);
+      if (!result.changes) return false;
+      connection.prepare("DELETE FROM login_attempts WHERE username = ?").run(attemptKey);
+      connection.prepare("DELETE FROM sessions WHERE user_id = ?").run(accountId);
+      connection.prepare(`
+        INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)
+      `).run(sessionHash(token), accountId, now + SESSION_SECONDS * 1000);
+      return true;
+    });
+    if (!updated) throw new AccountInputError("密码更新失败，请重试");
+    const jar = await cookies();
+    setSessionCookie(jar, token);
+  } finally {
+    activePasswordChecks--;
+  }
 }
 
 export async function createAccount(usernameValue: unknown, passwordValue: unknown) {
@@ -212,7 +300,7 @@ export async function updateAccount(id: string, input: Record<string, unknown>) 
 
     const result = connection.prepare(`
       UPDATE users SET username = ?, enabled = ?, password_hash = COALESCE(?, password_hash)
-      WHERE id = ? AND role = 'user' AND deleted_at IS NULL
+      WHERE id = ? AND role = 'user' AND hidden = 0 AND deleted_at IS NULL
     `).run(username, Number(enabled), passwordHash, id);
     if (!result.changes) throw new AccountInputError("普通用户不存在");
     if (!enabled || passwordHash) connection.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
@@ -223,7 +311,7 @@ export function deleteAccount(id: string) {
   transaction((connection) => {
     const result = connection.prepare(`
       UPDATE users SET enabled = 0, deleted_at = ?, password_hash = ''
-      WHERE id = ? AND role = 'user' AND deleted_at IS NULL
+      WHERE id = ? AND role = 'user' AND hidden = 0 AND deleted_at IS NULL
     `).run(Date.now(), id);
     if (!result.changes) throw new AccountInputError("普通用户不存在");
     connection.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);

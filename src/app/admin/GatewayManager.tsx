@@ -9,9 +9,7 @@ import type { ManagedModel, ModelKind } from "@/lib/server/models";
 import type { AppEdition } from "@/lib/edition";
 import {
   BILLING_OWNER_LABELS,
-  DELIVERY_MODE_LABELS,
   type BillingOwner,
-  type DeliveryMode,
 } from "@/types/billing";
 import type { GatewayModel } from "@/types/gateway";
 import { ModelEditor } from "./AdminForms";
@@ -111,9 +109,6 @@ function ModelStatus({ model, edition }: { model: ManagedModel; edition: AppEdit
               : metaChip}>
               {BILLING_OWNER_LABELS[model.billingOwner ?? "provider"]}
             </span>
-            <span className={metaChip}>
-              {DELIVERY_MODE_LABELS[model.deliveryMode ?? "direct"]}
-            </span>
             {model.kind === "image" && (
               <span className={metaChip}>{formatImagePrice(model.pricePerImageMicroCny)}</span>
             )}
@@ -134,13 +129,11 @@ function ModelStatus({ model, edition }: { model: ManagedModel; edition: AppEdit
 
 export function GatewayManager({ connections, edition = "kada" }: { connections: Connection[]; edition?: AppEdition }) {
   const shiguang = edition === "shiguang";
-  const defaultDeliveryMode: DeliveryMode = shiguang ? "proxy" : "direct";
   const router = useRouter();
   const [editor, setEditor] = useState<"new" | Connection | null>(connections.length ? null : "new");
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [billingOwner, setBillingOwner] = useState<BillingOwner>("provider");
-  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>(defaultDeliveryMode);
   const [pricePerImageYuan, setPricePerImageYuan] = useState("");
   const [directory, setDirectory] = useState<Directory>();
   const [loading, setLoading] = useState(false);
@@ -177,7 +170,6 @@ export function GatewayManager({ connections, edition = "kada" }: { connections:
     setBaseUrl("");
     setApiKey("");
     setBillingOwner("provider");
-    setDeliveryMode(defaultDeliveryMode);
     setPricePerImageYuan("");
     setManual(false);
     setModelId("");
@@ -305,7 +297,6 @@ export function GatewayManager({ connections, edition = "kada" }: { connections:
       await postJson("/api/admin/models", "POST", {
         ...input,
         billingOwner,
-        deliveryMode,
         pricePerImageYuan: pricePerImageYuan.trim(),
         models: modelSelection,
       });
@@ -355,17 +346,11 @@ export function GatewayManager({ connections, edition = "kada" }: { connections:
                   </label>
                 </div>
               )}
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <label className={subtle}>计费归属
                   <select value={billingOwner} onChange={(event) => setBillingOwner(event.target.value as BillingOwner)} className={field}>
                     <option value="provider">{BILLING_OWNER_LABELS.provider}</option>
                     <option value="customer">{BILLING_OWNER_LABELS.customer}</option>
-                  </select>
-                </label>
-                <label className={subtle}>调用方式
-                  <select value={deliveryMode} onChange={(event) => setDeliveryMode(event.target.value as DeliveryMode)} className={field}>
-                    <option value="proxy">{DELIVERY_MODE_LABELS.proxy}</option>
-                    <option value="direct">{DELIVERY_MODE_LABELS.direct}</option>
                   </select>
                 </label>
                 <label className={subtle}>单张价格（元 / 张）

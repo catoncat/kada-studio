@@ -23,13 +23,12 @@ export function db(): DatabaseSync {
         password_hash TEXT NOT NULL,
         role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
         enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
         created_at INTEGER NOT NULL,
         deleted_at INTEGER
       );
       CREATE UNIQUE INDEX IF NOT EXISTS users_active_username
         ON users(username) WHERE deleted_at IS NULL;
-      CREATE UNIQUE INDEX IF NOT EXISTS users_admin
-        ON users(role) WHERE role = 'admin';
 
       CREATE TABLE IF NOT EXISTS sessions (
         token_hash TEXT PRIMARY KEY,

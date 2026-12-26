@@ -22,12 +22,10 @@ import {
 } from "@/lib/server/layout-templates";
 import {
   BILLING_OWNER_LABELS,
-  USAGE_DELIVERY_MODE_LABELS,
   type BillingOwner,
   type ServiceCategory,
-  type UsageDeliveryMode,
 } from "@/types/billing";
-import { UserEditor } from "./AdminForms";
+import { AdminPasswordForm, UserEditor } from "./AdminForms";
 import { AdminFeedbackButton } from "./AdminShipboxShell";
 import { DevCostPanel } from "./DevCostPanel";
 import { GatewayManager } from "./GatewayManager";
@@ -63,7 +61,7 @@ const dateTime = new Intl.DateTimeFormat("zh-CN", {
 });
 const disambiguatedStatus = { pending: "待确认", success: "成功", failed: "失败" };
 
-function UserPanel() {
+function UserPanel({ adminUsername }: { adminUsername: string }) {
   const users = listAccounts();
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start">
@@ -82,10 +80,19 @@ function UserPanel() {
           ))}
         </div>
       </section>
-      <section className={panel}>
-        <h2 className="mb-5 font-semibold">添加用户</h2>
-        <UserEditor />
-      </section>
+      <div className="space-y-5">
+        <section className={panel}>
+          <h2 className="mb-5 font-semibold">添加用户</h2>
+          <UserEditor />
+        </section>
+        <section className={panel}>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="font-semibold">修改管理员密码</h2>
+            <span className="text-xs text-[var(--kada-text-secondary)]">当前账号：{adminUsername}</span>
+          </div>
+          <AdminPasswordForm />
+        </section>
+      </div>
     </div>
   );
 }
@@ -100,20 +107,15 @@ function shDayString(ms: number) {
   return new Date(ms + SH_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-function readUsageMeta(ids: number[]) {
-  const map = new Map<number, { billingOwner: BillingOwner; deliveryMode: UsageDeliveryMode | null }>();
+function readUsageOwners(ids: number[]) {
+  const map = new Map<number, BillingOwner>();
   if (ids.length === 0) return map;
   const placeholders = ids.map(() => "?").join(",");
   const rows = db()
-    .prepare(`SELECT id, billing_owner AS billingOwner, delivery_mode AS deliveryMode FROM usage WHERE id IN (${placeholders})`)
-    .all(...ids) as unknown as { id: number; billingOwner: string | null; deliveryMode: string | null }[];
+    .prepare(`SELECT id, billing_owner AS billingOwner FROM usage WHERE id IN (${placeholders})`)
+    .all(...ids) as unknown as { id: number; billingOwner: string | null }[];
   for (const row of rows) {
-    map.set(row.id, {
-      billingOwner: row.billingOwner === "customer" ? "customer" : "provider",
-      deliveryMode: row.deliveryMode === "proxy" || row.deliveryMode === "direct" || row.deliveryMode === "server"
-        ? row.deliveryMode
-        : null,
-    });
+    map.set(row.id, row.billingOwner === "customer" ? "customer" : "provider");
   }
   return map;
 }
@@ -197,7 +199,7 @@ function UsagePanel({ query }: { query: Query }) {
     until: end ? Date.parse(`${end}T00:00:00+08:00`) + DAY_MS : Number.MAX_SAFE_INTEGER,
     before: Number.isSafeInteger(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER,
   });
-  const usageMeta = readUsageMeta(records.map((record) => record.id));
+  const usageOwners = readUsageOwners(records.map((record) => record.id));
   const first = new URLSearchParams({ tab: "usage" });
   if (userId) first.set("user", userId);
   if (start) first.set("start", start);
@@ -246,13 +248,11 @@ function UsagePanel({ query }: { query: Query }) {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[920px] border-collapse text-left text-sm">
             <thead className="text-xs text-[var(--kada-text-secondary)]">
-              <tr>{["时间 / 耗时", "账号", "模型", "归属 / 方式", "状态", "输入 / 输出 / 总 Token", "花费", "图片", "上游请求 ID", "照片 / 排障"].map((heading) => <th key={heading} scope="col" className="px-2.5 py-2 font-medium">{heading}</th>)}</tr>
+              <tr>{["时间 / 耗时", "账号", "模型", "计费归属", "状态", "输入 / 输出 / 总 Token", "花费", "图片", "上游请求 ID", "照片 / 排障"].map((heading) => <th key={heading} scope="col" className="px-2.5 py-2 font-medium">{heading}</th>)}</tr>
             </thead>
             <tbody className="text-[var(--kada-text)]">
               {records.map((record) => {
-                const meta = usageMeta.get(record.id);
-                const owner = meta?.billingOwner ?? "provider";
-                const delivery = meta?.deliveryMode ? USAGE_DELIVERY_MODE_LABELS[meta.deliveryMode] : "—";
+                const owner = usageOwners.get(record.id) ?? "provider";
                 return (
                 <tr key={record.id} className="border-t border-[var(--kada-border-strong)] align-top">
                   <td className="whitespace-nowrap px-2.5 py-3 tabular-nums">{dateTime.format(record.startedAt)}
@@ -262,7 +262,6 @@ function UsagePanel({ query }: { query: Query }) {
                   <td className="max-w-44 px-2.5 py-3"><span className="break-all">{record.modelName}</span><span className="block break-all text-xs text-[var(--kada-text-secondary)]">{record.feature ? AI_FEATURES[record.feature] ?? record.feature : record.kind === "image" ? "生图" : "助手"} · {record.modelId}</span></td>
                   <td className="whitespace-nowrap px-2.5 py-3 text-xs">
                     <span className={owner === "provider" ? "text-amber-300" : "text-[var(--kada-text-secondary)]"}>{BILLING_OWNER_LABELS[owner]}</span>
-                    <span className="block text-[var(--kada-text-secondary)]">{delivery}</span>
                   </td>
                   <td className="whitespace-nowrap px-2.5 py-3">
                     <span className={record.status === "failed" ? "text-rose-300" : record.status === "success" ? "text-emerald-300" : "text-amber-300"}>{record.overdue ? "结果待补报" : disambiguatedStatus[record.status]}</span>
@@ -344,7 +343,7 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
           />
         );
       })()}
-      {active === "users" && <UserPanel />}
+      {active === "users" && <UserPanel adminUsername={account.username} />}
       {active === "billing" && <BillingTab query={query} />}
       {active === "usage" && <UsagePanel query={query} />}
       {!shiguang && active === "ai-spend" && <AiSpendPanel range={query.range} />}

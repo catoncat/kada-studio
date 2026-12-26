@@ -3,11 +3,10 @@
 #
 # Usage:
 #   bash scripts/deploy-shiguang.sh --list
-#   bash scripts/deploy-shiguang.sh --target lanli-preview
+#   bash scripts/deploy-shiguang.sh                        # defaults to customer-main
 #   bash scripts/deploy-shiguang.sh --target customer-main
 #   bash scripts/deploy-shiguang.sh --all
-#   bash scripts/deploy-shiguang.sh --host root@8.138.36.160
-#   HOST=tc-lanli-2c4g bash scripts/deploy-shiguang.sh
+#   bash scripts/deploy-shiguang.sh --host shiguang-cust1
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -162,6 +161,6 @@ elif [[ -n "$TARGET_NAME" ]]; then
 elif [[ -n "$EXPLICIT_HOST" ]]; then
   deploy_one "$EXPLICIT_HOST" "$EXPLICIT_HOST"
 else
-  default_host="$(resolve_target_host lanli-preview)"
-  deploy_one "lanli-preview" "$default_host"
+  default_host="$(resolve_target_host customer-main)"
+  deploy_one "customer-main" "$default_host"
 fi

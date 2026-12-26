@@ -14,7 +14,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const HOSTS_FILE = resolve(import.meta.dirname, "../ops/shiguang-hosts.conf");
-const HOST = process.env.HOST || "tc-lanli-2c4g";
+const KADA_HOST = process.env.KADA_HOST || "tc-lanli-2c4g";
+const SHIGUANG_HOST = process.env.SHIGUANG_HOST || "customer-main";
 const ORIGIN = (process.env.CENTOS_PRICING_ORIGIN || "https://ai.centos.hk").replace(/\/+$/, "");
 const MICRO_PER_YUAN = 1_000_000;
 
@@ -41,7 +42,7 @@ function parseArgs(argv) {
     markup: 1,
     group: "生图/视频分组",
     target: "both",
-    host: HOST,
+    host: "",
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -240,34 +241,41 @@ console.log(JSON.stringify(results, null, 2));
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const fetched = await fetchCentosPrices(args.group, args.markup);
-  const targets = (args.target === "both" ? ["shiguang", "kada"] : [args.target]).map((name) => ({
-    name,
-    dbPath: DB_PATHS[name],
-  }));
-
-  const payload = {
-    apply: args.apply,
-    backfill: args.backfill,
-    pricingVersion: fetched.pricingVersion,
-    targets,
-    entries: fetched.entries,
-  };
+  const targetNames = args.target === "both" ? ["shiguang", "kada"] : [args.target];
+  const byHost = new Map();
+  for (const name of targetNames) {
+    const rawHost = args.host || (name === "shiguang" ? SHIGUANG_HOST : KADA_HOST);
+    const sshHost = resolveNamedHost(rawHost);
+    if (!byHost.has(sshHost)) byHost.set(sshHost, []);
+    byHost.get(sshHost).push({ name, dbPath: DB_PATHS[name] });
+  }
 
   console.error(
     `[sync-centos-prices] group="${fetched.group}" ratio=${fetched.groupRatio} currency=${fetched.currency} markup=${fetched.markup} version=${fetched.pricingVersion} upstreamModels=${Object.keys(fetched.entries).length} mode=${args.apply ? "APPLY" : "DRY-RUN"} backfill=${args.backfill}`,
   );
 
-  const sshHost = resolveNamedHost(args.host);
-  const remote = spawnSync("ssh", [sshHost, "/usr/local/node24/bin/node", "-"], {
-    input: buildRemoteScript(payload),
-    encoding: "utf8",
-    maxBuffer: 10 * 1024 * 1024,
-  });
-  if (remote.status !== 0) {
-    process.stderr.write(remote.stderr || "");
-    process.exit(remote.status || 1);
+  const combined = [];
+  for (const [sshHost, hostTargets] of byHost.entries()) {
+    const payload = {
+      apply: args.apply,
+      backfill: args.backfill,
+      pricingVersion: fetched.pricingVersion,
+      targets: hostTargets,
+      entries: fetched.entries,
+    };
+    const remote = spawnSync("ssh", [sshHost, "/usr/local/node24/bin/node", "-"], {
+      input: buildRemoteScript(payload),
+      encoding: "utf8",
+      maxBuffer: 10 * 1024 * 1024,
+    });
+    if (remote.status !== 0) {
+      process.stderr.write(remote.stderr || "");
+      process.exit(remote.status || 1);
+    }
+    const parsed = JSON.parse(remote.stdout);
+    for (const row of parsed) combined.push({ host: sshHost, ...row });
   }
-  process.stdout.write(remote.stdout);
+  console.log(JSON.stringify(combined, null, 2));
 }
 
 main().catch((err) => {

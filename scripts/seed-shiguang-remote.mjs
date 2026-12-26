@@ -33,7 +33,7 @@ function loadHostsMap() {
 
 function parseArgs(argv) {
   const args = {
-    from: "lanli-preview",
+    from: "customer-main",
     to: "",
     imageApiKeyEnv: "",
     deliveryMode: "",

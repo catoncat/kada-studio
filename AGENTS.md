@@ -15,14 +15,18 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   - 每次用户可感知的 `src/` 改动上线前，使用 `shipbox release write --title "..." --item "..."`（可在对应工序加 `--nav theme|replicate|creative|color|upscale-crop|layout-studio`）在 `release-notes/` 下落盘一条面向用户的中文更新日志，并跑 `shipbox release check` 确认通过。
   - 更新日志标题与条目只写给摄影师/修图师/管理员看的价值变化，不出现代码文件名、字段名或内部架构术语。
   - **成本边界红线**：面向普通用户的 `/`、更新日志弹窗、`/api/version` 严禁读取或暴露 `costCny`、`costDetail`、`commit`、`watermarkIso` 等成本与内部字段；开发投入统计仅限 `/admin?tab=dev-cost` 管理员服务端渲染读取。
-- **发布方式（同仓双版，多主机交付）**：
-  - **KADA 主站 + 蓝礼时光预览**：`bash scripts/deploy-server.sh`（SSH 部署到 `tc-lanli-2c4g`，单次构建并同步发布 KADA `https://106.52.243.126` 与时光预览 `https://106.52.243.126:8443`；跳过时光可传 `DEPLOY_SHIGUANG=0`）。推送 `origin/main` 不触发 CI 部署。
-  - **时光对望独立版（多目标发布）**：目标清单维护在 `ops/shiguang-hosts.conf`（区分预览机 `lanli-preview` 与客户独立机如 `customer-main`）。查看目标用 `bash scripts/deploy-shiguang.sh --list`，发布单机用 `bash scripts/deploy-shiguang.sh --target <name>`，全量发布所有独立版目标用 `bash scripts/deploy-shiguang.sh --all`。发布脚本均自动保留最近 3 个 release 并清理旧构建。
+- **发布方式（同仓双版，双机独立交付，按改动范围自动分流）**：
+  - **两台唯一生产机**：
+    - **KADA 主站**（腾讯机 `tc-lanli-2c4g`）：`https://106.52.243.126`（`:3080`），单发用 `bash scripts/deploy-server.sh`。
+    - **时光对望独立版**（客户阿里云 `shiguang-cust1`，清单见 `ops/shiguang-hosts.conf`）：`https://8.138.36.160`（标准 443 端口），单发用 `bash scripts/deploy-shiguang.sh`（支持 `--list`、`--target <name>`、`--all`）。
+    - *(腾讯云上不再部署时光对望独立版。)*
+  - **统一智能发布入口（Shipbox `kada` 与 `shiguang` 两边均调用此命令）**：`bash scripts/deploy-by-diff.sh`（支持 `--dry-run` / `--force`）。脚本自动读取两台线上机器 `/opt/{kada,shiguang}/current` 正在运行的 commit SHA，分别对 `HEAD` 计算 `git diff`：仅改 KADA 专属路径只发 KADA；仅改时光独立版外壳/图标只发客户机；涉及共享模块（`workspaces/shiguang/*`、`lib/shiguang-*`、`api/shiguang/*`、`lib/server/*`、登录/后台/计费/PWA 等）则自动两边都发。发布脚本均自动保留最近 3 个 release 并清理旧构建。推送 `origin/main` 不触发 CI 部署。
   - **交付全新客户裸机（3 步闭环）**：
     1. 初始化环境与 443 HTTPS：`bash scripts/bootstrap-shiguang-host.sh --host <ssh> --public-host <ip_or_domain> [--disable-ssh-password]`；
-    2. 跨机迁入模型/价格/JEV/多模态（不依赖同机 KADA，可指定客户独立限额子 Key）：`node scripts/seed-shiguang-remote.mjs --to <target> [--image-api-key-env <ENV>] [--with-shipbox]`；
-    3. 发布代码：`bash scripts/deploy-shiguang.sh --target <target>`；后续同步 `ai.centos.hk` 原价用 `node scripts/sync-centos-prices.mjs --host <target> --target shiguang --apply --backfill`。
+    2. 跨机迁入模型/价格/JEV/多模态（不依赖同机 KADA，可指定客户独立限额子 Key）：`node scripts/seed-shiguang-remote.mjs --from <src> --to <target> [--image-api-key-env <ENV>] [--with-shipbox]`；
+    3. 发布代码：`bash scripts/deploy-shiguang.sh --target <target>`；同步 `ai.centos.hk` 原价用 `node scripts/sync-centos-prices.mjs --apply --backfill`（默认同时更新腾讯机 KADA 与客户机时光独立版）。
   - **直连与安全口径**：KADA 与时光对望独立版均**默认浏览器直连上游生图**（支撑几十至上百人并发而不堵 5M 服务器带宽；后台仍可按模型切换「服务端代发」）。直连 Key 仅登录后内存按次下发、不写浏览器持久存储；客户额度限制必须在**上游网关签发独立限额子 Key** 配置。运维详情见 `ops/README.md` 与 `docs/HANDOFF-shiguang-standalone.md`。
+  - **同仓双版边界规则**：`isShiguangEdition()` / `KADA_APP_EDITION` 只允许出现在入口与外壳（`src/app/page.tsx`、`layout.tsx`、登录页、`/api/shiguang/*`）、独立模块（`components/workspaces/shiguang/*`、`src/lib/shiguang-*`）及明确标记为双版差异的路由层；禁止在 `src/lib/server/*` 共享模块（认证、计费、AI 网关、数据库）新增版本分支，差异通过调用方传参或独立模块实现。共享数据库只做加法迁移，不按版本改共享表语义。涉及共享模块或入口的改动，验收需分别验证 KADA 与时光两个版本的真实路径。
 
 ## 上游调查与提示词基线
 

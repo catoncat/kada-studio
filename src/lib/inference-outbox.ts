@@ -5,6 +5,7 @@ const memories = new Map<string, Map<string, Entry>>();
 const databases = new Map<string, Promise<IDBDatabase>>();
 const loads = new Map<string, Promise<void>>();
 const flushes = new Map<string, Promise<void>>();
+const pendingReflush = new Set<string>();
 function memory(accountId: string) {
   if (!memories.has(accountId)) memories.set(accountId, new Map());
   return memories.get(accountId)!;
@@ -56,25 +57,37 @@ export async function queueInferenceReport(accountId: string, report: InferenceR
 }
 export function flushInferenceReports(accountId: string): Promise<void> {
   const existing = flushes.get(accountId);
-  if (existing) return existing;
+  if (existing) {
+    pendingReflush.add(accountId);
+    return existing;
+  }
   const pending = (async () => {
     await load(accountId);
-    while (memory(accountId).size) {
-      const entries = reportBatch(accountId);
-      try {
-        const response = await fetch("/api/inference/reports", { method: "POST", credentials: "same-origin",
-          headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(5000),
-          body: JSON.stringify({ accountId, reports: entries.map((entry) => entry.report) }), keepalive: true });
-        if (!response.ok) return;
-        const result = await response.json() as { accepted?: string[] };
-        const accepted = entries.filter((entry) => result.accepted?.includes(entry.key));
-        if (!accepted.length) return;
-        // Delete durably before forgetting the memory copy. Replays are idempotent.
-        await transact(accountId, (store) => { for (const entry of accepted) store.delete(entry.key); });
-        for (const entry of accepted) memory(accountId).delete(entry.key);
-      } catch { return; }
+    do {
+      pendingReflush.delete(accountId);
+      while (memory(accountId).size) {
+        const entries = reportBatch(accountId);
+        try {
+          const response = await fetch("/api/inference/reports", { method: "POST", credentials: "same-origin",
+            headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(8000),
+            body: JSON.stringify({ accountId, reports: entries.map((entry) => entry.report) }), keepalive: true });
+          if (!response.ok) return;
+          const result = await response.json() as { accepted?: string[]; discarded?: string[] };
+          const settledKeys = new Set([...(result.accepted ?? []), ...(result.discarded ?? [])]);
+          const settled = entries.filter((entry) => settledKeys.has(entry.key));
+          if (!settled.length) return;
+          // Delete durably before forgetting the memory copy. Replays are idempotent.
+          await transact(accountId, (store) => { for (const entry of settled) store.delete(entry.key); });
+          for (const entry of settled) memory(accountId).delete(entry.key);
+        } catch { return; }
+      }
+    } while (pendingReflush.has(accountId) && memory(accountId).size > 0);
+  })().finally(() => {
+    flushes.delete(accountId);
+    if (pendingReflush.delete(accountId) && memory(accountId).size > 0) {
+      void flushInferenceReports(accountId);
     }
-  })().finally(() => { flushes.delete(accountId); });
+  });
   flushes.set(accountId, pending);
   return pending;
 }

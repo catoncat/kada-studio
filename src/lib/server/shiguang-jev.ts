@@ -13,7 +13,7 @@ import type {
   ShiguangJevResponsePayload, ShiguangJevStylingMood, ShiguangJevSubjectProfile, ShiguangWallRecommendationItem,
 } from "@/types/shiguang-jev";
 
-const JEV_TIMEOUT_MS = 5_500;
+const JEV_TIMEOUT_MS = 10_000;
 const MAX_CACHE_ENTRIES = 250;
 const MAX_IMAGE_BYTES = 1_500_000;
 const REF_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";

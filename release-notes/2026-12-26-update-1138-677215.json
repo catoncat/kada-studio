@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-26",
+  "time": "11:38",
+  "title": "时光对望：照片识别更稳",
+  "items": [
+    "认照片偶发超时时多等几秒，识别成功率更高，识别失败不会产生费用"
+  ],
+  "tier": "L0",
+  "nav": "shiguang",
+  "costCny": 1.04,
+  "costDetail": {
+    "usd": 0.16,
+    "rate": 6.67,
+    "turns": 11,
+    "inputTokens": 37704,
+    "cacheReadTokens": 341035,
+    "outputTokens": 4649,
+    "models": [
+      {
+        "name": "Claude Sonnet 5.5",
+        "cny": 1.04
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T03:38:03.000Z",
+    "untilIso": "2026-12-26T03:38:54.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "50285140-6935-46f2-a772-b4a09d564e27",
+        "sinceIso": "2026-12-26T03:38:03.000Z",
+        "untilIso": "2026-12-26T03:38:54.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 1.04,
+          "turns": 11
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 1 分钟"
+  },
+  "commit": "58c699ebc9af94cbbc6085ece1bcc2acebb87ad8",
+  "watermarkIso": "2026-12-26T03:38:57.888Z"
+}

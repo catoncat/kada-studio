@@ -15,7 +15,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   - 每次用户可感知的 `src/` 改动上线前，使用 `shipbox release write --title "..." --item "..."`（可在对应工序加 `--nav theme|replicate|creative|color|upscale-crop|layout-studio`）在 `release-notes/` 下落盘一条面向用户的中文更新日志，并跑 `shipbox release check` 确认通过。
   - 更新日志标题与条目只写给摄影师/修图师/管理员看的价值变化，不出现代码文件名、字段名或内部架构术语。
   - **成本边界红线**：面向普通用户的 `/`、更新日志弹窗、`/api/version` 严禁读取或暴露 `costCny`、`costDetail`、`commit`、`watermarkIso` 等成本与内部字段；开发投入统计仅限 `/admin?tab=dev-cost` 管理员服务端渲染读取。
-- **发布方式**：部署由 shipbox 在合入后直接执行 `bash scripts/deploy-server.sh`（ssh 部署到蓝礼腾讯云 `tc-lanli-2c4g`，单次构建并同步发布 KADA `https://106.52.243.126` 与时光对望独立版 `https://106.52.243.126:8443`；如需跳过时光对望可传 `DEPLOY_SHIGUANG=0`，单独发布时光对望仍保留 `scripts/deploy-shiguang.sh`），推送 `origin/main` 不再触发 CI 部署；手动发布同样运行该脚本；运维说明见 `ops/README.md`。图片直接由浏览器调用上游，统一 Key 仅在登录后按请求下发，不写浏览器持久存储；额度限制在上游网关配置。
+- **发布方式（同仓双版，多主机交付）**：
+  - **KADA 主站 + 蓝礼时光预览**：`bash scripts/deploy-server.sh`（SSH 部署到 `tc-lanli-2c4g`，单次构建并同步发布 KADA `https://106.52.243.126` 与时光预览 `https://106.52.243.126:8443`；跳过时光可传 `DEPLOY_SHIGUANG=0`）。推送 `origin/main` 不触发 CI 部署。
+  - **时光对望独立版（多目标发布）**：目标清单维护在 `ops/shiguang-hosts.conf`（区分预览机 `lanli-preview` 与客户独立机如 `customer-main`）。查看目标用 `bash scripts/deploy-shiguang.sh --list`，发布单机用 `bash scripts/deploy-shiguang.sh --target <name>`，全量发布所有独立版目标用 `bash scripts/deploy-shiguang.sh --all`。发布脚本均自动保留最近 3 个 release 并清理旧构建。
+  - **交付全新客户裸机（3 步闭环）**：
+    1. 初始化环境与 443 HTTPS：`bash scripts/bootstrap-shiguang-host.sh --host <ssh> --public-host <ip_or_domain> [--disable-ssh-password]`；
+    2. 跨机迁入模型/价格/JEV/多模态（不依赖同机 KADA，可指定客户独立限额子 Key）：`node scripts/seed-shiguang-remote.mjs --to <target> [--image-api-key-env <ENV>] [--with-shipbox]`；
+    3. 发布代码：`bash scripts/deploy-shiguang.sh --target <target>`；后续同步 `ai.centos.hk` 原价用 `node scripts/sync-centos-prices.mjs --host <target> --target shiguang --apply --backfill`。
+  - **直连与安全口径**：KADA 与时光对望独立版均**默认浏览器直连上游生图**（支撑几十至上百人并发而不堵 5M 服务器带宽；后台仍可按模型切换「服务端代发」）。直连 Key 仅登录后内存按次下发、不写浏览器持久存储；客户额度限制必须在**上游网关签发独立限额子 Key** 配置。运维详情见 `ops/README.md` 与 `docs/HANDOFF-shiguang-standalone.md`。
 
 ## 上游调查与提示词基线
 

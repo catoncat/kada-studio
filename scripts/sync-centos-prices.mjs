@@ -10,10 +10,24 @@
  *   node scripts/sync-centos-prices.mjs --markup 1.0         # multiplier (default: 1 = original price)
  */
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
+const HOSTS_FILE = resolve(import.meta.dirname, "../ops/shiguang-hosts.conf");
 const HOST = process.env.HOST || "tc-lanli-2c4g";
 const ORIGIN = (process.env.CENTOS_PRICING_ORIGIN || "https://ai.centos.hk").replace(/\/+$/, "");
 const MICRO_PER_YUAN = 1_000_000;
+
+function resolveNamedHost(nameOrHost) {
+  if (!existsSync(HOSTS_FILE)) return nameOrHost;
+  for (const raw of readFileSync(HOSTS_FILE, "utf8").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const [name, sshHost] = line.split(/\s+/);
+    if (name === nameOrHost && sshHost) return sshHost;
+  }
+  return nameOrHost;
+}
 
 const DB_PATHS = {
   shiguang: "/var/lib/shiguang/shiguang.sqlite",
@@ -243,7 +257,8 @@ async function main() {
     `[sync-centos-prices] group="${fetched.group}" ratio=${fetched.groupRatio} currency=${fetched.currency} markup=${fetched.markup} version=${fetched.pricingVersion} upstreamModels=${Object.keys(fetched.entries).length} mode=${args.apply ? "APPLY" : "DRY-RUN"} backfill=${args.backfill}`,
   );
 
-  const remote = spawnSync("ssh", [args.host, "/usr/local/node24/bin/node", "-"], {
+  const sshHost = resolveNamedHost(args.host);
+  const remote = spawnSync("ssh", [sshHost, "/usr/local/node24/bin/node", "-"], {
     input: buildRemoteScript(payload),
     encoding: "utf8",
     maxBuffer: 10 * 1024 * 1024,

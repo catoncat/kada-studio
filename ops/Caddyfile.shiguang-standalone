@@ -1,0 +1,31 @@
+# Standalone single-tenant Shiguang Caddyfile template.
+# Placeholders replaced by scripts/bootstrap-shiguang-host.sh:
+#   __PUBLIC_HOST__ : public IPv4 (e.g. 8.138.36.160) or domain name
+#   __TLS_BLOCK__   : IP shortlived ACME block when IPv4, or empty for standard domain ACME
+{
+	default_sni __PUBLIC_HOST__
+}
+
+https://__PUBLIC_HOST__ {
+__TLS_BLOCK__
+	# Timing only: query strings, headers and cookies stay out of the log.
+	log {
+		format filter {
+			request>uri regexp \?.* ""
+			request>headers delete
+			request>tls delete
+			resp_headers delete
+			wrap json {
+				time_format iso8601
+				time_local
+			}
+		}
+	}
+	log_append <received_at {time.now.unix_ms}
+	log_append upstream_ms {http.reverse_proxy.upstream.latency_ms}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3081 {
+		flush_interval -1
+		request_buffers 4MB
+	}
+}

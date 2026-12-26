@@ -5,12 +5,24 @@ import type {
   ShiguangSignaturePresetId,
   ShiguangWizardStepId,
 } from "@/data/shiguang-catalog";
+import type { ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
 import type { ShiguangJevOrderState } from "@/types/shiguang-jev";
 import type { RawPhotoItem } from "@/types/kada";
 import type { PreflightCheckItem } from "@/lib/shiguang-compositor";
 import type { ShiguangAssetLoadStatus } from "@/lib/shiguang-geometry";
 import type { ShiguangPersistedJob } from "@/lib/shiguang-idb";
 import type { GazeVectorSummary } from "@/lib/shiguang-prompts";
+import type { ShiguangAutoActivity } from "./useShiguangAutoCompose";
+
+export interface ShiguangAutoActions {
+  readonly library: ShiguangWallLibrary;
+  readonly runLabel: string | undefined;
+  readonly activity: ShiguangAutoActivity | undefined;
+  readonly onRunAgent: (order: ShiguangOrderState) => void;
+  readonly onRunFigure: () => void;
+  readonly onSwapPhotos: () => void;
+  readonly onNextOrder: () => void;
+}
 
 export type ShiguangWorkbenchPanel = "result" | "refine";
 export type ShiguangRefineSection = "photo" | "wall-copy" | "figure" | "gaze-shadow" | "signature-mount";

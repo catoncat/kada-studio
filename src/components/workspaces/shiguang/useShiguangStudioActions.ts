@@ -1,28 +1,21 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import type { CreateDeliverableInput } from "@/store/kada-store";
 import type { DeliverableCard, KadaSettings, RawPhotoItem, TaskScope } from "@/types/kada";
 import { fileToDataUrl } from "@/lib/idb";
-import { primeThumbnailFromImage, registerManagedBlob } from "@/lib/image-memory";
+import {
+  ensureOwnedManagedBlob,
+  primeThumbnailFromImage,
+  registerManagedBlob,
+} from "@/lib/image-memory";
 import { prepareShiguangUploadedPhoto } from "@/lib/shiguang-photo-file";
-
-const PHOTO_UPLOAD_ERROR_TOAST_ID = "sg-photo-upload-error";
-
-function fileToShiguangUrl(file: File): Promise<string> {
-  const objectUrl = registerManagedBlob(file);
-  if (objectUrl) return Promise.resolve(objectUrl);
-  return fileToDataUrl(file);
-}
 import {
   createDefaultLeftMount,
   DEFAULT_SHIGUANG_FRAME_CROP,
   getShiguangNewbornEdition,
   getShiguangStyleById,
-  isShiguangFrameTouchPose,
-  SHIGUANG_DEFAULT_GAP_PCT,
-  SHIGUANG_FRAME_TOUCH_GAP_PCT,
   type ShiguangOrderState,
   type ShiguangSignatureFontId,
   type ShiguangSignaturePresetId,
@@ -42,16 +35,75 @@ import {
   buildShopRecipeFromOrder,
   downloadPrintDualZip,
   downloadPrintSingleJpeg,
-  generateAiGazeFixedCutout,
-  generateAiOutsideFigureCutout,
-  generateAiStrictMattingCutout,
-  generateAiTextEditCutout,
   renderShiguangCompositeReference,
-  ShiguangFigureResultUnknown,
   textEditNeedsSceneReference,
 } from "@/lib/shiguang-order-actions";
+import type { ShiguangOrderStore } from "@/lib/shiguang-order-store";
+import {
+  getShiguangTaskQueue,
+  type ShiguangProjectTaskState,
+  type ShiguangTaskQueue,
+  type ShiguangTaskQueueSnapshot,
+} from "@/lib/shiguang-task-queue";
+
+const PHOTO_UPLOAD_ERROR_TOAST_ID = "sg-photo-upload-error";
+const EMPTY_SUBSCRIBE = () => () => {};
+const getNullSnapshot = (): ShiguangTaskQueueSnapshot | null => null;
+
+function fileToShiguangUrl(file: File): Promise<string> {
+  const objectUrl = registerManagedBlob(file);
+  if (objectUrl) return Promise.resolve(objectUrl);
+  return fileToDataUrl(file);
+}
+
+function deriveAiBusyLabel(task: ShiguangProjectTaskState | undefined): string | null {
+  if (!task || (task.status !== "queued" && task.status !== "inflight")) return null;
+  if (task.activeKind === "auto-compose") return null;
+  if (task.status === "queued") {
+    return task.activeKind === "ai-text-edit" ? "排队等待微调..." : "排队等待处理中...";
+  }
+  switch (task.activeKind) {
+    case "ai-matting":
+      return task.figureStatus || "正在 AI 锁姿高保真精抠...";
+    case "ai-outside":
+      return task.figureStatus || "正在生成全身对望人物...";
+    case "ai-gaze-fix":
+      return task.figureStatus || "正在纠偏对望视线...";
+    case "ai-text-edit":
+      return task.figureStatus ? `正在微调：${task.figureStatus}` : "正在按文字微调框外人物...";
+    default:
+      return null;
+  }
+}
+
+async function ensureOrderPersistedForQueue(
+  store: ShiguangOrderStore | null,
+  order: ShiguangOrderState,
+): Promise<void> {
+  if (!store) return;
+  await store.tabLock.ready();
+  if (!store.tabLock.isLeader()) {
+    throw new Error("当前标签页为只读模式，请先接管编辑权");
+  }
+  const cached = store.getCachedOrder(order.projectId);
+  if (cached) {
+    await store.flushProject(order.projectId);
+    return;
+  }
+  const existing = await store.openProject(order.projectId);
+  if (existing) {
+    await store.flushProject(order.projectId);
+    return;
+  }
+  await store.registerNewOrder(order, { immediate: true });
+}
+
+type UploadChannel = "primary" | "secondary" | "second" | "customCopy" | "cutout" | "signature";
 
 export function useShiguangStudioActions({
+  accountId,
+  store = null,
+  queue = null,
   order,
   setOrder,
   patchOrder,
@@ -68,6 +120,9 @@ export function useShiguangStudioActions({
   addDeliverablesBatch,
   saveDeliverableCardsToDirectory,
 }: {
+  readonly accountId: string;
+  readonly store?: ShiguangOrderStore | null;
+  readonly queue?: ShiguangTaskQueue | null;
   readonly order: ShiguangOrderState;
   readonly setOrder: React.Dispatch<React.SetStateAction<ShiguangOrderState>>;
   readonly patchOrder: (patch: Partial<ShiguangOrderState>) => void;
@@ -93,20 +148,70 @@ export function useShiguangStudioActions({
     cards: DeliverableCard[],
   ) => Promise<{ saved: number; total: number; folderLabel: string }>;
 }) {
+  const activeQueue = useMemo(
+    () => queue ?? (accountId ? getShiguangTaskQueue(accountId) : null),
+    [accountId, queue],
+  );
+  const queueSnapshot = useSyncExternalStore(
+    activeQueue ? activeQueue.subscribe : EMPTY_SUBSCRIBE,
+    activeQueue ? activeQueue.getSnapshot : getNullSnapshot,
+    activeQueue ? activeQueue.getSnapshot : getNullSnapshot,
+  );
+
   const [cutoutDiagnostic, setCutoutDiagnostic] = useState("");
-  const [aiBusyLabel, setAiBusyLabel] = useState<string | null>(null);
-  const figureRunning = useRef(false);
-  const [unconfirmedFigures, setUnconfirmedFigures] = useState<Record<string, string | undefined>>({});
-  const unconfirmedFigure = unconfirmedFigures[order.projectId];
+  const [fallbackUnconfirmed, setFallbackUnconfirmed] = useState<Record<string, string | undefined>>({});
   const [exportBusy, setExportBusy] = useState(false);
   const [lastExportReceipt, setLastExportReceipt] = useState<string | null>(null);
   const [photoUploadError, setPhotoUploadError] = useState<{
     readonly primary?: string;
     readonly secondary?: string;
   }>({});
-  const uploadSeqRef = useRef({ primary: 0, secondary: 0 });
+
+  const activeProjectIdRef = useRef(order.projectId);
+  useEffect(() => {
+    activeProjectIdRef.current = order.projectId;
+  }, [order.projectId]);
+
+  const uploadSeqRef = useRef<Record<UploadChannel, number>>({
+    primary: 0,
+    secondary: 0,
+    second: 0,
+    customCopy: 0,
+    cutout: 0,
+    signature: 0,
+  });
+
+  const isStale = useCallback(
+    (channel: UploadChannel, reqProjectId: string, reqSeq: number) =>
+      activeProjectIdRef.current !== reqProjectId || uploadSeqRef.current[channel] !== reqSeq,
+    [],
+  );
+
+  const projectTask = queueSnapshot?.projectStates[order.projectId];
+  const aiBusyLabel = useMemo(() => deriveAiBusyLabel(projectTask), [projectTask]);
+
+  const unconfirmedFigure = useMemo(() => {
+    if (projectTask?.hasUnconfirmed && queueSnapshot) {
+      const hit = queueSnapshot.jobs.find(
+        (j) => j.projectId === order.projectId && j.status === "interrupted_unconfirmed",
+      );
+      return hit?.requestId ?? "";
+    }
+    return fallbackUnconfirmed[order.projectId];
+  }, [fallbackUnconfirmed, order.projectId, projectTask?.hasUnconfirmed, queueSnapshot]);
+
+  const markFigureUnconfirmed = useCallback((projectId: string, requestId: string | undefined) => {
+    setFallbackUnconfirmed((prev) => ({ ...prev, [projectId]: requestId ?? "" }));
+  }, []);
 
   const clearOrderSessionNotes = useCallback(() => {
+    const seqs = uploadSeqRef.current;
+    seqs.primary += 1;
+    seqs.secondary += 1;
+    seqs.second += 1;
+    seqs.customCopy += 1;
+    seqs.cutout += 1;
+    seqs.signature += 1;
     setCutoutDiagnostic("");
     setLastExportReceipt(null);
     setPhotoUploadError({});
@@ -133,27 +238,38 @@ export function useShiguangStudioActions({
 
   const handlePickMainFromRaw = useCallback(
     async (raw: RawPhotoItem) => {
-      uploadSeqRef.current.primary += 1;
-      const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
-      setPhotoUploadError((prev) => (prev.primary ? { ...prev, primary: undefined } : prev));
-      toast.dismiss(PHOTO_UPLOAD_ERROR_TOAST_ID);
-      patchOrder({
-        mainPhotoUrl: fullUrl,
-        mainPhotoName: raw.name,
-        mainPhotoRawId: raw.id,
-        frameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
-        eyesIn: null,
-      });
+      const reqProjectId = order.projectId;
+      const seq = (uploadSeqRef.current.primary += 1);
+      try {
+        const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
+        const ownedUrl = await ensureOwnedManagedBlob(fullUrl);
+        if (isStale("primary", reqProjectId, seq)) return;
+        setPhotoUploadError((prev) => (prev.primary ? { ...prev, primary: undefined } : prev));
+        toast.dismiss(PHOTO_UPLOAD_ERROR_TOAST_ID);
+        patchOrder({
+          mainPhotoUrl: ownedUrl,
+          mainPhotoName: raw.name,
+          mainPhotoRawId: raw.id,
+          frameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
+          eyesIn: null,
+        });
+      } catch (err) {
+        if (isStale("primary", reqProjectId, seq)) return;
+        const message = err instanceof Error ? err.message : "原片缓存已失效，请重新选择该照片";
+        setPhotoUploadError((prev) => ({ ...prev, primary: message }));
+        toast.error(message, { id: PHOTO_UPLOAD_ERROR_TOAST_ID, duration: 4000 });
+      }
     },
-    [patchOrder, resolveRawFullUrl],
+    [isStale, order.projectId, patchOrder, resolveRawFullUrl],
   );
 
   const handleUploadMainFile = useCallback(
     async (file: File) => {
+      const reqProjectId = order.projectId;
       const seq = (uploadSeqRef.current.primary += 1);
       try {
         const prepared = await prepareShiguangUploadedPhoto(file);
-        if (uploadSeqRef.current.primary !== seq) return;
+        if (isStale("primary", reqProjectId, seq)) return;
         primeThumbnailFromImage(prepared.url, prepared.img, 180);
         setPhotoUploadError((prev) => (prev.primary ? { ...prev, primary: undefined } : prev));
         toast.dismiss(PHOTO_UPLOAD_ERROR_TOAST_ID);
@@ -165,7 +281,7 @@ export function useShiguangStudioActions({
           eyesIn: null,
         });
       } catch (err) {
-        if (uploadSeqRef.current.primary !== seq) return;
+        if (isStale("primary", reqProjectId, seq)) return;
         const message =
           err instanceof Error
             ? err.message
@@ -174,31 +290,42 @@ export function useShiguangStudioActions({
         toast.error(message, { id: PHOTO_UPLOAD_ERROR_TOAST_ID, duration: 4000 });
       }
     },
-    [patchOrder],
+    [isStale, order.projectId, patchOrder],
   );
 
   const handlePickSecondaryFromRaw = useCallback(
     async (raw: RawPhotoItem) => {
-      uploadSeqRef.current.secondary += 1;
-      const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
-      setPhotoUploadError((prev) => (prev.secondary ? { ...prev, secondary: undefined } : prev));
-      toast.dismiss(PHOTO_UPLOAD_ERROR_TOAST_ID);
-      patchOrder({
-        secondaryPhotoUrl: fullUrl,
-        secondaryPhotoName: raw.name,
-        secondaryPhotoRawId: raw.id,
-        secondaryFrameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
-      });
+      const reqProjectId = order.projectId;
+      const seq = (uploadSeqRef.current.secondary += 1);
+      try {
+        const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
+        const ownedUrl = await ensureOwnedManagedBlob(fullUrl);
+        if (isStale("secondary", reqProjectId, seq)) return;
+        setPhotoUploadError((prev) => (prev.secondary ? { ...prev, secondary: undefined } : prev));
+        toast.dismiss(PHOTO_UPLOAD_ERROR_TOAST_ID);
+        patchOrder({
+          secondaryPhotoUrl: ownedUrl,
+          secondaryPhotoName: raw.name,
+          secondaryPhotoRawId: raw.id,
+          secondaryFrameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
+        });
+      } catch (err) {
+        if (isStale("secondary", reqProjectId, seq)) return;
+        const message = err instanceof Error ? err.message : "原片缓存已失效，请重新选择该照片";
+        setPhotoUploadError((prev) => ({ ...prev, secondary: message }));
+        toast.error(message, { id: PHOTO_UPLOAD_ERROR_TOAST_ID, duration: 4000 });
+      }
     },
-    [patchOrder, resolveRawFullUrl],
+    [isStale, order.projectId, patchOrder, resolveRawFullUrl],
   );
 
   const handleUploadSecondaryFile = useCallback(
     async (file: File) => {
+      const reqProjectId = order.projectId;
       const seq = (uploadSeqRef.current.secondary += 1);
       try {
         const prepared = await prepareShiguangUploadedPhoto(file);
-        if (uploadSeqRef.current.secondary !== seq) return;
+        if (isStale("secondary", reqProjectId, seq)) return;
         primeThumbnailFromImage(prepared.url, prepared.img, 180);
         setPhotoUploadError((prev) => (prev.secondary ? { ...prev, secondary: undefined } : prev));
         toast.dismiss(PHOTO_UPLOAD_ERROR_TOAST_ID);
@@ -209,7 +336,7 @@ export function useShiguangStudioActions({
           secondaryFrameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
         });
       } catch (err) {
-        if (uploadSeqRef.current.secondary !== seq) return;
+        if (isStale("secondary", reqProjectId, seq)) return;
         const message =
           err instanceof Error
             ? err.message
@@ -218,14 +345,18 @@ export function useShiguangStudioActions({
         toast.error(message, { id: PHOTO_UPLOAD_ERROR_TOAST_ID, duration: 4000 });
       }
     },
-    [patchOrder],
+    [isStale, order.projectId, patchOrder],
   );
 
   const handleUploadCustomCopyFile = useCallback(
     async (file: File) => {
+      const reqProjectId = order.projectId;
+      const seq = (uploadSeqRef.current.customCopy += 1);
       try {
         const rawUrl = await fileToShiguangUrl(file);
+        if (isStale("customCopy", reqProjectId, seq)) return;
         const extracted = await extractCustomCopyMask(rawUrl);
+        if (isStale("customCopy", reqProjectId, seq)) return;
         patchOrder({
           copy: {
             kind: "custom",
@@ -237,35 +368,48 @@ export function useShiguangStudioActions({
         });
         toast.success("已提取自备文案高清透明字迹");
       } catch (err) {
+        if (isStale("customCopy", reqProjectId, seq)) return;
         toast.error(err instanceof Error ? err.message : "文案提取失败");
       }
     },
-    [patchOrder],
+    [isStale, order.projectId, patchOrder],
   );
 
   const handlePickSecondFromRaw = useCallback(
     async (raw: RawPhotoItem) => {
-      const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
-      if (order.figureSource === "second") {
-        try {
-          const res = await normalizeOutsideCutout(fullUrl, { forceBackdropMatte: true });
+      const reqProjectId = order.projectId;
+      const reqFigureSource = order.figureSource;
+      const seq = (uploadSeqRef.current.second += 1);
+      try {
+        const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
+        const ownedUrl = await ensureOwnedManagedBlob(fullUrl);
+        if (isStale("second", reqProjectId, seq)) return;
+        if (reqFigureSource === "second") {
+          const cutoutSeq = (uploadSeqRef.current.cutout += 1);
+          const res = await normalizeOutsideCutout(ownedUrl, { forceBackdropMatte: true });
+          if (isStale("second", reqProjectId, seq) || isStale("cutout", reqProjectId, cutoutSeq)) return;
           setCutoutDiagnostic(res.reasonSummary);
-          setFreshCutout(res.dataUrl, raw.name, { secondRefUrl: fullUrl, secondRefName: raw.name });
-        } catch (err) {
-          toast.error(err instanceof Error ? err.message : "抠图失败，可改用 AI 锁姿精抠");
+          setFreshCutout(res.dataUrl, raw.name, { secondRefUrl: ownedUrl, secondRefName: raw.name });
+        } else {
+          patchOrder({ secondRefUrl: ownedUrl, secondRefName: raw.name });
         }
-      } else {
-        patchOrder({ secondRefUrl: fullUrl, secondRefName: raw.name });
+      } catch (err) {
+        if (isStale("second", reqProjectId, seq)) return;
+        toast.error(err instanceof Error ? err.message : "抠图失败，可改用 AI 锁姿精抠");
       }
     },
-    [order.figureSource, patchOrder, resolveRawFullUrl, setFreshCutout],
+    [isStale, order.figureSource, order.projectId, patchOrder, resolveRawFullUrl, setFreshCutout],
   );
 
   const handleUploadDirectCutoutFile = useCallback(
     async (file: File, forceMatte: boolean) => {
+      const reqProjectId = order.projectId;
+      const seq = (uploadSeqRef.current.cutout += 1);
       try {
         const url = await fileToShiguangUrl(file);
+        if (isStale("cutout", reqProjectId, seq)) return;
         const res = await normalizeOutsideCutout(url, { forceBackdropMatte: forceMatte });
+        if (isStale("cutout", reqProjectId, seq)) return;
         setCutoutDiagnostic(res.reasonSummary);
         setFreshCutout(
           res.dataUrl,
@@ -273,118 +417,107 @@ export function useShiguangStudioActions({
           forceMatte ? { secondRefUrl: url, secondRefName: file.name } : undefined,
         );
       } catch (err) {
+        if (isStale("cutout", reqProjectId, seq)) return;
         toast.error(err instanceof Error ? err.message : "人物处理失败");
       }
     },
-    [setFreshCutout],
+    [isStale, order.projectId, setFreshCutout],
   );
 
-  const markFigureUnconfirmed = useCallback((projectId: string, requestId: string | undefined) => {
-    setUnconfirmedFigures((prev) => ({ ...prev, [projectId]: requestId ?? "" }));
-  }, []);
+  const dismissUnconfirmedJobs = useCallback(
+    async (projectId: string) => {
+      setFallbackUnconfirmed((prev) => ({ ...prev, [projectId]: undefined }));
+      if (!activeQueue) return;
+      const jobs = activeQueue.getSnapshot().jobs.filter(
+        (j) => j.projectId === projectId && j.status === "interrupted_unconfirmed",
+      );
+      await Promise.all(jobs.map((j) => activeQueue.dismissJob(j.jobId)));
+    },
+    [activeQueue],
+  );
 
-  const handleRunAiFigure = useCallback(async (kind: "outside" | "matting", confirmed = false) => {
-    if (figureRunning.current || aiBusyLabel || (unconfirmedFigure !== undefined && !confirmed)) return;
-    figureRunning.current = true;
-    setAiBusyLabel(kind === "matting" ? "正在 AI 锁姿高保真精抠..." : "正在生成全身对望人物...");
-    if (confirmed) setUnconfirmedFigures((prev) => ({ ...prev, [order.projectId]: undefined }));
-    const showStatus = (status: string | undefined) => {
-      if (status) setAiBusyLabel(status);
-    };
-    try {
-      if (kind === "matting") {
-        const normalized = await generateAiStrictMattingCutout(order, settings, showStatus);
-        setCutoutDiagnostic(normalized.reasonSummary);
-        setFreshCutout(normalized.dataUrl, "AI 锁姿精抠");
-        toast.success("已完成高保真去背精抠（保留原片站姿与纱裙细节）");
+  const handleRunAiFigure = useCallback(
+    async (kind: "outside" | "matting", confirmed = false) => {
+      if (!activeQueue) {
+        toast.error("后台任务队列尚未就绪，请稍后重试");
         return;
       }
-      const normalized = await generateAiOutsideFigureCutout(order, gazeSummary, settings, showStatus);
-      setCutoutDiagnostic(normalized.reasonSummary);
-      const frameTouch = isShiguangFrameTouchPose(order.poseInstruction);
-      const editionDefaultGap =
-        getShiguangNewbornEdition(order.edition)?.defaultGapPct ?? SHIGUANG_DEFAULT_GAP_PCT;
-      const nextPlacement =
-        frameTouch && order.placement.gapPct > 0
-          ? { ...order.placement, gapPct: SHIGUANG_FRAME_TOUCH_GAP_PCT }
-          : !frameTouch && order.placement.gapPct === SHIGUANG_FRAME_TOUCH_GAP_PCT
-            ? { ...order.placement, gapPct: editionDefaultGap }
-            : undefined;
-      setFreshCutout(
-        normalized.dataUrl,
-        "AI 全身对望",
-        nextPlacement ? { placement: nextPlacement } : undefined,
-      );
-      toast.success("框外全身透明人物已生成并融入光影墙");
-    } catch (err) {
-      if (err instanceof ShiguangFigureResultUnknown) {
-        markFigureUnconfirmed(order.projectId, err.requestId);
-        toast.error("这次等待时间过长，暂未收到全身照结果。稍等片刻没有结果再重新生成");
-      } else {
-        toast.error(err instanceof Error ? err.message : "AI 全身照生成失败，请稍后再试");
+      const reqProjectId = order.projectId;
+      try {
+        await ensureOrderPersistedForQueue(store, order);
+        await activeQueue.enqueueFigureJob({
+          projectId: reqProjectId,
+          kind: kind === "matting" ? "ai-matting" : "ai-outside",
+          settings,
+          gazeSummary,
+          confirmedRetryUnknown: confirmed,
+        });
+        if (confirmed) await dismissUnconfirmedJobs(reqProjectId);
+        toast.success(kind === "matting" ? "已加入 AI 锁姿精抠队列" : "已加入全身对望生成队列");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "无法提交生成任务，请稍后重试");
       }
-    } finally {
-      figureRunning.current = false;
-      setAiBusyLabel(null);
-    }
-  }, [aiBusyLabel, gazeSummary, markFigureUnconfirmed, order, setFreshCutout, settings, unconfirmedFigure]);
+    },
+    [activeQueue, dismissUnconfirmedJobs, gazeSummary, order, settings, store],
+  );
 
   const handleRunAiGazeFix = useCallback(async () => {
-    setAiBusyLabel("正在纠偏对望视线...");
-    try {
-      const normalized = await generateAiGazeFixedCutout(order, gazeSummary, settings);
-      setCutoutDiagnostic("已完成对望视线纠偏");
-      setFreshCutout(normalized.dataUrl, "AI 视线已纠偏");
-      toast.success("框外人物对望视线已更新");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "AI 视线纠偏失败");
-    } finally {
-      setAiBusyLabel(null);
+    if (!activeQueue) {
+      toast.error("后台任务队列尚未就绪，请稍后重试");
+      return;
     }
-  }, [gazeSummary, order, setFreshCutout, settings]);
+    try {
+      await ensureOrderPersistedForQueue(store, order);
+      await activeQueue.enqueueFigureJob({
+        projectId: order.projectId,
+        kind: "ai-gaze-fix",
+        settings,
+        gazeSummary,
+      });
+      toast.success("已加入对望视线纠偏队列");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "无法提交视线纠偏任务");
+    }
+  }, [activeQueue, gazeSummary, order, settings, store]);
 
-  const handleRunAiTextEdit = useCallback(async (instruction: string): Promise<boolean> => {
-    const text = instruction.trim();
-    if (!text) {
-      toast.error("请先填写要修改的内容");
-      return false;
-    }
-    if (!order.cutoutDataUrl) {
-      toast.error("请先生成或导入框外人物");
-      return false;
-    }
-    if (figureRunning.current || aiBusyLabel || unconfirmedFigure !== undefined) return false;
-    figureRunning.current = true;
-    setAiBusyLabel("正在按文字微调框外人物...");
-    const showStatus = (status: string | undefined) => {
-      if (status) setAiBusyLabel(status);
-    };
-    try {
-      const sceneDataUrl = textEditNeedsSceneReference(text)
-        ? await renderShiguangCompositeReference(order, assets)
-        : "";
-      const normalized = await generateAiTextEditCutout(order, text, sceneDataUrl, settings, showStatus);
-      setCutoutDiagnostic("已按文字微调框外人物");
-      setFreshCutout(
-        normalized.dataUrl,
-        "AI 文字微调",
-        order.placement.mirror ? { placement: { ...order.placement, mirror: false } } : undefined,
-      );
-      toast.success("框外人物已按文字微调");
-      return true;
-    } catch (err) {
-      if (err instanceof ShiguangFigureResultUnknown) {
-        markFigureUnconfirmed(order.projectId, err.requestId);
-        toast.error("这次等待时间过长，暂未收到微调结果。稍等片刻没有结果再重试");
-      } else {
-        toast.error(err instanceof Error ? err.message : "AI 文字微调失败");
+  const handleRunAiTextEdit = useCallback(
+    async (instruction: string): Promise<boolean> => {
+      const text = instruction.trim();
+      if (!text) {
+        toast.error("请先填写要修改的内容");
+        return false;
       }
-      return false;
-    } finally {
-      figureRunning.current = false;
-      setAiBusyLabel(null);
-    }
-  }, [aiBusyLabel, assets, markFigureUnconfirmed, order, setFreshCutout, settings, unconfirmedFigure]);
+      if (!order.cutoutDataUrl) {
+        toast.error("请先生成或导入框外人物");
+        return false;
+      }
+      if (!activeQueue) {
+        toast.error("后台任务队列尚未就绪，请稍后重试");
+        return false;
+      }
+      const reqProjectId = order.projectId;
+      try {
+        const sceneDataUrl = textEditNeedsSceneReference(text)
+          ? await renderShiguangCompositeReference(order, assets)
+          : "";
+        if (activeProjectIdRef.current !== reqProjectId) return false;
+        await ensureOrderPersistedForQueue(store, order);
+        await activeQueue.enqueueFigureJob({
+          projectId: reqProjectId,
+          kind: "ai-text-edit",
+          settings,
+          instruction: text,
+          sceneDataUrl,
+        });
+        toast.success("已加入框外人物文字微调队列");
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "无法提交文字微调任务");
+        return false;
+      }
+    },
+    [activeQueue, assets, order, settings, store],
+  );
 
   const handleUpdateFontSignature = useCallback(
     async (
@@ -394,6 +527,8 @@ export function useShiguangStudioActions({
       followCopyInk: boolean,
       inkHex?: string,
     ) => {
+      const reqProjectId = order.projectId;
+      const seq = (uploadSeqRef.current.signature += 1);
       patchOrder({
         signature: {
           kind: "font",
@@ -406,48 +541,85 @@ export function useShiguangStudioActions({
         },
       });
       if (!text.trim()) return;
-      const png = await renderFontSignatureToPng(text, fontId, presetId);
-      setOrder((prev) => {
-        if (prev.signature.kind !== "font" || prev.signature.text !== text) return prev;
-        return {
-          ...prev,
-          signature: {
-            ...prev.signature,
-            fontId,
-            presetId,
-            renderedDataUrl: png,
-            followCopyInk,
-            ...(inkHex ? { inkHex } : {}),
-          },
-        };
-      });
+      try {
+        const png = await renderFontSignatureToPng(text, fontId, presetId);
+        if (isStale("signature", reqProjectId, seq)) return;
+        setOrder((prev) => {
+          if (
+            prev.projectId !== reqProjectId ||
+            prev.signature.kind !== "font" ||
+            prev.signature.text !== text ||
+            prev.signature.fontId !== fontId ||
+            prev.signature.presetId !== presetId
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            signature: {
+              ...prev.signature,
+              renderedDataUrl: png,
+              followCopyInk,
+              ...(inkHex ? { inkHex } : {}),
+            },
+          };
+        });
+        if (store?.getCachedOrder(reqProjectId)) {
+          void store.commitPatch(reqProjectId, {
+            source: "user",
+            apply: (cur) =>
+              cur.signature.kind === "font" &&
+              cur.signature.text === text &&
+              cur.signature.fontId === fontId &&
+              cur.signature.presetId === presetId
+                ? {
+                    signature: {
+                      ...cur.signature,
+                      renderedDataUrl: png,
+                      followCopyInk,
+                      ...(inkHex ? { inkHex } : {}),
+                    },
+                  }
+                : null,
+          }).catch(() => {});
+        }
+      } catch {
+        // Keep unrendered font signature state on font failure
+      }
     },
-    [patchOrder, setOrder],
+    [isStale, order.projectId, patchOrder, setOrder, store],
   );
 
   const handleUploadPaperOrPngSignature = useCallback(
     async (file: File) => {
+      const reqProjectId = order.projectId;
+      const seq = (uploadSeqRef.current.signature += 1);
       try {
         const rawUrl = await fileToShiguangUrl(file);
+        if (isStale("signature", reqProjectId, seq)) return;
         const cleanPng = await extractPaperSignatureToPng(rawUrl);
+        if (isStale("signature", reqProjectId, seq)) return;
         patchOrder({
           signature: { kind: "uploaded", imageDataUrl: cleanPng, sourceName: file.name, followCopyInk: true },
         });
         toast.success("已提取高清透明手写签名笔迹");
       } catch (err) {
+        if (isStale("signature", reqProjectId, seq)) return;
         toast.error(err instanceof Error ? err.message : "签名提取失败");
       }
     },
-    [patchOrder],
+    [isStale, order.projectId, patchOrder],
   );
 
   const handleExportZip = useCallback(async () => {
+    const reqProjectId = order.projectId;
     setExportBusy(true);
     try {
       const receipt = await downloadPrintDualZip(order, assets, {
         askLocation: settings.askExportLocation,
       });
       if (!receipt) return;
+      void store?.markExported(reqProjectId);
       setLastExportReceipt(receipt);
       toast.success("已通过 120px/cm sRGB 印刷质检，打包导出双图 ZIP");
     } catch (err) {
@@ -455,16 +627,18 @@ export function useShiguangStudioActions({
     } finally {
       setExportBusy(false);
     }
-  }, [assets, order, settings.askExportLocation]);
+  }, [assets, order, settings.askExportLocation, store]);
 
   const handleExportSingle = useCallback(
     async (kind: "vertical" | "crosspage") => {
+      const reqProjectId = order.projectId;
       setExportBusy(true);
       try {
         const name = await downloadPrintSingleJpeg(kind, order, assets, {
           askLocation: settings.askExportLocation,
         });
         if (!name) return;
+        void store?.markExported(reqProjectId);
         toast.success(`已导出 ${name}`);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "单图导出失败");
@@ -472,10 +646,11 @@ export function useShiguangStudioActions({
         setExportBusy(false);
       }
     },
-    [assets, order, settings.askExportLocation],
+    [assets, order, settings.askExportLocation, store],
   );
 
   const handleSaveToKadaDeliverables = useCallback(async () => {
+    const reqProjectId = order.projectId;
     setExportBusy(true);
     try {
       const scope: TaskScope = isOrderBound ? "order" : "scratch";
@@ -487,12 +662,13 @@ export function useShiguangStudioActions({
       } else {
         toast.success("已同步推入 KADA 成片墙（竖版摆台 + 横版跨页共 2 张）");
       }
+      void store?.markExported(reqProjectId);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "同步成片墙失败");
     } finally {
       setExportBusy(false);
     }
-  }, [addDeliverablesBatch, assets, isOrderBound, order, outputDirHandle, saveDeliverableCardsToDirectory]);
+  }, [addDeliverablesBatch, assets, isOrderBound, order, outputDirHandle, saveDeliverableCardsToDirectory, store]);
 
   const handleNextCustomerWithRecipe = useCallback(() => {
     const currentRecipe = buildShopRecipeFromOrder(order, order.title);

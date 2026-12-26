@@ -32,15 +32,15 @@ export type UpstreamAttemptResult =
 const RETRYABLE_UPSTREAM_STATUSES = new Set([429, 500, 502, 503, 504, 520, 522, 524]);
 
 const CONTENT_POLICY_RE =
-  /safety|image_safety|image_prohibited_content|prohibited_content|recitation|block_reason|blocked_reason|content[_\s-]?policy|moderation|policy[_\s-]?violation|prohibited|blocked|nsfw|sensitive|违规|敏感|安全审核|内容安全|防护限制|内容政策|违反了?(?:关于|我们)?.*(?:限制|政策|规范)/i;
+  /safety|image_safety|image_prohibited_content|prohibited_content|recitation|block_reason|blocked_reason|content[_\s-]?policy|content\s+not\s+allowed|unsafe|moderation|policy[_\s-]?violation|prohibited|blocked|nsfw|sensitive|违规|敏感|安全审核|内容安全|防护限制|内容政策|违反了?(?:关于|我们)?.*(?:限制|政策|规范)/i;
 
 const MODEL_POOL_UNAVAILABLE_RE =
   /no\s+available\s+(?:gemini|openai|claude|model|upstream)?\s*(?:accounts?|channels?|instances?|providers?|keys?)|no\s+available\s+accounts?|模型不可用|无可用(?:渠道|账号|通道)|model[_\s-]?not[_\s-]?found/i;
 
 const UPSTREAM_TEMP_UNAVAILABLE_RE = /upstream\s+service\s+temporarily\s+unavailable/i;
 
-export function isContentPolicyError(detail?: string): boolean {
-  return Boolean(detail && CONTENT_POLICY_RE.test(detail));
+export function isContentPolicyError(detail?: string, status?: number): boolean {
+  return status === 451 || Boolean(detail && CONTENT_POLICY_RE.test(detail));
 }
 
 export function isDefinitivePoolExhaustedError(status: number, detail?: string): boolean {
@@ -122,7 +122,7 @@ export function formatUpstreamFailureResponse(input: {
   let httpStatus = 502;
   let userMessage = baseError;
 
-  if (CONTENT_POLICY_RE.test(detail)) {
+  if (upstreamStatus === 451 || CONTENT_POLICY_RE.test(detail)) {
     httpStatus = 422;
     userMessage = detail
       ? `触发上游内容安全审核：${detail}`
@@ -138,9 +138,13 @@ export function formatUpstreamFailureResponse(input: {
     userMessage = `上游生图网关超时（HTTP ${upstreamStatus}），请稍后重试或适当降低清晰度`;
   } else if (upstreamStatus === 400 || upstreamStatus === 422) {
     httpStatus = 422;
+    const actionHint =
+      detail && /重试|切换|调整|降低|减少/.test(detail)
+        ? ""
+        : "。可尝试切换其他模型，或调整清晰度、画幅或描述后重试";
     userMessage = detail
-      ? `上游模型拒绝了当前参数或素材（HTTP ${upstreamStatus}）：${detail}`
-      : `上游模型拒绝了当前参数或素材（HTTP ${upstreamStatus}）`;
+      ? `上游模型拒绝了当前参数或素材（HTTP ${upstreamStatus}）：${detail}${actionHint}`
+      : `上游模型拒绝了当前参数或素材（HTTP ${upstreamStatus}）${actionHint}`;
   } else if (upstreamStatus >= 500) {
     httpStatus = 502;
     userMessage = detail

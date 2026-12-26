@@ -111,7 +111,7 @@ export function ShiguangFocusDialog(props: FocusProps) {
         />
         {feedback.enabled && (
           <button type="button" className={action} title="在当前画面圈出问题" onClick={() => feedback.openFeedback("mark")}>
-            <MessageSquarePlus className="size-4" />反馈
+            <MessageSquarePlus className="size-4" />标注
           </button>
         )}
         <button type="button" onClick={onClose} className="h-9 rounded-md bg-[var(--sg-primary-bg)] px-5 font-medium text-[var(--sg-primary-fg)] hover:bg-[var(--sg-primary-hover)]">完成</button>

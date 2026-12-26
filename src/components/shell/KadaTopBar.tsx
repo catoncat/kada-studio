@@ -7,7 +7,6 @@ import {
   FolderOpen,
   HelpCircle,
   History,
-  MessageSquarePlus,
   Pencil,
   Radio,
   RefreshCw,
@@ -23,7 +22,7 @@ import { DccButton, DccCheckbox } from "@/components/ui/dcc-primitives";
 import { JobsQueuePopover } from "@/components/shell/JobsQueuePopover";
 import { AccountControls } from "@/components/shell/AccountControls";
 import { PwaInstallButton } from "@/components/shell/PwaInstallButton";
-import { useShipboxFeedback } from "@/components/shell/ShipboxFeedbackBridge";
+import { ShiguangFeedbackButton } from "@/components/shell/ShiguangFeedbackButton";
 import type { Account } from "@/lib/server/accounts";
 
 const TOOL_BASE =
@@ -44,7 +43,6 @@ export function KadaTopBar({
   hasUnseenReleaseNotes?: boolean;
   onOpenReleaseNotes?: () => void;
 }) {
-  const shipbox = useShipboxFeedback();
   const {
     orderName,
     setOrderName,
@@ -446,29 +444,7 @@ export function KadaTopBar({
 
         <PwaInstallButton className={TOOL_TEXT} iconClassName={TOOL_ICON_SIZE} />
 
-        {shipbox.enabled && (
-          <button
-            type="button"
-            onClick={() => shipbox.openFeedback("mark")}
-            title="在当前页面圈出问题，工具条里可查看反馈记录"
-            aria-label="反馈当前页面"
-            className={TOOL_TEXT}
-          >
-            <MessageSquarePlus className={TOOL_ICON_SIZE} />
-            <span>反馈</span>
-            {shipbox.cartCount > 0 && (
-              <span className="dcc-mono rounded-full bg-[#C89352] px-1 text-[10px] font-semibold leading-[14px] text-[#131315]">
-                {shipbox.cartCount}
-              </span>
-            )}
-            {shipbox.unreadCount > 0 && shipbox.cartCount === 0 && (
-              <span
-                aria-label={`${shipbox.unreadCount} 条未读反馈回复`}
-                className="absolute right-[3px] top-[3px] h-[5px] w-[5px] rounded-full bg-[#C89352]"
-              />
-            )}
-          </button>
-        )}
+        <ShiguangFeedbackButton className={TOOL_TEXT} iconClassName={TOOL_ICON_SIZE} />
 
         {hasReleaseNotes && onOpenReleaseNotes && (
           <button

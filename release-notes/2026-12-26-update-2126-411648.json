@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-26",
+  "time": "21:26",
+  "title": "「标注」与「我的反馈」拆分为两个独立入口",
+  "items": [
+    "顶栏、时光对望和管理后台新增独立的「我的反馈」和「标注」入口，查看进度与圈选问题互不干扰",
+    "页面标注工具栏移至屏幕顶部，右侧提供清晰的「取消」按钮，随时可一键退出"
+  ],
+  "tier": "L1",
+  "why": "此前点「反馈」直接进入标注，误触不易退出，也缺少直接查看自己反馈记录的独立入口",
+  "usage": [
+    "点「标注」可在当前画面圈出问题；点「我的反馈」直接查看提交记录与处理进度"
+  ],
+  "unchanged": "放大精修弹窗右上角仍保留快速「标注」入口",
+  "screenshotOmittedReason": "仅调整顶栏按钮拆分与标注工具栏位置",
+  "nav": "shiguang",
+  "costCny": 20.66,
+  "costDetail": {
+    "usd": 3.1,
+    "rate": 6.67,
+    "turns": 49,
+    "inputTokens": 271065,
+    "cacheReadTokens": 5016788,
+    "outputTokens": 47860,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 16.94
+      },
+      {
+        "name": "Claude Opus 5.5",
+        "cny": 3.72
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T13:11:18.000Z",
+    "untilIso": "2026-12-26T13:26:25.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "5f0d1abd-7e94-4e2f-9d14-405358ca6e84",
+        "sinceIso": "2026-12-26T13:11:18.000Z",
+        "untilIso": "2026-12-26T13:26:25.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 20.66,
+          "turns": 49
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 15 分钟 · 打包 2 项更新"
+  },
+  "commit": "9ff6b488645ef38502388da045293bf19a8f056f",
+  "watermarkIso": "2026-12-26T13:26:41.865Z"
+}

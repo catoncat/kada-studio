@@ -652,7 +652,48 @@ export interface ShiguangShopRecipe {
   readonly mount: ShiguangLeftMountSettings;
 }
 
+export const SHIGUANG_ORDER_SCHEMA_VERSION = 2;
+
+export type ShiguangCutoutVersionSource =
+  | "legacy"
+  | "auto-first"
+  | "auto-qc-redo"
+  | "ai-outside"
+  | "ai-matting"
+  | "ai-gaze-fix"
+  | "ai-text-edit"
+  | "direct-upload"
+  | "manual-lasso"
+  | "manual-mask";
+
+export interface ShiguangCutoutVersion {
+  readonly id: string;
+  /** Immutable un-feathered source cutout. Empty string only for legacy orders whose raw un-feathered cutout was already lost. */
+  readonly rawCutoutUrl: string;
+  readonly displayCutoutUrl: string;
+  readonly source: ShiguangCutoutVersionSource;
+  readonly label: string;
+  readonly createdAt: number;
+  readonly parentVersionId?: string;
+  readonly instruction?: string;
+  readonly refPhotoUrl?: string;
+  readonly figureSource: ShiguangOutsideFigureSource;
+  readonly mirror: boolean;
+  readonly defaultEyesOut: NormalizedPoint | null;
+  readonly pendingRawImageUrl?: string;
+  readonly qcStatus?: "passed" | "failed" | "unavailable";
+  readonly qcIssues?: readonly string[];
+}
+
 export interface ShiguangOrderState {
+  readonly schemaVersion?: number;
+  readonly orderRevision?: number;
+  readonly inputRevision?: number;
+  readonly cutoutVersions?: readonly ShiguangCutoutVersion[];
+  readonly activeCutoutVersionId?: string;
+  readonly lastExportedRevision?: number;
+  readonly lastExportedVersionId?: string;
+  readonly missingAssetFields?: readonly string[];
   readonly projectId: string;
   readonly title: string;
   readonly edition?: ShiguangEditionId;
@@ -727,6 +768,11 @@ export function createInitialShiguangOrder(styleId = "01", projectId = `sg_${Dat
   const now = Date.now();
   const isFamilyDefault = styleId === "16";
   return {
+    schemaVersion: SHIGUANG_ORDER_SCHEMA_VERSION,
+    orderRevision: 1,
+    inputRevision: 1,
+    cutoutVersions: [],
+    activeCutoutVersionId: undefined,
     projectId,
     title: `${style.id} ${style.label}`,
     edition: "standard",
@@ -780,6 +826,11 @@ export function createInitialShiguangOrderForEdition(
   const copyNo =
     style.edition === edition ? style.recommendedCopyNo : preset.defaultCopyNo;
   return {
+    schemaVersion: SHIGUANG_ORDER_SCHEMA_VERSION,
+    orderRevision: 1,
+    inputRevision: 1,
+    cutoutVersions: [],
+    activeCutoutVersionId: undefined,
     projectId,
     title: `${preset.badge} · ${style.id} ${style.label}`,
     edition: preset.id,

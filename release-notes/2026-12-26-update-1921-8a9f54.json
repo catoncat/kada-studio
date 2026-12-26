@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-26",
+  "time": "19:21",
+  "title": "生图模型列表显示全部已启用模型与价格",
+  "items": [
+    "生图模型选择里现在会列出已启用的 4K 版本和各自的实际价格，选择 4K 版本时会真正使用该 4K 模型出图。"
+  ],
+  "nav": "shiguang",
+  "costCny": 4.97,
+  "costDetail": {
+    "usd": 0.74,
+    "rate": 6.67,
+    "turns": 24,
+    "inputTokens": 365137,
+    "cacheReadTokens": 4047104,
+    "outputTokens": 12587,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 4.97
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-26T11:11:31.166Z",
+    "untilIso": "2026-12-26T11:21:15.592Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a2b1fa-cbeb-7250-ac2e-0e6c7769bd96",
+        "sinceIso": "2026-12-26T11:11:31.166Z",
+        "untilIso": "2026-12-26T11:21:15.592Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 4.97,
+          "turns": 24
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 10 分钟"
+  },
+  "commit": "8037ced1a38a8358b7db7a36d7350219f4b3b8ae",
+  "watermarkIso": "2026-12-26T11:21:15.661Z"
+}

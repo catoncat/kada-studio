@@ -30,7 +30,6 @@ const AUTO_FAST_PRIORITY = [
 const GPT_IMAGE_MODEL_RE = /(?:^|\/)gpt-image-/i;
 
 const BROKEN_4K_SUFFIX_RE = /(?:^|\/)gpt-image-.*-4k(?:-\d{4}-\d{2}-\d{2})?$/i;
-const STRIP_4K_SUFFIX_RE = /-4k(?=(?:-\d{4}-\d{2}-\d{2})?$)/i;
 
 export function isAutoImageModelId(modelId?: string): boolean {
   const cleaned = (modelId || "").trim().toLowerCase();
@@ -39,10 +38,6 @@ export function isAutoImageModelId(modelId?: string): boolean {
 
 export function is4kModelVariant(modelId?: string): boolean {
   return BROKEN_4K_SUFFIX_RE.test((modelId || "").trim());
-}
-
-export function strip4kSuffix(modelId: string): string {
-  return modelId.trim().replace(STRIP_4K_SUFFIX_RE, "");
 }
 
 function normalizeResolutionTier(resolution?: string): ResolutionOption {
@@ -170,10 +165,9 @@ export function resolveImageModelForSpec(options: {
     const gptImages = availableImages.filter((m) => GPT_IMAGE_MODEL_RE.test(modelIdentity(m)));
     if (gptImages.length > 0) {
       if (!isAuto) {
-        const requested = options.requestedModelId!.trim();
-        const candidateId = is4kModelVariant(requested) ? strip4kSuffix(requested) : requested;
+        const requested = options.requestedModelId!.trim().toLowerCase();
         const matched = gptImages.find(
-          (m) => m.modelId.trim().toLowerCase() === candidateId.toLowerCase(),
+          (m) => m.modelId.trim().toLowerCase() === requested,
         );
         if (matched) return matched;
       }
@@ -186,11 +180,6 @@ export function resolveImageModelForSpec(options: {
 
   if (!isAuto) {
     const requested = options.requestedModelId!.trim();
-    if (is4kModelVariant(requested)) {
-      const baseId = strip4kSuffix(requested).toLowerCase();
-      const baseMatch = images.find((m) => m.modelId.trim().toLowerCase() === baseId);
-      if (baseMatch) return baseMatch;
-    }
     const exact = images.find((m) => m.modelId === requested);
     if (exact) return exact;
   }
@@ -216,16 +205,7 @@ export function resolveImageModelForSpec(options: {
 }
 
 export function listSelectableImageModels(models: ManagedModelOption[]): ManagedModelOption[] {
-  const images = models.filter((m) => m.kind === "image");
-  const baseIds = new Set(
-    images
-      .filter((m) => !is4kModelVariant(m.modelId))
-      .map((m) => m.modelId.trim().toLowerCase()),
-  );
-  return images.filter((m) => {
-    if (!is4kModelVariant(m.modelId)) return true;
-    return !baseIds.has(strip4kSuffix(m.modelId).toLowerCase());
-  });
+  return models.filter((m) => m.kind === "image");
 }
 
 export function normalizeSelectableModelId(
@@ -235,11 +215,6 @@ export function normalizeSelectableModelId(
   if (isAutoImageModelId(modelId)) return AUTO_IMAGE_MODEL_ID;
   const cleaned = modelId!.trim();
   const selectable = listSelectableImageModels(models);
-  if (is4kModelVariant(cleaned)) {
-    const baseId = strip4kSuffix(cleaned).toLowerCase();
-    const baseMatch = selectable.find((m) => m.modelId.trim().toLowerCase() === baseId);
-    if (baseMatch) return baseMatch.modelId;
-  }
   if (selectable.some((m) => m.modelId === cleaned)) {
     return cleaned;
   }

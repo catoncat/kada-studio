@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  acceptsRecommendedFigureSource,
   createInitialShiguangOrder,
   type ShiguangCutoutVersion,
   type ShiguangEdgeRefine,
@@ -423,7 +424,7 @@ export function useShiguangJevAndHistory({
           if (!touched.has("eyesIn") && !prev.eyesIn && res.mainEyesCenter) {
             jevPatch.eyesIn = res.mainEyesCenter;
           }
-          if (!touched.has("figureSource") && prev.figureSource !== "none" && res.recommendedFigureSource && res.recommendedFigureSource !== prev.figureSource) {
+          if (!touched.has("figureSource") && acceptsRecommendedFigureSource(prev.figureSource) && res.recommendedFigureSource && res.recommendedFigureSource !== prev.figureSource) {
             jevPatch.figureSource = res.recommendedFigureSource;
           }
           if (Object.keys(jevPatch).length === 0) return;
@@ -441,7 +442,7 @@ export function useShiguangJevAndHistory({
             if (!curTouched.has("eyesIn") && !cur.eyesIn && jevPatch.eyesIn !== undefined) {
               safe.eyesIn = jevPatch.eyesIn;
             }
-            if (!curTouched.has("figureSource") && cur.figureSource !== "none" && jevPatch.figureSource !== undefined) {
+            if (!curTouched.has("figureSource") && acceptsRecommendedFigureSource(cur.figureSource) && jevPatch.figureSource !== undefined) {
               safe.figureSource = jevPatch.figureSource;
             }
             return Object.keys(safe).length > 0 ? { ...cur, ...safe } : cur;

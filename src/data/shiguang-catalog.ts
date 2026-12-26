@@ -454,6 +454,11 @@ export type ShiguangPeopleKind = "single" | "group";
 export type ShiguangFaceDirection = "" | "left" | "right" | "front";
 export type ShiguangOutsideFigureSource = "ai" | "ai-matting" | "second" | "first" | "none";
 
+/** 照片识别只会在两种 AI 方式之间推荐；用户选了「不放人物」或自带抠图时不能被改回 AI。 */
+export function acceptsRecommendedFigureSource(source: ShiguangOutsideFigureSource): boolean {
+  return source === "ai" || source === "ai-matting";
+}
+
 export function isShiguangPeopleKind(v: string): v is ShiguangPeopleKind {
   return v === "single" || v === "group";
 }

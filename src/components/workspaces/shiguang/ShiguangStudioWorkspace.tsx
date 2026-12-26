@@ -8,7 +8,7 @@ import { ensureOwnedManagedBlob, primeThumbnailFromImage, promoteImageUrlToObjec
 import { prepareShiguangUploadedPhoto } from "@/lib/shiguang-photo-file";
 import type { RawPhotoItem } from "@/types/kada";
 import {
-  createDefaultLeftMount, createInitialShiguangOrder, createInitialShiguangOrderForEdition,
+  acceptsRecommendedFigureSource, createDefaultLeftMount, createInitialShiguangOrder, createInitialShiguangOrderForEdition,
   DEFAULT_SHIGUANG_FRAME_CROP, getShiguangStyleById, SHIGUANG_ORDER_SCHEMA_VERSION, SHIGUANG_WIZARD_STEPS,
   type ShiguangCutoutVersion, type ShiguangCutoutVersionSource,
   type ShiguangEditionId, type ShiguangOrderState, type ShiguangShopRecipe, type ShiguangWallStyle, type ShiguangWizardStepId,
@@ -137,7 +137,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
             if (!matches) return null;
           }
           let effectivePatch = patch;
-          if (patch.figureSource !== undefined && cur.figureSource === "none") {
+          if (patch.figureSource !== undefined && !acceptsRecommendedFigureSource(cur.figureSource)) {
             const rest: { -readonly [K in keyof ShiguangOrderState]?: ShiguangOrderState[K] } = { ...patch };
             delete rest.figureSource;
             if (Object.keys(rest).length === 0) return null;
@@ -522,7 +522,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
     const seq = navSeqGuardRef.current.next();
     let fresh: ShiguangOrderState = {
       ...createInitialShiguangOrder("01"), customerName: customerName.trim(), orderNo: orderNo.trim() || boundOrderNo,
-      figureSource: mode === "framed-only" ? "none" : "ai", frameLayout: mode === "dual-frame" ? "dual" : "single",
+      figureSource: mode === "framed-only" ? "none" : mode === "direct-cutout" ? "second" : "ai", frameLayout: mode === "dual-frame" ? "dual" : "single",
     };
     let nextRawCutout = "";
     try {

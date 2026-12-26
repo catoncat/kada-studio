@@ -98,7 +98,16 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
   const needsUndoSyncRef = useRef(false);
   const localAsyncSeqRef = useRef({ second: 0, customWall: 0, lasso: 0, masked: 0 });
   const lastReadonlyToastAtRef = useRef(0);
-  const thumbRafRef = useRef<{ projectId: string; outer: number | null; inner: number | null } | null>(null);
+  const thumbRafRef = useRef<{ projectId: string; timer: number | null; outer: number | null; inner: number | null } | null>(null);
+  const syncOrderRevisionsRef = useRef<((
+    projectId: string,
+    revisions: {
+      readonly orderRevision?: number;
+      readonly inputRevision?: number;
+      readonly lastExportedRevision?: number;
+      readonly lastExportedVersionId?: string;
+    },
+  ) => void) | null>(null);
   const assetsRef = useRef<ResolvedShiguangAssets>({ wallImg: null, mainPhotoImg: null, secondaryPhotoImg: null, cutoutImg: null, copyMaskImg: null, signatureImg: null });
   const [wallLibrary, setWallLibrary] = useShiguangWallLibrary(isShiguangActive);
   const wallStyles = useMemo(() => (wallLibrary?.cards ?? []).filter((c) => c.enabled).map((c) => c.style), [wallLibrary]);
@@ -126,19 +135,47 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
               activeVer?.displayCutoutUrl === guard.cutoutDataUrl;
             if (!matches) return null;
           }
-          if ("eyesOut" in patch && cur.eyesOut) return null;
-          return patch;
+          let effectivePatch = patch;
+          if (patch.figureSource !== undefined && cur.figureSource === "none") {
+            const rest: { -readonly [K in keyof ShiguangOrderState]?: ShiguangOrderState[K] } = { ...patch };
+            delete rest.figureSource;
+            if (Object.keys(rest).length === 0) return null;
+            effectivePatch = rest;
+          }
+          if ("eyesOut" in effectivePatch && cur.eyesOut) return null;
+          return effectivePatch;
         },
+      }).then((res) => {
+        if (res.applied && res.order) {
+          const saved = res.order;
+          if (
+            activeProjectIdRef.current === saved.projectId &&
+            (lastSyncedOrderRevRef.current.projectId !== saved.projectId || (saved.orderRevision ?? 1) > lastSyncedOrderRevRef.current.rev)
+          ) {
+            lastSyncedOrderRevRef.current = { projectId: saved.projectId, rev: saved.orderRevision ?? 1 };
+          }
+          syncOrderRevisionsRef.current?.(saved.projectId, {
+            orderRevision: saved.orderRevision,
+            inputRevision: saved.inputRevision,
+            lastExportedRevision: saved.lastExportedRevision,
+            lastExportedVersionId: saved.lastExportedVersionId,
+          });
+        }
       }).catch(() => {});
     },
     [store],
   );
   const {
-    order, setOrder, patchOrder: rawPatchOrder, resetOrderClean: rawResetOrderClean, syncFromExternalStore, setFreshCutout: rawSetFreshCutout,
+    order, setOrder, patchOrder: rawPatchOrder, resetOrderClean: rawResetOrderClean, syncFromExternalStore, syncOrderRevisions, setFreshCutout: rawSetFreshCutout,
     selectVersion, rawCutoutExists, handleChangeEdgeRefine: rawChangeEdgeRefine, canUndo, canRedo, handleUndo: rawUndo, handleRedo: rawRedo,
-    protectedVersionIds, jevState, recommendationReasons,
+    protectedVersionIds, protectedBlobIds, jevState, recommendationReasons,
   } = useShiguangJevAndHistory({ isActiveWorkspace: isShiguangActive, navMode, stepId, assetsRef, crossCanvasRef, suppressAutoJev, onPersistJevPatch: handlePersistJevPatch });
+  useEffect(() => { syncOrderRevisionsRef.current = syncOrderRevisions; }, [syncOrderRevisions]);
   useEffect(() => { store?.setProtectedVersionIds(protectedVersionIds); }, [protectedVersionIds, store]);
+  useEffect(() => {
+    store?.setProtectedBlobIds(protectedBlobIds, "history");
+    return () => { store?.setProtectedBlobIds(new Set(), "history"); };
+  }, [protectedBlobIds, store]);
   useEffect(() => {
     store?.setActiveOpenProject(navMode === "editor" ? order.projectId : null);
   }, [navMode, order.projectId, store]);
@@ -160,9 +197,25 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
     lastReadonlyToastAtRef.current = now;
     toast.warning("当前标签页为只读查看，请先点击顶部「接管编辑权」再修改");
   }, []);
+  const syncCommittedOrderRevisions = useCallback((saved: ShiguangOrderState | null) => {
+    if (!saved) return;
+    if (
+      activeProjectIdRef.current === saved.projectId &&
+      (lastSyncedOrderRevRef.current.projectId !== saved.projectId || (saved.orderRevision ?? 1) >= lastSyncedOrderRevRef.current.rev)
+    ) {
+      lastSyncedOrderRevRef.current = { projectId: saved.projectId, rev: saved.orderRevision ?? 1 };
+    }
+    syncOrderRevisions(saved.projectId, {
+      orderRevision: saved.orderRevision,
+      inputRevision: saved.inputRevision,
+      lastExportedRevision: saved.lastExportedRevision,
+      lastExportedVersionId: saved.lastExportedVersionId,
+    });
+  }, [syncOrderRevisions]);
   const cancelPendingThumbCapture = useCallback(() => {
     const pending = thumbRafRef.current;
     if (!pending || typeof window === "undefined") return;
+    if (pending.timer !== null) window.clearTimeout(pending.timer);
     if (pending.outer !== null) window.cancelAnimationFrame(pending.outer);
     if (pending.inner !== null) window.cancelAnimationFrame(pending.inner);
     thumbRafRef.current = null;
@@ -171,30 +224,35 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
   const schedulePreviewThumbCapture = useCallback((pid: string) => {
     if (!store || typeof window === "undefined") return;
     cancelPendingThumbCapture();
-    const state = { projectId: pid, outer: null as number | null, inner: null as number | null };
+    const state = { projectId: pid, timer: null as number | null, outer: null as number | null, inner: null as number | null };
     thumbRafRef.current = state;
-    state.outer = window.requestAnimationFrame(() => {
-      state.outer = null;
-      state.inner = window.requestAnimationFrame(() => {
-        state.inner = null;
-        if (thumbRafRef.current === state) thumbRafRef.current = null;
-        if (activeProjectIdRef.current !== pid || navModeRef.current !== "editor") return;
-        if (store.tabLock.getRole() === "readonly") return;
-        if (!store.getCachedOrder(pid) && !registeredIdsRef.current.has(pid)) return;
-        const thumbUrl = captureShiguangPreviewThumb(crossCanvasRef.current);
-        if (!thumbUrl) return;
-        void store.commitPatch(pid, {
-          source: "system",
-          apply: (cur) =>
-            cur.lastExportedRevision !== undefined && cur.lastExportedRevision >= (cur.orderRevision ?? 1) ? null : {},
-          previewThumbUrl: thumbUrl,
-        }).catch(() => {});
+    state.timer = window.setTimeout(() => {
+      state.timer = null;
+      state.outer = window.requestAnimationFrame(() => {
+        state.outer = null;
+        state.inner = window.requestAnimationFrame(() => {
+          state.inner = null;
+          if (thumbRafRef.current === state) thumbRafRef.current = null;
+          if (activeProjectIdRef.current !== pid || navModeRef.current !== "editor") return;
+          if (store.tabLock.getRole() === "readonly") return;
+          if (!store.getCachedOrder(pid) && !registeredIdsRef.current.has(pid)) return;
+          const thumbUrl = captureShiguangPreviewThumb(crossCanvasRef.current);
+          if (!thumbUrl) return;
+          void store.commitPatch(pid, {
+            source: "system",
+            apply: (cur) =>
+              cur.lastExportedRevision !== undefined && cur.lastExportedRevision >= (cur.orderRevision ?? 1) ? null : {},
+            previewThumbUrl: thumbUrl,
+          }).then((res) => {
+            if (res.applied && res.order) syncCommittedOrderRevisions(res.order);
+          }).catch(() => {});
+        });
       });
-    });
-  }, [cancelPendingThumbCapture, store]);
+    }, 400);
+  }, [cancelPendingThumbCapture, store, syncCommittedOrderRevisions]);
   const trackUserCommit = useCallback((pid: string, work: Promise<ShiguangOrderState | null>) => {
     pendingUserCommitsRef.current.set(pid, (pendingUserCommitsRef.current.get(pid) ?? 0) + 1);
-    void work.then((saved) => { if (saved) lastSyncedOrderRevRef.current = { projectId: saved.projectId, rev: saved.orderRevision ?? 1 }; })
+    void work.then((saved) => { syncCommittedOrderRevisions(saved); })
       .catch(() => {})
       .finally(() => {
         const left = Math.max(0, (pendingUserCommitsRef.current.get(pid) ?? 1) - 1);
@@ -206,7 +264,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
           syncFromExternalStore(latest);
         }
       });
-  }, [store, syncFromExternalStore]);
+  }, [store, syncCommittedOrderRevisions, syncFromExternalStore]);
 
   const resetOrderClean = useCallback((nextOrder: ShiguangOrderState, nextRawCutout = "") => {
     setInitialOrderId(nextOrder.projectId);
@@ -235,7 +293,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
 
   const patchOrder = useCallback((patch: Partial<ShiguangOrderState>, gesture?: symbol) => {
     rawPatchOrder(patch, gesture);
-    commitUserPatchToStore(orderRef.current, patch, gesture === undefined);
+    commitUserPatchToStore(orderRef.current, patch, true);
   }, [commitUserPatchToStore, rawPatchOrder]);
   const setFreshCutout = useCallback((cutoutUrl: string, label: string, extraPatch?: Partial<ShiguangOrderState>) => {
     const cur = orderRef.current;
@@ -268,7 +326,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
       registeredIdsRef.current.add(pid);
       work = store.registerNewOrder(nextOrder).catch((err) => { registeredIdsRef.current.delete(pid); throw err; });
     } else {
-      work = store.commitCutoutVersion(pid, version, { expectedInputRevision, autoSelectIfMatching: true, bumpInputRevision: true, extraPatch }).then((r) => r.order);
+      work = store.commitCutoutVersion(pid, version, { expectedInputRevision, autoSelectIfMatching: true, forceSelect: true, bumpInputRevision: true, extraPatch }).then((r) => r.order);
     }
     trackUserCommit(pid, work);
     schedulePreviewThumbCapture(pid);
@@ -282,11 +340,24 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
       const latest = store.getCachedOrder(pid);
       if (!latest) return;
       const synced = lastSyncedOrderRevRef.current;
-      if (synced.projectId === pid && (latest.orderRevision ?? 1) <= synced.rev) return;
-      lastSyncedOrderRevRef.current = { projectId: pid, rev: latest.orderRevision ?? 1 };
-      syncFromExternalStore(latest);
+      const curOrder = orderRef.current;
+      const revAdvanced = synced.projectId !== pid || (latest.orderRevision ?? 1) > synced.rev;
+      const exportChanged = curOrder.projectId === pid && (
+        latest.lastExportedRevision !== curOrder.lastExportedRevision ||
+        latest.lastExportedVersionId !== curOrder.lastExportedVersionId
+      );
+      if (!revAdvanced && !exportChanged) return;
+      if (revAdvanced) {
+        lastSyncedOrderRevRef.current = { projectId: pid, rev: latest.orderRevision ?? 1 };
+        syncFromExternalStore(latest);
+      } else {
+        syncOrderRevisions(pid, {
+          lastExportedRevision: latest.lastExportedRevision,
+          lastExportedVersionId: latest.lastExportedVersionId,
+        });
+      }
     });
-  }, [store, syncFromExternalStore]);
+  }, [store, syncFromExternalStore, syncOrderRevisions]);
 
   const handleUndo = useCallback(() => { needsUndoSyncRef.current = true; rawUndo(); }, [rawUndo]);
   const handleRedo = useCallback(() => { needsUndoSyncRef.current = true; rawRedo(); }, [rawRedo]);
@@ -347,6 +418,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
 
   const acts = useShiguangStudioActions({
     accountId, store, queue, order, setOrder, patchOrder, resetOrderClean, setFreshCutout, setStepId,
+    syncOrderRevisions,
     assets, gazeSummary, settings, isOrderBound, boundOrderNo, outputDirHandle,
     resolveRawFullUrl, addDeliverablesBatch, saveDeliverableCardsToDirectory,
   });
@@ -622,7 +694,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
                 onSelectCutoutVersion={(versionId) => {
                   if (store && store.tabLock.getRole() === "readonly") { notifyReadonlyEdit(); return; }
                   selectVersion(versionId);
-                  void store?.selectCutoutVersion(order.projectId, versionId);
+                  if (store) trackUserCommit(order.projectId, store.selectCutoutVersion(order.projectId, versionId));
                 }}
                 activeJob={activeJob} postProcessJob={postProcessJob} persistFailedJob={persistFailedJob}
                 canRetryPersist={persistFailedJob ? queue.canRetryPersist(persistFailedJob.jobId) : undefined}

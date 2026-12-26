@@ -215,20 +215,55 @@ export function ShiguangAutoResultPanel(props: ShiguangStepControlsProps & { rea
   );
 }
 
-/** 面板底部：成片页放导出，其他页放返回。 */
+/** 面板底部：成片页直接导出，导出页提供返回与下一单，微调页可返回成片或直达导出。 */
 export function ShiguangAutoFooter(props: ShiguangStepControlsProps & { readonly auto: ShiguangAutoActions }) {
+  if (props.stepId === "export") {
+    return (
+      <div className="grid flex-1 grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => props.onSelectStep("result")}
+          className="h-9 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] text-[13px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)]"
+        >
+          返回成片
+        </button>
+        <button
+          type="button"
+          onClick={props.auto.onNextOrder}
+          className="h-9 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] text-[13px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)]"
+        >
+          下一单
+        </button>
+      </div>
+    );
+  }
   if (props.stepId !== "result") {
     return (
-      <button
-        type="button"
-        onClick={() => props.onSelectStep("result")}
-        className="h-9 flex-1 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] text-[13.5px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)]"
-      >
-        返回成片
-      </button>
+      <div className="flex flex-1 items-center gap-2">
+        <button
+          type="button"
+          onClick={() => props.onSelectStep("result")}
+          className="h-9 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-3 text-[13px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)]"
+        >
+          返回成片
+        </button>
+        <button
+          type="button"
+          onClick={() => props.onSelectStep("export")}
+          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[6px] bg-[var(--sg-primary-bg)] px-3 text-[13.5px] font-semibold text-[var(--sg-primary-fg)] transition-colors hover:bg-[var(--sg-primary-hover)]"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span>导出成片</span>
+        </button>
+      </div>
     );
   }
   const notReady = props.exportBusy || Boolean(props.auto.runLabel) || props.preflightItems.some((item) => item.status === "block");
+  const primaryLabel = props.exportBusy
+    ? "正在导出…"
+    : props.auto.runLabel
+      ? `${props.auto.runLabel}…`
+      : "导出摆台和跨页";
   return (
     <div className="flex-1 space-y-2">
       <button
@@ -238,7 +273,7 @@ export function ShiguangAutoFooter(props: ShiguangStepControlsProps & { readonly
         className="flex h-10 w-full items-center justify-center gap-2 rounded-[7px] bg-[var(--sg-primary-bg)] text-[14px] font-semibold text-[var(--sg-primary-fg)] transition-colors hover:bg-[var(--sg-primary-hover)] disabled:opacity-45"
       >
         <Download className="h-4 w-4" />
-        {props.exportBusy ? "正在导出…" : "导出摆台和跨页"}
+        {primaryLabel}
       </button>
       {props.standalone ? (
         <button type="button" onClick={props.auto.onNextOrder} className={`${smallButton} w-full`}>下一单</button>

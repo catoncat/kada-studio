@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-26",
+  "time": "15:31",
+  "title": "时光对望自动出片新增「导出」页签与微调页直达导出",
+  "items": [
+    "自动出片顶部页签栏右侧新增「导出」入口，与手动制作保持一致，支持一键导出双图压缩包或单下竖版/跨页。",
+    "在框内照片、墙与文案、人物、视线与投影、签名等任意微调页底部新增「导出成片」按钮，改完签名无需再翻找导出位置。",
+    "人物生成进行中时，导出按钮与导出页直接显示当前生成进度提示，避免误以为无法导出。"
+  ],
+  "costCny": 4.98,
+  "costDetail": {
+    "usd": 0.75,
+    "rate": 6.67,
+    "turns": 16,
+    "inputTokens": 95237,
+    "cacheReadTokens": 835945,
+    "outputTokens": 14008,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 4.98
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T07:28:13.000Z",
+    "untilIso": "2026-12-26T07:31:16.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "9049b727-df6c-41d6-bc38-2044481d72bd",
+        "sinceIso": "2026-12-26T07:28:13.000Z",
+        "untilIso": "2026-12-26T07:31:16.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 4.98,
+          "turns": 16,
+          "workOrderId": "wo_fb_my2w8x52_3d0542d62eb8"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 3 分钟 · 打包 3 项更新"
+  },
+  "commit": "94b62a77620f92dd5906bd033e4dd94724c7e6e7",
+  "workOrderId": "wo_fb_my2w8x52_3d0542d62eb8",
+  "watermarkIso": "2026-12-26T07:31:27.904Z"
+}

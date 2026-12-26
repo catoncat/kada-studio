@@ -161,7 +161,7 @@ export const SHIGUANG_WIZARD_STEPS: readonly ShiguangWizardStepMeta[] = [
   },
 ] as const;
 
-/** 自动出片的单子不分步骤：先看成片，想改哪里点哪里。 */
+/** 自动出片的单子不分步骤：先看成片，想改哪里点哪里，随时可去导出。 */
 export const SHIGUANG_AUTO_TABS: readonly Pick<ShiguangWizardStepMeta, "id" | "shortLabel">[] = [
   { id: "result", shortLabel: "成片" },
   { id: "photo", shortLabel: "框内照片" },
@@ -169,6 +169,7 @@ export const SHIGUANG_AUTO_TABS: readonly Pick<ShiguangWizardStepMeta, "id" | "s
   { id: "figure", shortLabel: "人物" },
   { id: "gaze-shadow", shortLabel: "视线与投影" },
   { id: "signature-mount", shortLabel: "签名" },
+  { id: "export", shortLabel: "导出" },
 ];
 
 export type ShiguangStageViewMode = "crosspage" | "dual" | "vertical" | "mockup";

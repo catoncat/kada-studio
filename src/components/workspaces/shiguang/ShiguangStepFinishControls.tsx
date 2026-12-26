@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, Crosshair, Download, FolderOutput, RotateCcw, Sparkles, Upload } from "lucide-react";
+import { AlertTriangle, Crosshair, Download, FolderOutput, Loader2, RotateCcw, Sparkles, Upload } from "lucide-react";
 import {
   formatSignatureCardCode,
   getShiguangStyleById,
@@ -23,8 +23,11 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
   const { stepId, order } = props;
   const sigDrop = useShiguangPhotoDrop(props.onUploadPaperOrPngSignature);
 
-  const blockingItems = props.preflightItems.filter((i) => i.status === "block");
+  const blockingItems = props.preflightItems.filter(
+    (i) => i.status === "block" && !(props.aiBusyLabel && i.id === "figure"),
+  );
   const hasBlocks = blockingItems.length > 0;
+  const exportDisabled = props.exportBusy || Boolean(props.aiBusyLabel) || hasBlocks;
   const sigFollowCopyInk = order.signature.kind === "none" ? true : order.signature.followCopyInk;
   const activeWallStyle = getShiguangStyleById(
     order.wall.kind === "builtin" ? order.wall.styleId : order.wall.baseStyleId,
@@ -411,7 +414,14 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
         <div className="space-y-4">
           <h3 className="text-[15px] font-semibold text-[var(--sg-text)]">导出成片</h3>
 
-          {hasBlocks ? (
+          {props.aiBusyLabel ? (
+            <div className="rounded-[8px] border border-[var(--sg-accent-border)] bg-[var(--sg-accent-soft)] px-3 py-2.5 text-[13px] text-[var(--sg-accent-text)]">
+              <div className="flex items-center gap-2 font-medium">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                <span>{props.aiBusyLabel}，完成后即可导出</span>
+              </div>
+            </div>
+          ) : hasBlocks ? (
             <div className="space-y-2">
               {blockingItems.map((item) => (
                 <div
@@ -474,18 +484,24 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
           <div className="space-y-2 pt-1">
             <button
               type="button"
-              disabled={props.exportBusy || hasBlocks}
+              disabled={exportDisabled}
               onClick={props.onExportZip}
               className="flex h-11 w-full items-center justify-center gap-2 rounded-[7px] bg-[var(--sg-primary-bg)] px-4 text-[14px] font-semibold text-[var(--sg-primary-fg)] hover:bg-[var(--sg-primary-hover)] disabled:opacity-45"
             >
               <Download className="h-4 w-4" />
-              <span>{props.exportBusy ? "正在生成双图..." : "导出双图 ZIP"}</span>
+              <span>
+                {props.exportBusy
+                  ? "正在生成双图..."
+                  : props.aiBusyLabel
+                    ? `${props.aiBusyLabel}…`
+                    : "导出双图 ZIP"}
+              </span>
             </button>
 
             <div className={props.standalone ? "grid grid-cols-2 gap-1.5" : "grid grid-cols-3 gap-1.5"}>
               <button
                 type="button"
-                disabled={props.exportBusy || hasBlocks}
+                disabled={exportDisabled}
                 onClick={() => props.onExportSingleJpg("vertical")}
                 className="h-9 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-1 text-[13px] font-medium text-[var(--sg-text)] hover:border-[var(--sg-accent)] disabled:opacity-45"
               >
@@ -493,7 +509,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
               </button>
               <button
                 type="button"
-                disabled={props.exportBusy || hasBlocks}
+                disabled={exportDisabled}
                 onClick={() => props.onExportSingleJpg("crosspage")}
                 className="h-9 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-1 text-[13px] font-medium text-[var(--sg-text)] hover:border-[var(--sg-accent)] disabled:opacity-45"
               >
@@ -502,7 +518,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
               {!props.standalone && (
                 <button
                   type="button"
-                  disabled={props.exportBusy || hasBlocks}
+                  disabled={exportDisabled}
                   onClick={props.onSaveToKadaDeliverables}
                   className="inline-flex h-9 items-center justify-center gap-1 rounded-[6px] border border-[var(--sg-accent-border)] bg-[var(--sg-accent-soft)] px-1 text-[13px] font-medium text-[var(--sg-accent-text)] hover:bg-[var(--sg-accent-soft-hover)] disabled:opacity-45"
                 >

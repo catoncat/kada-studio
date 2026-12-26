@@ -234,3 +234,9 @@ export function formatModelDisplayName(
   const matched = models.find((m) => m.modelId.trim().toLowerCase() === lower);
   return matched?.name || cleaned;
 }
+
+export function formatModelImagePrice(microCny?: number | null): string {
+  if (typeof microCny !== "number" || !Number.isFinite(microCny) || microCny < 0) return "";
+  const value = microCny / 1_000_000;
+  return `¥${value.toFixed(value === 0 || value >= 0.1 ? 2 : value >= 0.01 ? 3 : 4)}/张`;
+}

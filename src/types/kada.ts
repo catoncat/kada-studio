@@ -204,6 +204,7 @@ export interface ManagedModelOption {
   outputSizes?: string[];
   deliveryMode?: "proxy" | "direct";
   coolingDown?: boolean;
+  pricePerImageMicroCny?: number | null;
 }
 
 export interface KadaSettings {

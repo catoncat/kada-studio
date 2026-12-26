@@ -217,13 +217,14 @@ export function listEnabledModels() {
   const cooledDown = new Set(getCooledDownImageModelIds());
   const rows = db().prepare(`SELECT ${MODEL_COLUMNS} FROM models WHERE enabled = 1 ORDER BY kind, created_at, id`)
     .all() as unknown as ModelRow[];
-  return rows.map(describeModel).map(({ name, kind, modelId, outputSizes, deliveryMode }) => ({
+  return rows.map(describeModel).map(({ name, kind, modelId, outputSizes, deliveryMode, pricePerImageMicroCny }) => ({
     name,
     kind,
     modelId,
     outputSizes,
     deliveryMode,
     ...(kind === "image" && cooledDown.has(modelId.trim().toLowerCase()) ? { coolingDown: true } : {}),
+    ...(kind === "image" && pricePerImageMicroCny !== null ? { pricePerImageMicroCny } : {}),
   }));
 }
 

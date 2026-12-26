@@ -14,6 +14,7 @@ import {
   type DeliveryMode,
 } from "@/types/billing";
 import type { GatewayModel } from "@/types/gateway";
+import { formatModelImagePrice } from "@/lib/model-routing";
 import { ModelEditor } from "./AdminForms";
 
 interface Connection {
@@ -73,9 +74,7 @@ function ModelSpecs({ model }: { model: GatewayModel }) {
 const metaChip = "rounded-[2px] border border-[var(--kada-border)] bg-[var(--kada-panel)] px-1.5 py-0.5 text-[10px] text-[var(--kada-text-secondary)]";
 
 function formatImagePrice(microCny: number | null | undefined): string {
-  if (microCny == null) return "未设单价";
-  const value = microCny / 1_000_000;
-  return `¥${value.toFixed(value === 0 || value >= 0.1 ? 2 : value >= 0.01 ? 3 : 4)}/张`;
+  return formatModelImagePrice(microCny) || "未设单价";
 }
 
 function ModelStatus({ model, edition }: { model: ManagedModel; edition: AppEdition }) {

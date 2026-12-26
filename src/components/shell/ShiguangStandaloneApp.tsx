@@ -10,6 +10,7 @@ import type { PublicReleaseNote, ShipboxClientConfig } from "@/types/shipbox";
 import { isSaveFilePickerSupported } from "@/lib/export-save";
 import {
   AUTO_IMAGE_MODEL_ID,
+  formatModelImagePrice,
   isAutoImageModelId,
   listSelectableImageModels,
   resolveImageModelForSpec,
@@ -108,6 +109,7 @@ function ShiguangSettingsModalContent({ onClose }: { onClose: () => void }) {
       preferredImageModel &&
       preferredImageModel.modelId !== effectiveImageModel.modelId,
   );
+  const effectivePrice = formatModelImagePrice(effectiveImageModel?.pricePerImageMicroCny);
   const savePickerSupported = isSaveFilePickerSupported();
 
   const handleRefreshModels = async () => {
@@ -159,7 +161,7 @@ function ShiguangSettingsModalContent({ onClose }: { onClose: () => void }) {
                 </label>
                 <select
                   id="sg-image-model"
-                  className="kada-account-input w-64 max-w-[70%]"
+                  className="kada-account-input w-72 max-w-[75%]"
                   value={isAutoModel ? AUTO_IMAGE_MODEL_ID : settings.imageModelId}
                   onChange={(event) => updateSettings({ imageModelId: event.target.value })}
                   disabled={selectableImageModels.length === 0}
@@ -170,24 +172,29 @@ function ShiguangSettingsModalContent({ onClose }: { onClose: () => void }) {
                   {selectableImageModels.length > 0 && (
                     <option value={AUTO_IMAGE_MODEL_ID}>
                       {effectiveImageModel
-                        ? `自动匹配（当前：${effectiveImageModel.name}${isFallbackActive ? " · 备用" : ""}）`
+                        ? `自动匹配（当前：${effectiveImageModel.name}${effectivePrice ? ` · ${effectivePrice}` : ""}${isFallbackActive ? " · 备用" : ""}）`
                         : "自动匹配（推荐）"}
                     </option>
                   )}
-                  {selectableImageModels.map(({ name, modelId, coolingDown }) => (
-                    <option key={modelId} value={modelId}>
-                      {name}{coolingDown ? "（通道繁忙）" : ""}
-                    </option>
-                  ))}
+                  {selectableImageModels.map(({ name, modelId, coolingDown, pricePerImageMicroCny }) => {
+                    const price = formatModelImagePrice(pricePerImageMicroCny);
+                    return (
+                      <option key={modelId} value={modelId}>
+                        {name}{price ? ` · ${price}` : ""}{coolingDown ? "（通道繁忙）" : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <div className="flex items-center justify-between gap-3">
                 <p className={`text-[11px] ${isFallbackActive ? "text-[#E8BA7E]" : "text-[#9E9EA6]"}`}>
                   {isAutoModel && effectiveImageModel
                     ? isFallbackActive
-                      ? `当前首选通道繁忙，已自动使用备用：${effectiveImageModel.name}（通道恢复后将自动切回）。`
-                      : `当前自动匹配：${effectiveImageModel.name}（可用模型由管理员配置）。`
-                    : "可用模型由管理员配置。"}
+                      ? `当前首选通道繁忙，已自动使用备用：${effectiveImageModel.name}${effectivePrice ? `（${effectivePrice}）` : ""}（通道恢复后将自动切回）。`
+                      : `当前自动匹配：${effectiveImageModel.name}${effectivePrice ? `（${effectivePrice}）` : ""}（可用模型由管理员配置）。`
+                    : effectiveImageModel
+                      ? `当前已选用：${effectiveImageModel.name}${effectivePrice ? `（${effectivePrice}）` : ""}（可用模型由管理员配置）。`
+                      : "可用模型由管理员配置。"}
                 </p>
                 <DccButton size="xs" loading={refreshing} onClick={() => void handleRefreshModels()}>
                   刷新模型
@@ -299,14 +306,17 @@ function ShiguangStandaloneViewport({
       preferredImageModel &&
       preferredImageModel.modelId !== effectiveImageModel.modelId,
   );
+  const effectivePrice = formatModelImagePrice(effectiveImageModel?.pricePerImageMicroCny);
   const modelLabel =
     selectableImageModels.length === 0
       ? "未配置生图模型"
       : isAutoModel && effectiveImageModel
         ? isFallbackActive
-          ? `自动 → ${effectiveImageModel.name}（备用）`
-          : `自动 → ${effectiveImageModel.name}`
-        : effectiveImageModel?.name || "生图模型";
+          ? `自动 → ${effectiveImageModel.name}（备用）${effectivePrice ? ` · ${effectivePrice}` : ""}`
+          : `自动 → ${effectiveImageModel.name}${effectivePrice ? ` · ${effectivePrice}` : ""}`
+        : effectiveImageModel
+          ? `${effectiveImageModel.name}${effectivePrice ? ` · ${effectivePrice}` : ""}`
+          : "生图模型";
 
   const handleOpenFolder = async () => {
     try {
@@ -343,7 +353,7 @@ function ShiguangStandaloneViewport({
               type="button"
               onClick={() => setSettingsOpen(true)}
               title="切换生图模型与偏好设置 (⌘,)"
-              className="inline-flex h-[22px] max-w-[220px] items-center gap-1.5 rounded-[3px] border border-[#2C2C32] bg-[#141416] px-2 text-[11px] text-[#B8B8C2] transition-colors hover:border-[#C89352]/60 hover:text-[#F0F0F4] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+              className="inline-flex h-[22px] max-w-[280px] items-center gap-1.5 rounded-[3px] border border-[#2C2C32] bg-[#141416] px-2 text-[11px] text-[#B8B8C2] transition-colors hover:border-[#C89352]/60 hover:text-[#F0F0F4] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
             >
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C89352]" />
               <span className="truncate">{modelLabel}</span>

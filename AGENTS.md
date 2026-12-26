@@ -12,8 +12,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - **包管理与构建校验**：本仓库使用 `pnpm`（`pnpm@12.18.0`）与 Next.js 16 Turbopack，改动代码后必跑 `pnpm lint && pnpm build`；严禁在外部 git worktree 中软链主工作区 `node_modules` 或 `.kada/kada.sqlite`，新 worktree 应执行 `pnpm install --frozen-lockfile --prefer-offline`。
 - **更新日志与开发成本门禁**：
-  - 每次用户可感知的 `src/` 改动上线前，使用 `shipbox release write --title "..." --item "..."`（可在对应工序加 `--nav theme|replicate|creative|color|upscale-crop|layout-studio`）在 `release-notes/` 下落盘一条面向用户的中文更新日志，并跑 `shipbox release check` 确认通过。
-  - 更新日志标题与条目只写给摄影师/修图师/管理员看的价值变化，不出现代码文件名、字段名或内部架构术语。
+  - 每次用户可感知的 `src/` 改动上线前，使用 `shipbox release write --title "..." --item "..."`（可在对应工序加 `--nav shiguang|theme|replicate|creative|color|upscale-crop|layout-studio`；涉及时光对望或双版共享更新必加 `--nav shiguang` 或标题含「时光对望」，否则时光独立版不会展示）在 `release-notes/` 下落盘一条面向用户的中文更新日志，并跑 `shipbox release check` 确认通过。
+  - **面向用户零黑话**：更新日志与 Shipbox 回复客户的文本只写给摄影师/修图师/管理员看得懂的现象、结果与操作指引，严禁出现研发术语（如内核、取消信号接口、直连、占位文件、代码文件名、字段名或内部架构术语）。
   - **成本边界红线**：面向普通用户的 `/`、更新日志弹窗、`/api/version` 严禁读取或暴露 `costCny`、`costDetail`、`commit`、`watermarkIso` 等成本与内部字段；开发投入统计仅限 `/admin?tab=dev-cost` 管理员服务端渲染读取。
 - **发布方式（同仓双版，双机独立交付，按改动范围自动分流）**：
   - **两台唯一生产机**：

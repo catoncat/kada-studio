@@ -13,3 +13,7 @@ export function getSessionCookieName(): string {
   if (override && /^[a-zA-Z0-9_-]{1,64}$/.test(override)) return override;
   return isShiguangEdition() ? "shiguang_session" : "kada_session";
 }
+
+export function isShiguangReleaseNote(note: { nav?: string; title: string }): boolean {
+  return note.nav === "shiguang" || note.title.includes("时光对望");
+}

@@ -131,7 +131,7 @@ export function PersonalModelsSection() {
   const inputClass = "kada-account-input h-7 min-w-0 flex-1 px-2 text-[11px]";
 
   return (
-    <PanelSection title="我的模型" defaultOpen>
+    <PanelSection title="我的模型">
       <p className="text-[11px] leading-relaxed text-[#9E9EA6]">
         个人生图模型：用你自己的 Key 出图，不计入团队用量。密钥加密保存在服务端，仅你自己可用。
       </p>

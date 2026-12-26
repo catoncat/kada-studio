@@ -62,6 +62,7 @@ export function GatewayManager({ models, kind, edition = "kada" }: {
   const [connBusy, setConnBusy] = useState(false);
   const [testingKey, setTestingKey] = useState("");
   const [testResult, setTestResult] = useState<Record<string, TestResult>>({});
+  const [openModels, setOpenModels] = useState<Record<string, boolean>>({});
 
   async function discover() {
     setLoading(true);
@@ -322,9 +323,9 @@ export function GatewayManager({ models, kind, edition = "kada" }: {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <DccButton size="xs" variant="secondary" loading={testingKey === model.id} onClick={() => void testModel(model)}>测试模型</DccButton>
-                <DccButton size="xs" onClick={() => void toggleModel(model)}>{model.enabled ? "停用" : "启用"}</DccButton>
-                <DccButton size="xs" variant="ghost" icon={<Trash2 className="h-3 w-3" />} onClick={() => void deleteModel(model)}>删除模型</DccButton>
+                <DccButton size="xs" variant="secondary" onClick={() => setOpenModels((prev) => ({ ...prev, [model.id]: !prev[model.id] }))}>
+                  {openModels[model.id] ? "收起" : "管理连接"}
+                </DccButton>
               </div>
             </div>
             {result && (
@@ -333,6 +334,12 @@ export function GatewayManager({ models, kind, edition = "kada" }: {
               </p>
             )}
 
+            {openModels[model.id] && (<>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <DccButton size="xs" variant="secondary" loading={testingKey === model.id} onClick={() => void testModel(model)}>测试模型</DccButton>
+              <DccButton size="xs" onClick={() => void toggleModel(model)}>{model.enabled ? "停用" : "启用"}</DccButton>
+              <DccButton size="xs" variant="ghost" icon={<Trash2 className="h-3 w-3" />} onClick={() => void deleteModel(model)}>删除模型</DccButton>
+            </div>
             <div className="mt-3 space-y-1.5">
               {model.connections.length === 0 && <p className={`text-[11px] ${subtle}`}>暂无网关连接，请添加连接。</p>}
               {model.connections.map((conn, index) => {
@@ -395,6 +402,7 @@ export function GatewayManager({ models, kind, edition = "kada" }: {
               <summary className={`w-fit cursor-pointer text-[11px] ${subtle}`}>编辑模型名称、计费与启用状态</summary>
               <div className="mt-2 border-t border-[var(--kada-border)] pt-3"><ModelEditor model={model} edition={edition} /></div>
             </details>
+            </>)}
           </section>
         );
       })}

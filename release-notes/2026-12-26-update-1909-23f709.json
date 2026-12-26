@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-26",
+  "time": "19:09",
+  "title": "模型管理默认收起，按需展开",
+  "items": [
+    "管理后台的模型列表默认只显示摘要，点击「管理连接」后再展开连接、测试和编辑操作，页面更清爽好管理。",
+    "偏好设置中的「我的模型」改为默认收起，需要时点击展开。"
+  ],
+  "nav": "shiguang",
+  "costCny": 0.4,
+  "costDetail": {
+    "usd": 0.06,
+    "rate": 6.67,
+    "turns": 9,
+    "inputTokens": 5696,
+    "cacheReadTokens": 1078784,
+    "outputTokens": 3200,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 0.4
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-26T11:03:33.382Z",
+    "untilIso": "2026-12-26T11:09:32.338Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a2b1ce-27c1-707c-899a-bddc39e252d5",
+        "sinceIso": "2026-12-26T11:03:33.382Z",
+        "untilIso": "2026-12-26T11:09:32.338Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 0.4,
+          "turns": 9
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 6 分钟 · 打包 2 项更新"
+  },
+  "commit": "cd2b4f4643ed5a7110c8baff7b3e112cd894117d",
+  "watermarkIso": "2026-12-26T11:09:32.396Z"
+}

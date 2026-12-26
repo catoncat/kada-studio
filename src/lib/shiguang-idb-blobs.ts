@@ -60,8 +60,22 @@ export class ShiguangProjectDeletedError extends Error {
 
 const dbPromiseByAccount = new Map<string, Promise<IDBDatabase>>();
 const persistedBlobIdsByAccount = new Map<string, Set<string>>();
+const blobGcChainsByAccount = new Map<string, Promise<unknown>>();
 
 export const accountKey = (accountId: string) => accountId || "default";
+
+/** Per-account async mutex serializing blob writes/project saves with blob GC. */
+export function withBlobGcMutex<T>(accountId: string, fn: () => Promise<T>): Promise<T> {
+  const key = accountKey(accountId);
+  const prev = blobGcChainsByAccount.get(key) ?? Promise.resolve();
+  const run = prev.then(fn);
+  const safeTail = run.catch(() => undefined);
+  blobGcChainsByAccount.set(key, safeTail);
+  void safeTail.finally(() => {
+    if (blobGcChainsByAccount.get(key) === safeTail) blobGcChainsByAccount.delete(key);
+  });
+  return run;
+}
 
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   Boolean(v && typeof v === "object" && !Array.isArray(v));
@@ -288,9 +302,11 @@ function rehydrateField(url: string, loadedBlobs: Map<string, Blob>, missing: st
 }
 
 export function rehydrateOrderState(order: ShiguangOrderState, loadedBlobs: Map<string, Blob>): ShiguangOrderState {
-  const missing: string[] = [];
-  const next = mapOrderImages(order, (url, field) => rehydrateField(url, loadedBlobs, missing, field));
-  return { ...next, missingAssetFields: missing.length > 0 ? missing : undefined };
+  const newlyMissing: string[] = [];
+  const next = mapOrderImages(order, (url, field) => rehydrateField(url, loadedBlobs, newlyMissing, field));
+  const merged = new Set<string>(order.missingAssetFields ?? []);
+  for (const field of newlyMissing) merged.add(field);
+  return { ...next, missingAssetFields: merged.size > 0 ? Array.from(merged) : undefined };
 }
 
 export function rehydrateJobFields<T extends JobBlobFields>(job: T, loadedBlobs: Map<string, Blob>): T {
@@ -320,7 +336,7 @@ export async function loadBlobsByIds(
       if (found?.blob instanceof Blob) { loaded.set(id, found.blob); persistedSet.add(id); }
     };
   }
-  await waitTx(tx, "读取图片二进制失败").catch(() => undefined);
+  await waitTx(tx, "读取图片二进制失败");
   return loaded;
 }
 
@@ -366,34 +382,60 @@ export async function gcBlobsOnDb(
   extraProtectedBlobIds?: ReadonlySet<string>,
 ): Promise<{ deletedCount: number }> {
   if (!db.objectStoreNames.contains(BLOBS_STORE)) return { deletedCount: 0 };
-  const liveIds = new Set<string>(extraProtectedBlobIds);
-  const projectKeys = await idbReq(db.transaction(PROJECTS_STORE, "readonly").objectStore(PROJECTS_STORE).getAllKeys()).catch(() => []);
-  for (const key of Array.isArray(projectKeys) ? projectKeys : []) {
-    if (typeof key !== "string") continue;
-    const record = await idbReq(db.transaction(PROJECTS_STORE, "readonly").objectStore(PROJECTS_STORE).get(key)).catch(() => null);
-    if (isRecord(record) && isRecord(record.orderState)) {
-      for (const id of collectOrderBlobRefIds(record.orderState as unknown as ShiguangOrderState)) liveIds.add(id);
+  const hasJobs = db.objectStoreNames.contains(JOBS_STORE);
+  const txStores = hasJobs ? [PROJECTS_STORE, JOBS_STORE, BLOBS_STORE] : [PROJECTS_STORE, BLOBS_STORE];
+  const tx = db.transaction(txStores, "readwrite");
+
+  let projects: unknown[] = [];
+  let jobs: unknown[] = [];
+  let blobKeys: unknown[] = [];
+  let deletedIds: string[] = [];
+  let aborted = false;
+  let pending = hasJobs ? 3 : 2;
+
+  const failScan = () => {
+    if (aborted) return;
+    aborted = true;
+    try { tx.abort(); } catch { /* ignore */ }
+  };
+
+  const maybeDeleteOrphans = () => {
+    if (aborted || (pending -= 1) > 0) return;
+    const liveIds = new Set<string>(extraProtectedBlobIds);
+    for (const record of projects) {
+      if (isRecord(record) && isRecord(record.orderState)) {
+        for (const id of collectOrderBlobRefIds(record.orderState as unknown as ShiguangOrderState)) liveIds.add(id);
+      }
     }
-  }
-  if (db.objectStoreNames.contains(JOBS_STORE)) {
-    const rawJobs = await idbReq(db.transaction(JOBS_STORE, "readonly").objectStore(JOBS_STORE).getAll()).catch(() => []);
-    for (const job of Array.isArray(rawJobs) ? rawJobs : []) {
+    for (const job of jobs) {
       if (isRecord(job) && Array.isArray(job.inputRefs)) {
         for (const id of collectJobBlobRefIds(job as unknown as JobBlobFields)) liveIds.add(id);
       }
     }
-  }
-  const blobKeys = await idbReq(db.transaction(BLOBS_STORE, "readonly").objectStore(BLOBS_STORE).getAllKeys()).catch(() => []);
-  const stale = (Array.isArray(blobKeys) ? blobKeys : []).filter((k): k is string => typeof k === "string" && !liveIds.has(k));
-  if (stale.length === 0) return { deletedCount: 0 };
+    deletedIds = blobKeys.filter((k): k is string => typeof k === "string" && !liveIds.has(k));
+    const blobStore = tx.objectStore(BLOBS_STORE);
+    for (const id of deletedIds) blobStore.delete(id);
+  };
 
-  const tx = db.transaction(BLOBS_STORE, "readwrite");
-  const store = tx.objectStore(BLOBS_STORE);
-  for (const id of stale) store.delete(id);
+  const projReq = tx.objectStore(PROJECTS_STORE).getAll();
+  projReq.onsuccess = () => { projects = Array.isArray(projReq.result) ? projReq.result : []; maybeDeleteOrphans(); };
+  projReq.onerror = failScan;
+
+  if (hasJobs) {
+    const jobsReq = tx.objectStore(JOBS_STORE).getAll();
+    jobsReq.onsuccess = () => { jobs = Array.isArray(jobsReq.result) ? jobsReq.result : []; maybeDeleteOrphans(); };
+    jobsReq.onerror = failScan;
+  }
+
+  const blobKeysReq = tx.objectStore(BLOBS_STORE).getAllKeys();
+  blobKeysReq.onsuccess = () => { blobKeys = Array.isArray(blobKeysReq.result) ? blobKeysReq.result : []; maybeDeleteOrphans(); };
+  blobKeysReq.onerror = failScan;
+
   await waitTx(tx, "回收未引用图片失败");
+  if (deletedIds.length === 0) return { deletedCount: 0 };
   const persistedSet = getPersistedBlobSet(accountId);
-  for (const id of stale) persistedSet.delete(id);
-  return { deletedCount: stale.length };
+  for (const id of deletedIds) persistedSet.delete(id);
+  return { deletedCount: deletedIds.length };
 }
 
 export async function gcUnreferencedShiguangBlobs(
@@ -401,5 +443,5 @@ export async function gcUnreferencedShiguangBlobs(
   extraProtectedBlobIds?: ReadonlySet<string>,
 ): Promise<{ deletedCount: number }> {
   if (typeof indexedDB === "undefined") return { deletedCount: 0 };
-  return gcBlobsOnDb(await openShiguangDb(accountId), accountId, extraProtectedBlobIds);
+  return withBlobGcMutex(accountId, async () => gcBlobsOnDb(await openShiguangDb(accountId), accountId, extraProtectedBlobIds));
 }

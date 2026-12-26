@@ -517,7 +517,7 @@ export function runShiguangPreflight(
       status: "block",
       detail: failed
         ? "当前照片无法解码，请在「1 框内照片」更换标准 JPG / PNG / WebP 照片。"
-        : "请在「1 原片」选择一张照片放入画框。",
+        : "请在「框内照片」选择一张照片放入画框。",
     });
   } else {
     const mw = assets.mainPhotoImg.naturalWidth || assets.mainPhotoImg.width;
@@ -549,7 +549,7 @@ export function runShiguangPreflight(
   if (order.figureSource === "none") {
     items.push({ id: "figure", label: "框外人物与落地光影", status: "pass", detail: "本单已选「不放框外人物」，画面无残影。" });
   } else if (!order.cutoutDataUrl || !assets.cutoutImg) {
-    items.push({ id: "figure", label: "尚未放入框外人物", status: "block", detail: "请在「3 人物」生成人物，或切换为「不放人物」。" });
+    items.push({ id: "figure", label: "尚未放入框外人物", status: "block", detail: "请在「框外人物」生成人物，或切换为「不放人物」。" });
   } else {
     items.push({
       id: "figure",

@@ -347,13 +347,13 @@ function ShiguangStandaloneViewport({
               </span>
             </div>
 
-            <span aria-hidden="true" className={TOOL_DIVIDER} />
+            <span aria-hidden="true" className={`hidden sm:block ${TOOL_DIVIDER}`} />
 
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
               title="切换生图模型与偏好设置 (⌘,)"
-              className="inline-flex h-[22px] max-w-[280px] items-center gap-1.5 rounded-[3px] border border-[#2C2C32] bg-[#141416] px-2 text-[11px] text-[#B8B8C2] transition-colors hover:border-[#C89352]/60 hover:text-[#F0F0F4] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+              className="hidden sm:inline-flex h-[22px] max-w-[280px] items-center gap-1.5 rounded-[3px] border border-[#2C2C32] bg-[#141416] px-2 text-[11px] text-[#B8B8C2] transition-colors hover:border-[#C89352]/60 hover:text-[#F0F0F4] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
             >
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C89352]" />
               <span className="truncate">{modelLabel}</span>
@@ -364,7 +364,7 @@ function ShiguangStandaloneViewport({
                 type="button"
                 onClick={() => void handleOpenFolder()}
                 title={outputDirHandle ? `当前客单目录：${outputDirHandle.name}` : "打开客单目录"}
-                className="inline-flex h-[22px] max-w-[180px] shrink-0 items-center gap-1 rounded-[3px] border border-[#2C2C32] bg-[#141416] px-2 text-[11px] text-[#C8C8D2] transition-colors hover:border-[#C89352]/60 hover:text-[#F0F0F4] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
+                className="hidden md:inline-flex h-[22px] max-w-[180px] shrink-0 items-center gap-1 rounded-[3px] border border-[#2C2C32] bg-[#141416] px-2 text-[11px] text-[#C8C8D2] transition-colors hover:border-[#C89352]/60 hover:text-[#F0F0F4] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]"
               >
                 <FolderOpen className="h-3 w-3 shrink-0 text-[#C89352]" />
                 <span className="truncate">
@@ -375,7 +375,7 @@ function ShiguangStandaloneViewport({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            <PwaInstallButton className={TOOL_TEXT} />
+            <PwaInstallButton className={`hidden sm:inline-flex ${TOOL_TEXT}`} />
 
             {releaseNotes.length > 0 && (
               <button
@@ -395,20 +395,21 @@ function ShiguangStandaloneViewport({
               </button>
             )}
 
-            <ShiguangFeedbackButton className={TOOL_TEXT} />
+            <ShiguangFeedbackButton className={`hidden sm:inline-flex ${TOOL_TEXT}`} />
 
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
               title="偏好设置 (⌘,)"
+              aria-label="偏好设置"
               className={TOOL_TEXT}
             >
               <Settings className="h-3.5 w-3.5 shrink-0" />
-              <span>偏好设置</span>
+              <span className="hidden sm:inline">偏好设置</span>
             </button>
 
             {account.role === "admin" && (
-              <a href="/admin" title="管理后台" className={TOOL_TEXT}>
+              <a href="/admin" title="管理后台" className={`hidden sm:inline-flex ${TOOL_TEXT}`}>
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                 <span>管理后台</span>
               </a>

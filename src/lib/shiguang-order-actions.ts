@@ -241,7 +241,7 @@ export async function generateAiOutsideFigureCutout(
 ): Promise<CutoutResult> {
   const primarySource = order.secondRefUrl || order.mainPhotoUrl;
   if (!primarySource) {
-    throw new Error("请先在「01 原片」导入主照片，或上传第二张客片");
+    throw new Error("请先在「框内照片」导入主照片，或上传第二张客片");
   }
   const hasSecond = Boolean(order.secondRefUrl && order.mainPhotoUrl);
   const prompt = buildInAppOutsideFigurePrompt(order, gazeSummary, hasSecond);
@@ -270,7 +270,7 @@ export async function generateAiStrictMattingCutout(
 ): Promise<CutoutResult> {
   const primarySource = order.secondRefUrl || order.mainPhotoUrl;
   if (!primarySource) {
-    throw new Error("请先在「01 原片」导入主照片，或上传第二张全身客片");
+    throw new Error("请先在「框内照片」导入主照片，或上传第二张全身客片");
   }
   const prompt = buildInAppStrictMattingPrompt(order);
   const preparedSource = await prepareShiguangModelInput(primarySource);

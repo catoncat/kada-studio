@@ -206,7 +206,7 @@ function main() {
         .all();
       const insertModel = target.prepare(`
         INSERT OR IGNORE INTO models (id, name, kind, model_id, base_url, encrypted_key, enabled, created_at, billing_owner, delivery_mode)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'provider', 'proxy')
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'provider', 'direct')
       `);
       const hasSizes = tableExists(source, "model_image_sizes");
       const getSizes = hasSizes ? source.prepare("SELECT sizes FROM model_image_sizes WHERE model_id = ?") : null;

@@ -143,11 +143,9 @@ export function AdminPasswordForm() {
 }
 
 export function ModelEditor({ model, edition = "kada" }: { model?: ManagedModel; edition?: AppEdition }) {
-  const shiguang = edition === "shiguang";
   const defaultPriceYuan = model?.pricePerImageMicroCny != null ? String(model.pricePerImageMicroCny / 1_000_000) : "";
   const [billingOwner, setBillingOwner] = useState<BillingOwner>(model?.billingOwner ?? "provider");
-  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>(model?.deliveryMode ?? (shiguang ? "proxy" : "direct"));
-  const effectiveDeliveryMode: DeliveryMode = shiguang && billingOwner === "provider" ? "proxy" : deliveryMode;
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>(model?.deliveryMode ?? "direct");
 
   return (
     <Editor resource="models" id={model?.id} deleteLabel="删除模型">
@@ -170,11 +168,7 @@ export function ModelEditor({ model, edition = "kada" }: { model?: ManagedModel;
         <select
           name="billingOwner"
           value={billingOwner}
-          onChange={(event) => {
-            const next = event.target.value as BillingOwner;
-            setBillingOwner(next);
-            if (shiguang) setDeliveryMode(next === "provider" ? "proxy" : "direct");
-          }}
+          onChange={(event) => setBillingOwner(event.target.value as BillingOwner)}
           className={input}
         >
           <option value="provider">{BILLING_OWNER_LABELS.provider}</option>
@@ -193,34 +187,24 @@ export function ModelEditor({ model, edition = "kada" }: { model?: ManagedModel;
           className={input}
         />
       </label>
-      {shiguang && (
-        <div className="sm:col-span-2">
-          <input type="hidden" name="deliveryMode" value={effectiveDeliveryMode} />
-          {billingOwner === "provider" ? (
-            <p className="text-xs text-[var(--kada-text-secondary)]">
-              调用方式：<span className="text-[var(--kada-text)]">{DELIVERY_MODE_LABELS.proxy}</span>（我方接口强制服务端转发，保护密钥并确保精确对账）
-            </p>
-          ) : (
-            <div className="space-y-1.5">
-              <label className="block text-sm text-[var(--kada-text-secondary)]">调用方式
-                <select
-                  value={deliveryMode}
-                  onChange={(event) => setDeliveryMode(event.target.value as DeliveryMode)}
-                  className={input}
-                >
-                  <option value="direct">{DELIVERY_MODE_LABELS.direct}（节省服务器带宽）</option>
-                  <option value="proxy">{DELIVERY_MODE_LABELS.proxy}（保留统一记账）</option>
-                </select>
-              </label>
-              {deliveryMode === "direct" && (
-                <p className="text-xs text-[var(--kada-text-secondary)]">
-                  直连模式下密钥仅登录后在浏览器内存按次下发，不落盘；如使用共享渠道，建议先在上游为客户签发限额子 Key。
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+      <div className="space-y-1.5 sm:col-span-2">
+        <label className="block text-sm text-[var(--kada-text-secondary)]">调用方式
+          <select
+            name="deliveryMode"
+            value={deliveryMode}
+            onChange={(event) => setDeliveryMode(event.target.value as DeliveryMode)}
+            className={input}
+          >
+            <option value="direct">{DELIVERY_MODE_LABELS.direct}（推荐 · 不占服务器带宽，支持多人高并发）</option>
+            <option value="proxy">{DELIVERY_MODE_LABELS.proxy}（适合小团队，生图流量经服务器转发）</option>
+          </select>
+        </label>
+        {deliveryMode === "direct" && (
+          <p className="text-xs text-[var(--kada-text-secondary)]">
+            直连模式下密钥仅登录后在浏览器内存按次下发、不落盘；请在上游为当前客户签发独立限额子 Key 控制额度风险。
+          </p>
+        )}
+      </div>
       <label className="text-sm text-[var(--kada-text-secondary)] sm:col-span-2">API Key
         <input name="apiKey" type="password" autoComplete="new-password" required={!model} maxLength={2048} placeholder={model ? "已配置，留空保留原 Key" : "上游 API Key"} className={input} />
       </label>

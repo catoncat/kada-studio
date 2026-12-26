@@ -1,5 +1,4 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
-import { isShiguangEdition } from "@/lib/edition";
 import { imageSizesForModel, normalizeImageSizes } from "@/lib/image-output";
 import { resolveImageModelForSpec } from "@/lib/model-routing";
 import type { BillingOwner, DeliveryMode } from "@/types/billing";
@@ -88,19 +87,15 @@ export function parseBillingOwner(value: unknown): BillingOwner {
 }
 
 export function resolveEffectiveDeliveryMode(
-  billingOwner: BillingOwner,
+  _billingOwner: BillingOwner,
   requested?: DeliveryMode | string | null,
 ): DeliveryMode {
-  if (isShiguangEdition()) {
-    if (billingOwner === "provider") return "proxy";
-    return requested === "proxy" ? "proxy" : "direct";
-  }
   return requested === "proxy" ? "proxy" : "direct";
 }
 
 export function parseDeliveryMode(value: unknown, billingOwner: BillingOwner = "provider"): DeliveryMode {
   if (value === undefined || value === null || value === "") {
-    return resolveEffectiveDeliveryMode(billingOwner, isShiguangEdition() && billingOwner === "customer" ? "direct" : undefined);
+    return resolveEffectiveDeliveryMode(billingOwner, "direct");
   }
   if (value === "proxy" || value === "direct") {
     return resolveEffectiveDeliveryMode(billingOwner, value);
@@ -427,7 +422,7 @@ export function saveModel(input: Record<string, unknown>, id: string) {
     const nextBillingOwner: BillingOwner = parsedBillingOwner ?? previous.billingOwner ?? "provider";
     const nextDeliveryMode: DeliveryMode = resolveEffectiveDeliveryMode(
       nextBillingOwner,
-      parsedDeliveryMode ?? (hasBillingOwner && nextBillingOwner === "customer" && isShiguangEdition() ? "direct" : previous.deliveryMode),
+      parsedDeliveryMode ?? previous.deliveryMode ?? "direct",
     );
     connection.prepare(`
       UPDATE models SET name = ?, kind = ?, model_id = ?, base_url = ?,

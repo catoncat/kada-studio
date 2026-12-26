@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-26",
+  "time": "17:27",
+  "title": "生成超时提示更易懂，抠图自动选最低价模型",
+  "items": [
+    "生成等待过久时，不再显示「上游超时、请管理员核对扣费」这类难懂提示，改为说明暂未收到结果、可稍等片刻再重新生成，并提示重复生成可能重复计费",
+    "时光对望的抠图自动匹配改为优先使用单价最低的可用模型，价格相同时按画质优先",
+    "「查询网关记录」改为「查询生成记录」，相关说明同步改成日常用语"
+  ],
+  "nav": "shiguang",
+  "costCny": 26.21,
+  "costDetail": {
+    "usd": 3.93,
+    "rate": 6.67,
+    "turns": 21,
+    "inputTokens": 830880,
+    "cacheReadTokens": 7926549,
+    "outputTokens": 21584,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 13.17
+      },
+      {
+        "name": "Claude Sonnet 5.5",
+        "cny": 11.93
+      },
+      {
+        "name": "Gemini Helium",
+        "cny": 1.11
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T07:24:51.000Z",
+    "untilIso": "2026-12-26T09:27:27.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "ab949216-c23d-4d54-b965-5f299995e888",
+        "sinceIso": "2026-12-26T07:24:51.000Z",
+        "untilIso": "2026-12-26T09:27:27.000Z",
+        "attribution": {
+          "kind": "unassigned",
+          "cny": 26.21,
+          "turns": 21
+        }
+      }
+    ],
+    "note": "未归属 · 跨 2.1 小时 · 打包 3 项更新"
+  },
+  "commit": "2417f717702611998d0626c191e5c53269aa33e0",
+  "watermarkIso": "2026-12-26T09:27:34.026Z"
+}

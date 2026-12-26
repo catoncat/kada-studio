@@ -44,6 +44,7 @@ export interface ShiguangNewbornEditionPreset {
   readonly defaultHeightPct: number;
   readonly defaultGapPct: number;
   readonly previewUrl: string;
+  readonly previewThumbUrl: string;
 }
 
 export const SHIGUANG_NEWBORN_EDITIONS: readonly ShiguangNewbornEditionPreset[] = [
@@ -66,6 +67,7 @@ export const SHIGUANG_NEWBORN_EDITIONS: readonly ShiguangNewbornEditionPreset[] 
     defaultHeightPct: 54,
     defaultGapPct: 2,
     previewUrl: "/shiguang/samples/22.webp",
+    previewThumbUrl: "/shiguang/samples-thumb/22.webp",
   },
   {
     id: "newborn-wedding",
@@ -86,6 +88,7 @@ export const SHIGUANG_NEWBORN_EDITIONS: readonly ShiguangNewbornEditionPreset[] 
     defaultHeightPct: 50,
     defaultGapPct: 1,
     previewUrl: "/shiguang/samples/24.webp",
+    previewThumbUrl: "/shiguang/samples-thumb/24.webp",
   },
 ] as const;
 
@@ -199,16 +202,18 @@ export interface ShiguangWallStyle {
   readonly wallUrl: string;
   readonly thumbUrl: string;
   readonly sampleUrl: string;
+  readonly sampleThumbUrl?: string;
 }
 
 function makeStyle(
-  item: Omit<ShiguangWallStyle, "wallUrl" | "thumbUrl" | "sampleUrl">,
+  item: Omit<ShiguangWallStyle, "wallUrl" | "thumbUrl" | "sampleUrl" | "sampleThumbUrl">,
 ): ShiguangWallStyle {
   return {
     ...item,
     wallUrl: `/shiguang/walls/${item.id}.webp`,
     thumbUrl: `/shiguang/walls-thumb/${item.id}.webp`,
     sampleUrl: `/shiguang/samples/${item.id}.webp`,
+    sampleThumbUrl: `/shiguang/samples-thumb/${item.id}.webp`,
   };
 }
 

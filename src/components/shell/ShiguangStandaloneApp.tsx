@@ -20,6 +20,7 @@ import { ShipboxFeedbackProvider } from "@/components/shell/ShipboxFeedbackBridg
 import { ShiguangFeedbackButton } from "@/components/shell/ShiguangFeedbackButton";
 import { ReleaseNotesModal, useUnseenReleaseNotes } from "@/components/shell/ReleaseNotesModal";
 import { AppUpdateBanner } from "@/components/shell/AppUpdateBanner";
+import { PwaInstallButton } from "@/components/shell/PwaInstallButton";
 import { NotifyPreferencesSection } from "@/components/shell/NotifyPreferencesSection";
 import { ShiguangStudioWorkspace } from "@/components/workspaces/shiguang/ShiguangStudioWorkspace";
 
@@ -324,6 +325,8 @@ function ShiguangStandaloneViewport({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            <PwaInstallButton className={TOOL_TEXT} />
+
             {releaseNotes.length > 0 && (
               <button
                 type="button"

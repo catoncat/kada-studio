@@ -31,7 +31,7 @@ pnpm build
 mkdir -p .next/standalone/public
 cp -R public/shiguang .next/standalone/public/
 cp public/icon.svg .next/standalone/public/
-cp public/manifest.json .next/standalone/public/
+cp public/sw.js .next/standalone/public/
 cp -R .next/static .next/standalone/.next/
 cp -R release-notes .next/standalone/
 chown -R shiguang:shiguang "$release"

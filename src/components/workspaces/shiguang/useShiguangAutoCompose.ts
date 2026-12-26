@@ -42,7 +42,7 @@ import {
   generateAiStrictMattingCutout,
   ShiguangFigureResultUnknown,
 } from "@/lib/shiguang-order-actions";
-import { renderFontSignatureToPng } from "@/lib/shiguang-typography";
+import { prefetchSignatureFont, renderFontSignatureToPng } from "@/lib/shiguang-typography";
 import type { KadaSettings } from "@/types/kada";
 import type { ShiguangJevPhotoPrefillResponse } from "@/types/shiguang-jev";
 
@@ -75,6 +75,7 @@ async function buildAutoOrder(
   library: ShiguangWallLibrary,
   projectId: string | undefined,
 ): Promise<ShiguangOrderState> {
+  if (customerName) prefetchSignatureFont("zhimangxing");
   const [reads, read] = await Promise.all([
     Promise.all(photos.map((photo) => requestJevPhotoPrefill(photo.url))),
     requestJevPairRead(photos[0].url, photos[1].url),

@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, X } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -19,7 +19,7 @@ import {
 } from "@/data/shiguang-catalog";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
 import { hexToRgbTuple, rgbLuma } from "@/lib/shiguang-geometry";
-import { ensureSignatureFontLoaded } from "@/lib/shiguang-typography";
+import { ensureSignatureFontLoaded, isSignatureFontLoaded } from "@/lib/shiguang-typography";
 import {
   buildOrderPromptDocument,
   SHIGUANG_PROMPT_KIND_OPTIONS,
@@ -131,20 +131,94 @@ export function ShiguangPickerModals({
         ? "wedding"
         : "all",
   );
-  const [fontsReady, setFontsReady] = useState(false);
+  const [loadedFonts, setLoadedFonts] = useState<Partial<Record<ShiguangSignatureFontId, boolean>>>(() => {
+    const init: Partial<Record<ShiguangSignatureFontId, boolean>> = {};
+    for (const f of SHIGUANG_SIGNATURE_FONTS) {
+      if (isSignatureFontLoaded(f.id)) init[f.id] = true;
+    }
+    return init;
+  });
+  const sigScrollRef = useRef<HTMLDivElement | null>(null);
+  const sigSectionRefs = useRef<Partial<Record<ShiguangSignatureFontId, HTMLDivElement | null>>>({});
+  const activeSigFontId: ShiguangSignatureFontId =
+    order.signature.kind === "font" ? order.signature.fontId : SHIGUANG_SIGNATURE_FONTS[0].id;
+
+  const markFontLoaded = useCallback((fontId: ShiguangSignatureFontId) => {
+    setLoadedFonts((prev) => (prev[fontId] ? prev : { ...prev, [fontId]: true }));
+  }, []);
+
+  const loadSingleFont = useCallback(
+    (fontId: ShiguangSignatureFontId) => {
+      if (isSignatureFontLoaded(fontId)) {
+        markFontLoaded(fontId);
+        return Promise.resolve();
+      }
+      return ensureSignatureFontLoaded(fontId)
+        .then(() => markFontLoaded(fontId))
+        .catch(() => {});
+    },
+    [markFontLoaded],
+  );
 
   useEffect(() => {
     if (kind !== "sig-presets") return;
     let cancelled = false;
-    Promise.all(SHIGUANG_SIGNATURE_FONTS.map((f) => ensureSignatureFontLoaded(f.id)))
-      .then(() => {
-        if (!cancelled) setFontsReady(true);
-      })
-      .catch(() => {});
+    const queued = new Set<ShiguangSignatureFontId>();
+    let chain = Promise.resolve();
+
+    const enqueue = (fontId: ShiguangSignatureFontId) => {
+      if (queued.has(fontId) || isSignatureFontLoaded(fontId)) {
+        if (isSignatureFontLoaded(fontId) && !cancelled) markFontLoaded(fontId);
+        return;
+      }
+      queued.add(fontId);
+      chain = chain.then(() => {
+        if (cancelled) return;
+        return ensureSignatureFontLoaded(fontId)
+          .then(() => {
+            if (!cancelled) markFontLoaded(fontId);
+          })
+          .catch(() => {
+            queued.delete(fontId);
+          });
+      });
+    };
+
+    // Prioritize the currently selected font first so it gets full bandwidth before other fonts stream in.
+    enqueue(activeSigFontId);
+
+    const root = sigScrollRef.current;
+    if (typeof IntersectionObserver !== "undefined" && root) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const fid = entry.target.getAttribute("data-font-id") as ShiguangSignatureFontId | null;
+            if (fid) {
+              enqueue(fid);
+              observer.unobserve(entry.target);
+            }
+          }
+        },
+        { root, rootMargin: "120px 0px" },
+      );
+      for (const f of SHIGUANG_SIGNATURE_FONTS) {
+        const el = sigSectionRefs.current[f.id];
+        if (el) observer.observe(el);
+      }
+      return () => {
+        cancelled = true;
+        observer.disconnect();
+      };
+    }
+
+    for (const f of SHIGUANG_SIGNATURE_FONTS) {
+      enqueue(f.id);
+    }
     return () => {
       cancelled = true;
     };
-  }, [kind]);
+  }, [activeSigFontId, kind, markFontLoaded]);
 
   if (kind === "prompts") {
     return (
@@ -194,7 +268,7 @@ export function ShiguangPickerModals({
           ))}
         </div>
         <div className="grid flex-1 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 overflow-y-auto p-6 bg-[var(--sg-bg-page)]">
-          {wallStyles.filter((s) => wallGroup === "all" || s.group === wallGroup).map((st) => {
+          {wallStyles.filter((s) => wallGroup === "all" || s.group === wallGroup).map((st, idx) => {
             const active = order.wall.kind === "builtin" && order.wall.styleId === st.id;
             return (
               <button
@@ -207,7 +281,13 @@ export function ShiguangPickerModals({
                 className={`group flex flex-col overflow-hidden rounded-[9px] border text-left transition-all ${active ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] ring-2 ring-[var(--sg-accent)]" : "border-[var(--sg-border)] bg-[var(--sg-bg-card)] hover:border-[var(--sg-border-strong)]"}`}
               >
                 <div className="relative aspect-[2/1] w-full shrink-0 overflow-hidden bg-[var(--sg-bg-canvas-well)]">
-                  <img src={st.thumbUrl} alt={`${st.id} ${st.label}`} className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]" />
+                  <img
+                    src={st.thumbUrl}
+                    alt={`${st.id} ${st.label}`}
+                    loading={idx < 6 ? "eager" : "lazy"}
+                    decoding="async"
+                    className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                  />
                   {order.mainPhotoUrl && (
                     <div
                       aria-hidden="true"
@@ -277,7 +357,7 @@ export function ShiguangPickerModals({
           ))}
         </div>
         <div className="grid flex-1 grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5 overflow-y-auto p-6 bg-[var(--sg-bg-page)]">
-          {filteredCopies.map((cp) => {
+          {filteredCopies.map((cp, idx) => {
             const active = order.copy.kind === "stock" && order.copy.copyNo === cp.no;
             return (
               <button
@@ -290,7 +370,13 @@ export function ShiguangPickerModals({
                 className={`flex flex-col items-center rounded-[8px] border p-3 text-center transition-colors ${active ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] ring-1 ring-[var(--sg-accent)]" : "border-[var(--sg-border)] bg-[var(--sg-bg-card)] hover:border-[var(--sg-border-strong)]"}`}
               >
                 <div className="flex h-44 w-full items-center justify-center rounded-[5px] bg-[var(--sg-paper-plate)] p-3 border border-[var(--sg-paper-plate-border)]">
-                  <img src={cp.maskUrl} alt={cp.label} className="max-h-full max-w-full object-contain" />
+                  <img
+                    src={cp.maskUrl}
+                    alt={cp.label}
+                    loading={idx < 10 ? "eager" : "lazy"}
+                    decoding="async"
+                    className="max-h-full max-w-full object-contain"
+                  />
                 </div>
                 <span className="mt-2.5 text-[13.5px] font-semibold text-[var(--sg-text)]">{cp.no} · {cp.label}</span>
                 <span className="text-[13px] text-[var(--sg-text-muted)]">{cp.audienceNote}</span>
@@ -316,69 +402,99 @@ export function ShiguangPickerModals({
   const isLightInk = rgbLuma(hexToRgbTuple(activeInkHex)) > 155;
   const sampleBgHex = isLightInk ? "#322923" : "#F1ECE4";
 
+  const loadedCount = SHIGUANG_SIGNATURE_FONTS.filter((f) => loadedFonts[f.id]).length;
+  const allFontsReady = loadedCount === SHIGUANG_SIGNATURE_FONTS.length;
+
   return (
     <div className="flex max-h-[86vh] w-full max-w-[960px] flex-col overflow-hidden rounded-[12px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-panel)] text-[var(--sg-text)] shadow-2xl">
       <div className="flex items-center justify-between border-b border-[var(--sg-border)] px-6 py-4">
         <div>
           <h3 className="text-[18px] font-semibold text-[var(--sg-text)]">签名选款（4 款手写字体 × 4 种章法）</h3>
           <p className="text-[13px] text-[var(--sg-text-muted)]">
-            按当前墙面墨色预览，{fontsReady ? "手写字库已就绪" : "正在加载手写字库..."}
+            按当前墙面墨色预览，{allFontsReady ? "手写字库已就绪" : `正在按需加载手写字库（${loadedCount}/${SHIGUANG_SIGNATURE_FONTS.length}）…`}
           </p>
         </div>
         <button type="button" onClick={onClose} className="rounded-[6px] p-1.5 text-[var(--sg-text-muted)] hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]" aria-label="关闭">
           <X className="h-5 w-5" />
         </button>
       </div>
-      <div className="grid flex-1 grid-cols-2 sm:grid-cols-4 gap-3.5 overflow-y-auto p-6 bg-[var(--sg-bg-page)]">
-        {SHIGUANG_SIGNATURE_FONTS.flatMap((font, fontIdx) =>
-          SHIGUANG_SIGNATURE_PRESETS.map((preset, presetIdx) => {
-            const cardCode = formatSignatureCardCode(fontIdx, presetIdx);
-            const sampleName =
-              order.signature.kind === "font" && order.signature.text.trim()
-                ? order.signature.text.trim()
-                : "林安然";
-            const isSelected =
-              order.signature.kind === "font" &&
-              order.signature.fontId === font.id &&
-              order.signature.presetId === preset.id;
-            return (
-              <button
-                key={`${font.id}_${preset.id}`}
-                type="button"
-                onClick={() => {
-                  onSelectSignatureStyle(font.id, preset.id);
-                  onClose();
-                }}
-                className={`flex flex-col justify-between rounded-[8px] border p-3 text-left transition-colors ${isSelected ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] ring-2 ring-[var(--sg-accent)]" : "border-[var(--sg-border)] bg-[var(--sg-bg-card)] hover:border-[var(--sg-border-strong)]"}`}
-              >
-                <div
-                  className="relative flex h-20 w-full items-center justify-center rounded-[5px] px-2 overflow-hidden"
-                  style={{ backgroundColor: sampleBgHex }}
-                >
-                  <span
-                    className={`absolute left-1.5 top-1 text-[13px] font-semibold tabular-nums ${isLightInk ? "text-[#F3E6D3]/75" : "text-[#6E5E53]"}`}
-                  >
-                    {cardCode}
-                  </span>
-                  <span
-                    style={{
-                      color: activeInkHex,
-                      fontFamily: `"${font.family}", cursive`,
-                      transform: `rotate(${preset.slantDeg}deg) scale(${preset.scaleBoost})`,
-                      letterSpacing: `${preset.letterSpacingEm}em`,
-                    }}
-                    className="text-[28px] whitespace-nowrap"
-                  >
-                    {sampleName}
-                  </span>
+      <div ref={sigScrollRef} className="flex-1 space-y-5 overflow-y-auto bg-[var(--sg-bg-page)] p-6">
+        {SHIGUANG_SIGNATURE_FONTS.map((font, fontIdx) => {
+          const isReady = Boolean(loadedFonts[font.id]);
+          const sampleName =
+            order.signature.kind === "font" && order.signature.text.trim()
+              ? order.signature.text.trim()
+              : "林安然";
+          return (
+            <div
+              key={font.id}
+              data-font-id={font.id}
+              ref={(el) => {
+                sigSectionRefs.current[font.id] = el;
+              }}
+              onMouseEnter={() => {
+                if (!isReady) void loadSingleFont(font.id);
+              }}
+              className="space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[14px] font-semibold text-[var(--sg-text)]">{font.name}</span>
+                  <span className="text-[12.5px] text-[var(--sg-text-muted)]">{font.desc}</span>
                 </div>
-                <div className="mt-2 truncate text-[13px] font-medium text-[var(--sg-text)]">
-                  {font.name} · {preset.label}
-                </div>
-              </button>
-            );
-          }),
-        )}
+                {!isReady && (
+                  <span className="text-[12px] text-[var(--sg-text-muted)]">加载字库中…</span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+                {SHIGUANG_SIGNATURE_PRESETS.map((preset, presetIdx) => {
+                  const cardCode = formatSignatureCardCode(fontIdx, presetIdx);
+                  const isSelected =
+                    order.signature.kind === "font" &&
+                    order.signature.fontId === font.id &&
+                    order.signature.presetId === preset.id;
+                  return (
+                    <button
+                      key={`${font.id}_${preset.id}`}
+                      type="button"
+                      onClick={() => {
+                        onSelectSignatureStyle(font.id, preset.id);
+                        onClose();
+                      }}
+                      className={`flex flex-col justify-between rounded-[8px] border p-3 text-left transition-colors ${isSelected ? "border-[var(--sg-accent)] bg-[var(--sg-accent-soft)] ring-2 ring-[var(--sg-accent)]" : "border-[var(--sg-border)] bg-[var(--sg-bg-card)] hover:border-[var(--sg-border-strong)]"}`}
+                    >
+                      <div
+                        className="relative flex h-20 w-full items-center justify-center rounded-[5px] px-2 overflow-hidden"
+                        style={{ backgroundColor: sampleBgHex }}
+                      >
+                        <span
+                          className={`absolute left-1.5 top-1 text-[13px] font-semibold tabular-nums ${isLightInk ? "text-[#F3E6D3]/75" : "text-[#6E5E53]"}`}
+                        >
+                          {cardCode}
+                        </span>
+                        <span
+                          style={{
+                            color: activeInkHex,
+                            fontFamily: `"${font.family}", cursive`,
+                            transform: `rotate(${preset.slantDeg}deg) scale(${preset.scaleBoost})`,
+                            letterSpacing: `${preset.letterSpacingEm}em`,
+                            opacity: isReady ? 1 : 0.45,
+                          }}
+                          className="text-[28px] whitespace-nowrap transition-opacity duration-200"
+                        >
+                          {sampleName}
+                        </span>
+                      </div>
+                      <div className="mt-2 truncate text-[13px] font-medium text-[var(--sg-text)]">
+                        {preset.label}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

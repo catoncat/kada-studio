@@ -320,7 +320,7 @@ function buildSummaryFromRecord(record: StoredProjectRecord): SavedShiguangProje
   const thumb =
     record.previewThumbUrl && record.previewThumbUrl.length <= 200_000
       ? record.previewThumbUrl
-      : `/shiguang/samples/${styleId}.webp`;
+      : `/shiguang/samples-thumb/${styleId}.webp`;
   return {
     projectId: record.projectId,
     title: record.title,
@@ -473,7 +473,7 @@ export async function saveShiguangProject(
     createdAt: order.createdAt,
     updatedAt: now,
     completedSteps: countCompletedSteps(order),
-    previewThumbUrl: previewThumbUrl || `/shiguang/samples/${styleId || "01"}.webp`,
+    previewThumbUrl: previewThumbUrl || `/shiguang/samples-thumb/${styleId || "01"}.webp`,
     hasMainPhoto: Boolean(order.mainPhotoUrl),
   };
 

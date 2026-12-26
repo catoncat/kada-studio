@@ -10,6 +10,7 @@ import {
 } from "@/data/shiguang-catalog";
 import { SHIGUANG_SCENES, isShiguangSceneId, type ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
 import { lookPatch, planLooks, type ShiguangLook } from "@/lib/shiguang-auto-plan";
+import { prefetchSignatureFont } from "@/lib/shiguang-typography";
 import { ShiguangAutoTimeline } from "./ShiguangAutoTimeline";
 import type { ShiguangAutoActivity } from "./useShiguangAutoCompose";
 import { INPUT_FIELD, SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
@@ -123,6 +124,9 @@ export function ShiguangAutoResultPanel(props: ShiguangStepControlsProps & { rea
           type="text"
           maxLength={12}
           value={order.customerName}
+          onFocus={() => {
+            if (signature) prefetchSignatureFont(signature.fontId);
+          }}
           onChange={(e) => {
             onPatchOrder({ customerName: e.target.value });
             if (signature) {

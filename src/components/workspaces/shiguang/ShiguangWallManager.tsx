@@ -26,7 +26,7 @@ function WallTile({ card, badge, onOpen }: {
       className="group w-[168px] shrink-0 overflow-hidden rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-card)] text-left transition-colors hover:border-[var(--sg-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sg-accent)]"
     >
       <span className="relative block aspect-[2/1] w-full overflow-hidden bg-[var(--sg-bg-canvas-well)]">
-        <img src={card.style.thumbUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+        <img src={card.style.thumbUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
         {badge && (
           <span className="absolute left-1.5 top-1.5 rounded-[4px] bg-[var(--sg-primary-bg)] px-1.5 py-0.5 text-[12px] font-semibold text-[var(--sg-primary-fg)]">
             {badge}

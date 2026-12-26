@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import { Toaster } from "sonner";
 import { isShiguangEdition } from "@/lib/edition";
+import { PwaRegister } from "@/components/shell/PwaRegister";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -9,15 +10,39 @@ export async function generateMetadata(): Promise<Metadata> {
   if (isShiguangEdition()) {
     return {
       title: "时光对望",
+      applicationName: "时光对望",
       description: "时光对望智能人像成片工作台",
+      manifest: "/manifest.webmanifest",
+      appleWebApp: {
+        capable: true,
+        title: "时光对望",
+        statusBarStyle: "black-translucent",
+      },
+      icons: {
+        icon: [
+          { url: "/shiguang/icons/icon.svg", type: "image/svg+xml" },
+          { url: "/shiguang/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+        ],
+        apple: [{ url: "/shiguang/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+      },
     };
   }
   return {
     title: "KADA Studio",
+    applicationName: "KADA Studio",
     description: "KADA 原生桌面暗房与商业摄影后期工作台",
-    manifest: "/manifest.json",
+    manifest: "/manifest.webmanifest",
+    appleWebApp: {
+      capable: true,
+      title: "KADA Studio",
+      statusBarStyle: "black-translucent",
+    },
     icons: {
-      icon: "/icon.svg",
+      icon: [
+        { url: "/icon.svg", type: "image/svg+xml" },
+        { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      ],
+      apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
     },
   };
 }
@@ -35,6 +60,7 @@ export default function RootLayout({
   return (
     <html lang="zh-CN" className="dark h-full antialiased">
       <body className="h-full overflow-hidden flex flex-col bg-[#131315] text-[#E4E4E8] text-[12px] leading-[1.4] select-none selection:bg-[#C89352]/25 selection:text-[#E4E4E8]">
+        <PwaRegister />
         {children}
         <Toaster
           theme="dark"

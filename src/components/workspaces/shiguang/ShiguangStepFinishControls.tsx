@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { AlertTriangle, Crosshair, Download, FolderOutput, RotateCcw, Sparkles, Upload } from "lucide-react";
 import {
   formatSignatureCardCode,
@@ -14,6 +14,7 @@ import {
   SHIGUANG_SIGNATURE_PRESETS,
   type ShiguangCopyPlacement,
 } from "@/data/shiguang-catalog";
+import { ensureSignatureFontLoaded, isSignatureFontLoaded } from "@/lib/shiguang-typography";
 import { INPUT_FIELD, SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
 import { ShiguangInkColorPicker } from "./ShiguangInkColorPicker";
 import { CompactSlider, SegmentedPills, ShiguangDropOverlay, useShiguangPhotoDrop, WarmCheckToggle } from "./ShiguangWarmPrimitives";
@@ -43,6 +44,31 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
     : 0;
   const activeSigFont = SHIGUANG_SIGNATURE_FONTS[activeFontIdx] ?? SHIGUANG_SIGNATURE_FONTS[0];
   const activeSigPreset = SHIGUANG_SIGNATURE_PRESETS[activePresetIdx] ?? SHIGUANG_SIGNATURE_PRESETS[0];
+
+  const [loadedFontId, setLoadedFontId] = useState<string | null>(() =>
+    activeFontId && isSignatureFontLoaded(activeFontId) ? activeFontId : null,
+  );
+
+  // 进入签名步骤时再按需懒加载当前选中的 1 款手写字库，其他步骤零下载。
+  useEffect(() => {
+    if (stepId !== "signature-mount" || !activeFontId) return;
+    if (isSignatureFontLoaded(activeFontId)) return;
+    let cancelled = false;
+    ensureSignatureFontLoaded(activeFontId)
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadedFontId(activeFontId);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFontId, stepId]);
+
+  const activeFontLoading =
+    stepId === "signature-mount" &&
+    Boolean(activeFontId) &&
+    !isSignatureFontLoaded(activeFontId!) &&
+    loadedFontId !== activeFontId;
 
   return (
     <>
@@ -150,9 +176,16 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
           {order.signature.kind === "font" && (
             <div className="space-y-2.5">
               <div>
-                <label className={SECTION_LABEL} htmlFor="sg-sig-text">
-                  落款姓名
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className={SECTION_LABEL} htmlFor="sg-sig-text">
+                    落款姓名
+                  </label>
+                  {activeFontLoading && (
+                    <span className="mb-1 text-[12px] text-[var(--sg-text-muted)]">
+                      正在加载{activeSigFont.name}…
+                    </span>
+                  )}
+                </div>
                 <input
                   id="sg-sig-text"
                   type="text"

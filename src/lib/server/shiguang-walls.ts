@@ -78,6 +78,7 @@ function uploadedStyle(id: string, base: UploadedBase): ShiguangWallStyle {
     wallUrl: url("wall"),
     thumbUrl: url("thumb"),
     sampleUrl: url("thumb"),
+    sampleThumbUrl: url("thumb"),
   };
 }
 

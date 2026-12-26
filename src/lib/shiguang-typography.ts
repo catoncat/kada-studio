@@ -8,6 +8,17 @@ import { releaseCanvas } from "@/lib/image-memory";
 import { loadHtmlImage } from "@/lib/shiguang-matting";
 
 const loadedFontIds = new Set<ShiguangSignatureFontId>();
+const loadingFontPromises = new Map<ShiguangSignatureFontId, Promise<string>>();
+
+export function isSignatureFontLoaded(fontId: ShiguangSignatureFontId): boolean {
+  return loadedFontIds.has(fontId);
+}
+
+export function prefetchSignatureFont(fontId: ShiguangSignatureFontId): void {
+  if (typeof document === "undefined" || typeof FontFace === "undefined") return;
+  if (loadedFontIds.has(fontId) || loadingFontPromises.has(fontId)) return;
+  void ensureSignatureFontLoaded(fontId).catch(() => {});
+}
 
 function boxMax1D(src: Float32Array, dst: Float32Array, w: number, h: number, radius: number, horiz: boolean): void {
   for (let y = 0; y < h; y += 1) {
@@ -308,7 +319,14 @@ export async function ensureSignatureFontLoaded(fontId: ShiguangSignatureFontId)
   if (typeof document === "undefined" || typeof FontFace === "undefined") {
     return meta.family;
   }
-  if (!loadedFontIds.has(meta.id)) {
+  if (loadedFontIds.has(meta.id)) {
+    return meta.family;
+  }
+  const existing = loadingFontPromises.get(meta.id);
+  if (existing) {
+    return existing;
+  }
+  const promise = (async () => {
     const face = new FontFace(meta.family, `url(${meta.url})`, {
       style: "normal",
       weight: "400",
@@ -316,8 +334,12 @@ export async function ensureSignatureFontLoaded(fontId: ShiguangSignatureFontId)
     const loaded = await face.load();
     document.fonts.add(loaded);
     loadedFontIds.add(meta.id);
-  }
-  return meta.family;
+    return meta.family;
+  })().finally(() => {
+    loadingFontPromises.delete(meta.id);
+  });
+  loadingFontPromises.set(meta.id, promise);
+  return promise;
 }
 
 /**

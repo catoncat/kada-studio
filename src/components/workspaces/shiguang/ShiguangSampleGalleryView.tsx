@@ -147,7 +147,7 @@ export function ShiguangSampleGalleryView({
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {filteredProjects.map((proj) => {
+              {filteredProjects.map((proj, idx) => {
                 const isCurrent = proj.projectId === activeProjectId;
                 const customerName = readOptionalField(proj, "customerName");
                 const orderNo = readOptionalField(proj, "orderNo");
@@ -175,6 +175,8 @@ export function ShiguangSampleGalleryView({
                       <img
                         src={proj.previewThumbUrl}
                         alt={proj.title}
+                        loading={idx < 8 ? "eager" : "lazy"}
+                        decoding="async"
                         className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                       />
                     </button>
@@ -280,8 +282,12 @@ export function ShiguangSampleGalleryView({
                 >
                   <div className="relative aspect-[2/1] w-[196px] shrink-0 overflow-hidden bg-[var(--sg-bg-canvas-well)] sm:w-[224px]">
                     <img
-                      src={ed.previewUrl}
+                      src={ed.previewThumbUrl}
                       alt={ed.label}
+                      width={800}
+                      height={400}
+                      loading="eager"
+                      decoding="async"
                       className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                     />
                     <span className="absolute left-2 top-2 rounded-[4px] bg-[var(--sg-primary-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--sg-primary-fg)] shadow-sm">
@@ -372,7 +378,7 @@ export function ShiguangSampleGalleryView({
         </div>
 
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-          {filteredStyles.map((style) => {
+          {filteredStyles.map((style, idx) => {
             const isRec = showRecommendations && recommendedStyleIds.includes(style.id);
             const recReason = isRec ? recommendationReasons?.[style.id] : undefined;
             const editionMeta = getShiguangNewbornEdition(style.edition);
@@ -390,9 +396,12 @@ export function ShiguangSampleGalleryView({
               >
                 <div className="relative aspect-[2/1] w-full shrink-0 overflow-hidden bg-[var(--sg-bg-canvas-well)]">
                   <img
-                    src={style.sampleUrl}
+                    src={style.sampleThumbUrl ?? style.sampleUrl}
                     alt={`${style.id} ${style.label}`}
-                    loading="lazy"
+                    width={800}
+                    height={400}
+                    loading={idx < 8 ? "eager" : "lazy"}
+                    decoding="async"
                     className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                   />
                   {editionMeta && (

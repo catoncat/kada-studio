@@ -22,6 +22,7 @@ import { WORKSPACE_ITEMS } from "@/types/kada";
 import { DccButton, DccCheckbox } from "@/components/ui/dcc-primitives";
 import { JobsQueuePopover } from "@/components/shell/JobsQueuePopover";
 import { AccountControls } from "@/components/shell/AccountControls";
+import { PwaInstallButton } from "@/components/shell/PwaInstallButton";
 import { useShipboxFeedback } from "@/components/shell/ShipboxFeedbackBridge";
 import type { Account } from "@/lib/server/accounts";
 
@@ -442,6 +443,8 @@ export function KadaTopBar({
         />
 
         <span aria-hidden="true" className={TOOL_DIVIDER} />
+
+        <PwaInstallButton className={TOOL_TEXT} iconClassName={TOOL_ICON_SIZE} />
 
         {shipbox.enabled && (
           <button

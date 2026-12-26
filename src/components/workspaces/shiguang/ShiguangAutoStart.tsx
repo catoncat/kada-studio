@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { fileToDataUrl } from "@/lib/idb";
 import { registerManagedBlob } from "@/lib/image-memory";
 import type { RawPhotoItem } from "@/types/kada";
+import { prefetchSignatureFont } from "@/lib/shiguang-typography";
 import { ShiguangTimelineList } from "./ShiguangAutoTimeline";
 import { ShiguangRawPickerModal } from "./ShiguangRawPickerModal";
 import { INPUT_FIELD } from "./ShiguangStepControlsTypes";
@@ -71,7 +72,11 @@ export function ShiguangAutoStart({ reading, rawPool, resolveRawFullUrl, onStart
             maxLength={12}
             value={name}
             disabled={reading}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setName(next);
+              if (next.trim()) prefetchSignatureFont("zhimangxing");
+            }}
             className={`${INPUT_FIELD} h-10 text-[15px]`}
           />
         </label>

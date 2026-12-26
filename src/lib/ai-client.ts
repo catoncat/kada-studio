@@ -17,7 +17,8 @@ import {
 import { isAbortLikeError } from "@/lib/service-recovery";
 import { generateDirect } from "@/lib/direct-generate";
 import { readDataUrlOrientation } from "@/lib/direct-assets";
-import { openDirectSession } from "@/lib/direct-session";
+import { openDirectSession, ProxyRequiredError } from "@/lib/direct-session";
+import { sleepWithAbort } from "@/lib/upstream-errors";
 
 export interface KadaGenerateParams extends CompileGenerationRequest {
   signal?: AbortSignal;
@@ -30,7 +31,7 @@ export interface KadaGenerateResult {
   resultUrl: string;
   model: string;
   finalPrompt: string;
-  routeUsed: "direct";
+  routeUsed: "direct" | "proxy";
   elapsedMs: number;
   requestId?: string;
   code?: string;
@@ -316,6 +317,90 @@ async function prepareReferences(
   return refs;
 }
 
+const PROXY_GENERATE_TIMEOUT_MS = 350_000;
+const PROXY_MAX_QUEUE_ROUNDS = 12;
+
+async function executeProxyGenerateClient(
+  input: CompileGenerationRequest & { context?: InferenceContext },
+  signal: AbortSignal,
+  onStatusChange?: (status: string | undefined) => void,
+): Promise<{
+  resultUrl: string;
+  model: string;
+  finalPrompt: string;
+  requestId?: string;
+}> {
+  let queuedRounds = 0;
+  for (;;) {
+    signal.throwIfAborted();
+    onStatusChange?.("正在生成");
+    const timeoutSignal = AbortSignal.timeout(PROXY_GENERATE_TIMEOUT_MS);
+    let response: Response;
+    try {
+      response = await sessionFetch("/api/proxy/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.any([signal, timeoutSignal]),
+        body: JSON.stringify(input),
+      });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      if (timeoutSignal.aborted) {
+        throw Object.assign(new Error("生图请求超时，请稍后核对结果再重试"), {
+          resultUnknown: true,
+        });
+      }
+      throw Object.assign(
+        error instanceof Error ? error : new Error("网络连接中断，请稍后核对结果再重试"),
+        { resultUnknown: true },
+      );
+    }
+
+    const data = (await response.json().catch(() => ({}))) as {
+      resultUrl?: string;
+      model?: string;
+      finalPrompt?: string;
+      requestId?: string;
+      code?: string;
+      error?: string;
+      resultUnknown?: boolean;
+      retryAfterMs?: number;
+    };
+
+    if (response.status === 429 && data.code === "SLOTS_FULL" && queuedRounds < PROXY_MAX_QUEUE_ROUNDS) {
+      const retryAfter =
+        typeof data.retryAfterMs === "number" && Number.isFinite(data.retryAfterMs)
+          ? Math.min(5_000, Math.max(400, data.retryAfterMs))
+          : 1_500;
+      const delay = Math.min(8_000, retryAfter * Math.pow(1.6, Math.min(queuedRounds++, 5))) + Math.random() * 250;
+      onStatusChange?.("排队等待空闲生图通道");
+      await sleepWithAbort(delay, signal);
+      continue;
+    }
+
+    if (!response.ok || !data.resultUrl) {
+      const resultUnknown =
+        Boolean(data.resultUnknown) ||
+        data.code === "RESULT_UNKNOWN" ||
+        response.status === 504 ||
+        response.status === 524;
+      throw Object.assign(new Error(data.error || `生图请求失败（HTTP ${response.status}）`), {
+        requestId: data.requestId,
+        code: resultUnknown ? "RESULT_UNKNOWN" : data.code,
+        resultUnknown,
+      });
+    }
+
+    return {
+      resultUrl: data.resultUrl,
+      model: data.model || input.modelId || "",
+      finalPrompt: data.finalPrompt || input.prompt || "",
+      requestId: data.requestId,
+    };
+  }
+}
+
 export async function executeKadaGenerate(
   params: KadaGenerateParams,
   settings: KadaSettings,
@@ -327,27 +412,55 @@ export async function executeKadaGenerate(
   const resolution = input.resolution || settings.resolution;
   const size = input.size || (ratio === settings.ratio && ratio !== "auto" && modelId === settings.imageModelId && resolution === settings.resolution
     ? settings.imageOutputSize : undefined);
-  const defaults = { routeUsed: "direct" as const, model: modelId, finalPrompt: input.prompt || "" };
+  let routeUsed: "direct" | "proxy" = "direct";
+  const baseDefaults = { model: modelId, finalPrompt: input.prompt || "" };
   try {
     signal.throwIfAborted();
     onStatusChange?.("正在生成");
     const sourceDataUrl = await ensurePortableImageDataUrl(input.sourceDataUrl, { signal });
     const referenceDataUrls = await prepareReferences(input.referenceDataUrls?.length
       ? input.referenceDataUrls : input.referenceDataUrl ? [input.referenceDataUrl] : [], signal);
-    const result = await generateDirect({
+    const generateInput: CompileGenerationRequest = {
       ...input, sourceDataUrl, referenceDataUrl: undefined, referenceDataUrls,
       modelId, ratio, size, resolution: input.resolution || settings.resolution,
-    }, signal, onStatusChange, telemetry);
-    const resultUrl = result.imageBlob
-      ? registerManagedBlob(result.imageBlob) || await blobToDataUrl(result.imageBlob)
-      : promoteImageUrlToObjectUrl(result.resultUrl);
-    return { ...defaults, success: true, resultUrl, model: result.model,
-      finalPrompt: result.finalPrompt, requestId: result.requestId, elapsedMs: Date.now() - startedAt };
+    };
+    try {
+      const result = await generateDirect(generateInput, signal, onStatusChange, telemetry);
+      const resultUrl = result.imageBlob
+        ? registerManagedBlob(result.imageBlob) || await blobToDataUrl(result.imageBlob)
+        : promoteImageUrlToObjectUrl(result.resultUrl);
+      return { ...baseDefaults, routeUsed: "direct", success: true, resultUrl, model: result.model,
+        finalPrompt: result.finalPrompt, requestId: result.requestId, elapsedMs: Date.now() - startedAt };
+    } catch (error) {
+      if (!(error instanceof ProxyRequiredError)) throw error;
+      routeUsed = "proxy";
+      const proxyResult = await executeProxyGenerateClient(
+        { ...generateInput, modelId: error.modelId || modelId, context: telemetry },
+        signal,
+        onStatusChange,
+      );
+      return {
+        ...baseDefaults,
+        routeUsed: "proxy",
+        success: true,
+        resultUrl: promoteImageUrlToObjectUrl(proxyResult.resultUrl),
+        model: proxyResult.model,
+        finalPrompt: proxyResult.finalPrompt,
+        requestId: proxyResult.requestId,
+        elapsedMs: Date.now() - startedAt,
+      };
+    }
   } catch (error) {
     const aborted = isAbortError(error, signal);
-    return { ...defaults, success: false, resultUrl: "", elapsedMs: Date.now() - startedAt,
+    const isUnknown = Boolean(
+      error &&
+      typeof error === "object" &&
+      (("resultUnknown" in error && error.resultUnknown) ||
+        ("code" in error && error.code === "RESULT_UNKNOWN")),
+    );
+    return { ...baseDefaults, routeUsed, success: false, resultUrl: "", elapsedMs: Date.now() - startedAt,
       requestId: error && typeof error === "object" && "requestId" in error ? String(error.requestId || "") : undefined,
-      code: aborted ? "ABORTED" : error && typeof error === "object" && "resultUnknown" in error && error.resultUnknown ? "RESULT_UNKNOWN" : undefined,
+      code: aborted ? "ABORTED" : isUnknown ? "RESULT_UNKNOWN" : undefined,
       error: aborted ? "生图请求已取消" : error instanceof TypeError
         ? "无法连接生图服务，请检查网络及网关跨域设置"
         : error instanceof Error ? error.message : "图像生成请求异常" };

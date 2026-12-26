@@ -6,6 +6,13 @@ import { Plus, RefreshCw } from "lucide-react";
 import { DccButton } from "@/components/ui/dcc-primitives";
 import { postJson, sessionFetch } from "@/lib/authenticated-fetch";
 import type { ManagedModel, ModelKind } from "@/lib/server/models";
+import type { AppEdition } from "@/lib/edition";
+import {
+  BILLING_OWNER_LABELS,
+  DELIVERY_MODE_LABELS,
+  type BillingOwner,
+  type DeliveryMode,
+} from "@/types/billing";
 import type { GatewayModel } from "@/types/gateway";
 import { ModelEditor } from "./AdminForms";
 
@@ -63,7 +70,15 @@ function ModelSpecs({ model }: { model: GatewayModel }) {
   );
 }
 
-function ModelStatus({ model }: { model: ManagedModel }) {
+const metaChip = "rounded-[2px] border border-[var(--kada-border)] bg-[var(--kada-panel)] px-1.5 py-0.5 text-[10px] text-[var(--kada-text-secondary)]";
+
+function formatImagePrice(microCny: number | null | undefined): string {
+  if (microCny == null) return "未设单价";
+  const value = microCny / 1_000_000;
+  return `¥${value.toFixed(value === 0 || value >= 0.1 ? 2 : value >= 0.01 ? 3 : 4)}/张`;
+}
+
+function ModelStatus({ model, edition }: { model: ManagedModel; edition: AppEdition }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -90,6 +105,19 @@ function ModelStatus({ model }: { model: ManagedModel }) {
             {kindLabel[model.kind]} · {model.modelId}
             <span className={model.enabled ? "text-emerald-300" : ""}> · {model.enabled ? "已启用" : "已停用"}</span>
           </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span className={model.billingOwner === "provider"
+              ? "rounded-[2px] border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300"
+              : metaChip}>
+              {BILLING_OWNER_LABELS[model.billingOwner ?? "provider"]}
+            </span>
+            <span className={metaChip}>
+              {DELIVERY_MODE_LABELS[model.deliveryMode ?? "direct"]}
+            </span>
+            {model.kind === "image" && (
+              <span className={metaChip}>{formatImagePrice(model.pricePerImageMicroCny)}</span>
+            )}
+          </div>
         </div>
         <DccButton size="xs" loading={busy} onClick={toggle} aria-label={`${model.enabled ? "停用" : "启用"} ${model.name}`}>
           {model.enabled ? "停用" : "启用"}
@@ -98,17 +126,22 @@ function ModelStatus({ model }: { model: ManagedModel }) {
       {error && <p role="alert" className="mt-2 text-rose-300">{error}</p>}
       <details className="mt-1.5">
         <summary className={`w-fit cursor-pointer text-[11px] ${subtle}`}>编辑 {model.name}</summary>
-        <div className="mt-2 border-t border-[var(--kada-border)] pt-3"><ModelEditor model={model} /></div>
+        <div className="mt-2 border-t border-[var(--kada-border)] pt-3"><ModelEditor model={model} edition={edition} /></div>
       </details>
     </li>
   );
 }
 
-export function GatewayManager({ connections }: { connections: Connection[] }) {
+export function GatewayManager({ connections, edition = "kada" }: { connections: Connection[]; edition?: AppEdition }) {
+  const shiguang = edition === "shiguang";
+  const defaultDeliveryMode: DeliveryMode = shiguang ? "proxy" : "direct";
   const router = useRouter();
   const [editor, setEditor] = useState<"new" | Connection | null>(connections.length ? null : "new");
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [billingOwner, setBillingOwner] = useState<BillingOwner>("provider");
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>(defaultDeliveryMode);
+  const [pricePerImageYuan, setPricePerImageYuan] = useState("");
   const [directory, setDirectory] = useState<Directory>();
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -143,6 +176,9 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
     resetLookup();
     setBaseUrl("");
     setApiKey("");
+    setBillingOwner("provider");
+    setDeliveryMode(defaultDeliveryMode);
+    setPricePerImageYuan("");
     setManual(false);
     setModelId("");
     setManualKind("image");
@@ -219,7 +255,7 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
       imagePossible,
       agentPossible,
       canImage: imagePossible && !imageRegistered,
-      canAgent: agentPossible && !agentRegistered,
+      canAgent: !shiguang && agentPossible && !agentRegistered,
     };
   }
 
@@ -266,7 +302,13 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
     setSaving(true);
     setError("");
     try {
-      await postJson("/api/admin/models", "POST", { ...input, models: modelSelection });
+      await postJson("/api/admin/models", "POST", {
+        ...input,
+        billingOwner,
+        deliveryMode,
+        pricePerImageYuan: pricePerImageYuan.trim(),
+        models: modelSelection,
+      });
       openEditor(null);
       setNotice(`已接入并启用 ${modelSelection.length} 个模型`);
       router.refresh();
@@ -281,10 +323,10 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold">团队模型</h2>
+          <h2 className="text-sm font-semibold">{shiguang ? "生图模型网关" : "团队模型"}</h2>
           <p className={`mt-1 ${subtle}`}>
             {connections.flatMap(({ models }) => models).filter((model) => model.kind === "image" && model.enabled).length} 个生图模型已启用
-            {" · "}{currentAgent ? `视觉助手：${currentAgent.name}` : "视觉助手：本地提示词编译"}
+            {!shiguang && (currentAgent ? ` · 视觉助手：${currentAgent.name}` : " · 视觉助手：本地提示词编译")}
           </p>
         </div>
         <DccButton variant="accent" size="md" onClick={() => openEditor("new")} icon={<Plus size={13} />}>接入网关</DccButton>
@@ -313,6 +355,32 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
                   </label>
                 </div>
               )}
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className={subtle}>计费归属
+                  <select value={billingOwner} onChange={(event) => setBillingOwner(event.target.value as BillingOwner)} className={field}>
+                    <option value="provider">{BILLING_OWNER_LABELS.provider}</option>
+                    <option value="customer">{BILLING_OWNER_LABELS.customer}</option>
+                  </select>
+                </label>
+                <label className={subtle}>调用方式
+                  <select value={deliveryMode} onChange={(event) => setDeliveryMode(event.target.value as DeliveryMode)} className={field}>
+                    <option value="proxy">{DELIVERY_MODE_LABELS.proxy}</option>
+                    <option value="direct">{DELIVERY_MODE_LABELS.direct}</option>
+                  </select>
+                </label>
+                <label className={subtle}>单张价格（元 / 张）
+                  <input
+                    type="number"
+                    min="0"
+                    max="100000"
+                    step="0.0001"
+                    value={pricePerImageYuan}
+                    onChange={(event) => setPricePerImageYuan(event.target.value)}
+                    placeholder="选填，留空未设单价"
+                    className={field}
+                  />
+                </label>
+              </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <DccButton variant="secondary" loading={loading} disabled={!credentials()} icon={<RefreshCw size={12} />}
                   onClick={() => { const input = credentials(); if (input) void discover(input, true); }}>
@@ -335,7 +403,7 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
                   </label>
                   <label className={subtle}>用途
                     <select value={manualKind} onChange={(event) => setManualKind(event.target.value as ModelKind)} className={field}>
-                      {imageChoice}{agentChoice}
+                      {imageChoice}{!shiguang && agentChoice}
                     </select>
                   </label>
                 </div>
@@ -356,17 +424,21 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
                     )}
                   </div>
                   {!manual && (
-                    <p className={`mb-2 ${subtle}`}>给要启用的模型选用途。视觉助手需要能读图片、输出文字。</p>
+                    <p className={`mb-2 ${subtle}`}>
+                      {shiguang ? "选择要接入的生图模型（识别与多模态接口在下方独立配置）。" : "给要启用的模型选用途。视觉助手需要能读图片、输出文字。"}
+                    </p>
                   )}
                   <input type="search" aria-label="搜索可用模型" className={`${field} mb-2`}
                     placeholder="搜索模型名称或 ID" value={search} onChange={(event) => setSearch(event.target.value)} />
                   <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="筛选可用模型">
-                    {(Object.keys(filterLabels) as CatalogFilter[]).map((key) => (
-                      <button key={key} type="button" aria-pressed={filter === key} className={chipClass(filter === key)}
-                        onClick={() => setFilter(key)}>
-                        {filterLabels[key]}（{filterCounts[key]}）
-                      </button>
-                    ))}
+                    {(Object.keys(filterLabels) as CatalogFilter[])
+                      .filter((key) => !shiguang || key !== "agent")
+                      .map((key) => (
+                        <button key={key} type="button" aria-pressed={filter === key} className={chipClass(filter === key)}
+                          onClick={() => setFilter(key)}>
+                          {filterLabels[key]}（{filterCounts[key]}）
+                        </button>
+                      ))}
                   </div>
                   {visibleModels.length === 0 && <p className={subtle}>没有符合筛选条件的模型。</p>}
                   <ul className="max-h-[360px] overflow-auto divide-y divide-[var(--kada-border)] rounded-[2px] border border-[var(--kada-border)] bg-[var(--kada-recessed)]">
@@ -424,7 +496,7 @@ export function GatewayManager({ connections }: { connections: Connection[] }) {
             </DccButton>
           </div>
           <ul className="rounded-[2px] border-x border-b border-[var(--kada-border)] bg-[var(--kada-recessed)]">
-            {connection.models.map((model) => <ModelStatus key={model.id} model={model} />)}
+            {connection.models.map((model) => <ModelStatus key={model.id} model={model} edition={edition} />)}
           </ul>
         </section>
       ))}

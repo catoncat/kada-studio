@@ -432,7 +432,7 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
               <span>{props.exportBusy ? "正在生成双图..." : "导出双图 ZIP"}</span>
             </button>
 
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className={props.standalone ? "grid grid-cols-2 gap-1.5" : "grid grid-cols-3 gap-1.5"}>
               <button
                 type="button"
                 disabled={props.exportBusy || hasBlocks}
@@ -449,15 +449,17 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
               >
                 单下跨页
               </button>
-              <button
-                type="button"
-                disabled={props.exportBusy || hasBlocks}
-                onClick={props.onSaveToKadaDeliverables}
-                className="inline-flex h-9 items-center justify-center gap-1 rounded-[6px] border border-[var(--sg-accent-border)] bg-[var(--sg-accent-soft)] px-1 text-[13px] font-medium text-[var(--sg-accent-text)] hover:bg-[var(--sg-accent-soft-hover)] disabled:opacity-45"
-              >
-                <FolderOutput className="h-3.5 w-3.5 shrink-0" />
-                <span>存成片墙</span>
-              </button>
+              {!props.standalone && (
+                <button
+                  type="button"
+                  disabled={props.exportBusy || hasBlocks}
+                  onClick={props.onSaveToKadaDeliverables}
+                  className="inline-flex h-9 items-center justify-center gap-1 rounded-[6px] border border-[var(--sg-accent-border)] bg-[var(--sg-accent-soft)] px-1 text-[13px] font-medium text-[var(--sg-accent-text)] hover:bg-[var(--sg-accent-soft-hover)] disabled:opacity-45"
+                >
+                  <FolderOutput className="h-3.5 w-3.5 shrink-0" />
+                  <span>存成片墙</span>
+                </button>
+              )}
             </div>
           </div>
 

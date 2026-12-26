@@ -1,15 +1,26 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import { Toaster } from "sonner";
+import { isShiguangEdition } from "@/lib/edition";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "KADA Studio",
-  description: "KADA 原生桌面暗房与商业摄影后期工作台",
-  manifest: "/manifest.json",
-  icons: {
-    icon: "/icon.svg",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  if (isShiguangEdition()) {
+    return {
+      title: "时光对望",
+      description: "时光对望智能人像成片工作台",
+    };
+  }
+  return {
+    title: "KADA Studio",
+    description: "KADA 原生桌面暗房与商业摄影后期工作台",
+    manifest: "/manifest.json",
+    icons: {
+      icon: "/icon.svg",
+    },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#18181A",

@@ -506,7 +506,15 @@ function chooseImageOutput(
   };
 }
 
-export function KadaProvider({ accountId, children }: { accountId: string; children: React.ReactNode }) {
+export function KadaProvider({
+  accountId,
+  initialWorkspace = "theme",
+  children,
+}: {
+  accountId: string;
+  initialWorkspace?: WorkspaceId;
+  children: React.ReactNode;
+}) {
   const [hydrated, setHydrated] = useState(false);
   const [orderSessionId, setOrderSessionId] = useState<string>(() =>
     createKadaId("order")
@@ -514,7 +522,7 @@ export function KadaProvider({ accountId, children }: { accountId: string; child
   const [orderName, setOrderName] = useState<string>("");
 
   const [activeWorkspace, setActiveWorkspaceState] =
-    useState<WorkspaceId>("theme");
+    useState<WorkspaceId>(initialWorkspace);
   const [stageSourceMode, setStageSourceMode] = useState<
     "preview" | "deliverables"
   >("preview");

@@ -1,0 +1,29 @@
+[Unit]
+Description=Shiguang standalone portrait studio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=shiguang
+Group=shiguang
+WorkingDirectory=/opt/shiguang/current
+Environment=NODE_ENV=production
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=3081
+Environment=KADA_DB_PATH=/var/lib/shiguang/shiguang.sqlite
+Environment=KADA_APP_EDITION=shiguang
+Environment=KADA_SESSION_COOKIE=shiguang_session
+EnvironmentFile=/etc/shiguang/env
+ExecStart=/usr/local/node24/bin/node server.js
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=35
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/shiguang /opt/shiguang/releases
+
+[Install]
+WantedBy=multi-user.target

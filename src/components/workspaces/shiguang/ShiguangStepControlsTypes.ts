@@ -71,6 +71,7 @@ export interface ShiguangStepControlsProps {
   readonly onToggleSeamGuide?: (next: boolean) => void;
   readonly showGazeGuide?: boolean;
   readonly onToggleGazeGuide?: (next: boolean) => void;
+  readonly standalone?: boolean;
   readonly lastExportReceipt?: string | null;
   readonly onNextCustomerWithRecipe?: () => void;
 }

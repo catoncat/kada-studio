@@ -1,35 +1,60 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, BarChart3, Bot, Coins, Layers, LayoutGrid, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, Bot, Coins, Layers, LayoutGrid, ReceiptText, Users } from "lucide-react";
 import { AccountControls } from "@/components/shell/AccountControls";
+import { getAppEdition, isShiguangEdition } from "@/lib/edition";
 import { listAccounts, requireAccount } from "@/lib/server/accounts";
+import { readBillingSummary } from "@/lib/server/billing";
+import { db } from "@/lib/server/database";
 import { listGatewayConnections } from "@/lib/server/models";
+import { getManagedServiceConfigs } from "@/lib/server/service-configs";
 import { InferenceBatchRecords } from "@/components/admin/InferenceBatchRecords";
 import { AI_FEATURES } from "@/lib/server/ai-usage";
 import { readUsage } from "@/lib/server/model-usage";
 import { AiSpendPanel, yuan } from "./AiSpendPanel";
+import { BillingPanel } from "./BillingPanel";
 import { getReleaseCostsSummary } from "@/lib/server/release-notes";
 import { getShipboxClientConfig } from "@/lib/server/shipbox";
 import {
   MAX_SHARED_LAYOUT_TEMPLATES,
   listSharedLayoutTemplates,
 } from "@/lib/server/layout-templates";
+import {
+  BILLING_OWNER_LABELS,
+  USAGE_DELIVERY_MODE_LABELS,
+  type BillingOwner,
+  type ServiceCategory,
+  type UsageDeliveryMode,
+} from "@/types/billing";
 import { UserEditor } from "./AdminForms";
 import { AdminFeedbackButton } from "./AdminShipboxShell";
 import { DevCostPanel } from "./DevCostPanel";
 import { GatewayManager } from "./GatewayManager";
 import { LayoutTemplateManager } from "./LayoutTemplateManager";
+import { ServiceConfigPanel } from "./ServiceConfigPanel";
 
 type Query = Record<string, string | string[] | undefined>;
-const tabs = [
+const KADA_TABS = [
   { id: "models", label: "模型接入", icon: Layers },
   { id: "layouts", label: "特色版模板", icon: LayoutGrid },
   { id: "users", label: "用户管理", icon: Users },
+  { id: "billing", label: "计费对账", icon: ReceiptText },
   { id: "usage", label: "请求用量", icon: BarChart3 },
   { id: "ai-spend", label: "AI 消耗", icon: Bot },
   { id: "dev-cost", label: "开发投入", icon: Coins },
 ];
+const SHIGUANG_TABS = [
+  { id: "models", label: "接口与模型", icon: Layers },
+  { id: "users", label: "账号管理", icon: Users },
+  { id: "billing", label: "计费对账", icon: ReceiptText },
+  { id: "usage", label: "调用明细", icon: BarChart3 },
+];
+const DAY_MS = 86_400_000;
+const SH_OFFSET_MS = 28_800_000;
+const VALID_BILLING_OWNERS = new Set<BillingOwner>(["provider", "customer"]);
+const VALID_CATEGORIES = new Set<ServiceCategory>(["image", "jev", "multimodal", "agent"]);
+const VALID_BILLING_RANGES = new Set(["today", "7d", "month", "last-month", "30d", "all"]);
 const panel = "rounded-[3px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] p-5 sm:p-6";
 const control = "mt-1 block h-9 rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-recessed)] px-2.5 text-sm text-[var(--kada-text)]";
 const link = "rounded-[2px] border border-[var(--kada-border-strong)] px-3 py-2 text-sm text-[var(--kada-text)] hover:bg-[var(--kada-hover)]";
@@ -71,6 +96,90 @@ function day(value: Query[string]) {
   return Number.isFinite(+parsed) && new Date(+parsed + 28_800_000).toISOString().slice(0, 10) === value ? value : "";
 }
 
+function shDayString(ms: number) {
+  return new Date(ms + SH_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function readUsageMeta(ids: number[]) {
+  const map = new Map<number, { billingOwner: BillingOwner; deliveryMode: UsageDeliveryMode | null }>();
+  if (ids.length === 0) return map;
+  const placeholders = ids.map(() => "?").join(",");
+  const rows = db()
+    .prepare(`SELECT id, billing_owner AS billingOwner, delivery_mode AS deliveryMode FROM usage WHERE id IN (${placeholders})`)
+    .all(...ids) as unknown as { id: number; billingOwner: string | null; deliveryMode: string | null }[];
+  for (const row of rows) {
+    map.set(row.id, {
+      billingOwner: row.billingOwner === "customer" ? "customer" : "provider",
+      deliveryMode: row.deliveryMode === "proxy" || row.deliveryMode === "direct" || row.deliveryMode === "server"
+        ? row.deliveryMode
+        : null,
+    });
+  }
+  return map;
+}
+
+function BillingTab({ query }: { query: Query }) {
+  const users = listAccounts(true);
+  const userId = typeof query.user === "string" && users.some((user) => user.id === query.user) ? query.user : "";
+  const billingOwner = typeof query.billingOwner === "string" && VALID_BILLING_OWNERS.has(query.billingOwner as BillingOwner)
+    ? (query.billingOwner as BillingOwner)
+    : "";
+  const serviceCategory = typeof query.serviceCategory === "string" && VALID_CATEGORIES.has(query.serviceCategory as ServiceCategory)
+    ? (query.serviceCategory as ServiceCategory)
+    : "";
+  const start = day(query.start);
+  const end = day(query.end);
+  const invalidRange = Boolean(start && end && start > end);
+
+  let range = "";
+  let from = 0;
+  let until = Number.MAX_SAFE_INTEGER;
+  let exportStart = start;
+  let exportEnd = end;
+
+  if (start || end) {
+    from = start ? Date.parse(`${start}T00:00:00+08:00`) : 0;
+    until = end ? Date.parse(`${end}T00:00:00+08:00`) + DAY_MS : Number.MAX_SAFE_INTEGER;
+    if (invalidRange) until = from;
+  } else {
+    range = typeof query.range === "string" && VALID_BILLING_RANGES.has(query.range) ? query.range : "month";
+    const today = Math.floor((Date.now() + SH_OFFSET_MS) / DAY_MS) * DAY_MS - SH_OFFSET_MS;
+    const tomorrow = today + DAY_MS;
+    if (range === "today") {
+      from = today;
+      until = tomorrow;
+    } else if (range === "7d") {
+      from = today - 6 * DAY_MS;
+      until = tomorrow;
+    } else if (range === "30d") {
+      from = today - 29 * DAY_MS;
+      until = tomorrow;
+    } else if (range === "month") {
+      from = today - (new Date(today + SH_OFFSET_MS).getUTCDate() - 1) * DAY_MS;
+      until = tomorrow;
+    } else if (range === "last-month") {
+      const shNow = new Date(today + SH_OFFSET_MS);
+      const thisMonthFirst = Date.UTC(shNow.getUTCFullYear(), shNow.getUTCMonth(), 1) - SH_OFFSET_MS;
+      const lastMonthFirst = Date.UTC(shNow.getUTCFullYear(), shNow.getUTCMonth() - 1, 1) - SH_OFFSET_MS;
+      from = lastMonthFirst;
+      until = thisMonthFirst;
+    }
+    if (range !== "all") {
+      exportStart = shDayString(from);
+      exportEnd = shDayString(until - DAY_MS);
+    }
+  }
+
+  const summary = readBillingSummary({ from, until, userId: userId || undefined, billingOwner, serviceCategory });
+  return (
+    <BillingPanel
+      summary={summary}
+      users={users}
+      filters={{ range, start, end, exportStart, exportEnd, userId, billingOwner, serviceCategory, invalidRange }}
+    />
+  );
+}
+
 function UsagePanel({ query }: { query: Query }) {
   const users = listAccounts(true);
   const userId = typeof query.user === "string" && users.some((user) => user.id === query.user) ? query.user : "";
@@ -81,9 +190,10 @@ function UsagePanel({ query }: { query: Query }) {
   const { records, next, totals } = readUsage({
     userId,
     from: start ? Date.parse(`${start}T00:00:00+08:00`) : 0,
-    until: end ? Date.parse(`${end}T00:00:00+08:00`) + 86_400_000 : Number.MAX_SAFE_INTEGER,
+    until: end ? Date.parse(`${end}T00:00:00+08:00`) + DAY_MS : Number.MAX_SAFE_INTEGER,
     before: Number.isSafeInteger(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER,
   });
+  const usageMeta = readUsageMeta(records.map((record) => record.id));
   const first = new URLSearchParams({ tab: "usage" });
   if (userId) first.set("user", userId);
   if (start) first.set("start", start);
@@ -130,18 +240,26 @@ function UsagePanel({ query }: { query: Query }) {
       )}
       {records.length === 0 ? <p className="py-6 text-sm text-[var(--kada-text-secondary)]">当前条件下没有请求记录。</p> : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[840px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[920px] border-collapse text-left text-sm">
             <thead className="text-xs text-[var(--kada-text-secondary)]">
-              <tr>{["时间 / 耗时", "账号", "模型", "状态", "输入 / 输出 / 总 Token", "花费", "图片", "上游请求 ID", "照片 / 排障"].map((heading) => <th key={heading} scope="col" className="px-2.5 py-2 font-medium">{heading}</th>)}</tr>
+              <tr>{["时间 / 耗时", "账号", "模型", "归属 / 方式", "状态", "输入 / 输出 / 总 Token", "花费", "图片", "上游请求 ID", "照片 / 排障"].map((heading) => <th key={heading} scope="col" className="px-2.5 py-2 font-medium">{heading}</th>)}</tr>
             </thead>
             <tbody className="text-[var(--kada-text)]">
-              {records.map((record) => (
+              {records.map((record) => {
+                const meta = usageMeta.get(record.id);
+                const owner = meta?.billingOwner ?? "provider";
+                const delivery = meta?.deliveryMode ? USAGE_DELIVERY_MODE_LABELS[meta.deliveryMode] : "—";
+                return (
                 <tr key={record.id} className="border-t border-[var(--kada-border-strong)] align-top">
                   <td className="whitespace-nowrap px-2.5 py-3 tabular-nums">{dateTime.format(record.startedAt)}
                     <span className="block text-xs text-[var(--kada-text-secondary)]">{record.durationMs !== null ? `${(record.durationMs / 1000).toFixed(1)} 秒` : "—"}</span>
                   </td>
                   <td className="max-w-36 break-all px-2.5 py-3">{record.username}</td>
                   <td className="max-w-44 px-2.5 py-3"><span className="break-all">{record.modelName}</span><span className="block break-all text-xs text-[var(--kada-text-secondary)]">{record.feature ? AI_FEATURES[record.feature] ?? record.feature : record.kind === "image" ? "生图" : "助手"} · {record.modelId}</span></td>
+                  <td className="whitespace-nowrap px-2.5 py-3 text-xs">
+                    <span className={owner === "provider" ? "text-amber-300" : "text-[var(--kada-text-secondary)]"}>{BILLING_OWNER_LABELS[owner]}</span>
+                    <span className="block text-[var(--kada-text-secondary)]">{delivery}</span>
+                  </td>
                   <td className="whitespace-nowrap px-2.5 py-3">
                     <span className={record.status === "failed" ? "text-rose-300" : record.status === "success" ? "text-emerald-300" : "text-amber-300"}>{record.overdue ? "结果待补报" : disambiguatedStatus[record.status]}</span>
                     {record.upstreamStatus !== null && <span className="block text-xs text-[var(--kada-text-secondary)]">HTTP {record.upstreamStatus}</span>}
@@ -159,7 +277,8 @@ function UsagePanel({ query }: { query: Query }) {
                     </details>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -176,6 +295,9 @@ function UsagePanel({ query }: { query: Query }) {
 async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) {
   const account = await requireAccount();
   if (account.role !== "admin") redirect("/");
+  const edition = getAppEdition();
+  const shiguang = isShiguangEdition();
+  const tabs = shiguang ? SHIGUANG_TABS : KADA_TABS;
   const query = await searchParams;
   const active = tabs.find((tab) => tab.id === query.tab)?.id ?? "models";
   const shipboxConfig = getShipboxClientConfig(account);
@@ -185,7 +307,7 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
       <div className="mx-auto max-w-5xl">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="mb-1 text-xs font-medium text-[var(--kada-amber)] tracking-[0.12em]">KADA STUDIO</p>
+          <p className="mb-1 text-xs font-medium text-[var(--kada-amber)] tracking-[0.12em]">{shiguang ? "时光对望" : "KADA STUDIO"}</p>
           <h1 className="text-2xl font-semibold">管理后台</h1>
         </div>
         <div className="flex items-center gap-2">
@@ -194,7 +316,7 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
           <AccountControls username={account.username} />
         </div>
       </header>
-      <nav className="mb-5 flex gap-1 border-b border-[var(--kada-border-strong)]" aria-label="管理后台">
+      <nav className="mb-5 flex flex-wrap gap-1 border-b border-[var(--kada-border-strong)]" aria-label="管理后台">
         {tabs.map(({ id, label, icon: Icon }) => (
           <Link key={id} prefetch={false} href={`/admin?tab=${id}`} aria-current={id === active ? "page" : undefined}
             className={`inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm sm:px-4 ${id === active ? "border-[var(--kada-amber)] text-[var(--kada-amber)]" : "border-transparent text-[var(--kada-text-secondary)] hover:text-[var(--kada-text)]"}`}>
@@ -202,8 +324,13 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
           </Link>
         ))}
       </nav>
-      {active === "models" && <GatewayManager connections={listGatewayConnections()} />}
-      {active === "layouts" && (() => {
+      {active === "models" && (
+        <div className="space-y-6">
+          <GatewayManager connections={listGatewayConnections()} edition={edition} />
+          <ServiceConfigPanel initialConfigs={getManagedServiceConfigs()} />
+        </div>
+      )}
+      {!shiguang && active === "layouts" && (() => {
         const { items, totalBytes } = listSharedLayoutTemplates();
         return (
           <LayoutTemplateManager
@@ -214,9 +341,10 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
         );
       })()}
       {active === "users" && <UserPanel />}
+      {active === "billing" && <BillingTab query={query} />}
       {active === "usage" && <UsagePanel query={query} />}
-      {active === "ai-spend" && <AiSpendPanel range={query.range} />}
-      {active === "dev-cost" && <DevCostPanel summary={getReleaseCostsSummary()} />}
+      {!shiguang && active === "ai-spend" && <AiSpendPanel range={query.range} />}
+      {!shiguang && active === "dev-cost" && <DevCostPanel summary={getReleaseCostsSummary()} />}
       </div>
     </main>
   );

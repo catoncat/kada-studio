@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-26",
+  "time": "19:14",
+  "title": "修复时光对望部分客片生成人物报「图片尚未加载完成」",
+  "items": [
+    "修复部分修图软件导出或缺少类型标记的客片在生成人物时提示「图片尚未加载完成，请重新选择」的问题，支持直接按原图内容识别并正常出片",
+    "拖入或选择 JPG、PNG、WebP 客片时不再因系统文件类型标记异常被拦截，各类生图模型均同步兼容"
+  ],
+  "nav": "shiguang",
+  "costCny": 15.5,
+  "costDetail": {
+    "usd": 2.32,
+    "rate": 6.67,
+    "turns": 25,
+    "inputTokens": 208292,
+    "cacheReadTokens": 2941990,
+    "outputTokens": 54450,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 15.5
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T11:04:36.000Z",
+    "untilIso": "2026-12-26T11:13:53.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "8e4975ac-bee0-474f-9bc4-1d0015cd134e",
+        "sinceIso": "2026-12-26T11:04:36.000Z",
+        "untilIso": "2026-12-26T11:13:53.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 15.5,
+          "turns": 25
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 9 分钟 · 打包 2 项更新"
+  },
+  "commit": "61151c5df3fec6b55bb21bb86bc3ab3102770a75",
+  "watermarkIso": "2026-12-26T11:14:36.197Z"
+}

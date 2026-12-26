@@ -1,6 +1,6 @@
 import { isCreativeFaceLockEnabled, promptExplicitlyRequestsColorShift } from "@/lib/creative-guardrails";
 import { resolutionTierForSize } from "@/lib/image-output";
-import { imageInputToBlob } from "@/lib/direct-assets";
+import { imageInputToBlob, parseImageDataUrlParts } from "@/lib/direct-assets";
 import { buildOpenAiImagesEditPrompt, type ChatCompletionMessage, type CompileGenerationRequest } from "@/lib/prompt-compiler";
 import type { ImageCall } from "@/lib/direct-generate";
 export const UNSUPPORTED_INPUT_FIDELITY_RE =
@@ -165,12 +165,12 @@ export function buildGeminiGenerateContentBody(
         if (part.text.trim()) parts.push({ text: part.text });
       } else if (part.type === "image_url") {
         const url = part.image_url?.url || "";
-        const match = /^data:(image\/[\w.+-]+);base64,([\s\S]+)$/.exec(url);
-        if (match) {
+        const parsed = parseImageDataUrlParts(url);
+        if (parsed) {
           parts.push({
             inline_data: {
-              mime_type: match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase(),
-              data: match[2].replace(/\s+/g, ""),
+              mime_type: parsed.mime,
+              data: parsed.base64,
             },
           });
         }

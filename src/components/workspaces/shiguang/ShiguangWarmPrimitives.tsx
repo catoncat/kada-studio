@@ -214,7 +214,9 @@ const ACCEPTED_SHIGUANG_IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp"]);
 export function isAcceptedShiguangImageFile(file: File | null | undefined): file is File {
   if (!file) return false;
   const type = file.type.toLowerCase();
-  if (type) return ACCEPTED_SHIGUANG_IMAGE_TYPES.has(type);
+  if (type && type !== "application/octet-stream" && type !== "binary/octet-stream") {
+    return ACCEPTED_SHIGUANG_IMAGE_TYPES.has(type);
+  }
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   return ACCEPTED_SHIGUANG_IMAGE_EXTS.has(ext);
 }

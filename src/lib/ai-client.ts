@@ -3,6 +3,10 @@ import { combineAbortSignals, throwIfSignalAborted } from "@/lib/abort-signal";
 import { type KadaSettings, type ManagedModelOption } from "@/types/kada";
 import { sessionFetch } from "@/lib/authenticated-fetch";
 import {
+  extractBlobRefId,
+  getManagedBlobEntry,
+  getManagedObjectUrlById,
+  isBlobRef,
   promoteImageUrlToObjectUrl,
   registerManagedBlob,
   releaseCanvas,
@@ -17,7 +21,11 @@ import {
 } from "@/lib/prompt-compiler";
 import { isAbortLikeError } from "@/lib/service-recovery";
 import { generateDirect } from "@/lib/direct-generate";
-import { readDataUrlOrientation } from "@/lib/direct-assets";
+import {
+  detectImageMimeFromBytes,
+  normalizeBase64ImageDataUrl,
+  readDataUrlOrientation,
+} from "@/lib/direct-assets";
 import { openDirectSession, ProxyRequiredError } from "@/lib/direct-session";
 import { sleepWithAbort } from "@/lib/upstream-errors";
 
@@ -143,6 +151,85 @@ async function bakeExifOrientationToDataUrl(
   }
 }
 
+async function transcodeImageUrlToDataUrl(
+  src: string,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  if (typeof document === "undefined" || typeof Image === "undefined") {
+    return null;
+  }
+  throwIfSignalAborted(signal);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      if (!src.startsWith("data:") && !src.startsWith("blob:")) {
+        el.crossOrigin = "anonymous";
+      }
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("图片解码失败"));
+      el.src = src;
+    });
+    throwIfSignalAborted(signal);
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      releaseCanvas(canvas);
+      return null;
+    }
+    try {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, w, h);
+      const out = canvas.toDataURL("image/png");
+      return out && out !== "data:," ? out : null;
+    } finally {
+      releaseCanvas(canvas);
+    }
+  } catch {
+    return null;
+  }
+}
+
+async function blobToCanonicalImageDataUrl(
+  blob: Blob,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (blob.size <= 0) {
+    throw new Error("图片数据为空，请重新选择照片");
+  }
+  const head = new Uint8Array(await blob.slice(0, 32).arrayBuffer());
+  const sniffed = detectImageMimeFromBytes(head);
+  if (sniffed) {
+    const typedBlob = blob.type === sniffed ? blob : blob.slice(0, blob.size, sniffed);
+    const raw = await blobToDataUrl(typedBlob);
+    return normalizeBase64ImageDataUrl(raw) ?? raw;
+  }
+  if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+    const tempUrl = URL.createObjectURL(blob);
+    try {
+      const transcoded = await transcodeImageUrlToDataUrl(tempUrl, signal);
+      if (transcoded) return transcoded;
+    } finally {
+      try {
+        URL.revokeObjectURL(tempUrl);
+      } catch {
+        // ignore
+      }
+    }
+  }
+  const raw = await blobToDataUrl(blob);
+  const normalized = normalizeBase64ImageDataUrl(raw);
+  if (normalized) return normalized;
+  throw new Error("无法识别该图片格式，请更换标准 JPG、PNG 或 WebP 照片");
+}
+
+const STANDARD_IMAGE_DATA_URL_RE = /^data:image\/(?:jpeg|png|webp|gif);base64,/i;
+
 export async function ensurePortableImageDataUrl(
   urlOrData?: string,
   options?: {
@@ -159,18 +246,36 @@ export async function ensurePortableImageDataUrl(
     return trimmed;
   }
 
-  let portable = trimmed;
-  if (trimmed.startsWith("data:image/")) {
-    portable = trimmed;
-  } else if (isBrowserLocalAssetUrl(trimmed) || /^https?:\/\//.test(trimmed)) {
-    const res = await fetch(trimmed, { signal: options?.signal });
-    if (!res.ok) {
-      throw new Error(`加载本地图片资源失败 (${res.status}): ${trimmed}`);
+  let source = trimmed;
+  if (isBlobRef(source)) {
+    source = getManagedObjectUrlById(extractBlobRefId(source)) || "";
+    if (!source) {
+      throw new Error("图片缓存已失效，请重新选择照片");
     }
-    const blob = await res.blob();
-    portable = await blobToDataUrl(blob);
+  }
+
+  let portable = source;
+  if (/^data:/i.test(source)) {
+    const normalized = normalizeBase64ImageDataUrl(source);
+    if (normalized && STANDARD_IMAGE_DATA_URL_RE.test(normalized)) {
+      portable = normalized;
+    } else {
+      portable = (await transcodeImageUrlToDataUrl(source, options?.signal)) ?? normalized ?? source;
+    }
   } else {
-    return trimmed;
+    const managed = getManagedBlobEntry(source);
+    if (managed) {
+      portable = await blobToCanonicalImageDataUrl(managed.blob, options?.signal);
+    } else if (isBrowserLocalAssetUrl(source) || /^https?:\/\//.test(source)) {
+      const res = await fetch(source, { signal: options?.signal });
+      if (!res.ok) {
+        throw new Error(`加载本地图片资源失败 (${res.status}): ${source}`);
+      }
+      const blob = await res.blob();
+      portable = await blobToCanonicalImageDataUrl(blob, options?.signal);
+    } else {
+      return source;
+    }
   }
 
   return bakeExifOrientationToDataUrl(portable, options?.signal);

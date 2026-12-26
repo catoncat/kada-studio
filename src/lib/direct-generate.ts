@@ -93,7 +93,17 @@ function resolveEffectiveGenerationMode(
 }
 
 function validateOutput(resultUrl: string, requestedSize?: string) {
-  const { blob, dimensions } = imageInputToBlob(resultUrl);
+  let blob: Blob;
+  let dimensions: ReturnType<typeof imageInputToBlob>["dimensions"];
+  try {
+    ({ blob, dimensions } = imageInputToBlob(resultUrl));
+  } catch (error) {
+    throw new ImageOutputError(
+      error instanceof Error && error.message !== "图片尚未加载完成，请重新选择"
+        ? `上游返回的图片无效：${error.message}`
+        : "上游返回的图片数据无效，请重试",
+    );
+  }
   if (requestedSize && `${dimensions.width}x${dimensions.height}` !== requestedSize) {
     throw new ImageOutputError(`所选尺寸为 ${requestedSize}，上游实际返回 ${dimensions.width}x${dimensions.height}，未将该图存为成片。`);
   }

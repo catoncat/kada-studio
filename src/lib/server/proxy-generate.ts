@@ -9,7 +9,12 @@ import {
 import { recordConnectionHealth, resolveImageModel, type UpstreamModel } from "./models";
 import { recordImageModelFailure, recordImageModelSuccess } from "./model-health";
 import { createRequestId, reportServerError } from "./shipbox-errors";
-import { imageInputToBlob, readDataUrlDimensions } from "@/lib/direct-assets";
+import {
+  detectImageMimeFromBytes,
+  imageInputToBlob,
+  normalizeBase64ImageDataUrl,
+  readDataUrlDimensions,
+} from "@/lib/direct-assets";
 import {
   UNSUPPORTED_INPUT_FIDELITY_RE,
   UNSUPPORTED_QUALITY_RE,
@@ -166,10 +171,11 @@ function validateImageInputString(value: unknown, label: string): string {
   }
   const trimmed = value.trim();
   if (!trimmed) return "";
-  if (!trimmed.startsWith("data:image/")) {
+  const normalized = normalizeBase64ImageDataUrl(trimmed);
+  if (!normalized) {
     throw new ProxyRequestInputError(`${label}尚未加载完成，请重新选择`);
   }
-  return trimmed;
+  return normalized;
 }
 
 function resolveOutput(
@@ -263,7 +269,16 @@ function resolveOutput(
 }
 
 function validateOutputDimensions(resultUrl: string, requestedSize?: string) {
-  const { dimensions } = imageInputToBlob(resultUrl);
+  let dimensions: ReturnType<typeof imageInputToBlob>["dimensions"];
+  try {
+    ({ dimensions } = imageInputToBlob(resultUrl));
+  } catch (error) {
+    throw new ProxyImageOutputError(
+      error instanceof Error && error.message !== "图片尚未加载完成，请重新选择"
+        ? `上游返回的图片无效：${error.message}`
+        : "上游返回的图片数据无效，请重试",
+    );
+  }
   if (requestedSize && `${dimensions.width}x${dimensions.height}` !== requestedSize) {
     throw new ProxyImageOutputError(
       `所选尺寸为 ${requestedSize}，上游实际返回 ${dimensions.width}x${dimensions.height}，未将该图存为成片。`,
@@ -275,7 +290,9 @@ export async function inlineRemoteImageAsDataUrlNode(
   value: string,
   signal: AbortSignal,
 ): Promise<string> {
-  if (value.startsWith("data:image/")) return value;
+  if (/^data:/i.test(value.trim())) {
+    return normalizeBase64ImageDataUrl(value) ?? value;
+  }
   let url: URL;
   try {
     url = new URL(value);
@@ -294,9 +311,6 @@ export async function inlineRemoteImageAsDataUrlNode(
     throw new Error(`下载上游图片失败（HTTP ${response.status}）`);
   }
   const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  if (!contentType.startsWith("image/")) {
-    throw new Error("上游图片响应类型无效");
-  }
   const declaredLength = Number(response.headers.get("content-length") || 0);
   if (Number.isFinite(declaredLength) && declaredLength > MAX_REMOTE_IMAGE_BYTES) {
     throw new Error("上游返回图片体积过大");
@@ -308,7 +322,11 @@ export async function inlineRemoteImageAsDataUrlNode(
   if (buffer.byteLength > MAX_REMOTE_IMAGE_BYTES) {
     throw new Error("上游返回图片体积过大");
   }
-  const mime = contentType === "image/jpg" ? "image/jpeg" : contentType;
+  const sniffed = detectImageMimeFromBytes(buffer);
+  if (!sniffed && !contentType.startsWith("image/")) {
+    throw new Error("上游图片响应类型无效");
+  }
+  const mime = sniffed ?? (contentType === "image/jpg" ? "image/jpeg" : contentType);
   return `data:${mime};base64,${buffer.toString("base64")}`;
 }
 

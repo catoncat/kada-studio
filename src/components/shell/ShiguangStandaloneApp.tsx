@@ -17,6 +17,7 @@ import {
 import { DccButton, DccCheckbox, PanelSection } from "@/components/ui/dcc-primitives";
 import { AccountControls } from "@/components/shell/AccountControls";
 import { ShipboxFeedbackProvider } from "@/components/shell/ShipboxFeedbackBridge";
+import { ShiguangFeedbackButton } from "@/components/shell/ShiguangFeedbackButton";
 import { ReleaseNotesModal, useUnseenReleaseNotes } from "@/components/shell/ReleaseNotesModal";
 import { AppUpdateBanner } from "@/components/shell/AppUpdateBanner";
 import { NotifyPreferencesSection } from "@/components/shell/NotifyPreferencesSection";
@@ -340,6 +341,8 @@ function ShiguangStandaloneViewport({
                 )}
               </button>
             )}
+
+            <ShiguangFeedbackButton className={TOOL_TEXT} />
 
             <button
               type="button"

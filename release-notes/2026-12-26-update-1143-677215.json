@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-26",
+  "time": "11:43",
+  "title": "时光对望：顶栏新增「反馈」入口",
+  "items": [
+    "顶栏新增「反馈」按钮，遇到问题可直接在页面上圈出来提交，处理进度和回复可在工具条里查看"
+  ],
+  "tier": "L0",
+  "nav": "shiguang",
+  "costCny": 2.3,
+  "costDetail": {
+    "usd": 0.34,
+    "rate": 6.67,
+    "turns": 25,
+    "inputTokens": 56988,
+    "cacheReadTokens": 1377372,
+    "outputTokens": 9303,
+    "models": [
+      {
+        "name": "Claude Sonnet 5.5",
+        "cny": 2.3
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T03:39:08.000Z",
+    "untilIso": "2026-12-26T03:43:42.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "50285140-6935-46f2-a772-b4a09d564e27",
+        "sinceIso": "2026-12-26T03:39:08.000Z",
+        "untilIso": "2026-12-26T03:43:42.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 2.3,
+          "turns": 25
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 5 分钟"
+  },
+  "commit": "44e216c515dccc06fdebf21276c1ac3c321a4950",
+  "watermarkIso": "2026-12-26T03:43:45.238Z"
+}

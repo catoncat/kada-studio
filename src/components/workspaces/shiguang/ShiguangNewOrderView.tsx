@@ -140,14 +140,13 @@ export function ShiguangNewOrderView({
   };
 
   const autoDrop = useShiguangPhotoDrop((_, all) => void addFiles(all, photosRef.current[0] ? 1 : 0));
-  const startCustom = (mode: "framed-only" | "direct-cutout" | "dual-frame") =>
+  const handleAltMode = (mode: "single-photo" | "framed-only" | "direct-cutout" | "dual-frame") => {
+    if (mode === "single-photo") {
+      singleFileInputRef.current?.click();
+      return;
+    }
     onStartCustomMode({ mode, customerName: name, orderNo });
-  const altModes = [
-    { label: "单张照片起步", icon: ImagePlus, onClick: () => singleFileInputRef.current?.click() },
-    { label: "双框照片", icon: Images, onClick: () => startCustom("dual-frame") },
-    { label: "纯框内照（无框外人物）", icon: Layers, onClick: () => startCustom("framed-only") },
-    { label: "直接导入透明人物", icon: UserCheck, onClick: () => startCustom("direct-cutout") },
-  ] as const;
+  };
 
   const pickRawForSlot = (raw: RawPhotoItem) => {
     if (picking === null || latestRef.current.reading) return;
@@ -272,9 +271,16 @@ export function ShiguangNewOrderView({
 
               <div className="flex flex-wrap items-center gap-2 border-t border-[var(--sg-border-subtle)] pt-3">
                 <span className="text-[12px] font-medium text-[var(--sg-text-muted)]">其他开单方式</span>
-                {altModes.map(({ label, icon: Icon, onClick }) => (
+                {(
+                  [
+                    { mode: "single-photo", label: "单张照片起步", icon: ImagePlus },
+                    { mode: "dual-frame", label: "双框照片", icon: Images },
+                    { mode: "framed-only", label: "纯框内照（无框外人物）", icon: Layers },
+                    { mode: "direct-cutout", label: "直接导入透明人物", icon: UserCheck },
+                  ] as const
+                ).map(({ mode, label, icon: Icon }) => (
                   <button
-                    key={label} type="button" disabled={reading} onClick={onClick}
+                    key={mode} type="button" disabled={reading} onClick={() => handleAltMode(mode)}
                     className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-subtle)] px-2.5 text-[12.5px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)] disabled:opacity-45"
                   >
                     <Icon className="h-3.5 w-3.5 text-[var(--sg-accent-text)]" /><span>{label}</span>

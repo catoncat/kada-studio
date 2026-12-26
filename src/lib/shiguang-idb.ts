@@ -585,6 +585,70 @@ export async function loadShiguangProject(
   return rehydrateOrderState(merged, loadedBlobs);
 }
 
+export async function updateShiguangProjectOrderNo(
+  accountId: string,
+  projectId: string,
+  orderNo: string,
+): Promise<SavedShiguangProjectSummary | null> {
+  if (typeof indexedDB === "undefined") return null;
+  const trimmed = orderNo.trim().slice(0, 40);
+  const db = await openShiguangDb(accountId);
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([PROJECTS_STORE, SUMMARIES_STORE], "readwrite");
+    const projStore = tx.objectStore(PROJECTS_STORE);
+    const sumStore = tx.objectStore(SUMMARIES_STORE);
+    let storedRecord: StoredProjectRecord | null = null;
+    let storedSummary: SavedShiguangProjectSummary | null = null;
+    let updatedSummary: SavedShiguangProjectSummary | null = null;
+    let pending = 2;
+
+    const finishIfReady = () => {
+      pending -= 1;
+      if (pending > 0) return;
+      if (storedRecord) {
+        const nextRecord: StoredProjectRecord = {
+          ...storedRecord,
+          orderState: {
+            ...storedRecord.orderState,
+            orderNo: trimmed,
+          },
+        };
+        projStore.put(nextRecord);
+        const baseSummary = storedSummary ?? buildSummaryFromRecord(nextRecord);
+        updatedSummary = {
+          ...baseSummary,
+          orderNo: trimmed,
+        };
+        sumStore.put(updatedSummary);
+      } else if (storedSummary) {
+        updatedSummary = {
+          ...storedSummary,
+          orderNo: trimmed,
+        };
+        sumStore.put(updatedSummary);
+      }
+    };
+
+    const projReq = projStore.get(projectId);
+    projReq.onsuccess = () => {
+      storedRecord = isStoredProjectRecord(projReq.result) ? projReq.result : null;
+      finishIfReady();
+    };
+    projReq.onerror = () => finishIfReady();
+
+    const sumReq = sumStore.get(projectId);
+    sumReq.onsuccess = () => {
+      storedSummary = isSummaryRecord(sumReq.result) ? sumReq.result : null;
+      finishIfReady();
+    };
+    sumReq.onerror = () => finishIfReady();
+
+    tx.oncomplete = () => resolve(updatedSummary);
+    tx.onerror = () => reject(tx.error ?? new Error("更新顾客编号失败"));
+    tx.onabort = () => reject(tx.error ?? new Error("更新顾客编号事务中止"));
+  });
+}
+
 export async function deleteShiguangProject(
   accountId: string,
   projectId: string,

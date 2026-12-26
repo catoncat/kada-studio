@@ -439,19 +439,36 @@ export function ShiguangStepFinishControls(props: ShiguangStepControlsProps) {
             </div>
           )}
 
-          <div>
-            <label className={SECTION_LABEL} htmlFor="sg-export-name">
-              客户姓名 / 单号备注（选填）
-            </label>
-            <input
-              id="sg-export-name"
-              type="text"
-              maxLength={32}
-              value={order.customerName}
-              onChange={(e) => props.onPatchOrder({ customerName: e.target.value })}
-              placeholder="用于导出压缩包命名"
-              className={INPUT_FIELD}
-            />
+          <div className="space-y-2.5">
+            <div>
+              <label className={SECTION_LABEL} htmlFor="sg-export-order-no">
+                顾客编号 / 单号（选填）
+              </label>
+              <input
+                id="sg-export-order-no"
+                type="text"
+                maxLength={40}
+                value={order.orderNo}
+                onChange={(e) => props.onPatchOrder({ orderNo: e.target.value })}
+                placeholder="用于制作记录分组与导出命名"
+                className={INPUT_FIELD}
+              />
+            </div>
+
+            <div>
+              <label className={SECTION_LABEL} htmlFor="sg-export-name">
+                客户姓名备注（选填）
+              </label>
+              <input
+                id="sg-export-name"
+                type="text"
+                maxLength={32}
+                value={order.customerName}
+                onChange={(e) => props.onPatchOrder({ customerName: e.target.value })}
+                placeholder="用于导出压缩包命名"
+                className={INPUT_FIELD}
+              />
+            </div>
           </div>
 
           <div className="space-y-2 pt-1">

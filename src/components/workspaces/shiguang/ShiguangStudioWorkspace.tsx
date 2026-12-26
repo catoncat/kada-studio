@@ -40,6 +40,7 @@ import {
   loadShiguangProject,
   saveShiguangProject,
   saveShiguangShopRecipe,
+  updateShiguangProjectOrderNo,
 } from "@/lib/shiguang-idb";
 import { ShiguangSampleGalleryView } from "./ShiguangSampleGalleryView";
 import { ShiguangDualStage } from "./ShiguangDualStage";
@@ -65,12 +66,15 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
     activeWorkspace,
     rawPool,
     settings,
+    orderName,
     isOrderBound,
     outputDirHandle,
     resolveRawFullUrl,
     addDeliverablesBatch,
     saveDeliverableCardsToDirectory,
   } = useKadaStore();
+
+  const boundOrderNo = isOrderBound ? (orderName || outputDirHandle?.name || "").trim() : "";
 
   const [navMode, setNavMode] = useState<ShiguangNavMode>("start");
   const [stepId, setStepId] = useState<ShiguangWizardStepId>("photo");
@@ -171,6 +175,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
     gazeSummary,
     settings,
     isOrderBound,
+    boundOrderNo,
     outputDirHandle,
     resolveRawFullUrl,
     addDeliverablesBatch,
@@ -276,7 +281,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
   );
 
   const handleSelectSample = (style: ShiguangWallStyle) => {
-    const fresh = createInitialShiguangOrder(style.id);
+    const fresh = { ...createInitialShiguangOrder(style.id), orderNo: boundOrderNo };
     resetOrderClean(fresh);
     acts.clearOrderSessionNotes();
     setStepId("photo");
@@ -284,12 +289,29 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
   };
 
   const handleSelectEdition = (edition: Exclude<ShiguangEditionId, "standard">) => {
-    const fresh = createInitialShiguangOrderForEdition(edition);
+    const fresh = { ...createInitialShiguangOrderForEdition(edition), orderNo: boundOrderNo };
     resetOrderClean(fresh);
     acts.clearOrderSessionNotes();
     setStepId("photo");
     setNavMode("editor");
   };
+
+  const handleUpdateProjectOrderNo = useCallback(
+    async (projectId: string, nextOrderNo: string) => {
+      const trimmed = nextOrderNo.trim();
+      const updated = await updateShiguangProjectOrderNo(accountId, projectId, trimmed);
+      if (updated) {
+        upsertProjectSummary(updated);
+      } else {
+        await refreshProjects();
+      }
+      setOrder((prev) =>
+        prev.projectId === projectId ? { ...prev, orderNo: trimmed } : prev,
+      );
+      toast.success(trimmed ? `已标记顾客编号「${trimmed}」` : "已清除顾客编号");
+    },
+    [accountId, refreshProjects, setOrder, upsertProjectSummary],
+  );
 
   const { uiTheme, setUiTheme, toggleUiTheme } = useShiguangUiTheme();
 
@@ -343,8 +365,11 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
         <ShiguangAutoStart
           reading={autoCompose.reading}
           rawPool={rawPool}
+          defaultOrderNo={boundOrderNo}
           resolveRawFullUrl={resolveRawFullUrl}
-          onStart={(photos, assignRoles, name) => void autoCompose.start(photos, assignRoles, name)}
+          onStart={(photos, assignRoles, name, nextOrderNo) =>
+            void autoCompose.start(photos, assignRoles, name, nextOrderNo)
+          }
         />
       )}
 
@@ -363,6 +388,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
             const fresh = createInitialShiguangOrder("16");
             resetOrderClean({
               ...fresh,
+              orderNo: boundOrderNo,
               title: "自定义光影墙",
               wall: { kind: "custom", customWallUrl: "", customWallName: "待上传空墙", baseStyleId: "16", customMood: "" },
             });
@@ -401,6 +427,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
           recommendedStyleIds={recommendedStyleIds}
           projects={projects}
           activeProjectId={order.projectId}
+          boundOrderNo={boundOrderNo}
           onSelectSample={handleSelectSample}
           onStartCustomWall={() => setNavMode("samples")}
           onOpenProject={(projectId) => void openProject(projectId)}
@@ -423,6 +450,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
             await refreshProjects();
             toast.success("已删除记录");
           }}
+          onUpdateProjectOrderNo={handleUpdateProjectOrderNo}
           onSwitchToSamples={() => setNavMode("samples")}
         />
       )}
@@ -438,6 +466,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
             onSelectStep={setStepId}
             onBackToSamples={order.auto ? goAutoStart : () => setNavMode("samples")}
             onOpenProjects={() => setNavMode("projects")}
+            onUpdateOrderNo={(nextOrderNo) => patchOrder({ orderNo: nextOrderNo })}
             savedRecipes={savedRecipes}
             onSaveCurrentRecipe={async () => {
               const recipe = buildShopRecipeFromOrder(order, "");
@@ -473,7 +502,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
                 order.edition && order.edition !== "standard"
                   ? createInitialShiguangOrderForEdition(order.edition, styleId)
                   : createInitialShiguangOrder(styleId);
-              resetOrderClean(fresh);
+              resetOrderClean({ ...fresh, orderNo: boundOrderNo });
               acts.clearOrderSessionNotes();
               setStepId("photo");
               toast.success("已开启新制作单");
@@ -497,6 +526,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
                   ],
                   false,
                   order.customerName,
+                  order.orderNo,
                   order.projectId,
                 ),
                 onNextOrder: goAutoStart,

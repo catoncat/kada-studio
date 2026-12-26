@@ -48,7 +48,6 @@ export function hasOrderMeaningfulChanges(order: ShiguangOrderState): boolean {
       order.secondRefUrl ||
       order.cutoutDataUrl ||
       order.customerName.trim() ||
-      order.orderNo.trim() ||
       (order.signature.kind === "font" && order.signature.text.trim()) ||
       (order.signature.kind === "uploaded" && order.signature.imageDataUrl),
   );
@@ -92,6 +91,7 @@ export function applyShopRecipeToOrder(
   prev: ShiguangOrderState,
   recipe: ShiguangShopRecipe,
   forNextCustomer = false,
+  nextOrderNo = "",
 ): ShiguangOrderState {
   const style = getShiguangStyleById(recipe.wallStyleId);
   const now = Date.now();
@@ -101,7 +101,7 @@ export function applyShopRecipeToOrder(
     auto: forNextCustomer ? undefined : prev.auto,
     title: `${style.id} ${style.label}`,
     customerName: forNextCustomer ? "" : prev.customerName,
-    orderNo: forNextCustomer ? "" : prev.orderNo,
+    orderNo: forNextCustomer ? nextOrderNo.trim() : prev.orderNo,
     createdAt: forNextCustomer ? now : prev.createdAt,
     updatedAt: now,
     mainPhotoUrl: forNextCustomer ? "" : prev.mainPhotoUrl,
@@ -305,7 +305,10 @@ export async function downloadPrintDualZip(
   assets: ResolvedShiguangAssets,
   options?: { readonly askLocation?: boolean },
 ): Promise<string | null> {
-  const customerTag = sanitizeFileTag(order.customerName || order.orderNo);
+  const rawTagParts = [order.orderNo.trim(), order.customerName.trim()].filter(
+    (part, idx, arr) => Boolean(part) && arr.indexOf(part) === idx,
+  );
+  const customerTag = sanitizeFileTag(rawTagParts.join("-"));
   const styleTag = sanitizeFileTag(order.title) || "时光对望";
   const stamp = formatLocalTimestamp();
   const suggestedName = customerTag
@@ -368,7 +371,10 @@ export async function buildShiguangDeliverableInputs(
 ): Promise<CreateDeliverableInput[]> {
   const { verticalBlob, crossPageBlob } = await renderVerifiedPrintDualBlobs(order, assets);
   const [vUrl, hUrl] = await Promise.all([blobToDataUrl(verticalBlob), blobToDataUrl(crossPageBlob)]);
-  const tag = order.customerName.trim() ? `${order.customerName.trim()} · ${order.title}` : order.title;
+  const identity = [order.orderNo.trim(), order.customerName.trim()]
+    .filter((part, idx, arr) => Boolean(part) && arr.indexOf(part) === idx)
+    .join(" · ");
+  const tag = identity ? `${identity} · ${order.title}` : order.title;
   return [
     {
       title: `时光对望摆台 · ${tag}`,

@@ -10,6 +10,7 @@ import {
   Moon,
   Redo2,
   Sun,
+  Tag,
   Undo2,
 } from "lucide-react";
 import {
@@ -175,6 +176,7 @@ export function ShiguangEditorTopChrome({
   onOpenPrompts,
   onBackToSamples,
   onOpenProjects,
+  onUpdateOrderNo,
   savedRecipes,
   onApplyRecipe,
   onSaveCurrentRecipe,
@@ -193,6 +195,7 @@ export function ShiguangEditorTopChrome({
   readonly onOpenPrompts: () => void;
   readonly onBackToSamples?: () => void;
   readonly onOpenProjects?: () => void;
+  readonly onUpdateOrderNo?: (orderNo: string) => void;
   readonly savedRecipes?: readonly ShiguangShopRecipe[];
   readonly onApplyRecipe?: (recipe: ShiguangShopRecipe) => void;
   readonly onSaveCurrentRecipe?: () => void;
@@ -204,6 +207,8 @@ export function ShiguangEditorTopChrome({
   readonly onToggleUiTheme?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [editingOrderNo, setEditingOrderNo] = useState(false);
+  const [orderNoDraft, setOrderNoDraft] = useState("");
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -244,6 +249,57 @@ export function ShiguangEditorTopChrome({
         <span className="hidden md:inline-block truncate text-[13.5px] font-medium text-[var(--sg-text)]">
           {order.title}
         </span>
+        {onUpdateOrderNo && (
+          editingOrderNo ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                onUpdateOrderNo(orderNoDraft.trim());
+                setEditingOrderNo(false);
+              }}
+              className="hidden sm:inline-flex items-center"
+            >
+              <input
+                type="text"
+                value={orderNoDraft}
+                maxLength={40}
+                autoFocus
+                onChange={(e) => setOrderNoDraft(e.target.value)}
+                onBlur={() => {
+                  onUpdateOrderNo(orderNoDraft.trim());
+                  setEditingOrderNo(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setEditingOrderNo(false);
+                  }
+                }}
+                placeholder="顾客编号 / 单号"
+                aria-label="编辑当前顾客编号"
+                className="h-7 w-32 rounded-[5px] border border-[var(--sg-accent)] bg-[var(--sg-bg-input)] px-2 text-[12px] text-[var(--sg-text)] placeholder:text-[var(--sg-text-muted)] focus:outline-none"
+              />
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setOrderNoDraft(order.orderNo);
+                setEditingOrderNo(true);
+              }}
+              title="点击设置或修改顾客编号"
+              className={[
+                "hidden sm:inline-flex h-6 max-w-[140px] items-center gap-1 rounded-[4px] px-2 text-[12px] font-medium transition-colors",
+                order.orderNo.trim()
+                  ? "border border-[var(--sg-accent-border)] bg-[var(--sg-accent-soft)] text-[var(--sg-accent-text)] hover:bg-[var(--sg-accent-soft-hover)]"
+                  : "border border-dashed border-[var(--sg-border-strong)] text-[var(--sg-text-muted)] hover:border-[var(--sg-accent)] hover:text-[var(--sg-accent-text)]",
+              ].join(" ")}
+            >
+              <Tag className="h-3 w-3 shrink-0" />
+              <span className="truncate">{order.orderNo.trim() || "填编号"}</span>
+            </button>
+          )
+        )}
       </div>
 
       <nav aria-label={order.auto ? "成片与调整" : "制作步骤"} className="flex items-center gap-1">

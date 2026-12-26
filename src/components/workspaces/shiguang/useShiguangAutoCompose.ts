@@ -72,6 +72,7 @@ async function buildAutoOrder(
   photos: readonly [AutoPhoto, AutoPhoto],
   assignRoles: boolean,
   customerName: string,
+  orderNo: string,
   library: ShiguangWallLibrary,
   projectId: string | undefined,
 ): Promise<ShiguangOrderState> {
@@ -118,6 +119,7 @@ async function buildAutoOrder(
     edition,
     auto: { read, clothing, looks, trace: { figures: [] } },
     customerName,
+    orderNo,
     mainPhotoUrl: framed.url,
     mainPhotoName: framed.name,
     mainPhotoRawId: framed.rawId,
@@ -382,13 +384,13 @@ export function useShiguangAutoCompose({
   }, [onFigureUnknown, readProject, settings, showActivity, updatePlan, updateProject]);
 
   const start = useCallback(async (
-    photos: readonly [AutoPhoto, AutoPhoto], assignRoles: boolean, customerName: string, projectId?: string,
+    photos: readonly [AutoPhoto, AutoPhoto], assignRoles: boolean, customerName: string, orderNo = "", projectId?: string,
   ) => {
     if (!library || reading) return;
     const startedAt = Date.now();
     setReading(true);
     try {
-      const next = await buildAutoOrder(photos, assignRoles, customerName.trim(), library, projectId);
+      const next = await buildAutoOrder(photos, assignRoles, customerName.trim(), orderNo.trim(), library, projectId);
       onProjectSaved(await saveShiguangProject(accountId, next, ""));
       resetOrderClean(next);
       latest.current = { ...latest.current, order: next };

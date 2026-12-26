@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import React, { useMemo, useState } from "react";
-import { Copy, FolderClock, Plus, Search, Sparkles, Trash2 } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import {
   getShiguangNewbornEdition,
   SHIGUANG_NEWBORN_EDITIONS,
@@ -12,6 +12,7 @@ import {
   type ShiguangWallStyle,
 } from "@/data/shiguang-catalog";
 import type { SavedShiguangProjectSummary } from "@/lib/shiguang-idb";
+import { ShiguangProjectsView } from "./ShiguangProjectsView";
 
 export interface ShiguangSampleGalleryViewProps {
   readonly mode: "samples" | "projects";
@@ -19,23 +20,17 @@ export interface ShiguangSampleGalleryViewProps {
   readonly recommendedStyleIds: readonly string[];
   readonly projects: readonly SavedShiguangProjectSummary[];
   readonly activeProjectId: string | null;
+  readonly boundOrderNo?: string;
   readonly onSelectSample: (style: ShiguangWallStyle) => void;
   readonly onSelectEdition?: (edition: Exclude<ShiguangEditionId, "standard">) => void;
   readonly onStartCustomWall: () => void;
   readonly onOpenProject: (projectId: string) => void;
   readonly onDuplicateProject: (projectId: string) => void;
   readonly onDeleteProject: (projectId: string) => void;
+  readonly onUpdateProjectOrderNo?: (projectId: string, orderNo: string) => Promise<void> | void;
   readonly onSwitchToSamples: () => void;
   readonly hasCustomerPhoto?: boolean;
   readonly recommendationReasons?: Readonly<Record<string, string>>;
-}
-
-function readOptionalField(record: object, key: string): string {
-  if (key in record) {
-    const val = (record as Record<string, unknown>)[key];
-    if (typeof val === "string") return val.trim();
-  }
-  return "";
 }
 
 export function ShiguangSampleGalleryView({
@@ -44,18 +39,19 @@ export function ShiguangSampleGalleryView({
   recommendedStyleIds,
   projects,
   activeProjectId,
+  boundOrderNo,
   onSelectSample,
   onSelectEdition,
   onStartCustomWall,
   onOpenProject,
   onDuplicateProject,
   onDeleteProject,
+  onUpdateProjectOrderNo,
   onSwitchToSamples,
   hasCustomerPhoto = false,
   recommendationReasons,
 }: ShiguangSampleGalleryViewProps) {
   const [selectedGroup, setSelectedGroup] = useState<"all" | "recommended" | ShiguangWallGroup>("all");
-  const [projectQuery, setProjectQuery] = useState("");
 
   const showRecommendations = hasCustomerPhoto && recommendedStyleIds.length > 0;
 
@@ -70,172 +66,18 @@ export function ShiguangSampleGalleryView({
     return wallStyles.filter((s) => s.group === selectedGroup);
   }, [recommendedStyleIds, selectedGroup, showRecommendations, wallStyles]);
 
-  const filteredProjects = useMemo(() => {
-    const q = projectQuery.trim().toLowerCase();
-    if (!q) return projects;
-    return projects.filter((proj) => {
-      const customerName = readOptionalField(proj, "customerName");
-      const orderNo = readOptionalField(proj, "orderNo");
-      return (
-        proj.title.toLowerCase().includes(q) ||
-        proj.styleId.toLowerCase().includes(q) ||
-        customerName.toLowerCase().includes(q) ||
-        orderNo.toLowerCase().includes(q)
-      );
-    });
-  }, [projectQuery, projects]);
-
   if (mode === "projects") {
     return (
-      <div className="flex-1 overflow-y-auto bg-[var(--sg-bg-page)] px-6 py-6 text-[var(--sg-text)]">
-        <div className="mx-auto max-w-[1640px] space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--sg-border)] pb-4">
-            <div className="space-y-1">
-              <h1
-                className="text-[26px] font-semibold tracking-[-0.02em] text-[var(--sg-text)]"
-                style={{ fontFamily: "var(--sg-font-display)" }}
-              >
-                我的制作记录
-              </h1>
-              <p className="text-[13.5px] text-[var(--sg-text-secondary)]">
-                所有制作进度与图层均在本机浏览器实时保存，点击卡片继续编辑或导出双图。
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <label className="relative flex items-center">
-                <Search className="pointer-events-none absolute left-2.5 h-4 w-4 text-[var(--sg-text-muted)]" />
-                <input
-                  type="search"
-                  value={projectQuery}
-                  onChange={(e) => setProjectQuery(e.target.value)}
-                  placeholder="搜索客户名 / 单号 / 款式"
-                  aria-label="搜索制作记录"
-                  className="h-9 w-56 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-input)] pl-8 pr-3 text-[13px] text-[var(--sg-text)] placeholder:text-[var(--sg-text-muted)] focus:border-[var(--sg-accent)] focus:outline-none"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={onSwitchToSamples}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[var(--sg-primary-bg)] px-3.5 text-[13px] font-medium text-[var(--sg-primary-fg)] transition-colors hover:bg-[var(--sg-primary-hover)]"
-              >
-                <Plus className="h-4 w-4" />
-                <span>挑样片新建</span>
-              </button>
-            </div>
-          </div>
-
-          {projects.length === 0 ? (
-            <div className="space-y-3 rounded-[10px] border border-[var(--sg-border)] bg-[var(--sg-bg-card)] px-8 py-14 text-center">
-              <FolderClock className="mx-auto h-9 w-9 text-[var(--sg-text-muted)]" />
-              <p className="text-[15px] font-medium text-[var(--sg-text)]">暂无已保存的时光对望制作单</p>
-              <p className="text-[13.5px] text-[var(--sg-text-secondary)]">
-                前往「样片首页」点选任意一款光影墙，即可自动创建并保存制作进度。
-              </p>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={onSwitchToSamples}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[var(--sg-primary-bg)] px-4 text-[13px] font-medium text-[var(--sg-primary-fg)] transition-colors hover:bg-[var(--sg-primary-hover)]"
-                >
-                  前往样片首页选款
-                </button>
-              </div>
-            </div>
-          ) : filteredProjects.length === 0 ? (
-            <div className="rounded-[10px] border border-[var(--sg-border)] bg-[var(--sg-bg-card)] px-8 py-12 text-center text-[14px] text-[var(--sg-text-secondary)]">
-              未找到匹配「{projectQuery.trim()}」的制作记录
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {filteredProjects.map((proj, idx) => {
-                const isCurrent = proj.projectId === activeProjectId;
-                const customerName = readOptionalField(proj, "customerName");
-                const orderNo = readOptionalField(proj, "orderNo");
-                const timeStr = new Date(proj.updatedAt).toLocaleString("zh-CN", {
-                  month: "2-digit",
-                  day: "2-digit",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                });
-                return (
-                  <div
-                    key={proj.projectId}
-                    className={[
-                      "group flex flex-col overflow-hidden rounded-[10px] border bg-[var(--sg-bg-card)] transition-shadow hover:shadow-[var(--sg-shadow-card)]",
-                      isCurrent
-                        ? "border-[var(--sg-accent)] ring-1 ring-[var(--sg-accent)]"
-                        : "border-[var(--sg-border)] hover:border-[var(--sg-border-strong)]",
-                    ].join(" ")}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onOpenProject(proj.projectId)}
-                      className="relative aspect-[2/1] w-full shrink-0 overflow-hidden bg-[var(--sg-bg-canvas-well)] text-left"
-                    >
-                      <img
-                        src={proj.previewThumbUrl}
-                        alt={proj.title}
-                        loading={idx < 8 ? "eager" : "lazy"}
-                        decoding="async"
-                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                      />
-                    </button>
-                    <div className="flex flex-1 flex-col justify-between space-y-2.5 p-3.5">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="truncate text-[14.5px] font-semibold text-[var(--sg-text)]">
-                            {proj.title}
-                          </h3>
-                          <span className="shrink-0 text-[13px] tabular-nums text-[var(--sg-text-muted)]">
-                            {proj.completedSteps}/6 步
-                          </span>
-                        </div>
-                        {(customerName || orderNo) && (
-                          <p className="truncate text-[13px] text-[var(--sg-text-secondary)]">
-                            {[customerName, orderNo ? `单号 ${orderNo}` : ""].filter(Boolean).join(" · ")}
-                          </p>
-                        )}
-                        <p className="text-[13px] tabular-nums text-[var(--sg-text-muted)]">
-                          更新于 {timeStr} · {proj.hasMainPhoto ? "已导片" : "待导片"}
-                        </p>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 border-t border-[var(--sg-border-subtle)] pt-2.5">
-                        <button
-                          type="button"
-                          onClick={() => onOpenProject(proj.projectId)}
-                          className="rounded-[5px] bg-[var(--sg-primary-bg)] px-3 py-1.5 text-[13px] font-medium text-[var(--sg-primary-fg)] transition-colors hover:bg-[var(--sg-primary-hover)]"
-                        >
-                          继续制作
-                        </button>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => onDuplicateProject(proj.projectId)}
-                            title="复制副本"
-                            aria-label="复制副本"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-[5px] text-[var(--sg-text-secondary)] transition-colors hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]"
-                          >
-                            <Copy className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteProject(proj.projectId)}
-                            title="删除此单"
-                            aria-label="删除此单"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-[5px] text-[var(--sg-danger-text)] opacity-85 transition-colors hover:bg-[var(--sg-danger-bg)] hover:opacity-100"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
+      <ShiguangProjectsView
+        projects={projects}
+        activeProjectId={activeProjectId}
+        boundOrderNo={boundOrderNo}
+        onOpenProject={onOpenProject}
+        onDuplicateProject={onDuplicateProject}
+        onDeleteProject={onDeleteProject}
+        onUpdateProjectOrderNo={onUpdateProjectOrderNo ?? (() => {})}
+        onSwitchToSamples={onSwitchToSamples}
+      />
     );
   }
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   createInitialShiguangOrder,
+  type ShiguangCutoutVersion,
   type ShiguangEdgeRefine,
   type ShiguangOrderState,
   type ShiguangWizardStepId,
@@ -96,6 +97,7 @@ export function useShiguangJevAndHistory({
   crossCanvasRef,
   suppressAutoJev = false,
   enableGazeQc,
+  onPersistJevPatch,
 }: {
   readonly isActiveWorkspace: boolean;
   readonly navMode: ShiguangNavMode;
@@ -104,6 +106,11 @@ export function useShiguangJevAndHistory({
   readonly crossCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   readonly suppressAutoJev?: boolean;
   readonly enableGazeQc?: boolean;
+  readonly onPersistJevPatch?: (
+    projectId: string,
+    guard: { readonly mainPhotoUrl?: string; readonly cutoutDataUrl?: string },
+    patch: Partial<ShiguangOrderState>,
+  ) => void;
 }) {
   const [{ current: { order, rawCutoutUrl }, past, future }, setHistory] = useState(() => ({
     current: { order: createInitialShiguangOrder("01"), rawCutoutUrl: "" },
@@ -115,8 +122,14 @@ export function useShiguangJevAndHistory({
   const lastPatch = useRef<{ time: number; gesture?: symbol; field: string } | null>(null);
   const manualFieldsRef = useRef<Set<string>>(new Set());
   const activeProjectIdRef = useRef<string>(order.projectId);
+  const latestOrderRef = useRef<ShiguangOrderState>(order);
+  const onPersistJevPatchRef = useRef(onPersistJevPatch);
   const refineSeqRef = useRef<number>(0);
-  useEffect(() => { activeProjectIdRef.current = order.projectId; }, [order.projectId]);
+  useEffect(() => {
+    activeProjectIdRef.current = order.projectId;
+    latestOrderRef.current = order;
+  }, [order]);
+  useEffect(() => { onPersistJevPatchRef.current = onPersistJevPatch; }, [onPersistJevPatch]);
 
   const setOrder = useCallback((next: React.SetStateAction<ShiguangOrderState>) => {
     setHistory((state) => {
@@ -181,8 +194,37 @@ export function useShiguangJevAndHistory({
   }, []);
 
   const setFreshCutout = useCallback(
-    (cutoutUrl: string, label: string, extraPatch?: Partial<ShiguangOrderState>) => {
+    (cutoutUrl: string, label: string, extraPatch?: Partial<ShiguangOrderState>, version?: ShiguangCutoutVersion) => {
       const compactUrl = promoteImageUrlToObjectUrl(cutoutUrl) || cutoutUrl;
+      if (version) {
+        manualFieldsRef.current.add("figureSource");
+        refineSeqRef.current += 1;
+        lastPatch.current = null;
+        setHistory((state) => {
+          const existing = state.current.order.cutoutVersions ?? [];
+          const nextVersions = existing.some((v) => v.id === version.id)
+            ? existing.map((v) => (v.id === version.id ? version : v))
+            : [...existing, version];
+          const nextOrder: ShiguangOrderState = {
+            ...state.current.order,
+            ...extraPatch,
+            cutoutVersions: nextVersions,
+            activeCutoutVersionId: version.id,
+            cutoutDataUrl: compactUrl,
+            cutoutSourceLabel: label,
+            edgeRefine: { shrinkPx: 0, featherPx: 0 },
+            eyesOut: null,
+            inputRevision: (state.current.order.inputRevision ?? 1) + 1,
+            updatedAt: Date.now(),
+          };
+          return {
+            current: { order: nextOrder, rawCutoutUrl: compactUrl },
+            past: [...state.past.slice(1 - MAX_HISTORY_STEPS), state.current],
+            future: [],
+          };
+        });
+        return;
+      }
       patchOrder({
         ...extraPatch,
         cutoutDataUrl: compactUrl,
@@ -316,22 +358,46 @@ export function useShiguangJevAndHistory({
           if (ctrl.signal.aborted || activeProjectIdRef.current !== reqProjectId) return;
           setJevState((prev) => ({ ...prev, prefillLoading: false, prefill: res }));
           if (!res.available) return;
-          setOrder((prev) => {
-            if (prev.projectId !== reqProjectId || prev.mainPhotoUrl !== mainUrl) return prev;
-            const touched = manualFieldsRef.current;
-            const nextPeople = !touched.has("peopleKind") && res.peopleKind ? res.peopleKind : prev.peopleKind;
-            return {
-              ...prev,
-              peopleKind: nextPeople,
-              frameFit: !touched.has("peopleKind") ? (nextPeople === "group" ? "contain" : "cover") : prev.frameFit,
-              faceDirection: !touched.has("faceDirection") && res.suggestedDirection ? res.suggestedDirection : prev.faceDirection,
-              eyesIn: !touched.has("eyesIn") && !prev.eyesIn && res.mainEyesCenter ? res.mainEyesCenter : prev.eyesIn,
-              figureSource:
-                !touched.has("figureSource") && res.recommendedFigureSource
-                  ? res.recommendedFigureSource
-                  : prev.figureSource,
-            };
+          const prev = latestOrderRef.current;
+          if (prev.projectId !== reqProjectId || prev.mainPhotoUrl !== mainUrl) return;
+          const touched = manualFieldsRef.current;
+          const jevPatch: Partial<ShiguangOrderState> = {};
+          const nextPeople = !touched.has("peopleKind") && res.peopleKind ? res.peopleKind : prev.peopleKind;
+          if (!touched.has("peopleKind")) {
+            if (nextPeople !== prev.peopleKind) jevPatch.peopleKind = nextPeople;
+            const nextFit = nextPeople === "group" ? "contain" : "cover";
+            if (nextFit !== prev.frameFit) jevPatch.frameFit = nextFit;
+          }
+          if (!touched.has("faceDirection") && res.suggestedDirection && res.suggestedDirection !== prev.faceDirection) {
+            jevPatch.faceDirection = res.suggestedDirection;
+          }
+          if (!touched.has("eyesIn") && !prev.eyesIn && res.mainEyesCenter) {
+            jevPatch.eyesIn = res.mainEyesCenter;
+          }
+          if (!touched.has("figureSource") && res.recommendedFigureSource && res.recommendedFigureSource !== prev.figureSource) {
+            jevPatch.figureSource = res.recommendedFigureSource;
+          }
+          if (Object.keys(jevPatch).length === 0) return;
+          setOrder((cur) => {
+            if (cur.projectId !== reqProjectId || cur.mainPhotoUrl !== mainUrl) return cur;
+            const curTouched = manualFieldsRef.current;
+            const safe: Partial<ShiguangOrderState> = {};
+            if (!curTouched.has("peopleKind")) {
+              if (jevPatch.peopleKind !== undefined) safe.peopleKind = jevPatch.peopleKind;
+              if (jevPatch.frameFit !== undefined) safe.frameFit = jevPatch.frameFit;
+            }
+            if (!curTouched.has("faceDirection") && jevPatch.faceDirection !== undefined) {
+              safe.faceDirection = jevPatch.faceDirection;
+            }
+            if (!curTouched.has("eyesIn") && !cur.eyesIn && jevPatch.eyesIn !== undefined) {
+              safe.eyesIn = jevPatch.eyesIn;
+            }
+            if (!curTouched.has("figureSource") && jevPatch.figureSource !== undefined) {
+              safe.figureSource = jevPatch.figureSource;
+            }
+            return Object.keys(safe).length > 0 ? { ...cur, ...safe } : cur;
           });
+          onPersistJevPatchRef.current?.(reqProjectId, { mainPhotoUrl: mainUrl }, jevPatch);
         })
         .catch(() => {
           if (!ctrl.signal.aborted && activeProjectIdRef.current === reqProjectId) {
@@ -362,11 +428,16 @@ export function useShiguangJevAndHistory({
         if (ctrl.signal.aborted || activeProjectIdRef.current !== reqProjectId) return;
         setJevState((prev) => ({ ...prev, cutoutQcLoading: false, cutoutQc: res }));
         if (res.available && res.outsideEyesCenter) {
-          setOrder((prev) =>
-            prev.projectId !== reqProjectId || prev.activeCutoutVersionId !== reqVersionId || prev.eyesOut
-              ? prev
-              : { ...prev, eyesOut: res.outsideEyesCenter ?? null },
-          );
+          const prev = latestOrderRef.current;
+          if (prev.projectId === reqProjectId && prev.activeCutoutVersionId === reqVersionId && !prev.eyesOut) {
+            const eyesOut = res.outsideEyesCenter;
+            setOrder((cur) =>
+              cur.projectId !== reqProjectId || cur.activeCutoutVersionId !== reqVersionId || cur.eyesOut
+                ? cur
+                : { ...cur, eyesOut },
+            );
+            onPersistJevPatchRef.current?.(reqProjectId, { cutoutDataUrl: activeCutoutForQc }, { eyesOut });
+          }
         }
       })
       .catch(() => {

@@ -214,6 +214,10 @@ export function useSavedShiguangProjects(accountId: string) {
     readonly accountId: string;
     readonly items: ReadonlyMap<string, SavedShiguangProjectSummary>;
   }>({ accountId, items: new Map() });
+  const [hydrateErrorState, setHydrateErrorState] = useState<{
+    readonly accountId: string;
+    readonly error: { readonly projectId: string; readonly message: string; readonly at: number };
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -228,9 +232,23 @@ export function useSavedShiguangProjects(accountId: string) {
     };
     const unsubscribe = nextStore.subscribe(sync);
     void Promise.resolve().then(sync);
-    void nextStore.hydrate().catch(() => {
-      // Ignore IDB errors in restricted environments
-    });
+    void nextStore.hydrate()
+      .then(() => {
+        if (!cancelled) {
+          setHydrateErrorState((prev) => (prev?.accountId === accountId ? null : prev));
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setHydrateErrorState({
+          accountId,
+          error: {
+            projectId: "",
+            message: err instanceof Error && err.message ? err.message : "本机制作记录读取失败，请检查浏览器存储权限",
+            at: Date.now(),
+          },
+        });
+      });
     return () => {
       cancelled = true;
       unsubscribe();
@@ -245,8 +263,16 @@ export function useSavedShiguangProjects(accountId: string) {
       const targetStore = activeStore ?? getShiguangOrderStore(accountId);
       setOverrideState({ accountId, items: new Map() });
       await targetStore.hydrate();
-    } catch {
-      // Ignore IDB errors in restricted environments
+      setHydrateErrorState((prev) => (prev?.accountId === accountId ? null : prev));
+    } catch (err) {
+      setHydrateErrorState({
+        accountId,
+        error: {
+          projectId: "",
+          message: err instanceof Error && err.message ? err.message : "本机制作记录读取失败，请检查浏览器存储权限",
+          at: Date.now(),
+        },
+      });
     }
   }, [accountId, activeStore]);
 
@@ -260,7 +286,11 @@ export function useSavedShiguangProjects(accountId: string) {
 
   const requestTabTakeover = useCallback(async (): Promise<boolean> => {
     const targetStore = activeStore ?? getShiguangOrderStore(accountId);
-    return targetStore.tabLock.requestTakeover();
+    const ok = await targetStore.tabLock.requestTakeover();
+    if (!ok) {
+      toast.error("另一标签页有正在生成的任务，请待完成后再接管");
+    }
+    return ok;
   }, [accountId, activeStore]);
 
   const projects = useMemo<SavedShiguangProjectSummary[]>(() => {
@@ -279,9 +309,11 @@ export function useSavedShiguangProjects(accountId: string) {
   }, [accountId, activeSnapshot, overrideState]);
 
   const tabRole: ShiguangTabRole = activeSnapshot?.tabRole ?? "readonly";
+  const takeoverEpoch: number = activeSnapshot?.takeoverEpoch ?? 0;
   const retentionWarning = activeSnapshot?.retentionWarning ?? false;
   const retentionPressure: ShiguangRetentionPressureInfo | null = activeSnapshot?.retentionPressure ?? null;
-  const lastSaveError = activeSnapshot?.lastSaveError ?? null;
+  const activeHydrateError = hydrateErrorState?.accountId === accountId ? hydrateErrorState.error : null;
+  const lastSaveError = activeSnapshot?.lastSaveError ?? activeHydrateError;
 
   return {
     projects,
@@ -289,6 +321,7 @@ export function useSavedShiguangProjects(accountId: string) {
     upsertProjectSummary,
     store: activeStore,
     tabRole,
+    takeoverEpoch,
     retentionWarning,
     retentionPressure,
     lastSaveError,

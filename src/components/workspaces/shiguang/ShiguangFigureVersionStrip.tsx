@@ -17,6 +17,8 @@ export interface ShiguangFigureVersionStripProps {
   readonly onSelectVersion: (versionId: string) => void;
   readonly onRetryPostProcess?: (jobId: string, mode: "rematte" | "use-raw") => void;
   readonly onRetryPersist?: (jobId: string) => void;
+  readonly canRetryPersist?: boolean;
+  readonly onDismissJob?: (jobId: string) => void;
   readonly onCancelJob?: (jobId: string, stopRedoOnly?: boolean) => void;
   readonly activeJob?: ShiguangPersistedJob | null;
 }
@@ -77,6 +79,8 @@ export function ShiguangFigureVersionStrip({
   onSelectVersion,
   onRetryPostProcess,
   onRetryPersist,
+  canRetryPersist,
+  onDismissJob,
   onCancelJob,
   activeJob,
 }: ShiguangFigureVersionStripProps) {
@@ -93,7 +97,8 @@ export function ShiguangFigureVersionStrip({
       activeJob &&
       (activeJob.status === "queued" || activeJob.status === "inflight"),
   );
-  const stopRedoOnly = activeJob?.kind === "auto-compose" && activeJob.attempt === 1;
+  const isQueued = activeJob?.status === "queued";
+  const stopRedoOnly = !isQueued && activeJob?.kind === "auto-compose" && activeJob.attempt === 1;
 
   return (
     <section aria-label="人物版本" className="space-y-2">
@@ -110,10 +115,10 @@ export function ShiguangFigureVersionStrip({
           {canCancel && activeJob && (
             <button
               type="button"
-              onClick={() => onCancelJob?.(activeJob.jobId, stopRedoOnly)}
+              onClick={() => onCancelJob?.(activeJob.jobId, isQueued ? false : stopRedoOnly)}
               className="shrink-0 rounded-[4px] border border-[var(--sg-accent-border)] bg-[var(--sg-bg-card)] px-2 py-0.5 text-[11px] font-medium text-[var(--sg-text)] transition-colors hover:bg-[var(--sg-bg-hover)]"
             >
-              {stopRedoOnly ? "停止重做" : "取消生成"}
+              {isQueued ? "取消排队" : stopRedoOnly ? "停止重做" : "取消生成"}
             </button>
           )}
         </div>
@@ -147,20 +152,33 @@ export function ShiguangFigureVersionStrip({
       )}
 
       {persistFailedJob && (
-        <div className="flex items-center justify-between gap-2 rounded-[7px] border border-[var(--sg-danger-border)] bg-[var(--sg-danger-bg)] px-2.5 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[7px] border border-[var(--sg-danger-border)] bg-[var(--sg-danger-bg)] px-2.5 py-2">
           <p className="min-w-0 text-[12px] font-medium text-[var(--sg-danger-text)]">
-            人物已生成但本机保存失败
+            {canRetryPersist === false
+              ? "刷新前本机保存未完成，请重新生成或关闭此提示"
+              : "人物已生成但本机保存失败"}
           </p>
-          {onRetryPersist && (
-            <button
-              type="button"
-              onClick={() => onRetryPersist(persistFailedJob.jobId)}
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[5px] border border-[var(--sg-danger-border)] bg-[var(--sg-bg-card)] px-2.5 text-[11.5px] font-medium text-[var(--sg-text)] transition-colors hover:bg-[var(--sg-bg-hover)]"
-            >
-              <RefreshCw className="h-3 w-3" aria-hidden="true" />
-              重试保存
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onRetryPersist && canRetryPersist !== false && (
+              <button
+                type="button"
+                onClick={() => onRetryPersist(persistFailedJob.jobId)}
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[5px] border border-[var(--sg-danger-border)] bg-[var(--sg-bg-card)] px-2.5 text-[11.5px] font-medium text-[var(--sg-text)] transition-colors hover:bg-[var(--sg-bg-hover)]"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                重试保存
+              </button>
+            )}
+            {onDismissJob && (
+              <button
+                type="button"
+                onClick={() => onDismissJob(persistFailedJob.jobId)}
+                className="inline-flex h-7 shrink-0 items-center rounded-[5px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-2.5 text-[11.5px] text-[var(--sg-text-secondary)] transition-colors hover:bg-[var(--sg-bg-hover)] hover:text-[var(--sg-text)]"
+              >
+                关闭提示
+              </button>
+            )}
+          </div>
         </div>
       )}
 

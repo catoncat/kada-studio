@@ -247,6 +247,7 @@ export interface KadaStoreContextValue {
   closeOrderSession: () => Promise<void>;
   resetOrderSession: (newOrderName?: string) => Promise<void>;
   persistOrderSession: () => Promise<void>;
+  persistAllForExit: () => Promise<void>;
 
   activeWorkspace: WorkspaceId;
   setActiveWorkspace: (workspace: WorkspaceId) => void;
@@ -1104,27 +1105,26 @@ export function KadaProvider({
   }, [hydrated, refreshModels]);
 
   const persistOrderSession = useCallback(async (): Promise<void> => {
-    const kadaSave = hydrated
-      ? (() => {
-          const save = () => saveKadaSession(accountId, {
-            sessionId: orderSessionIdRef.current,
-            orderName: orderNameRef.current,
-            hasOrderDir: Boolean(outputDirHandleRef.current),
-            isWatching: watchFolderActive,
-            rawPool: rawPoolRef.current,
-            identityCard: identityCardRef.current,
-            deliverables: deliverablesRef.current,
-            scratchDeliverables: scratchDeliverablesRef.current,
-            updatedAt: Date.now(),
-          });
-          const pending = sessionSaveChainRef.current.then(save, save);
-          sessionSaveChainRef.current = pending.catch(() => undefined);
-          return pending;
-        })()
-      : Promise.resolve();
+    if (!hydrated) return;
+    const save = () => saveKadaSession(accountId, {
+      sessionId: orderSessionIdRef.current,
+      orderName: orderNameRef.current,
+      hasOrderDir: Boolean(outputDirHandleRef.current),
+      isWatching: watchFolderActive,
+      rawPool: rawPoolRef.current,
+      identityCard: identityCardRef.current,
+      deliverables: deliverablesRef.current,
+      scratchDeliverables: scratchDeliverablesRef.current,
+      updatedAt: Date.now(),
+    });
+    const pending = sessionSaveChainRef.current.then(save, save);
+    sessionSaveChainRef.current = pending.catch(() => undefined);
+    await pending;
+  }, [accountId, hydrated, watchFolderActive]);
 
+  const persistAllForExit = useCallback(async (): Promise<void> => {
     const [kadaResult, shiguangResult] = await Promise.allSettled([
-      kadaSave,
+      persistOrderSession(),
       flushAllShiguangStores(),
     ]);
     if (shiguangResult.status === "rejected") {
@@ -1133,7 +1133,7 @@ export function KadaProvider({
     if (kadaResult.status === "rejected") {
       throw kadaResult.reason;
     }
-  }, [accountId, hydrated, watchFolderActive]);
+  }, [persistOrderSession]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -3883,6 +3883,7 @@ export function KadaProvider({
       closeOrderSession,
       resetOrderSession,
       persistOrderSession,
+      persistAllForExit,
 
       activeWorkspace,
       setActiveWorkspace,
@@ -4014,6 +4015,7 @@ export function KadaProvider({
       closeOrderSession,
       resetOrderSession,
       persistOrderSession,
+      persistAllForExit,
       activeWorkspace,
       setActiveWorkspace,
       canvasViewMode,

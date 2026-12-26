@@ -213,6 +213,8 @@ export function ShiguangUnifiedPanel(props: ShiguangStepControlsProps & { readon
       onSelectVersion={(versionId) => props.onSelectCutoutVersion?.(versionId)}
       onRetryPostProcess={props.onRetryPostProcess}
       onRetryPersist={props.onRetryPersist}
+      canRetryPersist={props.canRetryPersist}
+      onDismissJob={props.onDismissJob}
       onCancelJob={props.onCancelJob}
     />
   );

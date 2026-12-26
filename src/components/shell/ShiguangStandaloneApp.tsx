@@ -25,10 +25,11 @@ import { PwaInstallButton } from "@/components/shell/PwaInstallButton";
 import { NotifyPreferencesSection } from "@/components/shell/NotifyPreferencesSection";
 import { ShiguangStudioWorkspace } from "@/components/workspaces/shiguang/ShiguangStudioWorkspace";
 
-const TOOL_BASE =
-  "relative inline-flex h-[24px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[3px] border border-transparent text-[11.5px] text-[#A8A8B2] transition-colors hover:bg-[#242429] hover:text-[#F0F0F4] disabled:opacity-45 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]";
-const TOOL_TEXT = `${TOOL_BASE} px-2`;
-const TOOL_ICON = `${TOOL_BASE} w-[24px]`;
+const TOOL_BASE_LAYOUT =
+  "relative h-[24px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[3px] border border-transparent text-[11.5px] text-[#A8A8B2] transition-colors hover:bg-[#242429] hover:text-[#F0F0F4] disabled:opacity-45 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C89352]";
+const TOOL_TEXT = `inline-flex ${TOOL_BASE_LAYOUT} px-2`;
+const TOOL_TEXT_SM = `hidden sm:inline-flex ${TOOL_BASE_LAYOUT} px-2`;
+const TOOL_ICON = `inline-flex ${TOOL_BASE_LAYOUT} w-[24px]`;
 const TOOL_DIVIDER = "mx-1 h-3.5 w-[1px] shrink-0 bg-[#2A2A2E]";
 
 function ShiguangBrandMark() {
@@ -250,7 +251,7 @@ function ShiguangStandaloneViewport({
     directoryPickerSupported,
     outputDirHandle,
     openOrderFolder,
-    persistOrderSession,
+    persistAllForExit,
     settingsOpen,
     setSettingsOpen,
   } = useKadaStore();
@@ -375,7 +376,7 @@ function ShiguangStandaloneViewport({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            <PwaInstallButton className={`hidden sm:inline-flex ${TOOL_TEXT}`} />
+            <PwaInstallButton className={TOOL_TEXT_SM} />
 
             {releaseNotes.length > 0 && (
               <button
@@ -395,7 +396,7 @@ function ShiguangStandaloneViewport({
               </button>
             )}
 
-            <ShiguangFeedbackButton className={`hidden sm:inline-flex ${TOOL_TEXT}`} />
+            <ShiguangFeedbackButton className={TOOL_TEXT_SM} />
 
             <button
               type="button"
@@ -409,7 +410,7 @@ function ShiguangStandaloneViewport({
             </button>
 
             {account.role === "admin" && (
-              <a href="/admin" title="管理后台" className={`hidden sm:inline-flex ${TOOL_TEXT}`}>
+              <a href="/admin" title="管理后台" className={TOOL_TEXT_SM}>
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                 <span>管理后台</span>
               </a>
@@ -420,7 +421,7 @@ function ShiguangStandaloneViewport({
             <AccountControls
               variant="ghost"
               username={account.username}
-              beforeSignOut={persistOrderSession}
+              beforeSignOut={persistAllForExit}
             />
           </div>
         </header>
@@ -428,7 +429,7 @@ function ShiguangStandaloneViewport({
         <AppUpdateBanner
           initialBuildId={initialBuildId}
           brandName="时光对望"
-          onBeforeReload={persistOrderSession}
+          onBeforeReload={persistAllForExit}
           onOpenReleaseNotes={releaseNotes.length > 0 ? handleOpenReleaseNotes : undefined}
         />
 

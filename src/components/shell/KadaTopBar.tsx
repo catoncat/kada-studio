@@ -50,7 +50,7 @@ export function KadaTopBar({
     rescanOrderFolder,
     closeOrderSession,
     resetOrderSession,
-    persistOrderSession,
+    persistAllForExit,
     activeWorkspace,
     setActiveWorkspace,
     rawPool,
@@ -437,7 +437,7 @@ export function KadaTopBar({
         <AccountControls
           variant="ghost"
           username={account.username}
-          beforeSignOut={persistOrderSession}
+          beforeSignOut={persistAllForExit}
         />
 
         <span aria-hidden="true" className={TOOL_DIVIDER} />

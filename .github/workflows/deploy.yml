@@ -1,4 +1,4 @@
-name: Deploy to Tencent Cloud
+name: Deploy KADA and Shiguang
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ jobs:
   deploy:
     if: github.repository == 'catoncat/kada-studio' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, kada-mac]
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,11 +25,14 @@ jobs:
           test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
       - name: Check release notes
         run: shipbox release check --check-head
-      - name: Deploy to lanli
+      - name: Deploy affected targets
         env:
           NEXT_TELEMETRY_DISABLED: '1'
-        run: bash scripts/deploy-server.sh
+        run: bash scripts/deploy-by-diff.sh
       - name: Verify public HTTPS
         run: |
           curl --fail --silent --show-error https://106.52.243.126/api/health
-          curl --fail --silent --show-error https://106.52.243.126:8443/api/health
+          while read -r name _ssh_host public_url _rest; do
+            [[ -z "${name:-}" || "$name" == \#* ]] && continue
+            curl --fail --silent --show-error "${public_url%/}/api/health"
+          done < ops/shiguang-hosts.conf

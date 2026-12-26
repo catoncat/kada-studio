@@ -41,10 +41,10 @@
 bash scripts/deploy-by-diff.sh
 ```
 
-脚本直接对比线上实例 `/opt/{kada,shiguang}/current` 的已发布 commit 与 `HEAD`：仅改 KADA 专属代码时只发 KADA（`bash scripts/deploy-server.sh`），仅改时光独立版外壳时只发客户阿里云独立机（`bash scripts/deploy-shiguang.sh`），涉及共享模块（含时光对望核心工作区、认证/计费/数据库等）则自动两边都发。单独手动发布 KADA 主站（腾讯云 `tc-lanli-2c4g`，`:3080`）：
+脚本直接对比线上实例 `/opt/{kada,shiguang}/current` 的已发布 commit 与 `HEAD`（并自带并发锁、工作区干净校验、防降级校验与发后公网健康核验）：仅改 KADA 专属代码时只发 KADA，仅改时光独立版外壳时只发客户阿里云独立机，涉及共享模块（含时光对望核心工作区、认证/计费/数据库等）则自动两边都发。直接运行 `bash scripts/deploy-server.sh` 也会自动转发给 `deploy-by-diff.sh` 以防漏发客户机；确需应急仅单独发布 KADA 主站（腾讯云 `tc-lanli-2c4g`，`:3080`）时显式传参：
 
 ```sh
-bash scripts/deploy-server.sh
+bash scripts/deploy-server.sh --only-kada
 ```
 
 脚本排除本地环境、数据库和依赖，在 Linux 执行锁定版本安装、lint 和构建，准备静态资源及更新日志后原子切换入口，探活失败自动回退原发布，成功后自动保留最近 3 个 release 并清理旧构建。每次发布先做一致性备份。时光对望独立版已迁至客户阿里云独立机（`https://8.138.36.160`，支持用 `scripts/set-shiguang-domain.sh` 切换备案域名），详见 `docs/HANDOFF-shiguang-standalone.md`。

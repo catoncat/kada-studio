@@ -1,10 +1,72 @@
 #!/usr/bin/env bash
-# Deploy KADA main (:3080) to Tencent Cloud host tc-lanli-2c4g.
+# Unified deployment entry wrapper.
+#
+# By default, redirects to scripts/deploy-by-diff.sh so Agents/humans running
+# deploy-server.sh never accidentally skip customer Shiguang standalone hosts.
+# Pass --only-kada to deploy KADA main (:3080 on tc-lanli-2c4g) directly.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+ONLY_KADA=0
+PASS_ARGS=()
+for arg in "$@"; do
+  if [[ "$arg" == "--only-kada" ]]; then
+    ONLY_KADA=1
+  else
+    PASS_ARGS+=("$arg")
+  fi
+done
+
+if [[ "$ONLY_KADA" != "1" ]]; then
+  echo "[deploy-server] Routing through scripts/deploy-by-diff.sh so KADA and Shiguang standalone stay in sync (pass --only-kada to deploy KADA main only)."
+  if (( ${#PASS_ARGS[@]} > 0 )); then
+    exec bash scripts/deploy-by-diff.sh "${PASS_ARGS[@]}"
+  else
+    exec bash scripts/deploy-by-diff.sh
+  fi
+fi
+
+if (( ${#PASS_ARGS[@]} > 0 )); then
+  echo "Unknown option with --only-kada: ${PASS_ARGS[*]}" >&2
+  exit 1
+fi
+
 HOST="${HOST:-tc-lanli-2c4g}"
 RELEASE="${RELEASE:-$(git rev-parse --short=12 HEAD)}"
 KEEP_RELEASES="${KEEP_RELEASES:-3}"
+LOCK_DIR="${KADA_DEPLOY_LOCK_DIR:-/tmp/kada-deploy.lock}"
+LOCK_ACQUIRED=0
+
+release_deploy_lock() {
+  if [[ "$LOCK_ACQUIRED" == "1" ]]; then
+    rm -rf "$LOCK_DIR"
+    LOCK_ACQUIRED=0
+  fi
+}
+
+if [[ "${DEPLOY_BY_DIFF_LOCKED:-0}" != "1" ]]; then
+  if mkdir "$LOCK_DIR" 2>/dev/null; then
+    printf '%s\n' "$$" > "$LOCK_DIR/pid"
+    LOCK_ACQUIRED=1
+    trap 'release_deploy_lock' EXIT INT TERM
+  else
+    holder_pid=""
+    [[ -f "$LOCK_DIR/pid" ]] && holder_pid="$(tr -cd '0-9' < "$LOCK_DIR/pid" || true)"
+    if [[ -n "$holder_pid" ]] && ! kill -0 "$holder_pid" 2>/dev/null; then
+      rm -rf "$LOCK_DIR"
+      if mkdir "$LOCK_DIR" 2>/dev/null; then
+        printf '%s\n' "$$" > "$LOCK_DIR/pid"
+        LOCK_ACQUIRED=1
+        trap 'release_deploy_lock' EXIT INT TERM
+      fi
+    fi
+    if [[ "$LOCK_ACQUIRED" != "1" ]]; then
+      echo "deploy lock already held by pid ${holder_pid:-unknown} (lock=${LOCK_DIR})" >&2
+      exit 1
+    fi
+  fi
+fi
+
 if [[ ! "$RELEASE" =~ ^[a-zA-Z0-9._-]+$ ]]; then
   echo 'Invalid release name' >&2
   exit 1

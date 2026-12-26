@@ -16,11 +16,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   - **面向用户零黑话**：更新日志与 Shipbox 回复客户的文本只写给摄影师/修图师/管理员看得懂的现象、结果与操作指引，严禁出现研发术语（如内核、取消信号接口、直连、占位文件、代码文件名、字段名或内部架构术语）。
   - **成本边界红线**：面向普通用户的 `/`、更新日志弹窗、`/api/version` 严禁读取或暴露 `costCny`、`costDetail`、`commit`、`watermarkIso` 等成本与内部字段；开发投入统计仅限 `/admin?tab=dev-cost` 管理员服务端渲染读取。
 - **发布方式（同仓双版，双机独立交付，按改动范围自动分流）**：
+  - **唯一日常发布入口（Agent 与 Shipbox 统一调用）**：`bash scripts/deploy-by-diff.sh`（支持 `--dry-run` / `--force` / `--require kada|shiguang`）。脚本自动加跨进程发布锁、检查工作区干净且禁止降级覆盖更新的线上版本，再读取两台线上机器 `/opt/{kada,shiguang}/current` 的已发布 commit 分别对 `HEAD` 计算 `git diff`：仅改 KADA 专属路径及非时光更新日志只发 KADA；仅改时光独立版外壳/图标只发客户机；涉及共享模块（`workspaces/shiguang/*`、`lib/shiguang-*`、`data/layout-templates*`、`api/shiguang/*`、`lib/server/*`、含时光对望的更新日志、登录/后台/计费/PWA 等）则自动两边都发，并在发完后复核公网 `/api/health` 与双端线上 SHA。
+  - **防呆兜底与单机覆盖**：`bash scripts/deploy-server.sh` 默认已自动转发给 `deploy-by-diff.sh`（不再静默漏发客户机），仅显式传 `--only-kada` 时单独发布腾讯 KADA 主站；显式单发客户机用 `bash scripts/deploy-shiguang.sh`（支持 `--list`、`--target <name>`、`--all`）。发布脚本均自动保留最近 3 个 release 并清理旧构建。推送 `origin/main` 不触发 CI 部署；Shipbox `kada` 与 `shiguang` 均配置了独立 `deploymentCheckCommand` 探针核验线上真实版本。
   - **两台唯一生产机**：
-    - **KADA 主站**（腾讯机 `tc-lanli-2c4g`）：`https://106.52.243.126`（`:3080`），单发用 `bash scripts/deploy-server.sh`。
-    - **时光对望独立版**（客户阿里云 `shiguang-cust1`，清单见 `ops/shiguang-hosts.conf`）：当前 `https://8.138.36.160`（标准 443 端口），单发用 `bash scripts/deploy-shiguang.sh`（支持 `--list`、`--target <name>`、`--all`）；待客户域名完成阿里云备案后用 `bash scripts/set-shiguang-domain.sh` 一键切域名。
-    - *(腾讯云上不再部署时光对望独立版。)*
-  - **统一智能发布入口（Shipbox `kada` 与 `shiguang` 两边均调用此命令）**：`bash scripts/deploy-by-diff.sh`（支持 `--dry-run` / `--force`）。脚本自动读取两台线上机器 `/opt/{kada,shiguang}/current` 正在运行的 commit SHA，分别对 `HEAD` 计算 `git diff`：仅改 KADA 专属路径只发 KADA；仅改时光独立版外壳/图标只发客户机；涉及共享模块（`workspaces/shiguang/*`、`lib/shiguang-*`、`api/shiguang/*`、`lib/server/*`、登录/后台/计费/PWA 等）则自动两边都发。发布脚本均自动保留最近 3 个 release 并清理旧构建。推送 `origin/main` 不触发 CI 部署。
+    - **KADA 主站**（腾讯机 `tc-lanli-2c4g`）：`https://106.52.243.126`（`:3080`）。
+    - **时光对望独立版**（客户阿里云 `shiguang-cust1`，清单见 `ops/shiguang-hosts.conf`）：当前 `https://8.138.36.160`（标准 443 端口）；待客户域名完成阿里云备案后用 `bash scripts/set-shiguang-domain.sh` 一键切域名。*(腾讯云上已下线时光对望预览，不再部署。)*
   - **交付全新客户裸机（3 步闭环）**：
     1. 初始化环境与 443 HTTPS：`bash scripts/bootstrap-shiguang-host.sh --host <ssh> --public-host <ip_or_domain> [--disable-ssh-password]`；
     2. 跨机迁入模型/价格/JEV/多模态（不依赖同机 KADA，可指定客户独立限额子 Key）：`node scripts/seed-shiguang-remote.mjs --from <src> --to <target> [--image-api-key-env <ENV>] [--with-shipbox]`；

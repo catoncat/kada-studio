@@ -50,6 +50,38 @@ if [[ "$LIST_ONLY" == "1" ]]; then
   exit 0
 fi
 
+LOCK_DIR="${KADA_DEPLOY_LOCK_DIR:-/tmp/kada-deploy.lock}"
+LOCK_ACQUIRED=0
+release_deploy_lock() {
+  if [[ "$LOCK_ACQUIRED" == "1" ]]; then
+    rm -rf "$LOCK_DIR"
+    LOCK_ACQUIRED=0
+  fi
+}
+
+if [[ "${DEPLOY_BY_DIFF_LOCKED:-0}" != "1" ]]; then
+  if mkdir "$LOCK_DIR" 2>/dev/null; then
+    printf '%s\n' "$$" > "$LOCK_DIR/pid"
+    LOCK_ACQUIRED=1
+    trap 'release_deploy_lock' EXIT INT TERM
+  else
+    holder_pid=""
+    [[ -f "$LOCK_DIR/pid" ]] && holder_pid="$(tr -cd '0-9' < "$LOCK_DIR/pid" || true)"
+    if [[ -n "$holder_pid" ]] && ! kill -0 "$holder_pid" 2>/dev/null; then
+      rm -rf "$LOCK_DIR"
+      if mkdir "$LOCK_DIR" 2>/dev/null; then
+        printf '%s\n' "$$" > "$LOCK_DIR/pid"
+        LOCK_ACQUIRED=1
+        trap 'release_deploy_lock' EXIT INT TERM
+      fi
+    fi
+    if [[ "$LOCK_ACQUIRED" != "1" ]]; then
+      echo "deploy lock already held by pid ${holder_pid:-unknown} (lock=${LOCK_DIR})" >&2
+      exit 1
+    fi
+  fi
+fi
+
 resolve_target_host() {
   local want="$1"
   awk -v t="$want" '!/^[[:space:]]*(#|$)/ && $1 == t { print $2; found=1; exit } END { if (!found) exit 1 }' "$HOSTS_FILE"

@@ -3,6 +3,7 @@ import type { BillingOwner, DeliveryMode } from "@/types/billing";
 import { db, transaction } from "./database";
 import type { Account } from "./accounts";
 import { findModel, resolveEffectiveDeliveryMode } from "./models";
+import { recordImageModelFailure, recordImageModelSuccess } from "./model-health";
 import { RequestInputError } from "./http";
 import { reportServerError } from "./shipbox-errors";
 import { safeCount, safeText, type AttemptReport, type InferenceContext } from "@/lib/inference-types";
@@ -238,6 +239,10 @@ export function saveInferenceReports(account: Account, inputs: unknown[], legacy
           inputTokens ?? null, outputTokens ?? null, total ?? null,
           imageCount, error || null, Date.now(), legacy ? 1 : 0,
           costMicroCny, unitPriceSnapshot, row.id).changes;
+      if (changed && row.kind === "image") {
+        if (incoming.success) recordImageModelSuccess(row.model_id);
+        else recordImageModelFailure(row.model_id, upstreamStatus, error);
+      }
       if (changed && !incoming.success) {
         let context: InferenceContext = {};
         try { context = JSON.parse(row.context_json || "{}") as InferenceContext; } catch { context = {}; }

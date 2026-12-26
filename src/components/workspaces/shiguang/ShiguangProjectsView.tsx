@@ -3,6 +3,7 @@
 
 import React, { useId, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   Copy,
   FolderClock,
@@ -19,13 +20,28 @@ import type { SavedShiguangProjectSummary } from "@/lib/shiguang-idb";
 
 const UNASSIGNED_GROUP_KEY = "__unassigned__";
 
+export interface ShiguangProjectLiveStatus {
+  readonly kind: "running" | "queued" | "attention";
+  readonly label: string;
+}
+
+type StatusFilter = "all" | "running" | "attention" | "unexported" | "exported";
+
+interface CardStatusBadge {
+  readonly tone: "ok" | "warn" | "danger" | "accent" | "muted";
+  readonly label: string;
+}
+
 export interface ShiguangProjectsViewProps {
   readonly projects: readonly SavedShiguangProjectSummary[];
   readonly activeProjectId: string | null;
   readonly boundOrderNo?: string;
+  readonly liveStatuses?: Readonly<Record<string, ShiguangProjectLiveStatus | undefined>>;
+  readonly retentionWarning?: boolean;
   readonly onOpenProject: (projectId: string) => void;
   readonly onDuplicateProject: (projectId: string) => void;
   readonly onDeleteProject: (projectId: string) => void;
+  readonly onBatchDeleteExported?: (projectIds: readonly string[]) => Promise<void> | void;
   readonly onUpdateProjectOrderNo: (projectId: string, orderNo: string) => Promise<void> | void;
   readonly onSwitchToSamples: () => void;
 }
@@ -99,23 +115,162 @@ function buildCustomerGroups(items: readonly SavedShiguangProjectSummary[]): rea
   });
 }
 
+function isProjectExported(proj: SavedShiguangProjectSummary): boolean {
+  return proj.lastExportedRevision !== undefined && proj.lastExportedRevision >= (proj.orderRevision ?? 1);
+}
+
+function getCardStatusBadge(
+  proj: SavedShiguangProjectSummary,
+  live?: ShiguangProjectLiveStatus,
+): CardStatusBadge | null {
+  if (live) {
+    if (live.kind === "running") return { tone: "accent", label: live.label || "制作中" };
+    if (live.kind === "queued") return { tone: "muted", label: live.label || "排队中" };
+    return { tone: "warn", label: live.label || "待核对" };
+  }
+  if (proj.hasMissingAssets) return { tone: "danger", label: "原片待恢复" };
+  if (proj.lastExportedRevision !== undefined) {
+    return isProjectExported(proj)
+      ? { tone: "ok", label: "已导出" }
+      : { tone: "warn", label: "有未导出的修改" };
+  }
+  if (proj.hasMainPhoto && proj.completedSteps >= 4) {
+    return { tone: "accent", label: "可导出" };
+  }
+  return null;
+}
+
+const BADGE_TONE_CLASS: Readonly<Record<CardStatusBadge["tone"], string>> = {
+  ok: "border-[var(--sg-ok-border)] bg-[var(--sg-ok-bg)] text-[var(--sg-ok-text)]",
+  warn: "border-[var(--sg-warn-border)] bg-[var(--sg-warn-bg)] text-[var(--sg-warn-text)]",
+  danger: "border-[var(--sg-danger-border)] bg-[var(--sg-danger-bg)] text-[var(--sg-danger-text)]",
+  accent: "border-[var(--sg-accent-border)] bg-[var(--sg-accent-soft)] text-[var(--sg-accent-text)]",
+  muted: "border-[var(--sg-border-strong)] bg-[var(--sg-bg-muted)] text-[var(--sg-text-secondary)]",
+};
+
+const STATUS_FILTERS: readonly { readonly id: StatusFilter; readonly label: string }[] = [
+  { id: "all", label: "全部" },
+  { id: "running", label: "制作中" },
+  { id: "attention", label: "待核对" },
+  { id: "unexported", label: "未导出" },
+  { id: "exported", label: "已导出" },
+];
+
+function matchesStatusFilter(
+  proj: SavedShiguangProjectSummary,
+  live: ShiguangProjectLiveStatus | undefined,
+  filter: StatusFilter,
+): boolean {
+  if (filter === "all") return true;
+  if (filter === "running") return live?.kind === "running" || live?.kind === "queued";
+  if (filter === "attention") return live?.kind === "attention" || Boolean(proj.hasMissingAssets);
+  return filter === "exported" ? isProjectExported(proj) : !isProjectExported(proj);
+}
+
+function BatchClearExportedControl({
+  count,
+  confirming,
+  clearing,
+  warnStyle,
+  onStartConfirm,
+  onCancel,
+  onConfirm,
+}: {
+  readonly count: number;
+  readonly confirming: boolean;
+  readonly clearing: boolean;
+  readonly warnStyle: boolean;
+  readonly onStartConfirm: () => void;
+  readonly onCancel: () => void;
+  readonly onConfirm: () => void;
+}) {
+  if (confirming) {
+    return (
+      <div className="inline-flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={clearing}
+          onClick={onConfirm}
+          className="rounded-[5px] border border-[var(--sg-danger-border)] bg-[var(--sg-danger-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--sg-danger-text)] disabled:opacity-50"
+        >
+          {clearing ? "清理中…" : `确认清理 ${count} 单`}
+        </button>
+        <button
+          type="button"
+          disabled={clearing}
+          onClick={onCancel}
+          className="rounded-[5px] px-2 py-1 text-[12px] text-[var(--sg-text-secondary)] hover:bg-[var(--sg-bg-hover)]"
+        >
+          取消
+        </button>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onStartConfirm}
+      className={
+        warnStyle
+          ? "rounded-[5px] border border-[var(--sg-warn-border)] px-2.5 py-1 text-[12px] font-medium text-[var(--sg-warn-text)] hover:bg-[var(--sg-bg-card)]/60"
+          : "inline-flex items-center gap-1 rounded-[5px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-2.5 py-1 text-[12px] font-medium text-[var(--sg-danger-text)] hover:bg-[var(--sg-danger-bg)]"
+      }
+    >
+      {!warnStyle && <Trash2 className="h-3.5 w-3.5" />}
+      <span>清理已导出 ({count})</span>
+    </button>
+  );
+}
+
 export function ShiguangProjectsView({
   projects,
   activeProjectId,
   boundOrderNo = "",
+  liveStatuses,
+  retentionWarning = false,
   onOpenProject,
   onDuplicateProject,
   onDeleteProject,
+  onBatchDeleteExported,
   onUpdateProjectOrderNo,
   onSwitchToSamples,
 }: ShiguangProjectsViewProps) {
   const [projectQuery, setProjectQuery] = useState("");
   const [selectedGroupKey, setSelectedGroupKey] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [viewMode, setViewMode] = useState<"grouped" | "flat">("grouped");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [orderNoDraft, setOrderNoDraft] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [confirmBatchClear, setConfirmBatchClear] = useState(false);
+  const [batchClearing, setBatchClearing] = useState(false);
   const datalistId = useId();
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<StatusFilter, number> = {
+      all: projects.length,
+      running: 0,
+      attention: 0,
+      unexported: 0,
+      exported: 0,
+    };
+    for (const proj of projects) {
+      const live = liveStatuses?.[proj.projectId];
+      if (live?.kind === "running" || live?.kind === "queued") counts.running += 1;
+      if (live?.kind === "attention" || proj.hasMissingAssets) counts.attention += 1;
+      if (isProjectExported(proj)) counts.exported += 1;
+      else counts.unexported += 1;
+    }
+    return counts;
+  }, [liveStatuses, projects]);
+
+  const cleanableExportedIds = useMemo(
+    () =>
+      projects
+        .filter((proj) => isProjectExported(proj) && !liveStatuses?.[proj.projectId] && !proj.hasMissingAssets)
+        .map((proj) => proj.projectId),
+    [liveStatuses, projects],
+  );
 
   const allGroups = useMemo(() => buildCustomerGroups(projects), [projects]);
 
@@ -141,6 +296,9 @@ export function ShiguangProjectsView({
       if (effectiveGroupKey !== "all" && getGroupKey(proj) !== effectiveGroupKey) {
         return false;
       }
+      if (!matchesStatusFilter(proj, liveStatuses?.[proj.projectId], statusFilter)) {
+        return false;
+      }
       if (!q) return true;
       const customerName = getCustomerName(proj);
       const orderNo = getOrderNo(proj);
@@ -151,7 +309,18 @@ export function ShiguangProjectsView({
         orderNo.toLowerCase().includes(q)
       );
     });
-  }, [effectiveGroupKey, projectQuery, projects]);
+  }, [effectiveGroupKey, liveStatuses, projectQuery, projects, statusFilter]);
+
+  const handleBatchClearExported = async () => {
+    if (!onBatchDeleteExported || batchClearing || cleanableExportedIds.length === 0) return;
+    setBatchClearing(true);
+    try {
+      await onBatchDeleteExported(cleanableExportedIds);
+      setConfirmBatchClear(false);
+    } finally {
+      setBatchClearing(false);
+    }
+  };
 
   const visibleGroups = useMemo(() => buildCustomerGroups(filteredProjects), [filteredProjects]);
 
@@ -185,6 +354,7 @@ export function ShiguangProjectsView({
     const isEditing = editingId === proj.projectId;
     const isSaving = savingId === proj.projectId;
     const timeStr = formatRecordTime(proj.updatedAt);
+    const statusBadge = getCardStatusBadge(proj, liveStatuses?.[proj.projectId]);
 
     return (
       <div
@@ -227,6 +397,19 @@ export function ShiguangProjectsView({
                 {proj.completedSteps}/6 步
               </span>
             </div>
+
+            {statusBadge && (
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={[
+                    "inline-flex items-center rounded-[4px] border px-2 py-0.5 text-[12px] font-medium leading-tight",
+                    BADGE_TONE_CLASS[statusBadge.tone],
+                  ].join(" ")}
+                >
+                  {statusBadge.label}
+                </span>
+              </div>
+            )}
 
             {isEditing ? (
               <form
@@ -356,14 +539,19 @@ export function ShiguangProjectsView({
       <div className="mx-auto max-w-[1640px] space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--sg-border)] pb-4">
           <div className="space-y-1">
-            <h1
-              className="text-[26px] font-semibold tracking-[-0.02em] text-[var(--sg-text)]"
-              style={{ fontFamily: "var(--sg-font-display)" }}
-            >
-              我的制作记录
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1
+                className="text-[26px] font-semibold tracking-[-0.02em] text-[var(--sg-text)]"
+                style={{ fontFamily: "var(--sg-font-display)" }}
+              >
+                我的制作
+              </h1>
+              <span className="inline-flex items-center rounded-[5px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-muted)] px-2 py-0.5 text-[12px] font-medium text-[var(--sg-text-secondary)]">
+                本机记录
+              </span>
+            </div>
             <p className="text-[13.5px] text-[var(--sg-text-secondary)]">
-              所有制作进度与图层均在本机浏览器实时保存，按顾客编号自动分组，点击卡片继续编辑。
+              仅保存在当前浏览器的本机账号记录中，不跨设备同步，页面地址也仅在本机有效。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -384,13 +572,86 @@ export function ShiguangProjectsView({
               className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[var(--sg-primary-bg)] px-3.5 text-[13px] font-medium text-[var(--sg-primary-fg)] transition-colors hover:bg-[var(--sg-primary-hover)]"
             >
               <Plus className="h-4 w-4" />
-              <span>挑样片新建</span>
+              <span>新建出片</span>
             </button>
           </div>
         </div>
 
+        {retentionWarning && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[9px] border border-[var(--sg-warn-border)] bg-[var(--sg-warn-bg)] px-4 py-2.5 text-[13px] text-[var(--sg-warn-text)]"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>本机已存超过 40 单，制作中与未导出单据已自动保护。可筛选「已导出」清理旧单。</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {statusFilter !== "exported" && statusCounts.exported > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("exported")}
+                  className="rounded-[5px] border border-[var(--sg-warn-border)] bg-[var(--sg-bg-card)]/70 px-2.5 py-1 text-[12px] font-medium text-[var(--sg-warn-text)] transition-colors hover:bg-[var(--sg-bg-card)]"
+                >
+                  查看已导出 ({statusCounts.exported})
+                </button>
+              )}
+              {onBatchDeleteExported && cleanableExportedIds.length > 0 && (
+                <BatchClearExportedControl
+                  count={cleanableExportedIds.length}
+                  confirming={confirmBatchClear}
+                  clearing={batchClearing}
+                  warnStyle
+                  onStartConfirm={() => setConfirmBatchClear(true)}
+                  onCancel={() => setConfirmBatchClear(false)}
+                  onConfirm={() => void handleBatchClearExported()}
+                />
+              )}
+            </div>
+          </div>
+        )}
+
         {projects.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div
+                role="tablist"
+                aria-label="按制作状态筛选"
+                className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-[7px] border border-[var(--sg-border)] bg-[var(--sg-bg-muted)] p-1"
+              >
+                {STATUS_FILTERS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={statusFilter === item.id}
+                    onClick={() => setStatusFilter(item.id)}
+                    className={[
+                      "inline-flex items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2.5 py-1 text-[12.5px] font-medium transition-colors",
+                      statusFilter === item.id
+                        ? "bg-[var(--sg-bg-seg-active)] text-[var(--sg-text)] shadow-[var(--sg-shadow-seg)]"
+                        : "text-[var(--sg-text-secondary)] hover:text-[var(--sg-text)]",
+                    ].join(" ")}
+                  >
+                    <span>{item.label}</span>
+                    <span className="text-[12px] tabular-nums opacity-75">{statusCounts[item.id]}</span>
+                  </button>
+                ))}
+              </div>
+              {statusFilter === "exported" && !retentionWarning && onBatchDeleteExported && cleanableExportedIds.length > 0 && (
+                <BatchClearExportedControl
+                  count={cleanableExportedIds.length}
+                  confirming={confirmBatchClear}
+                  clearing={batchClearing}
+                  warnStyle={false}
+                  onStartConfirm={() => setConfirmBatchClear(true)}
+                  onCancel={() => setConfirmBatchClear(false)}
+                  onConfirm={() => void handleBatchClearExported()}
+                />
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
             <div
               role="tablist"
               aria-label="按顾客编号筛选"
@@ -471,6 +732,7 @@ export function ShiguangProjectsView({
               </div>
             )}
           </div>
+          </div>
         )}
 
         {projects.length === 0 ? (
@@ -478,7 +740,7 @@ export function ShiguangProjectsView({
             <FolderClock className="mx-auto h-9 w-9 text-[var(--sg-text-muted)]" />
             <p className="text-[15px] font-medium text-[var(--sg-text)]">暂无已保存的时光对望制作单</p>
             <p className="text-[13.5px] text-[var(--sg-text-secondary)]">
-              前往「样片首页」点选任意一款光影墙，即可自动创建并保存制作进度。
+              前往「新建出片」放照片或挑一款光影墙，即可自动创建并保存本机制作进度。
             </p>
             <div className="pt-2">
               <button
@@ -486,13 +748,26 @@ export function ShiguangProjectsView({
                 onClick={onSwitchToSamples}
                 className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[var(--sg-primary-bg)] px-4 text-[13px] font-medium text-[var(--sg-primary-fg)] transition-colors hover:bg-[var(--sg-primary-hover)]"
               >
-                前往样片首页选款
+                新建出片
               </button>
             </div>
           </div>
         ) : filteredProjects.length === 0 ? (
-          <div className="rounded-[10px] border border-[var(--sg-border)] bg-[var(--sg-bg-card)] px-8 py-12 text-center text-[14px] text-[var(--sg-text-secondary)]">
-            未找到匹配「{projectQuery.trim()}」的制作记录
+          <div className="space-y-2 rounded-[10px] border border-[var(--sg-border)] bg-[var(--sg-bg-card)] px-8 py-12 text-center text-[14px] text-[var(--sg-text-secondary)]">
+            <p>
+              {projectQuery.trim()
+                ? `未找到匹配「${projectQuery.trim()}」的制作记录`
+                : "当前筛选条件下暂无制作记录"}
+            </p>
+            {statusFilter !== "all" && (
+              <button
+                type="button"
+                onClick={() => setStatusFilter("all")}
+                className="text-[13px] font-medium text-[var(--sg-accent-text)] hover:underline"
+              >
+                查看全部记录
+              </button>
+            )}
           </div>
         ) : viewMode === "grouped" && effectiveGroupKey === "all" ? (
           <div className="space-y-7">

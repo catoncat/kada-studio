@@ -8,6 +8,7 @@
 # Safety guards:
 #   - Cross-process deploy lock (/tmp/kada-deploy.lock) prevents overlapping deploys
 #   - Clean working tree check prevents shipping uncommitted files (override: --allow-dirty)
+#   - Pushed check refuses commits that are not on origin/main (no override)
 #   - Ancestor check prevents accidentally downgrading a host ahead of HEAD (override: --force)
 #   - Post-deploy public HTTPS /api/health & live SHA readback for every deployed target
 #
@@ -107,6 +108,7 @@ if [[ "$DRY_RUN" != "1" ]]; then
       exit 1
     fi
   fi
+  bash scripts/require-pushed.sh
 fi
 
 HEAD_SHORT="$(git rev-parse --short=12 HEAD)"
@@ -159,6 +161,7 @@ classify_file() {
     *.md|docs/*|.agents/*|.github/*|.gitignore|.shipbox.json|\
     ops/shiguang-hosts.conf|\
     scripts/deploy-*.sh|\
+    scripts/require-pushed.sh|\
     scripts/bootstrap-*.sh|\
     scripts/set-shiguang-domain.sh|\
     scripts/seed-*.mjs|\

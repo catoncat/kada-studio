@@ -45,6 +45,7 @@ release_deploy_lock() {
 }
 
 if [[ "${DEPLOY_BY_DIFF_LOCKED:-0}" != "1" ]]; then
+  bash scripts/require-pushed.sh
   if mkdir "$LOCK_DIR" 2>/dev/null; then
     printf '%s\n' "$$" > "$LOCK_DIR/pid"
     LOCK_ACQUIRED=1

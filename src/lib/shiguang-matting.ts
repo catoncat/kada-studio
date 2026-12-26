@@ -6,12 +6,22 @@ const MAX_CUTOUT_WORK_SIDE = 3840;
 
 export function loadHtmlImage(srcUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
+    if (!srcUrl) {
+      reject(new Error("图片地址为空，请重新上传照片。"));
+      return;
+    }
     const img = new Image();
     img.decoding = "async";
     if (!srcUrl.startsWith("data:") && !srcUrl.startsWith("blob:")) {
       img.crossOrigin = "anonymous";
     }
-    img.onload = () => resolve(img);
+    img.onload = () => {
+      if ((img.naturalWidth || img.width) <= 0 || (img.naturalHeight || img.height) <= 0) {
+        reject(new Error("图片尺寸无效，文件可能已损坏，请更换标准 JPG / PNG / WebP 文件。"));
+        return;
+      }
+      resolve(img);
+    };
     img.onerror = () => reject(new Error("图片读取失败，请更换清晰的 JPG / PNG / WebP 文件。"));
     img.src = srcUrl;
   });

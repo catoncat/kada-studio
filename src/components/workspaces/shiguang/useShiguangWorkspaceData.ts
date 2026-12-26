@@ -8,6 +8,7 @@ import {
   type ShiguangOrderState,
 } from "@/data/shiguang-catalog";
 import type { ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
+import type { ShiguangAssetLoadStatus } from "@/lib/shiguang-geometry";
 import { resolveShiguangCopyMask } from "@/lib/shiguang-copy-text";
 import {
   listShiguangProjects,
@@ -18,11 +19,22 @@ import { BUILTIN_SHIGUANG_WALL_LIBRARY, type ShiguangWallLibrary } from "@/data/
 import { loadShiguangWallLibrary } from "@/lib/shiguang-wall-client";
 import { toast } from "sonner";
 
+export interface LoadedHtmlImageState {
+  readonly img: HTMLImageElement | null;
+  readonly status: ShiguangAssetLoadStatus;
+  readonly error: string;
+}
+
 /**
- * 异步加载 HTMLImageElement，切换或清空 URL 时同步返回 null，不在 useEffect 同步调用 setState。
+ * 异步加载 HTMLImageElement，严格校验 src 匹配并在失败时暴露明确错误状态。
  */
-export function useLoadedHtmlImage(srcUrl: string): HTMLImageElement | null {
-  const [loaded, setLoaded] = useState<{ readonly src: string; readonly img: HTMLImageElement } | null>(null);
+export function useLoadedHtmlImageState(srcUrl: string): LoadedHtmlImageState {
+  const [state, setState] = useState<{
+    readonly src: string;
+    readonly img: HTMLImageElement | null;
+    readonly status: ShiguangAssetLoadStatus;
+    readonly error: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!srcUrl) return;
@@ -30,12 +42,17 @@ export function useLoadedHtmlImage(srcUrl: string): HTMLImageElement | null {
     loadHtmlImage(srcUrl)
       .then((img) => {
         if (!cancelled) {
-          setLoaded({ src: srcUrl, img });
+          setState({ src: srcUrl, img, status: "ready", error: "" });
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (!cancelled) {
-          setLoaded(null);
+          setState({
+            src: srcUrl,
+            img: null,
+            status: "error",
+            error: err instanceof Error ? err.message : "图片读取失败，请更换清晰的 JPG / PNG / WebP 文件。",
+          });
         }
       });
     return () => {
@@ -43,12 +60,19 @@ export function useLoadedHtmlImage(srcUrl: string): HTMLImageElement | null {
     };
   }, [srcUrl]);
 
-  if (!srcUrl || !loaded) return null;
-  return loaded.img;
+  if (!srcUrl) return { img: null, status: "idle", error: "" };
+  if (!state || state.src !== srcUrl) return { img: null, status: "loading", error: "" };
+  return { img: state.img, status: state.status, error: state.error };
+}
+
+export function useLoadedHtmlImage(srcUrl: string): HTMLImageElement | null {
+  return useLoadedHtmlImageState(srcUrl).img;
 }
 
 export function useShiguangResolvedAssets(order: ShiguangOrderState): {
   readonly assets: ResolvedShiguangAssets;
+  readonly mainPhotoError: string;
+  readonly secondaryPhotoError: string;
   readonly copySrcUrl: string;
   readonly sigSrcUrl: string;
 } {
@@ -76,8 +100,8 @@ export function useShiguangResolvedAssets(order: ShiguangOrderState): {
         : "";
 
   const wallImg = useLoadedHtmlImage(wallSrcUrl);
-  const mainPhotoImg = useLoadedHtmlImage(order.mainPhotoUrl);
-  const secondaryPhotoImg = useLoadedHtmlImage(order.secondaryPhotoUrl || "");
+  const mainPhoto = useLoadedHtmlImageState(order.mainPhotoUrl);
+  const secondaryPhoto = useLoadedHtmlImageState(order.secondaryPhotoUrl || "");
   const cutoutImg = useLoadedHtmlImage(cutoutSrcUrl);
   const stockBaseImg = useLoadedHtmlImage(copySrcUrl);
   const signatureImg = useLoadedHtmlImage(sigSrcUrl);
@@ -96,11 +120,35 @@ export function useShiguangResolvedAssets(order: ShiguangOrderState): {
   );
 
   const assets = useMemo<ResolvedShiguangAssets>(
-    () => ({ wallImg, mainPhotoImg, secondaryPhotoImg, cutoutImg, copyMaskImg, signatureImg }),
-    [wallImg, mainPhotoImg, secondaryPhotoImg, cutoutImg, copyMaskImg, signatureImg],
+    () => ({
+      wallImg,
+      mainPhotoImg: mainPhoto.img,
+      mainPhotoStatus: mainPhoto.status,
+      secondaryPhotoImg: secondaryPhoto.img,
+      secondaryPhotoStatus: secondaryPhoto.status,
+      cutoutImg,
+      copyMaskImg,
+      signatureImg,
+    }),
+    [
+      wallImg,
+      mainPhoto.img,
+      mainPhoto.status,
+      secondaryPhoto.img,
+      secondaryPhoto.status,
+      cutoutImg,
+      copyMaskImg,
+      signatureImg,
+    ],
   );
 
-  return { assets, copySrcUrl, sigSrcUrl };
+  return {
+    assets,
+    mainPhotoError: mainPhoto.error,
+    secondaryPhotoError: secondaryPhoto.error,
+    copySrcUrl,
+    sigSrcUrl,
+  };
 }
 
 export function useRecommendedWallIds(sampleTargetUrl: string): readonly string[] {

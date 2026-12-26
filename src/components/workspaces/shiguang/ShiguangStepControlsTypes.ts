@@ -8,6 +8,7 @@ import type {
 import type { ShiguangJevOrderState } from "@/types/shiguang-jev";
 import type { RawPhotoItem } from "@/types/kada";
 import type { PreflightCheckItem } from "@/lib/shiguang-compositor";
+import type { ShiguangAssetLoadStatus } from "@/lib/shiguang-geometry";
 import type { GazeVectorSummary } from "@/lib/shiguang-prompts";
 
 export const SECTION_LABEL = "block text-[12.5px] font-medium text-[var(--sg-text-secondary)] mb-1.5";
@@ -23,7 +24,15 @@ export interface ShiguangStepControlsProps {
   readonly onNextStep: () => void;
   readonly order: ShiguangOrderState;
   readonly mainPhotoImg?: HTMLImageElement | null;
+  readonly mainPhotoStatus?: ShiguangAssetLoadStatus;
+  readonly mainPhotoError?: string;
   readonly secondaryPhotoImg?: HTMLImageElement | null;
+  readonly secondaryPhotoStatus?: ShiguangAssetLoadStatus;
+  readonly secondaryPhotoError?: string;
+  readonly photoUploadError?: {
+    readonly primary?: string;
+    readonly secondary?: string;
+  };
   readonly rawPool: readonly RawPhotoItem[];
   readonly cutoutDiagnostic: string;
   readonly gazeSummary: GazeVectorSummary | null;

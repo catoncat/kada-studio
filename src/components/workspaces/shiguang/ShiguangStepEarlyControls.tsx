@@ -60,6 +60,13 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
   const activePhotoName = isSecondary ? (order.secondaryPhotoName ?? "") : order.mainPhotoName;
   const activePhotoRawId = isSecondary ? order.secondaryPhotoRawId : order.mainPhotoRawId;
   const activePhotoImg = isSecondary ? secondaryPhotoImg : mainPhotoImg;
+  const activePhotoStatus = isSecondary ? props.secondaryPhotoStatus : props.mainPhotoStatus;
+  const activeLoadError = isSecondary ? props.secondaryPhotoError : props.mainPhotoError;
+  const activeUploadError = isSecondary
+    ? props.photoUploadError?.secondary
+    : props.photoUploadError?.primary;
+  const activeDisplayError =
+    activeUploadError || (activePhotoStatus === "error" ? activeLoadError || "照片无法显示，请更换标准 JPG / PNG / WebP 照片。" : "");
   const activeFaceDirection = isSecondary ? (order.secondaryFaceDirection ?? "right") : order.faceDirection;
   const activeFrameFit: ShiguangFrameFitMode = isSecondary ? (order.secondaryFrameFit ?? "cover") : order.frameFit;
   const activeFrameCrop = isSecondary ? (order.secondaryFrameCrop ?? DEFAULT_SHIGUANG_FRAME_CROP) : order.frameCrop;
@@ -242,6 +249,16 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
                 <span className="text-[13px] text-[var(--sg-text-muted)]">可直接将照片拖入此处或右侧画框</span>
                 {mainPhotoDrop.isDragOver && <ShiguangDropOverlay label={isSecondary ? "松手放入右框" : "松手放入画框"} />}
               </label>
+
+              {activeDisplayError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-[7px] border border-[var(--sg-danger-border)] bg-[var(--sg-danger-bg)] px-2.5 py-2 text-[12.5px] leading-[1.45] text-[var(--sg-danger-text)]"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{activeDisplayError}</span>
+                </div>
+              )}
             </div>
           ) : (
             <>
@@ -258,22 +275,43 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
               >
                 <div className="flex items-center gap-2.5">
                   <div className="h-14 w-11 shrink-0 overflow-hidden rounded-[4px] border border-[var(--sg-border)] bg-[var(--sg-bg-canvas-well)]">
-                    <ThumbnailImg
-                      src={rawMatch ? rawMatch.dataUrl : activePhotoUrl}
-                      maxSide={180}
-                      alt={activePhotoName}
-                      className="h-full w-full object-contain"
-                    />
+                    {activePhotoStatus === "error" ? (
+                      <div
+                        role="img"
+                        aria-label={`${activePhotoName || "照片"}无法显示`}
+                        className="flex h-full w-full items-center justify-center bg-[var(--sg-danger-bg)] text-[var(--sg-danger-text)]"
+                      >
+                        <AlertTriangle className="h-4 w-4" />
+                      </div>
+                    ) : (
+                      <ThumbnailImg
+                        src={rawMatch ? rawMatch.dataUrl : activePhotoUrl}
+                        maxSide={180}
+                        alt={activePhotoName}
+                        className="h-full w-full object-contain"
+                        fallback={
+                          <div
+                            role="img"
+                            aria-label={`${activePhotoName || "照片"}无法显示`}
+                            className="flex h-full w-full items-center justify-center bg-[var(--sg-danger-bg)] text-[var(--sg-danger-text)]"
+                          >
+                            <AlertTriangle className="h-4 w-4" />
+                          </div>
+                        }
+                      />
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-medium text-[var(--sg-text)]">
                       {activePhotoName || (isSecondary ? "已导入右框照片" : "已导入原片")}
                     </div>
-                    {activeRawIdx >= 0 && (
+                    {activePhotoStatus === "error" ? (
+                      <div className="text-[12px] text-[var(--sg-danger-text)]">无法显示，请更换</div>
+                    ) : activeRawIdx >= 0 ? (
                       <div className="text-[13px] tabular-nums text-[var(--sg-text-muted)]">
                         第 {activeRawIdx + 1} / {rawPool.length} 张
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 </div>
 
@@ -330,6 +368,16 @@ export function ShiguangStepEarlyControls(props: ShiguangStepControlsProps) {
                 </div>
                 {mainPhotoDrop.isDragOver && <ShiguangDropOverlay label="松手替换照片" />}
               </div>
+
+              {activeDisplayError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-[7px] border border-[var(--sg-danger-border)] bg-[var(--sg-danger-bg)] px-2.5 py-2 text-[12.5px] leading-[1.45] text-[var(--sg-danger-text)]"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{activeDisplayError}</span>
+                </div>
+              )}
 
               {isLowRes && mainDims && (
                 <div className="flex items-start gap-2 rounded-[7px] border border-[var(--sg-warn-border)] bg-[var(--sg-warn-bg)] px-2.5 py-2 text-[13px] text-[var(--sg-warn-text)]">

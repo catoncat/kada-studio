@@ -120,7 +120,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
     crossCanvasRef,
   });
 
-  const { assets } = useShiguangResolvedAssets(order);
+  const { assets, mainPhotoError, secondaryPhotoError } = useShiguangResolvedAssets(order);
   useEffect(() => {
     assetsRef.current = assets;
   }, [assets]);
@@ -517,7 +517,12 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
               }}
               order={order}
               mainPhotoImg={assets.mainPhotoImg}
+              mainPhotoStatus={assets.mainPhotoStatus}
+              mainPhotoError={mainPhotoError}
               secondaryPhotoImg={assets.secondaryPhotoImg}
+              secondaryPhotoStatus={assets.secondaryPhotoStatus}
+              secondaryPhotoError={secondaryPhotoError}
+              photoUploadError={acts.photoUploadError}
               rawPool={rawPool}
               jevState={jevState}
               rawCutoutExists={rawCutoutExists}

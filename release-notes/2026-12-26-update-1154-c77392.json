@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-26",
+  "time": "11:54",
+  "title": "修复时光对望上传图片后不显示与错误提示缺失",
+  "items": [
+    "优化框内照片上传与解码校验，兼容大尺寸、扩展名或编码异常的客片并提升缩略图与画框预览同步速度",
+    "修复切换或更换照片时可能出现旧图残留、空白缩略图或画框仍停留在「放入原片」的问题",
+    "遇到空文件、损坏图片或不支持的格式时，界面直接给出中文原因提示，并在更换失败时保留原有照片"
+  ],
+  "why": "部分客片因编码异常、格式不符或读取失败导致上传后左侧缩略图空白且右侧画框停留在占位状态，缺少明确提示。",
+  "usage": [
+    "在时光对望「框内照片」步骤正常上传或拖拽照片即可；如遇无法解析的文件，请按提示重新导出为标准 JPG、PNG 或 WebP。"
+  ],
+  "unchanged": "画框版式、裁切镜像规则及正常客片的本地预览流程保持不变。",
+  "costCny": 10.19,
+  "costDetail": {
+    "usd": 1.53,
+    "rate": 6.67,
+    "turns": 54,
+    "inputTokens": 261944,
+    "cacheReadTokens": 8010530,
+    "outputTokens": 71132,
+    "models": [
+      {
+        "name": "Gemini Helium",
+        "cny": 10.19
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T03:44:24.000Z",
+    "untilIso": "2026-12-26T03:53:59.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "8e6b0497-e887-426a-a599-1bd14b10b280",
+        "sinceIso": "2026-12-26T03:44:24.000Z",
+        "untilIso": "2026-12-26T03:53:59.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 10.19,
+          "turns": 54,
+          "workOrderId": "wo_fb_my3vgorj_a2c5f3f80c5b"
+        }
+      }
+    ],
+    "note": "自动反馈（经济档） · 历时 10 分钟 · 打包 3 项更新"
+  },
+  "commit": "afb30d906c2c076bf4943daf0a62c6975abf2d25",
+  "workOrderId": "wo_fb_my3vgorj_a2c5f3f80c5b",
+  "watermarkIso": "2026-12-26T03:54:07.323Z"
+}

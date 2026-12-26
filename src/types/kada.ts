@@ -203,6 +203,7 @@ export interface ManagedModelOption {
   modelId: string;
   outputSizes?: string[];
   deliveryMode?: "proxy" | "direct";
+  coolingDown?: boolean;
 }
 
 export interface KadaSettings {

@@ -30,4 +30,6 @@ jobs:
           NEXT_TELEMETRY_DISABLED: '1'
         run: bash scripts/deploy-server.sh
       - name: Verify public HTTPS
-        run: curl --fail --silent --show-error https://106.52.243.126/api/health
+        run: |
+          curl --fail --silent --show-error https://106.52.243.126/api/health
+          curl --fail --silent --show-error https://106.52.243.126:8443/api/health

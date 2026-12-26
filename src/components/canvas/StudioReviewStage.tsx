@@ -51,6 +51,7 @@ import {
   type ThemeIntentMode,
 } from "@/types/kada";
 import { useKadaStore } from "@/store/kada-store";
+import { formatModelDisplayName } from "@/lib/model-routing";
 import {
   DccButton,
   DccContextMenu,
@@ -253,6 +254,7 @@ export function StudioReviewStage(
     outputDirPermission,
     saveDeliverableCardsToDirectory,
     settings,
+    managedModels,
     regenerateDeliverable,
     jobs,
   } = useKadaStore();
@@ -2628,6 +2630,18 @@ export function StudioReviewStage(
                     {activeRev.width}×{activeRev.height}
                   </span>
                 ) : null}
+
+                {(() => {
+                  const activeModelLabel = formatModelDisplayName(activeRev.recipe.modelId, managedModels);
+                  return activeModelLabel ? (
+                    <span
+                      className="dcc-mono max-w-[180px] truncate rounded-[2px] border border-[#262629] bg-[#111113] px-1.5 py-[1px] text-[10px] text-[#9E9EA6]"
+                      title={`实际使用模型：${activeModelLabel}`}
+                    >
+                      {activeModelLabel}
+                    </span>
+                  ) : null;
+                })()}
               </div>
 
               {/* Right: Quick Copy/Palette Revise + Lossless Non-Destructive Revision Stack */}

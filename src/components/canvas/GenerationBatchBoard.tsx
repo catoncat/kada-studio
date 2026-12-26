@@ -7,6 +7,7 @@ import { useKadaStore } from "@/store/kada-store";
 import { getDeliveryRevision, type GenerationJob } from "@/types/kada";
 import { DccButton } from "@/components/ui/dcc-primitives";
 import { ThumbnailImg } from "@/components/ui/ThumbnailImg";
+import { formatModelDisplayName } from "@/lib/model-routing";
 
 const STATUS_LABEL = { queued: "排队中", processing: "生成中", completed: "已完成", failed: "生成失败" };
 
@@ -34,7 +35,7 @@ export function JobPhotoPreview({ job }: { job: GenerationJob }) {
 
 /** The same photo keeps its place as it moves from queued to failed or completed. */
 export function GenerationBatchBoard({ jobs }: { jobs: GenerationJob[] }) {
-  const { retryJob, removeJobs, setActiveDeliverableId, setCanvasViewMode } = useKadaStore();
+  const { retryJob, removeJobs, setActiveDeliverableId, setCanvasViewMode, managedModels } = useKadaStore();
   const failed = jobs.filter((job) => job.status === "failed" && !job.requiresConfirmation);
   const uncertain = jobs.filter((job) => job.requiresConfirmation);
   const clearable = jobs.filter((job) => job.status === "failed");
@@ -58,7 +59,9 @@ export function GenerationBatchBoard({ jobs }: { jobs: GenerationJob[] }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-          {jobs.map((job) => <article key={job.id} data-job-id={job.id} data-job-status={job.status}
+          {jobs.map((job) => {
+            const modelLabel = formatModelDisplayName(job.modelId, managedModels);
+            return <article key={job.id} data-job-id={job.id} data-job-status={job.status}
             aria-label={`${job.title} · ${job.requiresConfirmation ? "结果待确认" : STATUS_LABEL[job.status]}`}
             className={`flex min-w-0 flex-col overflow-hidden rounded border bg-[#18181B] ${job.status === "failed" ? "border-[#E08084]" : "border-[#343439]"}`}>
             <div className="aspect-[4/3] min-h-0"><JobPhotoPreview job={job} /></div>
@@ -71,6 +74,7 @@ export function GenerationBatchBoard({ jobs }: { jobs: GenerationJob[] }) {
                     : job.status === "completed" ? <Check className="size-3 shrink-0" /> : null}
                 {job.requiresConfirmation ? "结果待确认" : job.status === "processing" ? job.progress || STATUS_LABEL[job.status] : STATUS_LABEL[job.status]}
               </div>
+              {modelLabel && <p className="dcc-mono truncate text-[10px] text-[#8E8E96]" title={`实际使用模型：${modelLabel}`}>模型：{modelLabel}</p>}
               {job.status === "failed" && <>
                 <p className="break-words text-[11px] text-[#E08084]">{job.error}</p>
                 {job.requestId && <p className="break-all font-mono text-[10px] text-[#A4A4AC]">排障编号：{job.requestId}</p>}
@@ -89,7 +93,8 @@ export function GenerationBatchBoard({ jobs }: { jobs: GenerationJob[] }) {
                 setActiveDeliverableId(job.deliverableId!); setCanvasViewMode("loupe");
               }}>查看成片</DccButton>}
             </div>
-          </article>)}
+          </article>;
+          })}
         </div>
       </div>
     </section>

@@ -90,8 +90,24 @@ function ShiguangSettingsModalContent({ onClose }: { onClose: () => void }) {
     requestedModelId: settings.imageModelId,
     resolution: settings.resolution,
     ratio: settings.ratio,
+    mode: "shiguang-cutout",
     models: managedModels,
   });
+  const preferredImageModel = isAutoModel
+    ? resolveImageModelForSpec({
+        requestedModelId: settings.imageModelId,
+        resolution: settings.resolution,
+        ratio: settings.ratio,
+        mode: "shiguang-cutout",
+        models: managedModels.map((m) => ({ ...m, coolingDown: false })),
+      })
+    : undefined;
+  const isFallbackActive = Boolean(
+    isAutoModel &&
+      effectiveImageModel &&
+      preferredImageModel &&
+      preferredImageModel.modelId !== effectiveImageModel.modelId,
+  );
   const savePickerSupported = isSaveFilePickerSupported();
 
   const handleRefreshModels = async () => {
@@ -152,19 +168,25 @@ function ShiguangSettingsModalContent({ onClose }: { onClose: () => void }) {
                     <option value="">暂无可用生图模型</option>
                   )}
                   {selectableImageModels.length > 0 && (
-                    <option value={AUTO_IMAGE_MODEL_ID}>自动匹配（推荐）</option>
+                    <option value={AUTO_IMAGE_MODEL_ID}>
+                      {effectiveImageModel
+                        ? `自动匹配（当前：${effectiveImageModel.name}${isFallbackActive ? " · 备用" : ""}）`
+                        : "自动匹配（推荐）"}
+                    </option>
                   )}
-                  {selectableImageModels.map(({ name, modelId }) => (
+                  {selectableImageModels.map(({ name, modelId, coolingDown }) => (
                     <option key={modelId} value={modelId}>
-                      {name}
+                      {name}{coolingDown ? "（通道繁忙）" : ""}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] text-[#9E9EA6]">
+                <p className={`text-[11px] ${isFallbackActive ? "text-[#E8BA7E]" : "text-[#9E9EA6]"}`}>
                   {isAutoModel && effectiveImageModel
-                    ? `当前自动匹配：${effectiveImageModel.name}（可用模型由管理员配置）。`
+                    ? isFallbackActive
+                      ? `当前首选通道繁忙，已自动使用备用：${effectiveImageModel.name}（通道恢复后将自动切回）。`
+                      : `当前自动匹配：${effectiveImageModel.name}（可用模型由管理员配置）。`
                     : "可用模型由管理员配置。"}
                 </p>
                 <DccButton size="xs" loading={refreshing} onClick={() => void handleRefreshModels()}>
@@ -259,13 +281,31 @@ function ShiguangStandaloneViewport({
     requestedModelId: settings.imageModelId,
     resolution: settings.resolution,
     ratio: settings.ratio,
+    mode: "shiguang-cutout",
     models: managedModels,
   });
+  const preferredImageModel = isAutoModel
+    ? resolveImageModelForSpec({
+        requestedModelId: settings.imageModelId,
+        resolution: settings.resolution,
+        ratio: settings.ratio,
+        mode: "shiguang-cutout",
+        models: managedModels.map((m) => ({ ...m, coolingDown: false })),
+      })
+    : undefined;
+  const isFallbackActive = Boolean(
+    isAutoModel &&
+      effectiveImageModel &&
+      preferredImageModel &&
+      preferredImageModel.modelId !== effectiveImageModel.modelId,
+  );
   const modelLabel =
     selectableImageModels.length === 0
       ? "未配置生图模型"
       : isAutoModel && effectiveImageModel
-        ? `自动 · ${effectiveImageModel.name}`
+        ? isFallbackActive
+          ? `自动 → ${effectiveImageModel.name}（备用）`
+          : `自动 → ${effectiveImageModel.name}`
         : effectiveImageModel?.name || "生图模型";
 
   const handleOpenFolder = async () => {

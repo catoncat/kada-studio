@@ -3197,6 +3197,19 @@ export function KadaProvider({
                     )
                   );
                 },
+                onModelResolved: (resolvedModelId, meta) => {
+                  if (isCancelledOrStale()) return;
+                  setJobs((prev) =>
+                    prev.map((j) =>
+                      j.id === jobId
+                        ? { ...j, modelId: resolvedModelId, updatedAt: Date.now() }
+                        : j
+                    )
+                  );
+                  if (meta?.switchedFrom) {
+                    void refreshModels();
+                  }
+                },
               },
               generationSettings
             );
@@ -3560,6 +3573,7 @@ export function KadaProvider({
       appendRevisionAndGetCard,
       ensureOrderWritePermission,
       maybeAutoSaveToDisk,
+      refreshModels,
       releaseWorkerSlot,
       resolveRawFullUrl,
       saveDeliverableCardsToDirectory,

@@ -23,6 +23,7 @@ import { sleepWithAbort } from "@/lib/upstream-errors";
 export interface KadaGenerateParams extends CompileGenerationRequest {
   signal?: AbortSignal;
   onStatusChange?: (status: string | undefined) => void;
+  onModelResolved?: (modelId: string, meta?: { switchedFrom?: string }) => void;
   telemetry?: InferenceContext;
 }
 
@@ -406,13 +407,14 @@ export async function executeKadaGenerate(
   settings: KadaSettings,
 ): Promise<KadaGenerateResult> {
   const startedAt = Date.now();
-  const { signal = new AbortController().signal, onStatusChange, telemetry, ...input } = params;
+  const { signal = new AbortController().signal, onStatusChange, onModelResolved, telemetry, ...input } = params;
   const modelId = input.modelId || settings.imageModelId;
   const ratio = input.ratio || settings.ratio;
   const resolution = input.resolution || settings.resolution;
   const size = input.size || (ratio === settings.ratio && ratio !== "auto" && modelId === settings.imageModelId && resolution === settings.resolution
     ? settings.imageOutputSize : undefined);
   let routeUsed: "direct" | "proxy" = "direct";
+  let resolvedModelId = "";
   const baseDefaults = { model: modelId, finalPrompt: input.prompt || "" };
   try {
     signal.throwIfAborted();
@@ -425,7 +427,10 @@ export async function executeKadaGenerate(
       modelId, ratio, size, resolution: input.resolution || settings.resolution,
     };
     try {
-      const result = await generateDirect(generateInput, signal, onStatusChange, telemetry);
+      const result = await generateDirect(generateInput, signal, onStatusChange, telemetry, (id, meta) => {
+        resolvedModelId = id;
+        onModelResolved?.(id, meta);
+      });
       const resultUrl = result.imageBlob
         ? registerManagedBlob(result.imageBlob) || await blobToDataUrl(result.imageBlob)
         : promoteImageUrlToObjectUrl(result.resultUrl);
@@ -439,6 +444,10 @@ export async function executeKadaGenerate(
         signal,
         onStatusChange,
       );
+      if (proxyResult.model) {
+        resolvedModelId = proxyResult.model;
+        onModelResolved?.(proxyResult.model);
+      }
       return {
         ...baseDefaults,
         routeUsed: "proxy",
@@ -458,7 +467,13 @@ export async function executeKadaGenerate(
       (("resultUnknown" in error && error.resultUnknown) ||
         ("code" in error && error.code === "RESULT_UNKNOWN")),
     );
-    return { ...baseDefaults, routeUsed, success: false, resultUrl: "", elapsedMs: Date.now() - startedAt,
+    const rawErrorModel =
+      error && typeof error === "object" && "resolvedModelId" in error
+        ? (error as { resolvedModelId?: unknown }).resolvedModelId
+        : undefined;
+    const errorModel =
+      typeof rawErrorModel === "string" && rawErrorModel ? rawErrorModel : resolvedModelId || baseDefaults.model;
+    return { ...baseDefaults, model: errorModel, routeUsed, success: false, resultUrl: "", elapsedMs: Date.now() - startedAt,
       requestId: error && typeof error === "object" && "requestId" in error ? String(error.requestId || "") : undefined,
       code: aborted ? "ABORTED" : isUnknown ? "RESULT_UNKNOWN" : undefined,
       error: aborted ? "生图请求已取消" : error instanceof TypeError

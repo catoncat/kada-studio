@@ -18,6 +18,7 @@ import { useKadaStore } from "@/store/kada-store";
 import { WORKSPACE_ITEMS, type GenerationJob, type WorkspaceId } from "@/types/kada";
 import { DccButton } from "@/components/ui/dcc-primitives";
 import { ActualPromptDialog } from "@/components/shell/ActualPromptDialog";
+import { formatModelDisplayName } from "@/lib/model-routing";
 
 const WORKSPACE_LABEL_MAP: Record<WorkspaceId, string> = WORKSPACE_ITEMS.reduce(
   (acc, item) => {
@@ -55,6 +56,7 @@ function JobStatusIcon({ status }: { status: GenerationJob["status"] }) {
 export function JobsQueuePopover() {
   const {
     jobs,
+    managedModels,
     clearCompletedJobs,
     cancelBatchJobs,
     setActiveDeliverableId,
@@ -219,7 +221,9 @@ export function JobsQueuePopover() {
                 当前无后台生成或处理任务
               </div>
             ) : (
-              jobs.map((job) => (
+              jobs.map((job) => {
+                const modelLabel = formatModelDisplayName(job.modelId, managedModels);
+                return (
                 <div
                   key={job.id}
                   className="flex items-start gap-2 px-2.5 py-2 hover:bg-[#202024] transition-colors"
@@ -238,11 +242,12 @@ export function JobsQueuePopover() {
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] text-[#8E8E96]">
+                      <span className="truncate text-[10px] text-[#8E8E96]">
                         {WORKSPACE_LABEL_MAP[job.workspace] || job.workspace}
                         {job.status === "queued" && " · 排队中"}
                         {job.status === "processing" && ` · ${job.progress || "处理中"}`}
                         {job.status === "completed" && " · 已完成"}
+                        {modelLabel ? ` · ${modelLabel}` : ""}
                       </span>
                       <div className="flex items-center gap-1.5">
                         {job.actualPrompt && (
@@ -281,7 +286,8 @@ export function JobsQueuePopover() {
                     )}
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

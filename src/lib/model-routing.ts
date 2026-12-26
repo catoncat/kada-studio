@@ -133,7 +133,10 @@ export function resolveImageModelForSpec(options: {
     ? new Set((options.excludeModelIds ?? []).map((id) => id.trim().toLowerCase()).filter(Boolean))
     : new Set<string>();
   const deprioritized = isAuto
-    ? new Set((options.deprioritizeModelIds ?? []).map((id) => id.trim().toLowerCase()).filter(Boolean))
+    ? new Set([
+        ...(options.deprioritizeModelIds ?? []).map((id) => id.trim().toLowerCase()).filter(Boolean),
+        ...images.filter((m) => m.coolingDown).map((m) => m.modelId.trim().toLowerCase()),
+      ])
     : new Set<string>();
   const availableImages = excluded.size > 0
     ? images.filter((m) => !excluded.has(m.modelId.trim().toLowerCase()))
@@ -219,4 +222,15 @@ export function normalizeSelectableModelId(
     return cleaned;
   }
   return AUTO_IMAGE_MODEL_ID;
+}
+
+export function formatModelDisplayName(
+  modelId: string | undefined,
+  models: readonly ManagedModelOption[],
+): string {
+  const cleaned = (modelId || "").trim();
+  if (!cleaned || isAutoImageModelId(cleaned)) return "";
+  const lower = cleaned.toLowerCase();
+  const matched = models.find((m) => m.modelId.trim().toLowerCase() === lower);
+  return matched?.name || cleaned;
 }

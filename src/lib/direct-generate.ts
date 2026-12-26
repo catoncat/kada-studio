@@ -518,7 +518,13 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
   };
 }
 
-export async function generateDirect(input: CompileGenerationRequest, reqSignal: AbortSignal, onStatusChange?: (status: string) => void, context?: InferenceContext) {
+export async function generateDirect(
+  input: CompileGenerationRequest,
+  reqSignal: AbortSignal,
+  onStatusChange?: (status: string) => void,
+  context?: InferenceContext,
+  onModelResolved?: (modelId: string, meta?: { switchedFrom?: string }) => void,
+) {
   const allowAutoFailover = isAutoImageModelId(input.modelId);
   const triedModelIds: string[] = [];
   let failedModel: { modelId: string; upstreamStatus?: number; error?: string } | undefined;
@@ -567,6 +573,10 @@ export async function generateDirect(input: CompileGenerationRequest, reqSignal:
     };
     try {
       const model = account.model;
+      onModelResolved?.(
+        model.modelId,
+        triedModelIds.length > 0 ? { switchedFrom: triedModelIds[triedModelIds.length - 1] } : undefined,
+      );
       const resolvedSource = input.sourceDataUrl || "";
       const resolvedRefs = input.referenceDataUrls || [];
       const mode = resolveEffectiveGenerationMode(input.mode, Boolean(resolvedSource), resolvedRefs.length);
@@ -692,6 +702,7 @@ export async function generateDirect(input: CompileGenerationRequest, reqSignal:
       account.meter.failure(error);
       throw Object.assign(error instanceof Error ? error : new Error(String(error)), {
         requestId: account.traceId,
+        resolvedModelId: account.model.modelId,
         resultUnknown: !reqSignal.aborted && ((error instanceof Error && (error.name === "TypeError" || error instanceof UpstreamTimeoutError)) ||
           Boolean(error && typeof error === "object" && "resultUnknown" in error && error.resultUnknown)),
       });

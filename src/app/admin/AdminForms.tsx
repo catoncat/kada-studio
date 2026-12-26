@@ -158,9 +158,6 @@ export function ModelEditor({ model, edition = "kada" }: { model?: ManagedModel;
           {(edition !== "shiguang" || model?.kind === "agent") && <option value="agent">视觉助手</option>}
         </select>
       </label>
-      <label className="text-sm text-[var(--kada-text-secondary)]">上游 Base URL
-        <input name="baseUrl" type="url" required maxLength={512} placeholder="https://gateway.example.com/v1" defaultValue={model?.baseUrl} className={input} />
-      </label>
       <label className="text-sm text-[var(--kada-text-secondary)]">模型 ID
         <input name="modelId" required maxLength={200} defaultValue={model?.modelId} placeholder="上游提供的模型 ID" className={input} />
       </label>
@@ -205,9 +202,6 @@ export function ModelEditor({ model, edition = "kada" }: { model?: ManagedModel;
           </p>
         )}
       </div>
-      <label className="text-sm text-[var(--kada-text-secondary)] sm:col-span-2">API Key
-        <input name="apiKey" type="password" autoComplete="new-password" required={!model} maxLength={2048} placeholder={model ? "已配置，留空保留原 Key" : "上游 API Key"} className={input} />
-      </label>
       <label className="inline-flex items-center gap-2 text-sm text-[var(--kada-text-secondary)] sm:col-span-2">
         <input name="enabled" type="checkbox" defaultChecked={!model || model.enabled === 1} className="accent-[var(--kada-amber)]" />
         启用

@@ -5,7 +5,6 @@ import { safeCount, safeText, type AttemptReport, type InferenceContext } from "
 import { sleepWithAbort, UpstreamTimeoutError } from "./upstream-errors";
 
 export interface DirectModel { modelId: string; baseUrl: string; fallbackBaseUrls?: string[]; apiKey: string; outputSizes?: string[] }
-
 export class ProxyRequiredError extends Error {
   readonly modelId: string;
   constructor(modelId: string) {
@@ -164,7 +163,8 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
   }
   if (!data.model) return null;
   const model = data.model as DirectModel;
-  let report: AttemptReport | undefined = { kind: "attempt", id: data.id, success: false, durationMs: 0 };
+  const untracked = data.personal === true;
+  let report: AttemptReport | undefined = untracked ? undefined : { kind: "attempt", id: data.id, success: false, durationMs: 0 };
   let started = performance.now();
   let inTransport = false;
   let elapsed = 0;
@@ -240,7 +240,7 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
       const attemptKey = createAttemptKey();
       let retries = 0;
       let queuedRounds = 0;
-      for (;;) {
+      while (!untracked) {
         throwIfSignalAborted(signal);
         let authorization: Response;
         const attemptAbort = combineAbortSignals([signal], 10_000);

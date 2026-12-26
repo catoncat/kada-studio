@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-26",
+  "time": "19:03",
+  "title": "模型接入支持多网关与个人模型",
+  "items": [
+    "管理后台的模型接入按生图模型、视觉助手、多模态接口、JEV 识别分区；每个模型可添加多条网关连接并删除配错的配置，支持测试连接与模型。",
+    "偏好设置新增「我的模型」，可填写自己的模型 ID、网关地址和 API Key 使用个人生图模型，不计入团队用量。",
+    "同一模型配置多条网关连接后会自动轮换使用，繁忙或异常连接会暂时跳过。"
+  ],
+  "nav": "shiguang",
+  "costCny": 10.26,
+  "costDetail": {
+    "usd": 1.54,
+    "rate": 6.67,
+    "turns": 128,
+    "inputTokens": 498394,
+    "cacheReadTokens": 10268416,
+    "outputTokens": 80370,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 10.26
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-26T10:03:45.485Z",
+    "untilIso": "2026-12-26T11:03:30.027Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a2b1ce-27c1-707c-899a-bddc39e252d5",
+        "sinceIso": "2026-12-26T10:03:45.485Z",
+        "untilIso": "2026-12-26T11:03:30.027Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 10.26,
+          "turns": 128
+        }
+      }
+    ],
+    "note": "主动开发 · 跨 1 小时 · 打包 3 项更新"
+  },
+  "commit": "1c4d16e73f0c2cc2fa6c93834ae03ad10d0d68b7",
+  "watermarkIso": "2026-12-26T11:03:30.096Z"
+}

@@ -39,6 +39,7 @@ import {
   SegmentedControl,
 } from "@/components/ui/dcc-primitives";
 import { NotifyPreferencesSection } from "./NotifyPreferencesSection";
+import { PersonalModelsSection } from "./PersonalModelsSection";
 
 export interface SettingsModalProps {
   open: boolean;
@@ -234,11 +235,11 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                       : "自动匹配（按清晰度自动选最优，推荐）"}
                   </option>
                 )}
-                {selectableImageModels.map(({ name, modelId, coolingDown, pricePerImageMicroCny }) => {
+                {selectableImageModels.map(({ name, modelId, coolingDown, pricePerImageMicroCny, personal }) => {
                   const price = formatModelImagePrice(pricePerImageMicroCny);
                   return (
                     <option key={modelId} value={modelId}>
-                      {name}{price ? ` · ${price}` : ""}{coolingDown ? "（通道繁忙）" : ""}
+                      {name}{personal ? " · 个人" : ""}{price ? ` · ${price}` : ""}{coolingDown ? "（通道繁忙）" : ""}
                     </option>
                   );
                 })}
@@ -255,12 +256,16 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                     ? `当前 ${settings.resolution} 首选通道繁忙，已自动使用备用：${effectiveImageModel.name}${effectivePrice ? `（${effectivePrice}）` : ""}（通道恢复后将自动切回）。`
                     : `当前 ${settings.resolution} 将自动使用：${effectiveImageModel.name}${effectivePrice ? `（${effectivePrice}）` : ""}（可用模型由管理员配置）。`
                   : effectiveImageModel
-                    ? `当前已选用：${effectiveImageModel.name}${effectivePrice ? `（${effectivePrice}）` : ""}（可用模型由管理员配置）。`
+                    ? effectiveImageModel.personal
+                      ? `当前已选用个人模型：${effectiveImageModel.name}（使用你自己的 Key，不计入团队用量）。`
+                      : `当前已选用：${effectiveImageModel.name}${effectivePrice ? `（${effectivePrice}）` : ""}（可用模型由管理员配置）。`
                     : "可用模型由管理员配置。"}
               </p>
               <DccButton size="xs" loading={refreshing} onClick={refreshModelList}>刷新模型</DccButton>
             </div>
           </PanelSection>
+
+          <PersonalModelsSection />
 
           {/* 3. 本地文件夹与自动保存 */}
           <PanelSection title="本地文件夹与自动保存" defaultOpen>

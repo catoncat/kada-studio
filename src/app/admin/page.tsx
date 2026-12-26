@@ -6,7 +6,7 @@ import { AccountControls } from "@/components/shell/AccountControls";
 import { getAppEdition, isShiguangEdition } from "@/lib/edition";
 import { listAccounts, requireAccount } from "@/lib/server/accounts";
 import { readBillingSummary } from "@/lib/server/billing";
-import { listGatewayConnections } from "@/lib/server/models";
+import { listManagedModels } from "@/lib/server/models";
 import { getManagedServiceConfigs } from "@/lib/server/service-configs";
 import { AiSpendPanel } from "./AiSpendPanel";
 import { BillingPanel } from "./BillingPanel";
@@ -44,6 +44,12 @@ const SHIGUANG_TABS = [
   { id: "billing", label: "计费对账", icon: ReceiptText },
   { id: "usage", label: "调用明细", icon: BarChart3 },
 ];
+const MODEL_SECTIONS = [
+  { id: "image", label: "生图模型", purpose: "工作台出图（时光成片、排版、改图等）" },
+  { id: "agent", label: "视觉助手", purpose: "提示词助手：读图、改写提示词、对话辅助；同时只启用一个" },
+  { id: "multimodal", label: "多模态接口", purpose: "智能选墙、文案推荐、排版规划；支持主备模型" },
+  { id: "jev", label: "JEV 识别", purpose: "照片读图、视线检查、抠图质检、场景判别；不是出图" },
+] as const;
 const DAY_MS = 86_400_000;
 const SH_OFFSET_MS = 28_800_000;
 const VALID_BILLING_OWNERS = new Set<BillingOwner>(["provider", "customer"]);
@@ -196,12 +202,35 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
           </Link>
         ))}
       </nav>
-      {active === "models" && (
-        <div className="space-y-6">
-          <GatewayManager connections={listGatewayConnections()} edition={edition} />
-          <ServiceConfigPanel initialConfigs={getManagedServiceConfigs()} />
-        </div>
-      )}
+      {active === "models" && (() => {
+        const sections = shiguang ? MODEL_SECTIONS.filter((item) => item.id !== "agent") : MODEL_SECTIONS;
+        const section = sections.find((item) => item.id === query.section)?.id ?? "image";
+        const current = sections.find((item) => item.id === section)!;
+        return (
+          <div className="space-y-5">
+            <div>
+              <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="模型接入分类">
+                {sections.map((item) => (
+                  <Link key={item.id} prefetch={false} href={`/admin?tab=models&section=${item.id}`}
+                    role="tab" aria-selected={item.id === section}
+                    className={`rounded-[2px] border px-3 py-1.5 text-xs ${item.id === section
+                      ? "border-[var(--kada-amber)] text-[var(--kada-amber)]"
+                      : "border-[var(--kada-border)] text-[var(--kada-text-secondary)] hover:text-[var(--kada-text)]"}`}>
+                    {item.label}
+                  </Link>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-[var(--kada-text-secondary)]">用途：{current.purpose}</p>
+            </div>
+            {(section === "image" || section === "agent") && (
+              <GatewayManager models={listManagedModels()} kind={section} edition={edition} />
+            )}
+            {(section === "multimodal" || section === "jev") && (
+              <ServiceConfigPanel initialConfigs={getManagedServiceConfigs()} section={section} />
+            )}
+          </div>
+        );
+      })()}
       {!shiguang && active === "layouts" && (() => {
         const { items, totalBytes } = listSharedLayoutTemplates();
         return (

@@ -2,7 +2,10 @@ import type { DatabaseSync } from "node:sqlite";
 import type { BillingOwner, DeliveryMode } from "@/types/billing";
 import { db, transaction } from "./database";
 import type { Account } from "./accounts";
-import { findModel, resolveEffectiveDeliveryMode } from "./models";
+import {
+  findModelRowId, recordConnectionHealth, resolveEffectiveDeliveryMode,
+  selectConnectionForAttempt, upstreamModelForConnection,
+} from "./models";
 import { recordImageModelFailure, recordImageModelSuccess } from "./model-health";
 import { RequestInputError } from "./http";
 import { reportServerError } from "./shipbox-errors";
@@ -113,6 +116,7 @@ interface UsageRow {
   id: number; user_id: string; kind: "image" | "agent"; username: string;
   model_id: string; model_name: string; trace_id: string; attempt_no: number;
   parent_id: number | null; started_at: number; status: string; context_json: string | null;
+  connection_id?: string | null;
 }
 
 export function isAllowedInferenceEndpoint(endpoint: string): boolean {
@@ -131,40 +135,42 @@ export function beginInferenceAttempt(account: Account, parentId: unknown, attem
     const root = connection.prepare("SELECT * FROM usage WHERE id = ? AND user_id = ? AND parent_id IS NULL")
       .get(Number(parentId), account.id) as unknown as UsageRow | undefined;
     if (!root) throw new RequestInputError("请求不存在");
-    const model = findModel(root.kind, root.model_id);
-    if (!model) throw new RequestInputError("该模型已停用，请重新选择");
-    const meta = getModelBillingMeta(root.kind, model.modelId, connection);
+    const modelRowId = findModelRowId(root.kind, root.model_id, connection);
+    if (!modelRowId) throw new RequestInputError("该模型已停用，请重新选择");
+    const meta = getModelBillingMeta(root.kind, root.model_id, connection);
     if (root.kind === "image" && meta.deliveryMode === "proxy") {
       throw new RequestInputError("该模型配置为服务端代发，禁止浏览器直连");
     }
-    const existing = connection.prepare("SELECT id, attempt_no, status, lease_until FROM usage WHERE user_id = ? AND attempt_key = ?")
-      .get(account.id, attemptKey) as { id: number; attempt_no: number; status: string; lease_until: number | null } | undefined;
+    const existing = connection.prepare("SELECT id, attempt_no, status, lease_until, connection_id FROM usage WHERE user_id = ? AND attempt_key = ?")
+      .get(account.id, attemptKey) as { id: number; attempt_no: number; status: string; lease_until: number | null; connection_id: string | null } | undefined;
     if (existing) {
       if (existing.status !== "pending" || !existing.lease_until || existing.lease_until <= Date.now()) throw new RequestInputError("本次调用已结束或过期，请核对结果后重新发起");
-      return { id: existing.id, attempt: existing.attempt_no, traceId: root.trace_id, model };
+      const existingModel = existing.connection_id
+        ? upstreamModelForConnection(modelRowId, existing.connection_id, connection) : undefined;
+      if (!existingModel) throw new RequestInputError("该模型的网关连接已移除，请重新发起");
+      return { id: existing.id, attempt: existing.attempt_no, traceId: root.trace_id, model: existingModel };
     }
+    const picked = selectConnectionForAttempt(modelRowId, [], connection);
+    if (!picked) throw new InferenceSlotsFull();
+    const model = upstreamModelForConnection(modelRowId, picked.connection.id, connection);
+    if (!model) throw new RequestInputError("该模型已停用，请重新选择");
     const now = Date.now();
-    const configured = Number(process.env.KADA_UPSTREAM_CONCURRENCY || 6);
-    const limit = Number.isInteger(configured) && configured > 0 ? Math.min(configured, 24) : 6;
-    const occupied = connection.prepare("SELECT COUNT(*) AS count FROM usage WHERE kind = ? AND status = 'pending' AND lease_until > ?")
-      .get(root.kind, now) as { count: number };
-    if (occupied.count >= limit) throw new InferenceSlotsFull();
     const lease = now + (root.kind === "image" ? 390_000 : 75_000);
     let id = root.id;
     let attempt = 1;
     if (root.attempt_no === 0 && root.status === "pending") {
-      connection.prepare("UPDATE usage SET attempt_no = 1, attempt_key = ?, endpoint = ?, lease_until = ?, started_at = ? WHERE id = ?")
-        .run(attemptKey, String(endpoint), lease, now, id);
+      connection.prepare("UPDATE usage SET attempt_no = 1, attempt_key = ?, endpoint = ?, lease_until = ?, started_at = ?, connection_id = ? WHERE id = ?")
+        .run(attemptKey, String(endpoint), lease, now, picked.connection.id, id);
     } else {
       const latest = connection.prepare("SELECT MAX(attempt_no) AS count FROM usage WHERE id = ? OR parent_id = ?")
         .get(root.id, root.id) as { count: number };
       attempt = latest.count + 1;
       id = Number(connection.prepare(`INSERT INTO usage
-        (user_id, username, kind, model_id, model_name, started_at, status, trace_id, parent_id, attempt_no, attempt_key, endpoint, lease_until, context_json, billing_owner, service_category, delivery_mode)
-        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'direct')`)
+        (user_id, username, kind, model_id, model_name, started_at, status, trace_id, parent_id, attempt_no, attempt_key, endpoint, lease_until, context_json, billing_owner, service_category, delivery_mode, connection_id)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'direct', ?)`)
         .run(account.id, account.username, root.kind, model.modelId, model.name, now, root.trace_id, root.id,
           attempt, attemptKey, String(endpoint), lease, root.context_json,
-          meta.billingOwner, root.kind === "image" ? "image" : "agent").lastInsertRowid);
+          meta.billingOwner, root.kind === "image" ? "image" : "agent", picked.connection.id).lastInsertRowid);
     }
     return { id, attempt, traceId: root.trace_id, model };
   });
@@ -239,6 +245,14 @@ export function saveInferenceReports(account: Account, inputs: unknown[], legacy
           inputTokens ?? null, outputTokens ?? null, total ?? null,
           imageCount, error || null, Date.now(), legacy ? 1 : 0,
           costMicroCny, unitPriceSnapshot, row.id).changes;
+      if (changed && row.connection_id) {
+        recordConnectionHealth(row.connection_id, {
+          ok: incoming.success,
+          latencyMs: safeCount(incoming.durationMs, 86_400_000),
+          status: upstreamStatus,
+          error,
+        }, connection);
+      }
       if (changed && row.kind === "image") {
         if (incoming.success) recordImageModelSuccess(row.model_id);
         else recordImageModelFailure(row.model_id, upstreamStatus, error);

@@ -205,6 +205,8 @@ export interface ManagedModelOption {
   deliveryMode?: "proxy" | "direct";
   coolingDown?: boolean;
   pricePerImageMicroCny?: number | null;
+  personal?: boolean;
+  upstreamModelId?: string;
 }
 
 export interface KadaSettings {

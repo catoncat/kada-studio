@@ -51,6 +51,10 @@ function normalizeResolutionTier(resolution?: string): ResolutionOption {
   return "4K";
 }
 
+function modelIdentity(model: ManagedModelOption): string {
+  return model.upstreamModelId || model.modelId;
+}
+
 function matchesPriorityId(modelId: string, candidateId: string): boolean {
   const normalized = modelId.trim().toLowerCase();
   const target = candidateId.toLowerCase();
@@ -86,7 +90,7 @@ function pickBestAutoModel(
   const priority = tier === "4K" ? AUTO_4K_PRIORITY : AUTO_FAST_PRIORITY;
 
   for (const preferredId of priority) {
-    const match = pool.find((m) => matchesPriorityId(m.modelId, preferredId));
+    const match = pool.find((m) => matchesPriorityId(modelIdentity(m), preferredId));
     if (match) return match;
   }
 
@@ -163,7 +167,7 @@ export function resolveImageModelForSpec(options: {
 
   // Transparent RGBA cutouts require OpenAI gpt-image-* native background=transparent support.
   if (options.mode === "shiguang-cutout") {
-    const gptImages = availableImages.filter((m) => GPT_IMAGE_MODEL_RE.test(m.modelId));
+    const gptImages = availableImages.filter((m) => GPT_IMAGE_MODEL_RE.test(modelIdentity(m)));
     if (gptImages.length > 0) {
       if (!isAuto) {
         const requested = options.requestedModelId!.trim();

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/server/database";
 import { findModel, listEnabledModels, resolveImageModel } from "@/lib/server/models";
+import { resolvePersonalModel } from "@/lib/server/personal-models";
 import { recordImageModelFailure } from "@/lib/server/model-health";
 import { RequestInputError } from "@/lib/server/http";
 import { createRequestId } from "@/lib/server/shipbox-errors";
@@ -46,6 +47,21 @@ export async function POST(req: NextRequest) {
         );
         if (known) recordImageModelFailure(failedId, failedStatus, failedError);
       }
+    }
+    if (input.kind === "image" && requestedModelId.startsWith("personal:")) {
+      const personal = resolvePersonalModel(account.id, requestedModelId);
+      if (!personal) return json({ error: "该模型不可用，请重新选择" }, 400);
+      return json({
+        personal: true,
+        id: 0,
+        accountId: account.id,
+        traceId: createRequestId(),
+        model: {
+          modelId: personal.modelId, baseUrl: personal.baseUrl,
+          fallbackBaseUrls: gatewayFallbackBaseUrls(personal.baseUrl),
+          apiKey: personal.apiKey, outputSizes: personal.outputSizes,
+        },
+      });
     }
     const model = input.kind === "image"
       ? resolveImageModel(requestedModelId, { resolution, ratio, mode, excludeModelIds })

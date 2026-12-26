@@ -345,34 +345,38 @@ function ServiceCard({
   );
 }
 
-export function ServiceConfigPanel({ initialConfigs }: { initialConfigs: Record<ServiceKey, ManagedServiceConfig> }) {
+export function ServiceConfigPanel({ initialConfigs, section }: {
+  initialConfigs: Record<ServiceKey, ManagedServiceConfig>;
+  section?: "multimodal" | "jev";
+}) {
   const [configs, setConfigs] = useState(initialConfigs);
   const updateConfig = (key: ServiceKey, next: ManagedServiceConfig) => setConfigs((prev) => ({ ...prev, [key]: next }));
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-sm font-semibold">识别与智能服务接口</h2>
-        <p className="mt-1 text-xs text-[var(--kada-text-secondary)]">
-          由服务端统一调用并按单价记录费用；密钥仅在服务端加密保存，不会回传到浏览器。
-        </p>
-      </div>
-      <ServiceCard
-        config={configs.jev}
-        title="JEV 视觉判别接口"
-        subtitle="负责照片读图、视线检查、抠图质检与场景判别。"
-        testLabel="测试连通"
-        showMultimodalFields={false}
-        onSaved={(next) => updateConfig("jev", next)}
-      />
-      <ServiceCard
-        config={configs.multimodal}
-        title="多模态 OpenAI 兼容接口"
-        subtitle="负责智能选墙、文案推荐与排版规划，支持主备模型自动切换。"
-        testLabel="测试对话"
-        showMultimodalFields
-        onSaved={(next) => updateConfig("multimodal", next)}
-      />
+      <p className="text-xs leading-relaxed text-[var(--kada-text-secondary)]">
+        由服务端统一调用并按单价记录费用；密钥仅在服务端加密保存，不会回传到浏览器。
+      </p>
+      {section !== "multimodal" && (
+        <ServiceCard
+          config={configs.jev}
+          title="JEV 视觉判别接口"
+          subtitle="照片读图、视线检查、抠图质检、场景判别；不是出图模型。"
+          testLabel="测试连通"
+          showMultimodalFields={false}
+          onSaved={(next) => updateConfig("jev", next)}
+        />
+      )}
+      {section !== "jev" && (
+        <ServiceCard
+          config={configs.multimodal}
+          title="多模态 OpenAI 兼容接口"
+          subtitle="智能选墙、文案推荐、排版规划；支持主模型和备用模型。"
+          testLabel="测试对话"
+          showMultimodalFields
+          onSaved={(next) => updateConfig("multimodal", next)}
+        />
+      )}
     </div>
   );
 }

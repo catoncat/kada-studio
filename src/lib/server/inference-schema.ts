@@ -28,10 +28,40 @@ export function initializeInferenceSchema(connection: DatabaseSync) {
     ["service_category", "TEXT"],
     ["delivery_mode", "TEXT"],
     ["unit_price_snapshot", "TEXT"],
+    ["connection_id", "TEXT"],
   ]) {
     if (!columns.has(name)) connection.exec(`ALTER TABLE usage ADD COLUMN ${name} ${type}`);
   }
   connection.exec(`
+    CREATE TABLE IF NOT EXISTS model_connections (
+      id TEXT PRIMARY KEY,
+      model_id TEXT NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+      base_url TEXT NOT NULL,
+      encrypted_key TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+      priority INTEGER NOT NULL DEFAULT 0,
+      max_concurrency INTEGER,
+      cooldown_until INTEGER,
+      last_checked_at INTEGER,
+      last_latency_ms INTEGER,
+      last_error TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS model_connections_model ON model_connections(model_id, priority, created_at);
+    CREATE TABLE IF NOT EXISTS user_models (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'image' CHECK (kind IN ('image')),
+      model_id TEXT NOT NULL,
+      base_url TEXT NOT NULL,
+      encrypted_key TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      UNIQUE (user_id, kind, model_id)
+    );
+    CREATE INDEX IF NOT EXISTS user_models_user ON user_models(user_id, created_at);
     CREATE UNIQUE INDEX IF NOT EXISTS usage_attempt_key ON usage(user_id, attempt_key) WHERE attempt_key IS NOT NULL;
     CREATE INDEX IF NOT EXISTS usage_started_owner ON usage(started_at DESC, billing_owner);
     CREATE TABLE IF NOT EXISTS generation_tasks (
@@ -42,4 +72,15 @@ export function initializeInferenceSchema(connection: DatabaseSync) {
     );
     CREATE INDEX IF NOT EXISTS generation_tasks_batch ON generation_tasks(user_id, batch_id);
   `);
+  // Existing single-connection models become the first connection of each model.
+  const legacyRows = connection.prepare(`
+    SELECT m.id, m.base_url AS baseUrl, m.encrypted_key AS encryptedKey, m.created_at AS createdAt
+    FROM models m
+    WHERE NOT EXISTS (SELECT 1 FROM model_connections c WHERE c.model_id = m.id)
+  `).all() as { id: string; baseUrl: string; encryptedKey: string; createdAt: number }[];
+  const insertLegacy = connection.prepare(`
+    INSERT INTO model_connections (id, model_id, base_url, encrypted_key, enabled, priority, created_at)
+    VALUES (?, ?, ?, ?, 1, 0, ?)
+  `);
+  for (const row of legacyRows) insertLegacy.run(row.id, row.id, row.baseUrl, row.encryptedKey, row.createdAt);
 }

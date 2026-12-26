@@ -6,7 +6,7 @@ import {
   getModelBillingMeta,
   type ModelBillingMeta,
 } from "./inference-records";
-import { resolveImageModel, type UpstreamModel } from "./models";
+import { recordConnectionHealth, resolveImageModel, type UpstreamModel } from "./models";
 import { recordImageModelFailure, recordImageModelSuccess } from "./model-health";
 import { createRequestId, reportServerError } from "./shipbox-errors";
 import { imageInputToBlob, readDataUrlDimensions } from "@/lib/direct-assets";
@@ -670,17 +670,18 @@ function allocateProxyUsageSlot(params: {
   return transaction((connection) => {
     const now = params.startedAt;
     const configured = Number(process.env.KADA_UPSTREAM_CONCURRENCY || 6);
-    const limit = Number.isInteger(configured) && configured > 0 ? Math.min(configured, 24) : 6;
+    const globalLimit = Number.isInteger(configured) && configured > 0 ? Math.min(configured, 24) : 6;
+    const connectionLimit = params.model.connections.find((c) => c.id === params.model.connectionId)?.maxConcurrency ?? globalLimit;
     const occupied = connection
-      .prepare("SELECT COUNT(*) AS count FROM usage WHERE kind = 'image' AND status = 'pending' AND lease_until > ?")
-      .get(now) as { count: number };
-    if (occupied.count >= limit) return null;
+      .prepare("SELECT COUNT(*) AS count FROM usage WHERE connection_id = ? AND status = 'pending' AND lease_until > ?")
+      .get(params.model.connectionId, now) as { count: number };
+    if (occupied.count >= connectionLimit) return null;
 
     const inserted = connection
       .prepare(
         `INSERT INTO usage
-          (user_id, username, kind, model_id, model_name, started_at, status, trace_id, attempt_no, endpoint, lease_until, context_json, billing_owner, service_category, delivery_mode)
-         VALUES (?, ?, 'image', ?, ?, ?, 'pending', ?, 1, ?, ?, ?, ?, 'image', 'proxy')`,
+          (user_id, username, kind, model_id, model_name, started_at, status, trace_id, attempt_no, endpoint, lease_until, context_json, billing_owner, service_category, delivery_mode, connection_id)
+         VALUES (?, ?, 'image', ?, ?, ?, 'pending', ?, 1, ?, ?, ?, ?, 'image', 'proxy', ?)`,
       )
       .run(
         params.account.id,
@@ -693,6 +694,7 @@ function allocateProxyUsageSlot(params: {
         now + IMAGE_LEASE_MS,
         params.contextJson,
         params.billingMeta.billingOwner,
+        params.model.connectionId,
       );
     return Number(inserted.lastInsertRowid);
   });
@@ -706,6 +708,7 @@ function settleProxyUsage(params: {
   telemetry: UpstreamTelemetry;
   success: boolean;
   errorMessage: string;
+  connectionId?: string;
 }) {
   const imageCount = params.success ? 1 : 0;
   const { costMicroCny, unitPriceSnapshot } = computeUsageCost(params.billingMeta, {
@@ -752,6 +755,14 @@ function settleProxyUsage(params: {
       params.usageId,
     ).changes;
   if (changed) {
+    if (params.connectionId) {
+      recordConnectionHealth(params.connectionId, {
+        ok: params.success,
+        latencyMs: durationMs,
+        status: params.telemetry.upstreamStatus,
+        error: params.errorMessage,
+      });
+    }
     if (params.success) recordImageModelSuccess(params.modelId);
     else recordImageModelFailure(params.modelId, params.telemetry.upstreamStatus, params.errorMessage);
   }
@@ -918,6 +929,7 @@ export async function executeProxyGenerate(
           settleProxyUsage({
             usageId,
             modelId: failedModelId,
+            connectionId: model?.connectionId,
             startedAt,
             billingMeta,
             telemetry,
@@ -1035,6 +1047,7 @@ export async function executeProxyGenerate(
         settleProxyUsage({
           usageId,
           modelId: model?.modelId ?? "",
+          connectionId: model?.connectionId,
           startedAt,
           billingMeta,
           telemetry,

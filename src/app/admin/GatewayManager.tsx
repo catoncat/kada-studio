@@ -1,516 +1,434 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { DccButton } from "@/components/ui/dcc-primitives";
 import { postJson, sessionFetch } from "@/lib/authenticated-fetch";
 import type { ManagedModel, ModelKind } from "@/lib/server/models";
 import type { AppEdition } from "@/lib/edition";
-import {
-  BILLING_OWNER_LABELS,
-  DELIVERY_MODE_LABELS,
-  type BillingOwner,
-  type DeliveryMode,
-} from "@/types/billing";
+import { BILLING_OWNER_LABELS, DELIVERY_MODE_LABELS, type BillingOwner, type DeliveryMode } from "@/types/billing";
 import type { GatewayModel } from "@/types/gateway";
 import { formatModelImagePrice } from "@/lib/model-routing";
 import { ModelEditor } from "./AdminForms";
 
-interface Connection {
-  id: string;
-  baseUrl: string;
-  models: ManagedModel[];
-}
-
-type ConnectionInput = { connectionId: string } | { baseUrl: string; apiKey: string };
-type Directory = { models: GatewayModel[]; error?: string };
-type CatalogFilter = "all" | "unregistered" | "image" | "agent";
-
 const panel = "rounded-[3px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] p-4 sm:p-5";
 const subtle = "text-[var(--kada-text-secondary)]";
 const field = "kada-account-input mt-1.5 block w-full";
-const kindLabel = { image: "生图", agent: "视觉助手" } as const;
-const imageChoice = <option value="image">生图</option>;
-const agentChoice = <option value="agent">视觉助手</option>;
-const filterLabels: Record<CatalogFilter, string> = {
-  all: "全部",
-  unregistered: "未接入",
-  image: "可生图",
-  agent: "可做助手",
-};
-function chipClass(active: boolean) {
-  return `rounded-[2px] border px-2 py-1 text-[11px] transition-colors ${
-    active
-      ? "border-[var(--kada-amber)] text-[var(--kada-amber)]"
-      : "border-[var(--kada-border)] text-[var(--kada-text-secondary)] hover:text-[var(--kada-text)]"
-  }`;
-}
-
-function ModelSpecs({ model }: { model: GatewayModel }) {
-  const details = [
-    model.contextWindow && `上下文 ${model.contextWindow.toLocaleString("zh-CN")} Token`,
-    model.maxInputTokens && `最大输入 ${model.maxInputTokens.toLocaleString("zh-CN")} Token`,
-    model.maxOutputTokens && `最大输出 ${model.maxOutputTokens.toLocaleString("zh-CN")} Token`,
-    model.inputModalities && `输入 ${model.inputModalities.join(" / ")}`,
-    model.outputModalities && `输出 ${model.outputModalities.join(" / ")}`,
-    model.sizes && `图片尺寸 ${model.sizes.join(" / ")}`,
-    model.endpoints && `接口 ${model.endpoints.join(" / ")}`,
-    model.parameters && `参数 ${model.parameters.join(" / ")}`,
-  ].filter(Boolean);
-  const unspecified = [
-    !model.contextWindow && "上下文",
-    !model.inputModalities && !model.outputModalities && "模态",
-    model.suggestedUse !== "agent" && !model.sizes && "尺寸",
-  ].filter(Boolean);
-  return (
-    <div className={`mt-1 space-y-0.5 break-words text-[11px] ${subtle}`}>
-      {details.length > 0 && <p>{details.join(" · ")}</p>}
-      {unspecified.length > 0 && <p>目录未提供{unspecified.join("、")}规格</p>}
-    </div>
-  );
-}
-
 const metaChip = "rounded-[2px] border border-[var(--kada-border)] bg-[var(--kada-panel)] px-1.5 py-0.5 text-[10px] text-[var(--kada-text-secondary)]";
 
-function formatImagePrice(microCny: number | null | undefined): string {
-  return formatModelImagePrice(microCny) || "未设单价";
+const PURPOSE: Record<ModelKind, string> = {
+  image: "工作台出图：时光成片、排版、改图等所有需要生成图片的场景。",
+  agent: "提示词助手：负责读图、改写提示词与对话辅助；同一时间只启用一个。",
+};
+
+interface TestResult { ok: boolean; latencyMs?: number; message?: string; error?: string }
+interface ConnForm { id: string; baseUrl: string; apiKey: string; maxConcurrency: string }
+const EMPTY_CONN: ConnForm = { id: "", baseUrl: "", apiKey: "", maxConcurrency: "" };
+
+async function jsonResult<T>(response: Response): Promise<T> {
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error((data as { error?: string }).error || "操作失败，请重试");
+  return data as T;
 }
 
-function ModelStatus({ model, edition }: { model: ManagedModel; edition: AppEdition }) {
+function connectionStatus(conn: ManagedModel["connections"][number]) {
+  if (!conn.enabled) return { text: "已停用", className: subtle };
+  if (conn.cooldownUntil && conn.cooldownUntil > Date.now()) return { text: "冷却中", className: "text-amber-300" };
+  if (conn.lastError) return { text: "异常", className: "text-rose-300" };
+  return { text: "正常", className: "text-emerald-300" };
+}
+
+export function GatewayManager({ models, kind, edition = "kada" }: {
+  models: ManagedModel[]; kind: ModelKind; edition?: AppEdition;
+}) {
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function toggle() {
-    setBusy(true);
-    setError("");
-    try {
-      await postJson("/api/admin/models", "PATCH", { id: model.id, enabled: !model.enabled });
-      router.refresh();
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "操作失败");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <li className="border-t border-[var(--kada-border)] px-3 py-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="break-words font-medium">{model.name}</p>
-          <p className={`mt-0.5 break-all text-[11px] ${subtle}`}>
-            {kindLabel[model.kind]} · {model.modelId}
-            <span className={model.enabled ? "text-emerald-300" : ""}> · {model.enabled ? "已启用" : "已停用"}</span>
-          </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <span className={model.billingOwner === "provider"
-              ? "rounded-[2px] border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300"
-              : metaChip}>
-              {BILLING_OWNER_LABELS[model.billingOwner ?? "provider"]}
-            </span>
-            {model.kind === "image" && (
-              <span className={metaChip}>{formatImagePrice(model.pricePerImageMicroCny)}</span>
-            )}
-            {model.kind === "image" && (
-              <span className={metaChip}>{DELIVERY_MODE_LABELS[model.deliveryMode ?? "direct"]}</span>
-            )}
-          </div>
-        </div>
-        <DccButton size="xs" loading={busy} onClick={toggle} aria-label={`${model.enabled ? "停用" : "启用"} ${model.name}`}>
-          {model.enabled ? "停用" : "启用"}
-        </DccButton>
-      </div>
-      {error && <p role="alert" className="mt-2 text-rose-300">{error}</p>}
-      <details className="mt-1.5">
-        <summary className={`w-fit cursor-pointer text-[11px] ${subtle}`}>编辑 {model.name}</summary>
-        <div className="mt-2 border-t border-[var(--kada-border)] pt-3"><ModelEditor model={model} edition={edition} /></div>
-      </details>
-    </li>
-  );
-}
-
-export function GatewayManager({ connections, edition = "kada" }: { connections: Connection[]; edition?: AppEdition }) {
   const shiguang = edition === "shiguang";
-  const router = useRouter();
-  const [editor, setEditor] = useState<"new" | Connection | null>(connections.length ? null : "new");
+  const list = models.filter((m) => m.kind === kind);
+  const [adding, setAdding] = useState(false);
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [billingOwner, setBillingOwner] = useState<BillingOwner>("provider");
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("direct");
   const [pricePerImageYuan, setPricePerImageYuan] = useState("");
-  const [directory, setDirectory] = useState<Directory>();
+  const [catalog, setCatalog] = useState<GatewayModel[] | null>(null);
+  const [choices, setChoices] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(false);
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<CatalogFilter>("all");
-  const [choices, setChoices] = useState<Record<string, ModelKind | "">>({});
-  const [manual, setManual] = useState(false);
-  const [modelId, setModelId] = useState("");
-  const [manualKind, setManualKind] = useState<ModelKind>("image");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const request = useRef<AbortController>(null);
-  const lastLookup = useRef<ConnectionInput | null>(null);
-  const registered = new Set(connections.flatMap(({ models }) => models.map(({ kind, modelId }) => `${kind}:${modelId}`)));
-  const currentAgent = connections.flatMap(({ models }) => models).find((model) => model.kind === "agent" && model.enabled);
+  const [connForm, setConnForm] = useState<ConnForm | null>(null);
+  const [connModelId, setConnModelId] = useState("");
+  const [connBusy, setConnBusy] = useState(false);
+  const [testingKey, setTestingKey] = useState("");
+  const [testResult, setTestResult] = useState<Record<string, TestResult>>({});
 
-  useEffect(() => () => request.current?.abort(), []);
-
-  function resetLookup() {
-    request.current?.abort();
-    request.current = null;
-    lastLookup.current = null;
-    setDirectory(undefined);
-    setSearch("");
-    setFilter("all");
-    setChoices({});
-    setLoading(false);
-    setError("");
-  }
-
-  function openEditor(target: "new" | Connection | null) {
-    resetLookup();
-    setBaseUrl("");
-    setApiKey("");
-    setBillingOwner("provider");
-    setDeliveryMode("direct");
-    setPricePerImageYuan("");
-    setManual(false);
-    setModelId("");
-    setManualKind("image");
-    setNotice("");
-    setEditor(target);
-  }
-
-  function credentials(): ConnectionInput | undefined {
-    if (!editor) return;
-    if (editor !== "new") return { connectionId: editor.id };
-    if (baseUrl.trim() && apiKey.trim()) return { baseUrl: baseUrl.trim(), apiKey: apiKey.trim() };
-  }
-
-  async function discover(input: ConnectionInput, force = false) {
-    if (request.current && !request.current.signal.aborted) return;
-    const last = lastLookup.current;
-    if (!force && last && "baseUrl" in last && "baseUrl" in input &&
-      last.baseUrl === input.baseUrl && last.apiKey === input.apiKey) return;
-    request.current?.abort();
-    lastLookup.current = input;
-    const controller = new AbortController();
-    request.current = controller;
+  async function discover() {
     setLoading(true);
     setError("");
-    setDirectory((previous) => previous ? { ...previous, error: undefined } : previous);
+    setCatalog(null);
+    setChoices({});
     try {
-      const response = await sessionFetch("/api/admin/models/discover", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-        signal: controller.signal,
-      });
-      const data = await response.json().catch(() => null);
-      if (controller.signal.aborted) return;
-      if (response.ok && Array.isArray(data?.models)) {
-        setDirectory({ models: data.models });
-        setChoices((previous) => Object.fromEntries(
-          Object.entries(previous).filter(([id]) => data.models.some((model: GatewayModel) => model.id === id)),
-        ));
-      } else {
-        const message = data?.error || "无法获取模型目录";
-        setDirectory((previous) => previous?.models.length ? { ...previous, error: message } : { models: [], error: message });
-      }
-    } catch {
-      if (!controller.signal.aborted) {
-        setDirectory((previous) => previous?.models.length
-          ? { ...previous, error: "连接失败，请重试" }
-          : { models: [], error: "连接失败，请重试" });
-      }
+      const data = await jsonResult<{ models: GatewayModel[] }>(await sessionFetch("/api/admin/models/discover", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baseUrl: baseUrl.trim(), apiKey }),
+      }));
+      setCatalog(data.models);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "无法获取模型目录");
     } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setLoading(false);
-      }
+      setLoading(false);
     }
   }
 
-  function autoDiscover() {
-    const input = credentials();
-    if (input && "baseUrl" in input && /^https?:\/\/[^\s]+$/i.test(input.baseUrl)) void discover(input);
-  }
-
-  function capabilities(model: GatewayModel) {
-    const imageRegistered = registered.has(`image:${model.id}`);
-    const agentRegistered = registered.has(`agent:${model.id}`);
-    const inputs = model.inputModalities?.map((kind) => kind.toLowerCase());
-    const outputs = model.outputModalities?.map((kind) => kind.toLowerCase());
-    const imagePossible = outputs?.includes("image") ?? model.suggestedUse !== "agent";
-    const agentPossible = (inputs?.includes("image") ?? true) &&
-      (outputs?.includes("text") ?? model.suggestedUse !== "image");
-    return {
-      imageRegistered,
-      agentRegistered,
-      imagePossible,
-      agentPossible,
-      canImage: imagePossible && !imageRegistered,
-      canAgent: !shiguang && agentPossible && !agentRegistered,
-    };
-  }
-
-  const catalog = directory?.models ?? [];
-  const query = search.trim().toLowerCase();
-  const visibleModels = catalog.filter((model) => {
-    if (!`${model.id} ${model.name ?? ""}`.toLowerCase().includes(query)) return false;
-    if (filter === "all") return true;
-    const caps = capabilities(model);
-    if (filter === "unregistered") return !caps.imageRegistered && !caps.agentRegistered;
-    if (filter === "image") return caps.imagePossible;
-    return caps.agentPossible;
-  });
-  const filterCounts: Record<CatalogFilter, number> = { all: catalog.length, unregistered: 0, image: 0, agent: 0 };
-  for (const model of catalog) {
-    const caps = capabilities(model);
-    if (!caps.imageRegistered && !caps.agentRegistered) filterCounts.unregistered += 1;
-    if (caps.imagePossible) filterCounts.image += 1;
-    if (caps.agentPossible) filterCounts.agent += 1;
-  }
-
-  const selected = directory?.models.flatMap((model) => {
-    const kind = Object.hasOwn(choices, model.id) ? choices[model.id] : "";
-    return kind ? [{ modelId: model.id, name: model.name || model.id.slice(0, 100), kind, imageSizes: model.sizes }] : [];
-  }) ?? [];
-  const modelSelection = manual
-    ? (modelId.trim() ? [{ modelId: modelId.trim(), name: modelId.trim().slice(0, 100), kind: manualKind }] : [])
-    : selected;
-
-  function selectAllImageModels() {
-    setChoices((previous) => {
-      const next = { ...previous };
-      for (const model of catalog) {
-        if (capabilities(model).canImage) next[model.id] = "image";
-      }
-      return next;
-    });
-  }
-
-  async function addModels(event: FormEvent<HTMLFormElement>) {
+  async function addGateway(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const input = credentials();
-    if (!input || modelSelection.length === 0) return;
+    const selected = (catalog ?? []).filter((m) => choices[m.id]);
+    if (selected.length === 0) { setError("请先选择要接入的模型"); return; }
     setSaving(true);
     setError("");
     try {
       await postJson("/api/admin/models", "POST", {
-        ...input,
-        billingOwner,
-        deliveryMode,
+        baseUrl: baseUrl.trim(), apiKey, billingOwner, deliveryMode,
         pricePerImageYuan: pricePerImageYuan.trim(),
-        models: modelSelection,
+        models: selected.map((m) => ({
+          modelId: m.id, name: (m.name || m.id).slice(0, 100), kind,
+          imageSizes: kind === "image" ? m.sizes : undefined,
+        })),
       });
-      openEditor(null);
-      setNotice(`已接入并启用 ${modelSelection.length} 个模型`);
+      setAdding(false);
+      setBaseUrl(""); setApiKey(""); setCatalog(null); setChoices({}); setPricePerImageYuan("");
+      setNotice(`已接入 ${selected.length} 个模型`);
       router.refresh();
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "接入失败");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "接入失败");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function toggleModel(model: ManagedModel) {
+    try {
+      await postJson("/api/admin/models", "PATCH", { id: model.id, enabled: !model.enabled });
+      router.refresh();
+    } catch (err) { setError(err instanceof Error ? err.message : "操作失败"); }
+  }
+
+  async function deleteModel(model: ManagedModel) {
+    if (!window.confirm(`删除模型「${model.name}」及其全部网关连接？`)) return;
+    try {
+      await postJson("/api/admin/models", "DELETE", { id: model.id });
+      setNotice(`已删除模型「${model.name}」`);
+      router.refresh();
+    } catch (err) { setError(err instanceof Error ? err.message : "删除失败"); }
+  }
+
+  async function testConnection(key: string, payload: Record<string, unknown>) {
+    setTestingKey(key);
+    setTestResult((prev) => ({ ...prev, [key]: { ok: true, message: "正在测试…" } }));
+    try {
+      const data = await jsonResult<TestResult>(await sessionFetch("/api/admin/models/test", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      }));
+      setTestResult((prev) => ({ ...prev, [key]: data }));
+    } catch (err) {
+      setTestResult((prev) => ({ ...prev, [key]: { ok: false, error: err instanceof Error ? err.message : "测试失败" } }));
+    } finally {
+      setTestingKey("");
+      router.refresh();
+    }
+  }
+
+  async function testModel(model: ManagedModel) {
+    const enabled = model.connections.filter((c) => c.enabled);
+    if (enabled.length === 0) {
+      setTestResult((prev) => ({ ...prev, [model.id]: { ok: false, error: "没有启用的网关连接" } }));
+      return;
+    }
+    setTestingKey(model.id);
+    let passed = 0;
+    let lastError = "测试失败";
+    for (const conn of enabled) {
+      try {
+        const data = await jsonResult<TestResult>(await sessionFetch("/api/admin/models/test", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ connectionId: conn.id, modelId: model.modelId }),
+        }));
+        setTestResult((prev) => ({ ...prev, [conn.id]: data }));
+        if (data.ok) passed++;
+        else lastError = data.error || "测试失败";
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : "测试失败";
+      }
+    }
+    setTestResult((prev) => ({
+      ...prev,
+      [model.id]: passed > 0
+        ? { ok: true, message: `${passed}/${enabled.length} 条连接测试通过` }
+        : { ok: false, error: lastError },
+    }));
+    setTestingKey("");
+    router.refresh();
+  }
+
+  async function saveConnection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!connForm) return;
+    setConnBusy(true);
+    setError("");
+    try {
+      const payload = {
+        baseUrl: connForm.baseUrl.trim(), apiKey: connForm.apiKey.trim() || undefined,
+        maxConcurrency: connForm.maxConcurrency.trim() === "" ? null : Number(connForm.maxConcurrency),
+      };
+      if (connForm.id) await postJson("/api/admin/models/connections", "PATCH", { id: connForm.id, ...payload });
+      else await postJson("/api/admin/models/connections", "POST", { modelRowId: connModelId, ...payload });
+      setConnForm(null);
+      setNotice(connForm.id ? "网关连接已更新" : "网关连接已添加");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "保存连接失败");
+    } finally { setConnBusy(false); }
+  }
+
+  async function deleteConnection(id: string) {
+    if (!window.confirm("删除这条网关连接？如果这是模型的最后一条连接，模型也会被删除。")) return;
+    try {
+      await postJson("/api/admin/models/connections", "DELETE", { id });
+      setNotice("网关连接已删除");
+      router.refresh();
+    } catch (err) { setError(err instanceof Error ? err.message : "删除连接失败"); }
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold">{shiguang ? "生图模型网关" : "团队模型"}</h2>
-          <p className={`mt-1 ${subtle}`}>
-            {connections.flatMap(({ models }) => models).filter((model) => model.kind === "image" && model.enabled).length} 个生图模型已启用
-            {!shiguang && (currentAgent ? ` · 视觉助手：${currentAgent.name}` : " · 视觉助手：本地提示词编译")}
+          <h2 className="text-sm font-semibold">{kind === "image" ? (shiguang ? "生图模型" : "团队生图模型") : "视觉助手"}</h2>
+          <p className={`mt-1 max-w-2xl text-xs leading-relaxed ${subtle}`}>{PURPOSE[kind]}</p>
+          <p className={`mt-1 text-xs ${subtle}`}>
+            {list.filter((m) => m.enabled).length} 个已启用 · 每个模型可配置多条网关连接，浏览器按请求轮换；单次生成失败不会盲目重投。
           </p>
         </div>
-        <DccButton variant="accent" size="md" onClick={() => openEditor("new")} icon={<Plus size={13} />}>接入网关</DccButton>
+        <DccButton variant="accent" size="md" onClick={() => { setAdding(true); setError(""); setNotice(""); }} icon={<Plus size={13} />}>
+          接入网关
+        </DccButton>
       </div>
+
       {notice && <p role="status" className="text-emerald-300">{notice}</p>}
-      {editor && (
-        <section aria-label="选择网关模型" className={panel}>
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h3 className="min-w-0 break-all text-sm font-semibold">{editor === "new" ? "连接网关" : editor.baseUrl}</h3>
-            <DccButton variant="ghost" onClick={() => openEditor(null)} disabled={saving}>关闭</DccButton>
+      {error && <p role="alert" className="text-rose-300">{error}</p>}
+
+      {adding && (
+        <section className={panel} aria-label="接入网关">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">连接网关并选择模型</h3>
+            <DccButton variant="ghost" onClick={() => setAdding(false)} disabled={saving}>关闭</DccButton>
           </div>
-          <form method="post" onSubmit={addModels} className="space-y-4">
-            <fieldset disabled={saving} className="space-y-4">
-              {editor === "new" && (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className={subtle}>网关地址
-                    <input type="url" autoComplete="url" value={baseUrl} required maxLength={512}
-                      onChange={(event) => { resetLookup(); setBaseUrl(event.target.value); }} onBlur={autoDiscover}
-                      placeholder="https://gateway.example.com/v1" className={field} />
-                    <span className="mt-1 block text-[11px]">填写 OpenAI 兼容地址，通常以 /v1 结尾。</span>
-                  </label>
-                  <label className={subtle}>API Key
-                    <input type="password" autoComplete="new-password" value={apiKey} required maxLength={2048}
-                      onChange={(event) => { resetLookup(); setApiKey(event.target.value); }} onBlur={autoDiscover}
-                      className={field} />
-                  </label>
-                </div>
-              )}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className={subtle}>计费归属
-                  <select
-                    value={billingOwner}
-                    onChange={(event) => setBillingOwner(event.target.value as BillingOwner)}
-                    className={field}
-                  >
-                    <option value="provider">{BILLING_OWNER_LABELS.provider}</option>
-                    <option value="customer">{BILLING_OWNER_LABELS.customer}</option>
-                  </select>
-                </label>
+          <form onSubmit={addGateway} className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className={subtle}>网关地址
+                <input type="url" value={baseUrl} required maxLength={512} onChange={(e) => { setBaseUrl(e.target.value); setCatalog(null); }}
+                  placeholder="https://gateway.example.com/v1" className={field} />
+              </label>
+              <label className={subtle}>API Key
+                <input type="password" autoComplete="new-password" value={apiKey} required maxLength={2048}
+                  onChange={(e) => { setApiKey(e.target.value); setCatalog(null); }} className={field} />
+              </label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className={subtle}>计费归属
+                <select value={billingOwner} onChange={(e) => setBillingOwner(e.target.value as BillingOwner)} className={field}>
+                  <option value="provider">{BILLING_OWNER_LABELS.provider}</option>
+                  <option value="customer">{BILLING_OWNER_LABELS.customer}</option>
+                </select>
+              </label>
+              <label className={subtle}>调用方式
+                <select value={deliveryMode} onChange={(e) => setDeliveryMode(e.target.value as DeliveryMode)} className={field}>
+                  <option value="direct">{DELIVERY_MODE_LABELS.direct}</option>
+                  <option value="proxy">{DELIVERY_MODE_LABELS.proxy}</option>
+                </select>
+              </label>
+              {kind === "image" && (
                 <label className={subtle}>单张价格（元 / 张）
-                  <input
-                    type="number"
-                    min="0"
-                    max="100000"
-                    step="0.0001"
-                    value={pricePerImageYuan}
-                    onChange={(event) => setPricePerImageYuan(event.target.value)}
-                    placeholder="选填，留空未设单价"
-                    className={field}
-                  />
+                  <input type="number" min="0" max="100000" step="0.0001" value={pricePerImageYuan}
+                    onChange={(e) => setPricePerImageYuan(e.target.value)} placeholder="选填" className={field} />
                 </label>
-                <div className="sm:col-span-2">
-                  <label className={`block ${subtle}`}>调用方式
-                    <select
-                      value={deliveryMode}
-                      onChange={(event) => setDeliveryMode(event.target.value as DeliveryMode)}
-                      className={field}
-                    >
-                      <option value="direct">{DELIVERY_MODE_LABELS.direct}（推荐 · 不占服务器带宽，支持多人高并发）</option>
-                      <option value="proxy">{DELIVERY_MODE_LABELS.proxy}（适合小团队，生图流量经服务器转发）</option>
-                    </select>
-                    {deliveryMode === "direct" && (
-                      <span className="mt-1 block text-[11px]">直连模式下密钥仅登录后在浏览器内存按次下发、不落盘；请在上游为当前客户签发独立限额子 Key 控制额度风险。</span>
-                    )}
-                  </label>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <DccButton variant="secondary" loading={loading} disabled={!credentials()} icon={<RefreshCw size={12} />}
-                  onClick={() => { const input = credentials(); if (input) void discover(input, true); }}>
-                  {directory ? "重新测试并刷新目录" : "测试连接并获取目录"}
-                </DccButton>
-                {loading && <span role="status" className={subtle}>正在查询此 Key 可用的模型…</span>}
-                {!directory && !loading && editor === "new" && <span className={subtle}>填好地址和 Key 后自动查询。</span>}
-                {credentials() && (
-                  <label className={`inline-flex items-center gap-2 ${subtle}`}>
-                    <input type="checkbox" checked={manual} onChange={(event) => setManual(event.target.checked)}
-                      className="accent-[var(--kada-amber)]" /> 手动填写模型 ID
-                  </label>
-                )}
-              </div>
-              {directory?.error && <p role="alert" className="text-rose-300">{directory.error}</p>}
-              {manual && (
-                <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
-                  <label className={subtle}>模型 ID
-                    <input value={modelId} maxLength={200} required onChange={(event) => setModelId(event.target.value)} className={field} />
-                  </label>
-                  <label className={subtle}>用途
-                    <select value={manualKind} onChange={(event) => setManualKind(event.target.value as ModelKind)} className={field}>
-                      {imageChoice}{!shiguang && agentChoice}
-                    </select>
-                  </label>
-                </div>
               )}
-              {catalog.length > 0 && (
-                <div>
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="font-medium">
-                      可用模型（{catalog.length}）
-                      {!manual && selected.length > 0 && <span className={subtle}> · 已选 {selected.length}</span>}
-                    </h4>
-                    {!manual && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <DccButton size="xs" disabled={filterCounts.unregistered === 0 && !catalog.some((model) => capabilities(model).canImage)}
-                          onClick={selectAllImageModels}>选择全部可生图</DccButton>
-                        <DccButton size="xs" disabled={selected.length === 0} onClick={() => setChoices({})}>清空选择</DccButton>
-                      </div>
-                    )}
-                  </div>
-                  {!manual && (
-                    <p className={`mb-2 ${subtle}`}>
-                      {shiguang ? "选择要接入的生图模型（识别与多模态接口在下方独立配置）。" : "给要启用的模型选用途。视觉助手需要能读图片、输出文字。"}
-                    </p>
-                  )}
-                  <input type="search" aria-label="搜索可用模型" className={`${field} mb-2`}
-                    placeholder="搜索模型名称或 ID" value={search} onChange={(event) => setSearch(event.target.value)} />
-                  <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="筛选可用模型">
-                    {(Object.keys(filterLabels) as CatalogFilter[])
-                      .filter((key) => !shiguang || key !== "agent")
-                      .map((key) => (
-                        <button key={key} type="button" aria-pressed={filter === key} className={chipClass(filter === key)}
-                          onClick={() => setFilter(key)}>
-                          {filterLabels[key]}（{filterCounts[key]}）
-                        </button>
-                      ))}
-                  </div>
-                  {visibleModels.length === 0 && <p className={subtle}>没有符合筛选条件的模型。</p>}
-                  <ul className="max-h-[360px] overflow-auto divide-y divide-[var(--kada-border)] rounded-[2px] border border-[var(--kada-border)] bg-[var(--kada-recessed)]">
-                    {visibleModels.map((model) => {
-                      const { imageRegistered, agentRegistered, imagePossible, agentPossible, canImage, canAgent } = capabilities(model);
-                      const choice = Object.hasOwn(choices, model.id) ? choices[model.id] : "";
-                      return (
-                        <li key={model.id} className={`flex flex-wrap items-center justify-between gap-3 p-3 ${choice && !manual ? "bg-[var(--kada-panel)]" : ""}`}>
-                          <div className="min-w-0 flex-1">
-                            <p className="break-all font-medium">{model.name || model.id}</p>
-                            {model.name && model.name !== model.id && <p className={`break-all text-[11px] ${subtle}`}>{model.id}</p>}
-                            <ModelSpecs model={model} />
-                            {!imagePossible && !agentPossible && <p className={`mt-1 text-[11px] ${subtle}`}>目录标注的模态与工作台用途不匹配</p>}
-                            {imageRegistered && <p className="mt-1 text-[11px] text-emerald-300">已接入生图</p>}
-                            {agentRegistered && <p className="mt-1 text-[11px] text-emerald-300">已接入视觉助手</p>}
-                          </div>
-                          {(canImage || canAgent) && !manual && (
-                            <select aria-label={`${model.id} 的用途`} className="kada-account-input w-32" value={choice}
-                              onChange={(event) => setChoices((previous) => ({ ...previous, [model.id]: event.target.value as ModelKind | "" }))}>
-                              <option value="">不接入</option>
-                              {canImage && imageChoice}
-                              {canAgent && agentChoice}
-                            </select>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <DccButton type="button" variant="secondary" loading={loading} disabled={!baseUrl.trim() || !apiKey}
+                onClick={() => void discover()} icon={<RefreshCw size={12} />}>测试连接并获取目录</DccButton>
+              {catalog && <span className={subtle}>目录共 {catalog.length} 个模型</span>}
+            </div>
+            {catalog && catalog.length > 0 && (
+              <ul className="max-h-[320px] overflow-auto divide-y divide-[var(--kada-border)] rounded-[2px] border border-[var(--kada-border)] bg-[var(--kada-recessed)]">
+                {catalog.map((m) => {
+                  const existing = models.find((x) => x.kind === kind && x.modelId === m.id);
+                  return (
+                    <li key={m.id} className="flex items-start justify-between gap-3 p-2.5">
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
+                        <input type="checkbox" className="mt-1 accent-[var(--kada-amber)]" checked={Boolean(choices[m.id])}
+                          onChange={(e) => setChoices((prev) => ({ ...prev, [m.id]: e.target.checked }))} />
+                        <span className="min-w-0">
+                          <span className="block break-all text-[12px] font-medium">{m.name || m.id}</span>
+                          {m.name && m.name !== m.id && <span className={`block break-all text-[11px] ${subtle}`}>{m.id}</span>}
+                          {existing && (
+                            <span className="mt-1 block text-[11px] text-amber-300">
+                              已有模型 · 将添加为第 {existing.connections.length + 1} 条连接
+                            </span>
                           )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-              {directory && !directory.error && catalog.length === 0 && (
-                <p className={subtle}>这个 Key 的目录为空，可勾选“手动填写模型 ID”。</p>
-              )}
-            </fieldset>
-            {modelSelection.some(({ kind }) => kind === "agent") && currentAgent && <p className={subtle}>接入后会替换当前视觉助手「{currentAgent.name}」。</p>}
-            {error && <p role="alert" className="text-rose-300">{error}</p>}
-            <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] px-3 py-2">
-              <span className={subtle}>
-                {modelSelection.length > 0 ? `已选择 ${modelSelection.length} 个模型` : manual ? "填写模型 ID 后接入" : "选择模型用途后接入"}
-              </span>
-              <DccButton type="submit" variant="accent" size="md" loading={saving}
-                disabled={loading || !credentials() || modelSelection.length === 0}>
-                接入 {modelSelection.length > 0 ? `${modelSelection.length} 个模型` : "模型"}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {catalog && catalog.length === 0 && <p className={subtle}>这个网关没有返回可用模型。</p>}
+            <div className="flex justify-end">
+              <DccButton type="submit" variant="accent" loading={saving} disabled={!catalog || catalog.length === 0}>
+                接入所选模型
               </DccButton>
             </div>
           </form>
         </section>
       )}
-      {connections.map((connection) => (
-        <section key={connection.id} className={panel}>
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-            <h3 className="min-w-0 break-all text-sm font-medium">{connection.baseUrl}</h3>
-            <DccButton size="xs" onClick={() => { openEditor(connection); void discover({ connectionId: connection.id }, true); }}>
-              查看可用模型
-            </DccButton>
-          </div>
-          <ul className="rounded-[2px] border-x border-b border-[var(--kada-border)] bg-[var(--kada-recessed)]">
-            {connection.models.map((model) => <ModelStatus key={model.id} model={model} edition={edition} />)}
-          </ul>
-        </section>
-      ))}
+
+      {list.length === 0 && !adding && (
+        <div className={`${panel} text-sm ${subtle}`}>还没有配置{kind === "image" ? "生图模型" : "视觉助手"}。点击「接入网关」开始。</div>
+      )}
+
+      {list.map((model) => {
+        const enabledConns = model.connections.filter((c) => c.enabled);
+        const cooling = enabledConns.filter((c) => c.cooldownUntil && c.cooldownUntil > Date.now()).length;
+        const normal = enabledConns.filter((c) => !(c.cooldownUntil && c.cooldownUntil > Date.now()) && !c.lastError).length;
+        const result = testResult[model.id];
+        const editingConn = connForm && connForm.id;
+        return (
+          <section key={model.id} className={panel}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="break-words text-sm font-semibold">{model.name}</h3>
+                  <span className={model.enabled ? "text-[11px] text-emerald-300" : `text-[11px] ${subtle}`}>{model.enabled ? "已启用" : "已停用"}</span>
+                  <span className="rounded-[2px] border border-[var(--kada-border)] px-1.5 py-0.5 text-[10px] text-[var(--kada-text-secondary)]">{model.modelId}</span>
+                </div>
+                <p className={`mt-1 text-[11px] ${subtle}`}>{PURPOSE[model.kind]}</p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <span className={metaChip}>{model.connections.length} 条连接 · {normal} 正常{cooling > 0 ? ` · ${cooling} 冷却中` : ""}</span>
+                  <span className={metaChip}>{BILLING_OWNER_LABELS[model.billingOwner ?? "provider"]}</span>
+                  {model.kind === "image" && <span className={metaChip}>{formatModelImagePrice(model.pricePerImageMicroCny) || "未设单价"}</span>}
+                  {model.kind === "image" && <span className={metaChip}>{DELIVERY_MODE_LABELS[model.deliveryMode ?? "direct"]}</span>}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <DccButton size="xs" variant="secondary" loading={testingKey === model.id} onClick={() => void testModel(model)}>测试模型</DccButton>
+                <DccButton size="xs" onClick={() => void toggleModel(model)}>{model.enabled ? "停用" : "启用"}</DccButton>
+                <DccButton size="xs" variant="ghost" icon={<Trash2 className="h-3 w-3" />} onClick={() => void deleteModel(model)}>删除模型</DccButton>
+              </div>
+            </div>
+            {result && (
+              <p role="status" className={`mt-2 text-[11px] ${result.ok ? "text-emerald-300" : "text-rose-300"}`}>
+                {result.ok ? (result.message || "测试通过") : (result.error || "测试失败")}
+              </p>
+            )}
+
+            <div className="mt-3 space-y-1.5">
+              {model.connections.length === 0 && <p className={`text-[11px] ${subtle}`}>暂无网关连接，请添加连接。</p>}
+              {model.connections.map((conn, index) => {
+                const status = connectionStatus(conn);
+                const connResult = testResult[conn.id];
+                return (
+                  <div key={conn.id} className="rounded-[2px] border border-[var(--kada-border)] bg-[var(--kada-recessed)] p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`text-[11px] ${subtle}`}>#{index + 1}</span>
+                          <span className="break-all text-[12px]">{conn.baseUrl}</span>
+                          <span className={`text-[11px] ${status.className}`}>{status.text}</span>
+                        </div>
+                        <div className={`mt-0.5 flex flex-wrap gap-2 text-[10.5px] ${subtle}`}>
+                          <span>Key 已加密保存</span>
+                          <span>并发上限 {conn.maxConcurrency ?? "全局默认"}</span>
+                          {conn.lastLatencyMs != null && <span>延迟 {conn.lastLatencyMs}ms</span>}
+                          {conn.lastError && <span className="text-rose-300">{conn.lastError}</span>}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <DccButton size="xs" variant="secondary" loading={testingKey === conn.id}
+                          onClick={() => void testConnection(conn.id, { connectionId: conn.id, modelId: model.modelId })}>测试连接</DccButton>
+                        <DccButton size="xs" variant="secondary" onClick={() => {
+                          setConnModelId(model.id);
+                          setConnForm({ id: conn.id, baseUrl: conn.baseUrl, apiKey: "", maxConcurrency: conn.maxConcurrency != null ? String(conn.maxConcurrency) : "" });
+                          setError("");
+                        }}>编辑</DccButton>
+                        <DccButton size="xs" variant="ghost" icon={<Trash2 className="h-3 w-3" />} onClick={() => void deleteConnection(conn.id)}>删除</DccButton>
+                      </div>
+                    </div>
+                    {connResult && (
+                      <p className={`mt-1.5 text-[11px] ${connResult.ok ? "text-emerald-300" : "text-rose-300"}`}>
+                        {connResult.ok ? (connResult.message || "测试通过") : (connResult.error || "测试失败")}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+              {editingConn && connForm && connForm.id && model.connections.some((c) => c.id === connForm.id) && (
+                <ConnectionForm form={connForm} setForm={setConnForm} busy={connBusy} onSubmit={saveConnection} onCancel={() => setConnForm(null)} editing />
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <DccButton size="xs" variant="secondary" icon={<Plus className="h-3 w-3" />} onClick={() => {
+                  setConnModelId(model.id);
+                  setConnForm({ ...EMPTY_CONN });
+                  setError("");
+                }}>添加连接</DccButton>
+                {connForm && !connForm.id && connModelId === model.id && (
+                  <span className={`text-[11px] ${subtle}`}>可在下方填写新的网关地址和 Key</span>
+                )}
+              </div>
+              {connForm && !connForm.id && connModelId === model.id && (
+                <ConnectionForm form={connForm} setForm={setConnForm} busy={connBusy} onSubmit={saveConnection} onCancel={() => setConnForm(null)} editing={false} />
+              )}
+            </div>
+
+            <details className="mt-2">
+              <summary className={`w-fit cursor-pointer text-[11px] ${subtle}`}>编辑模型名称、计费与启用状态</summary>
+              <div className="mt-2 border-t border-[var(--kada-border)] pt-3"><ModelEditor model={model} edition={edition} /></div>
+            </details>
+          </section>
+        );
+      })}
     </div>
+  );
+}
+
+function ConnectionForm({ form, setForm, busy, onSubmit, onCancel, editing }: {
+  form: ConnForm; setForm: (next: ConnForm) => void; busy: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void; editing: boolean;
+}) {
+  return (
+    <form onSubmit={onSubmit} className="rounded-[2px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] p-2.5">
+      <div className="grid gap-2 sm:grid-cols-3">
+        <label className={`text-[11px] ${subtle}`}>Base URL
+          <input type="url" required maxLength={512} value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
+            placeholder="https://gateway.example.com/v1" className={field} />
+        </label>
+        <label className={`text-[11px] ${subtle}`}>API Key
+          <input type="password" autoComplete="new-password" required={!editing} maxLength={2048} value={form.apiKey}
+            onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
+            placeholder={editing ? "留空保留原 Key" : "请输入 API Key"} className={field} />
+        </label>
+        <label className={`text-[11px] ${subtle}`}>并发上限
+          <input type="number" min="1" max="100" step="1" value={form.maxConcurrency}
+            onChange={(e) => setForm({ ...form, maxConcurrency: e.target.value })}
+            placeholder="留空用全局默认" className={field} />
+        </label>
+      </div>
+      {editing && <p className={`mt-1 text-[10.5px] ${subtle}`}>更换上游地址时必须填写新地址对应的 API Key。</p>}
+      <div className="mt-2 flex justify-end gap-1.5">
+        <DccButton type="button" size="xs" variant="ghost" onClick={onCancel} disabled={busy}>取消</DccButton>
+        <DccButton type="submit" size="xs" variant="accent" loading={busy}>{editing ? "保存连接" : "添加连接"}</DccButton>
+      </div>
+    </form>
   );
 }

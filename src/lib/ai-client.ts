@@ -27,6 +27,7 @@ import {
   readDataUrlOrientation,
 } from "@/lib/direct-assets";
 import { openDirectSession, ProxyRequiredError } from "@/lib/direct-session";
+import { downscaleDataUrlForModelInput } from "@/lib/image-input-prep";
 import { sleepWithAbort } from "@/lib/upstream-errors";
 
 export interface KadaGenerateParams extends CompileGenerationRequest {
@@ -236,6 +237,7 @@ export async function ensurePortableImageDataUrl(
     maxSide?: number;
     maxBytes?: number;
     quality?: number;
+    preserveAlpha?: boolean;
     signal?: AbortSignal;
   }
 ): Promise<string> {
@@ -278,6 +280,9 @@ export async function ensurePortableImageDataUrl(
     }
   }
 
+  if (options?.maxSide || options?.maxBytes) {
+    return downscaleDataUrlForModelInput(portable, options);
+  }
   return bakeExifOrientationToDataUrl(portable, options?.signal);
 }
 
@@ -413,7 +418,7 @@ export async function loadManagedModels(): Promise<ManagedModelOption[]> {
 async function prepareReferences(
   images: string[],
   signal?: AbortSignal,
-  options?: { maxSide?: number; maxBytes?: number; quality?: number }
+  options?: { maxSide?: number; maxBytes?: number; quality?: number; preserveAlpha?: boolean }
 ) {
   const refs: string[] = [];
   for (const image of images.slice(0, 6)) {
@@ -423,6 +428,13 @@ async function prepareReferences(
   }
   return refs;
 }
+
+const MODEL_INPUT_MAX_SIDE = 2560;
+const MODEL_INPUT_MAX_BYTES = 3 * 1024 * 1024;
+const MODEL_CUTOUT_MAX_BYTES = 5 * 1024 * 1024;
+const MODEL_MULTI_REF_BUDGET_BYTES = 6 * 1024 * 1024;
+const AGENT_INPUT_MAX_SIDE = 1600;
+const AGENT_INPUT_MAX_BYTES = 1.5 * 1024 * 1024;
 
 const PROXY_GENERATE_TIMEOUT_MS = 350_000;
 const PROXY_MAX_QUEUE_ROUNDS = 12;
@@ -528,9 +540,29 @@ export async function executeKadaGenerate(
   try {
     throwIfSignalAborted(signal);
     onStatusChange?.("正在生成");
-    const sourceDataUrl = await ensurePortableImageDataUrl(input.sourceDataUrl, { signal });
-    const referenceDataUrls = await prepareReferences(input.referenceDataUrls?.length
-      ? input.referenceDataUrls : input.referenceDataUrl ? [input.referenceDataUrl] : [], signal);
+    const preserveSourceAlpha = input.mode === "shiguang-cutout";
+    const sourceDataUrl = await ensurePortableImageDataUrl(input.sourceDataUrl, {
+      maxSide: MODEL_INPUT_MAX_SIDE,
+      maxBytes: preserveSourceAlpha ? MODEL_CUTOUT_MAX_BYTES : MODEL_INPUT_MAX_BYTES,
+      quality: 0.9,
+      preserveAlpha: preserveSourceAlpha,
+      signal,
+    });
+    const rawRefs = input.referenceDataUrls?.length
+      ? input.referenceDataUrls
+      : input.referenceDataUrl
+        ? [input.referenceDataUrl]
+        : [];
+    const refMaxBytes =
+      rawRefs.length > 2
+        ? Math.max(1024 * 1024, Math.floor(MODEL_MULTI_REF_BUDGET_BYTES / rawRefs.length))
+        : MODEL_INPUT_MAX_BYTES;
+    const refMaxSide = rawRefs.length > 2 ? 2048 : MODEL_INPUT_MAX_SIDE;
+    const referenceDataUrls = await prepareReferences(rawRefs, signal, {
+      maxSide: refMaxSide,
+      maxBytes: refMaxBytes,
+      quality: 0.9,
+    });
     const generateInput: CompileGenerationRequest = {
       ...input, sourceDataUrl, referenceDataUrl: undefined, referenceDataUrls,
       modelId, ratio, size, resolution: input.resolution || settings.resolution,
@@ -595,9 +627,14 @@ export async function executeKadaAgent(params: KadaAgentParams): Promise<KadaAge
   const startedAt = Date.now();
   const { signal = new AbortController().signal, ...input } = params;
   throwIfSignalAborted(signal);
+  const agentImageOpts = {
+    maxSide: AGENT_INPUT_MAX_SIDE,
+    maxBytes: AGENT_INPUT_MAX_BYTES,
+    quality: 0.85,
+  };
   const [originalImageDataUrls, referenceImageDataUrls] = await Promise.all([
-    prepareReferences(input.originalImageDataUrls ?? [], signal),
-    prepareReferences(input.referenceImageDataUrls ?? [], signal),
+    prepareReferences(input.originalImageDataUrls ?? [], signal, agentImageOpts),
+    prepareReferences(input.referenceImageDataUrls ?? [], signal, agentImageOpts),
   ]);
   const resolved = { ...input, originalImageDataUrls, referenceImageDataUrls };
   const session = await openDirectSession("agent", "", signal);

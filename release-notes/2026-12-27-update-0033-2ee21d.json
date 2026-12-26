@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-27",
+  "time": "00:33",
+  "title": "自由创作文字改图大图出图更稳定",
+  "items": [
+    "优化高像素原图提交前的自动压缩与格式整理，避免大体积原图在文字改图和批量出图时因超限失败或耗时过长；本地预览、对比与成片下载仍保持原画质。",
+    "当生成服务拒绝当前照片或规格时，提示会直接给出切换模型或调整清晰度、画幅与描述的建议，同时自动识别更多内容安全拦截场景。"
+  ],
+  "nav": "creative",
+  "costCny": 9.01,
+  "costDetail": {
+    "usd": 1.35,
+    "rate": 6.67,
+    "turns": 24,
+    "inputTokens": 126771,
+    "cacheReadTokens": 1653211,
+    "outputTokens": 31641,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 9.01
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T16:26:40.000Z",
+    "untilIso": "2026-12-26T16:33:06.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "385727b4-0dde-4e50-9c43-cdf705700922",
+        "sinceIso": "2026-12-26T16:26:40.000Z",
+        "untilIso": "2026-12-26T16:33:06.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 9.01,
+          "turns": 24,
+          "workOrderId": "wo_fb_my4mshan_6a9148ce3cf1"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 6 分钟 · 打包 2 项更新"
+  },
+  "commit": "93f77a652296154c5ace8a048b4012fc020ae815",
+  "workOrderId": "wo_fb_my4mshan_6a9148ce3cf1",
+  "watermarkIso": "2026-12-26T16:33:20.001Z"
+}

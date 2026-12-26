@@ -637,7 +637,7 @@ export async function generateDirect(
         !attempt.ok &&
         !reqSignal.aborted &&
         (mode !== "shiguang-cutout" || attempt.status < 500) &&
-        isContentPolicyError(attempt.rawErrorText || attempt.error)
+        isContentPolicyError(attempt.rawErrorText || attempt.error, attempt.status)
       ) {
         const hasCustomPrompt = Boolean(compileInput.prompt?.trim());
         const rewriteSource = hasCustomPrompt ? compileInput.prompt! : compiled.finalPrompt;
@@ -702,7 +702,7 @@ export async function generateDirect(
           continue;
         }
         const safetyHint =
-          isGeminiImageModel(model.modelId) && isContentPolicyError(failureDetail)
+          isGeminiImageModel(model.modelId) && isContentPolicyError(failureDetail, attempt.status)
             ? "（Gemini 对儿童/人像场景审核较严，已自动优化重试一次仍被拦截；可精简描述或切至 GPT Image 2.6 再试）"
             : "";
         const poolHint =

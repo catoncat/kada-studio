@@ -2,6 +2,7 @@ import {
   SHIGUANG_ORDER_SCHEMA_VERSION,
   type ShiguangCutoutVersion,
   type ShiguangOrderState,
+  type ShiguangOutsidePlacement,
 } from "@/data/shiguang-catalog";
 import { evictManagedBlobsOverBudget, extractBlobRefId, getManagedBlobEntry, isBlobRef } from "@/lib/image-memory";
 import {
@@ -101,6 +102,34 @@ function mergeMissingAssetFields(
   return remaining.length > 0 ? remaining : undefined;
 }
 
+function isRevokedBlobUrl(url: string | undefined): boolean {
+  return Boolean(url && url.startsWith("blob:") && !getManagedBlobEntry(url));
+}
+
+function hasRevokedManagedBlob(order: ShiguangOrderState): boolean {
+  if (
+    isRevokedBlobUrl(order.mainPhotoUrl) ||
+    isRevokedBlobUrl(order.secondaryPhotoUrl) ||
+    isRevokedBlobUrl(order.secondRefUrl) ||
+    isRevokedBlobUrl(order.cutoutDataUrl) ||
+    (order.wall.kind === "custom" && isRevokedBlobUrl(order.wall.customWallUrl)) ||
+    (order.copy.kind === "custom" && isRevokedBlobUrl(order.copy.maskDataUrl)) ||
+    (order.signature.kind === "font" && isRevokedBlobUrl(order.signature.renderedDataUrl)) ||
+    (order.signature.kind === "uploaded" && isRevokedBlobUrl(order.signature.imageDataUrl))
+  ) {
+    return true;
+  }
+  return Boolean(
+    order.cutoutVersions?.some(
+      (v) =>
+        isRevokedBlobUrl(v.rawCutoutUrl) ||
+        isRevokedBlobUrl(v.displayCutoutUrl) ||
+        isRevokedBlobUrl(v.refPhotoUrl) ||
+        isRevokedBlobUrl(v.pendingRawImageUrl),
+    ),
+  );
+}
+
 function pruneCutoutVersions(
   versions: readonly ShiguangCutoutVersion[],
   activeVersionId: string | undefined,
@@ -132,7 +161,7 @@ export class ShiguangOrderStore {
   private readonly pendingSaves = new Map<string, { thumbUrl: string; thumbRevision: number }>();
   private readonly protectedVersionIds = new Set<string>();
   private readonly protectedProjectIds = new Set<string>();
-  private readonly extraProtectedBlobIds = new Set<string>();
+  private readonly protectedBlobIdsByKey = new Map<string, ReadonlySet<string>>();
   private readonly listeners = new Set<() => void>();
   private readonly unregisterFlush: () => void;
   private readonly unsubscribeTabLock: () => void;
@@ -156,14 +185,24 @@ export class ShiguangOrderStore {
     this.prevTabRole = this.tabLock.getRole();
     this.snapshotCache = this.buildSnapshot();
     this.tabLock.setBeforeYieldHandler(async () => {
-      if (this.takeoverGuard?.()) return false;
+      if (this.takeoverGuard?.()) return { allowed: false, reason: "active_job" };
       try {
         await this.flushAll();
       } catch {
-        return false;
+        return { allowed: false, reason: "flush_failed" };
+      }
+      if (this.dirtyOrders.size > 0 || this.pendingSaves.size > 0) {
+        try {
+          await this.flushAll();
+        } catch {
+          return { allowed: false, reason: "flush_failed" };
+        }
+        if (this.dirtyOrders.size > 0 || this.pendingSaves.size > 0) {
+          return { allowed: false, reason: "flush_failed" };
+        }
       }
       this.clearPendingTimers();
-      return true;
+      return { allowed: true };
     });
     this.unsubscribeTabLock = this.tabLock.subscribe((nextRole) => this.handleTabRoleChange(nextRole));
     void this.tabLock.start().finally(() => {
@@ -179,7 +218,7 @@ export class ShiguangOrderStore {
   };
   isLeader = (): boolean => this.tabLock.isLeader();
   getLastTakeoverError = (): string | null => this.tabLock.getLastTakeoverError();
-  getCachedOrder = (projectId: string): ShiguangOrderState | null => this.orders.get(projectId) ?? null;
+  getCachedOrder = (projectId: string): ShiguangOrderState | undefined => this.orders.get(projectId);
   hasPendingWrites = (): boolean => this.dirtyOrders.size > 0 || this.dirtyTimers.size > 0;
   closeProject = (projectId: string): void => {
     if (this.activeOpenProjectId === projectId) this.activeOpenProjectId = null;
@@ -195,9 +234,9 @@ export class ShiguangOrderStore {
     void this.refreshRetentionPressure();
   }
 
-  setProtectedBlobIds(ids: ReadonlySet<string>): void {
-    this.extraProtectedBlobIds.clear();
-    for (const id of ids) this.extraProtectedBlobIds.add(id);
+  setProtectedBlobIds(ids: ReadonlySet<string>, key = "default"): void {
+    if (ids.size === 0) this.protectedBlobIdsByKey.delete(key);
+    else this.protectedBlobIdsByKey.set(key, new Set(ids));
   }
 
   setProtectedVersionIds(ids: ReadonlySet<string>): void {
@@ -242,20 +281,28 @@ export class ShiguangOrderStore {
     return this.sortedSummaries();
   }
 
-  async openProject(projectId: string): Promise<ShiguangOrderState | null> {
+  async openProject(projectId: string, options?: { readonly background?: boolean }): Promise<ShiguangOrderState | null> {
     if (this.tombstones.has(projectId)) return null;
-    this.activeOpenProjectId = projectId;
+    const isBackground = options?.background === true;
+    if (!isBackground) this.activeOpenProjectId = projectId;
     const cached = this.orders.get(projectId);
-    if (cached) { this.runMemoryBudgetEviction(); return cached; }
+    if (cached) {
+      if (!this.dirtyOrders.has(projectId) && hasRevokedManagedBlob(cached)) {
+        this.orders.delete(projectId);
+      } else {
+        this.runMemoryBudgetEviction(isBackground ? collectShiguangOrderManagedBlobIds(cached) : undefined);
+        return cached;
+      }
+    }
     const loaded = await loadShiguangProject(this.accountId, projectId);
     if (!loaded || this.tombstones.has(projectId)) {
-      if (this.activeOpenProjectId === projectId) this.activeOpenProjectId = null;
+      if (!isBackground && this.activeOpenProjectId === projectId) this.activeOpenProjectId = null;
       return null;
     }
     // Preserve any concurrent in-memory commit that arrived during async IDB load.
     const effective = this.orders.get(projectId) ?? loaded;
     this.orders.set(projectId, effective);
-    this.runMemoryBudgetEviction();
+    this.runMemoryBudgetEviction(isBackground ? collectShiguangOrderManagedBlobIds(effective) : undefined);
     this.notify();
     return effective;
   }
@@ -331,7 +378,9 @@ export class ShiguangOrderStore {
         projectId: current.projectId,
         schemaVersion: SHIGUANG_ORDER_SCHEMA_VERSION,
         orderRevision: nextOrderRev,
-        inputRevision: patchTouchesFigureInput(current, patch) ? curInputRev + 1 : curInputRev,
+        inputRevision: options.source === "background-jev"
+          ? curInputRev
+          : patchTouchesFigureInput(current, patch) ? curInputRev + 1 : curInputRev,
         updatedAt: Date.now(),
       };
       this.orders.set(projectId, nextOrder);
@@ -352,8 +401,10 @@ export class ShiguangOrderStore {
     options: {
       readonly expectedInputRevision: number;
       readonly autoSelectIfMatching?: boolean;
+      readonly forceSelect?: boolean;
       readonly bumpInputRevision?: boolean;
       readonly extraPatch?: Partial<ShiguangOrderState>;
+      readonly extraPlacementPatch?: Partial<ShiguangOutsidePlacement>;
       readonly previewThumbUrl?: string;
       readonly thumbOrderRevision?: number;
     },
@@ -370,7 +421,8 @@ export class ShiguangOrderStore {
       const merged = dupIdx >= 0 ? existing.map((v, i) => (i === dupIdx ? version : v)) : [...existing, version];
       // Auto-select preserves inputRevision unless bumpInputRevision is explicitly requested (e.g. manual cutout upload/lasso/mask).
       const curInputRev = current.inputRevision ?? 1;
-      const autoSelected = options.autoSelectIfMatching !== false && curInputRev === options.expectedInputRevision;
+      const autoSelected = options.forceSelect === true
+        || (options.autoSelectIfMatching !== false && curInputRev === options.expectedInputRevision);
       const nextInputRev = options.bumpInputRevision ? curInputRev + 1 : curInputRev;
       const nextActiveId = autoSelected ? version.id : current.activeCutoutVersionId;
       const { versions: prunedVersions, pruned } = pruneCutoutVersions(merged, nextActiveId, this.protectedVersionIds, version.id);
@@ -389,7 +441,12 @@ export class ShiguangOrderStore {
             cutoutDataUrl: version.displayCutoutUrl,
             cutoutSourceLabel: version.label,
             figureSource: version.figureSource,
-            placement: { ...current.placement, ...options.extraPatch?.placement, mirror: version.mirror },
+            placement: {
+              ...current.placement,
+              ...options.extraPatch?.placement,
+              ...options.extraPlacementPatch,
+              mirror: version.mirror,
+            },
             eyesOut: version.defaultEyesOut,
             edgeRefine: { shrinkPx: 0, featherPx: 0 },
             schemaVersion: SHIGUANG_ORDER_SCHEMA_VERSION,
@@ -603,9 +660,19 @@ export class ShiguangOrderStore {
 
   private async ensureLoaded(projectId: string): Promise<ShiguangOrderState | null> {
     const cached = this.orders.get(projectId);
-    if (cached) return cached;
+    if (cached) {
+      if (!this.dirtyOrders.has(projectId) && hasRevokedManagedBlob(cached)) {
+        this.orders.delete(projectId);
+      } else {
+        return cached;
+      }
+    }
     const loaded = await loadShiguangProject(this.accountId, projectId);
-    if (loaded && !this.tombstones.has(projectId)) this.orders.set(projectId, loaded);
+    if (loaded && !this.tombstones.has(projectId)) {
+      const effective = this.orders.get(projectId) ?? loaded;
+      this.orders.set(projectId, effective);
+      return effective;
+    }
     return loaded;
   }
 
@@ -702,8 +769,11 @@ export class ShiguangOrderStore {
     return ids;
   }
 
-  private collectProtectedBlobIds(): Set<string> {
-    const ids = new Set<string>(this.extraProtectedBlobIds);
+  private collectProtectedBlobIds(extraPinnedIds?: ReadonlySet<string>): Set<string> {
+    const ids = new Set<string>(extraPinnedIds);
+    for (const group of this.protectedBlobIdsByKey.values()) {
+      for (const id of group) ids.add(id);
+    }
     const activeOrder = this.activeOpenProjectId ? this.orders.get(this.activeOpenProjectId) : undefined;
     if (activeOrder) {
       for (const id of collectShiguangOrderManagedBlobIds(activeOrder)) ids.add(id);
@@ -732,12 +802,28 @@ export class ShiguangOrderStore {
     return ids;
   }
 
-  private runMemoryBudgetEviction(): void {
+  private runMemoryBudgetEviction(extraPinnedIds?: ReadonlySet<string>): void {
     try {
-      evictManagedBlobsOverBudget({
+      const evictedIds = evictManagedBlobsOverBudget({
         persistedIds: getShiguangPersistedBlobIds(this.accountId),
-        pinnedIds: this.collectProtectedBlobIds(),
+        pinnedIds: this.collectProtectedBlobIds(extraPinnedIds),
       });
+      if (evictedIds.length > 0) {
+        const evictedSet = new Set(evictedIds);
+        for (const [pid, cachedOrder] of Array.from(this.orders.entries())) {
+          if (pid === this.activeOpenProjectId || this.dirtyOrders.has(pid)) continue;
+          if (hasRevokedManagedBlob(cachedOrder)) {
+            this.orders.delete(pid);
+            continue;
+          }
+          for (const blobId of collectShiguangOrderManagedBlobIds(cachedOrder)) {
+            if (evictedSet.has(blobId)) {
+              this.orders.delete(pid);
+              break;
+            }
+          }
+        }
+      }
     } catch { /* ignore */ }
   }
 

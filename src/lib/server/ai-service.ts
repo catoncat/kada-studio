@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
-import { getAiGatewayConfig } from "@/lib/server/ai-gateway";
 import { recordAiUsage, type AiFeature } from "@/lib/server/ai-usage";
+import { resolveRuntimeServiceConfig } from "@/lib/server/service-configs";
+import type { ReasoningEffortOption } from "@/types/billing";
 
-const DEFAULT_FAST_MODEL = "auto/deepseek-v4.1-flash";
-const DEFAULT_FALLBACK_MODELS: readonly string[] = ["google/models/gemini-flash-lite-latest"];
 const DEFAULT_TIMEOUT_MS = 4_500;
 const MAX_CACHE_ENTRIES = 500;
 
@@ -69,15 +68,20 @@ function writeCache(key: string, entry: CacheEntry): void {
   taskCache.set(key, entry);
 }
 
-function resolveCandidateModels(primary?: string, fallbacks?: readonly string[]): string[] {
-  const envPrimary = (process.env.KADA_AI_FAST_MODEL ?? "").trim();
-  const ordered = [
-    (primary ?? "").trim() || envPrimary || DEFAULT_FAST_MODEL,
-    ...(fallbacks ?? DEFAULT_FALLBACK_MODELS),
-  ]
-    .map((m) => m.trim())
-    .filter(Boolean);
-  return Array.from(new Set(ordered));
+function resolveCandidateModels(
+  source: "db" | "env",
+  cfgModelId: string,
+  cfgFallbacks: readonly string[],
+  callerPrimary?: string,
+  callerFallbacks?: readonly string[],
+): string[] {
+  const ordered = source === "db"
+    ? [cfgModelId, ...cfgFallbacks]
+    : [
+        (callerPrimary ?? "").trim() || (process.env.KADA_AI_FAST_MODEL ?? "").trim() || cfgModelId,
+        ...(callerFallbacks ?? cfgFallbacks),
+      ];
+  return Array.from(new Set(ordered.map((m) => m.trim()).filter(Boolean)));
 }
 
 function extractMessageText(payload: unknown): string {
@@ -117,27 +121,41 @@ function parseJsonObject(rawText: string): unknown | null {
   }
 }
 
-function computeCacheKey(options: AiJsonTaskOptions<unknown>, models: readonly string[]): string {
-  if (options.cacheKey) return `${options.taskName}|${models[0] ?? ""}|${options.cacheKey}`;
+function computeCacheKey(
+  options: AiJsonTaskOptions<unknown>,
+  models: readonly string[],
+  reasoningEffort: ReasoningEffortOption,
+): string {
+  const scope = `${options.taskName}|${models[0] ?? ""}|${reasoningEffort}`;
+  if (options.cacheKey) return `${scope}|${options.cacheKey}`;
   const digest = createHash("sha256")
     .update([options.systemPrompt, options.userPrompt, ...(options.images ?? [])].join("\0"))
     .digest("hex");
-  return `${options.taskName}|${models[0] ?? ""}|${digest}`;
+  return `${scope}|${digest}`;
 }
 
 /**
- * Reusable server-side JSON AI runner backed by the same gateway & key as Jev/Magpie.
+ * Reusable server-side JSON AI runner backed by the configured multimodal service (DB or env fallback).
  * Fail-open by design: never throws unhandled exceptions; supports LRU caching and fallback models.
  */
 export async function runAiJsonTask<T>(options: AiJsonTaskOptions<T>): Promise<AiTaskResult<T>> {
   const t0 = performance.now();
-  const cfg = getAiGatewayConfig();
+  const cfg = resolveRuntimeServiceConfig("multimodal");
   if (!cfg) {
     return { ok: false, reason: "ai_gateway_unconfigured", latencyMs: 0 };
   }
 
-  const models = resolveCandidateModels(options.model, options.fallbackModels);
-  const key = computeCacheKey(options as AiJsonTaskOptions<unknown>, models);
+  const models = resolveCandidateModels(
+    cfg.source,
+    cfg.modelId,
+    cfg.fallbackModels,
+    options.model,
+    options.fallbackModels,
+  );
+  const reasoningEffort: ReasoningEffortOption = cfg.source === "db"
+    ? cfg.reasoningEffort
+    : (options.reasoningEffort ?? "");
+  const key = computeCacheKey(options as AiJsonTaskOptions<unknown>, models, reasoningEffort);
   const cached = readCache(key);
   if (cached) {
     return {
@@ -152,10 +170,22 @@ export async function runAiJsonTask<T>(options: AiJsonTaskOptions<T>): Promise<A
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxTokens = options.maxTokens ?? 360;
   const temperature = options.temperature ?? 0.1;
+  const pricing = {
+    priceInputPerMMicroCny: cfg.priceInputPerMMicroCny,
+    priceOutputPerMMicroCny: cfg.priceOutputPerMMicroCny,
+    pricePerCallMicroCny: cfg.pricePerCallMicroCny,
+  };
   let lastReason = "unknown_error";
 
   for (const model of models) {
-    const call = { feature: options.taskName, modelId: model, startedAt: Date.now() };
+    const call = {
+      feature: options.taskName,
+      modelId: model,
+      startedAt: Date.now(),
+      billingOwner: cfg.billingOwner,
+      serviceCategory: "multimodal" as const,
+      pricing,
+    };
     try {
       const response = await fetch(cfg.chatCompletionsUrl, {
         method: "POST",
@@ -167,7 +197,7 @@ export async function runAiJsonTask<T>(options: AiJsonTaskOptions<T>): Promise<A
           model,
           temperature,
           max_tokens: maxTokens,
-          ...(options.reasoningEffort && model === models[0] ? { reasoning_effort: options.reasoningEffort } : {}),
+          ...(reasoningEffort && model === models[0] ? { reasoning_effort: reasoningEffort } : {}),
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: options.systemPrompt },

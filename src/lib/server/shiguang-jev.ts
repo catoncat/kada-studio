@@ -5,14 +5,14 @@ import {
 } from "@/data/shiguang-catalog";
 import { SHIGUANG_SCENES, type ShiguangSceneId } from "@/data/shiguang-wall-cards";
 import { SHIGUANG_AGES } from "@/lib/shiguang-auto-plan";
-import { getAiGatewayConfig, normalizeSystemOneUrl as sharedNormalizeSystemOneUrl } from "@/lib/server/ai-gateway";
+import { normalizeSystemOneUrl as sharedNormalizeSystemOneUrl } from "@/lib/server/ai-gateway";
 import { recordAiUsage, type AiFeature } from "@/lib/server/ai-usage";
+import { resolveRuntimeServiceConfig, type RuntimeServiceConfig } from "@/lib/server/service-configs";
 import type {
   ShiguangJevCutoutQcResponse, ShiguangJevGazeQcResponse, ShiguangJevPairReadResponse, ShiguangJevPhotoPrefillResponse,
   ShiguangJevResponsePayload, ShiguangJevStylingMood, ShiguangJevSubjectProfile, ShiguangWallRecommendationItem,
 } from "@/types/shiguang-jev";
 
-const JEV_MODEL = "typesafe/jev-latest";
 const JEV_TIMEOUT_MS = 5_500;
 const MAX_CACHE_ENTRIES = 250;
 const MAX_IMAGE_BYTES = 1_500_000;
@@ -58,11 +58,6 @@ function setCached(key: string, value: ShiguangJevResponsePayload): void {
 
 export const normalizeSystemOneUrl = sharedNormalizeSystemOneUrl;
 
-function getJevRuntimeConfig(): { readonly endpoint: string; readonly apiKey: string } | null {
-  const cfg = getAiGatewayConfig();
-  return cfg ? { endpoint: cfg.systemOneUrl, apiKey: cfg.apiKey } : null;
-}
-
 function decodeDataUrl(dataUrl: unknown): DecodedImage | null {
   if (typeof dataUrl !== "string" || !dataUrl) return null;
   const match = dataUrl.match(DATA_URL_RE);
@@ -98,23 +93,33 @@ function encodeAssets(images: readonly DecodedImage[]) {
 }
 
 async function callSystemOne(
+  cfg: RuntimeServiceConfig,
   feature: AiFeature,
   criteria: Readonly<Record<string, string>>,
   images: readonly DecodedImage[],
   buildQuestions: (refs: readonly string[]) => Readonly<Record<string, SystemOneQuestion>>,
 ): Promise<{ readonly answers: Record<string, unknown>; readonly latencyMs: number } | null> {
-  const cfg = getJevRuntimeConfig();
-  if (!cfg) return null;
   const { refs, photos, assets } = encodeAssets(images);
   const questions = buildQuestions(refs);
   const t0 = performance.now();
-  const call = { feature, modelId: JEV_MODEL, startedAt: Date.now() };
+  const call = {
+    feature,
+    modelId: cfg.modelId,
+    startedAt: Date.now(),
+    billingOwner: cfg.billingOwner,
+    serviceCategory: "jev" as const,
+    pricing: {
+      priceInputPerMMicroCny: cfg.priceInputPerMMicroCny,
+      priceOutputPerMMicroCny: cfg.priceOutputPerMMicroCny,
+      pricePerCallMicroCny: cfg.pricePerCallMicroCny,
+    },
+  };
   let res: Response;
   try {
-    res = await fetch(cfg.endpoint, {
+    res = await fetch(cfg.systemOneUrl, {
       method: "POST",
       headers: { Authorization: `Bearer ${cfg.apiKey}`, "Content-Type": "application/json", "TypeSafe-Danger-Zone-Images": "true" },
-      body: JSON.stringify({ model: JEV_MODEL, state: { criteria, photos }, assets, questions }),
+      body: JSON.stringify({ model: cfg.modelId, state: { criteria, photos }, assets, questions }),
       signal: AbortSignal.timeout(JEV_TIMEOUT_MS),
     });
   } catch (error) {
@@ -132,10 +137,17 @@ async function callSystemOne(
   }
   const root: unknown = await res.json().catch(() => null);
   const obj = root && typeof root === "object" && !Array.isArray(root) ? root as Record<string, unknown> : {};
-  const answers = typeof obj.model === "string" && obj.model.toLowerCase().includes("jev")
+  const returnedModel = typeof obj.model === "string" ? obj.model.toLowerCase() : "";
+  const answers = (returnedModel.includes("jev") || returnedModel === cfg.modelId.toLowerCase())
     && obj.answers && typeof obj.answers === "object" && !Array.isArray(obj.answers)
     ? obj.answers as Record<string, unknown> : null;
-  await recordAiUsage({ ...call, upstreamStatus: res.status, usage: obj.usage, error: answers ? undefined : "invalid_schema" });
+  await recordAiUsage({
+    ...call,
+    upstreamStatus: res.status,
+    usage: obj.usage,
+    responseId: obj.id,
+    error: answers ? undefined : "invalid_schema",
+  });
   return answers && { answers, latencyMs };
 }
 
@@ -254,11 +266,14 @@ export async function runShiguangJevPhotoPrefill(mainPhotoDataUrl: string): Prom
   const unavailable: ShiguangJevPhotoPrefillResponse = { scene: "photo-prefill", available: false };
   const img = decodeDataUrl(mainPhotoDataUrl);
   if (!img) return unavailable;
-  const cacheKey = `photo-prefill-v2|${JEV_MODEL}|${img.sha256}`;
+  const cfg = resolveRuntimeServiceConfig("jev");
+  if (!cfg) return unavailable;
+  const cacheKey = `photo-prefill-v2|${cfg.modelId}|${img.sha256}`;
   const cached = getCached<ShiguangJevPhotoPrefillResponse>(cacheKey);
   if (cached) return cached;
 
   const res = await callSystemOne(
+    cfg,
     "shiguang-read",
     { task: "Analyze this studio portrait for framed composition, mirror safety, eye anchor, cutout strategy, and backdrop matching." },
     [img],
@@ -332,13 +347,16 @@ export async function runShiguangJevCutoutQc(
   const unavailable: ShiguangJevCutoutQcResponse = { scene: "cutout-qc", available: false };
   const boardImg = decodeDataUrl(diagnosticBoardDataUrl);
   if (!boardImg) return unavailable;
+  const cfg = resolveRuntimeServiceConfig("jev");
+  if (!cfg) return unavailable;
   const sourceImg = sourcePhotoDataUrl ? decodeDataUrl(sourcePhotoDataUrl) : null;
   const images = sourceImg ? [boardImg, sourceImg] : [boardImg];
-  const cacheKey = `cutout-qc|${JEV_MODEL}|${images.map((i) => i.sha256).join(",")}`;
+  const cacheKey = `cutout-qc|${cfg.modelId}|${images.map((i) => i.sha256).join(",")}`;
   const cached = getCached<ShiguangJevCutoutQcResponse>(cacheKey);
   if (cached) return cached;
 
   const res = await callSystemOne(
+    cfg,
     "shiguang-check",
     { task: "Inspect a side-by-side cutout diagnostic board (left bright green #00D26A, right dark charcoal #18181C) for matting defects and eye location." },
     images,
@@ -393,11 +411,14 @@ export async function runShiguangJevPairRead(photoDataUrls: readonly unknown[]):
   const unavailable: ShiguangJevPairReadResponse = { scene: "pair-read", available: false };
   const images = photoDataUrls.map(decodeDataUrl).filter((img) => img !== null);
   if (images.length !== 2) return unavailable;
-  const cacheKey = `pair-read|${JEV_MODEL}|${images.map((i) => i.sha256).join(",")}`;
+  const cfg = resolveRuntimeServiceConfig("jev");
+  if (!cfg) return unavailable;
+  const cacheKey = `pair-read|${cfg.modelId}|${images.map((i) => i.sha256).join(",")}`;
   const cached = getCached<ShiguangJevPairReadResponse>(cacheKey);
   if (cached) return cached;
 
   const res = await callSystemOne(
+    cfg,
     "shiguang-read",
     { task: "Two studio photos belong to the same customer order. Identify what was shot and who is in it, judging both photos together." },
     images,
@@ -441,8 +462,11 @@ export async function runShiguangJevPairRead(photoDataUrls: readonly unknown[]):
 export async function runShiguangJevWallScenes(thumbDataUrl: string): Promise<readonly ShiguangSceneId[] | null> {
   const img = decodeDataUrl(thumbDataUrl);
   if (!img) return null;
+  const cfg = resolveRuntimeServiceConfig("jev");
+  if (!cfg) return null;
   const themed = SHIGUANG_SCENES.filter((scene) => scene.id !== "daily");
   const res = await callSystemOne(
+    cfg,
     "shiguang-wall-scenes",
     { task: "Decide which portrait themes an empty studio wall suits, judging its structure, light pattern, and mood. Ignore its colour, because the wall is recoloured later." },
     [img],
@@ -472,11 +496,14 @@ export async function runShiguangJevGazeQc(
   const pairImg = decodeDataUrl(pairCropDataUrl);
   const headImg = decodeDataUrl(headCropDataUrl);
   if (!pairImg || !headImg) return unavailable;
-  const cacheKey = `gaze-qc|${JEV_MODEL}|${pairImg.sha256},${headImg.sha256}`;
+  const cfg = resolveRuntimeServiceConfig("jev");
+  if (!cfg) return unavailable;
+  const cacheKey = `gaze-qc|${cfg.modelId}|${pairImg.sha256},${headImg.sha256}`;
   const cached = getCached<ShiguangJevGazeQcResponse>(cacheKey);
   if (cached) return cached;
 
   const res = await callSystemOne(
+    cfg,
     "shiguang-check",
     { task: "Verify eye-contact gaze quality between a standing figure on the right and a framed portrait on the left." },
     [pairImg, headImg],

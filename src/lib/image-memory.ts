@@ -125,7 +125,6 @@ export function getManagedObjectUrlById(id: string): string | undefined {
   return entry.objectUrl;
 }
 
-const DEFAULT_MANAGED_BLOB_BUDGET_BYTES = 256 * 1024 * 1024;
 const UNMANAGED_BLOB_EXPIRED_MESSAGE = "原片缓存已失效，请重新选择该照片";
 
 export async function ensureOwnedManagedBlob(url: string): Promise<string> {
@@ -178,45 +177,6 @@ export function releaseManagedBlobById(id: string): boolean {
     }
   }
   return true;
-}
-
-export function evictManagedBlobsOverBudget(options: {
-  readonly persistedIds: ReadonlySet<string>;
-  readonly pinnedIds?: ReadonlySet<string>;
-  readonly budgetBytes?: number;
-}): readonly string[] {
-  const budgetBytes = options.budgetBytes ?? DEFAULT_MANAGED_BLOB_BUDGET_BYTES;
-  let totalBytes = 0;
-  for (const entry of idToEntry.values()) {
-    totalBytes += entry.size;
-  }
-  if (totalBytes <= budgetBytes) return [];
-
-  const candidates: ManagedBlobEntry[] = [];
-  for (const entry of idToEntry.values()) {
-    if (!options.persistedIds.has(entry.id)) continue;
-    if (options.pinnedIds?.has(entry.id)) continue;
-    candidates.push(entry);
-  }
-  candidates.sort((a, b) => a.lastAccessedAt - b.lastAccessedAt);
-
-  const evicted: string[] = [];
-  for (const candidate of candidates) {
-    if (totalBytes <= budgetBytes) break;
-    if (releaseManagedBlobById(candidate.id)) {
-      totalBytes -= candidate.size;
-      evicted.push(candidate.id);
-    }
-  }
-  return evicted;
-}
-
-export function getManagedBlobStats(): { readonly count: number; readonly totalBytes: number } {
-  let totalBytes = 0;
-  for (const entry of idToEntry.values()) {
-    totalBytes += entry.size;
-  }
-  return { count: idToEntry.size, totalBytes };
 }
 
 export function isBlobRef(value?: string): boolean {

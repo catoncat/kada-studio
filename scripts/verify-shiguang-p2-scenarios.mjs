@@ -2272,41 +2272,40 @@ const scenarios = [
   },
   {
     id: "R11",
-    name: "内存回收后旧单可重开保存 + 后台读取不抢当前单保护",
+    name: "大量大图开单不使共用原片失效 + 封面保存不算新修改",
     async run() {
       const accountId = "acc_r11";
-      const idOf = (i) => `sg_r11_${i}`;
       const heavyBlobUrl = (label) => {
         const blob = new Blob([`BLOB_${label}`], { type: "image/jpeg" });
         Object.defineProperty(blob, "size", { value: 30 * 1024 * 1024 });
         return registerManagedBlob(blob);
       };
       await withStore(accountId, async (store) => {
-        const undoOnlyUrl = heavyBlobUrl("r11_1");
-        store.setProtectedBlobIds(new Set([getManagedBlobEntry(undoOnlyUrl).id]), "history");
+        const urls = [];
         for (let i = 1; i <= 12; i += 1) {
+          // Same URL a KADA raw photo holds: ownership is shared, not copied.
+          const url = await ensureOwnedManagedBlob(heavyBlobUrl(`r11_${i}`));
+          urls.push(url);
           await store.registerNewOrder(
-            { ...createInitialShiguangOrder("01", idOf(i)), mainPhotoUrl: i === 1 ? undoOnlyUrl : heavyBlobUrl(`r11_${i}`) },
+            { ...createInitialShiguangOrder("01", `sg_r11_${i}`), mainPhotoUrl: url },
             { immediate: true },
           );
-          await store.openProject(idOf(i));
+          await store.openProject(`sg_r11_${i}`);
         }
-        // Blobs held only by the undo stack survive even when the queue replaces its own set.
-        store.setProtectedBlobIds(new Set(["queue_blob"]), "queue");
-        assert.ok(getManagedBlobEntry(undoOnlyUrl), "undo-stack blob was evicted");
+        store.setActiveOpenProject(null);
+        await store.openProject("sg_r11_1", { background: true });
+        for (const url of urls) assert.ok(getManagedBlobEntry(url), "a photo still in use was revoked");
 
-        const reopened = await store.openProject(idOf(2));
-        assert.ok(getManagedBlobEntry(reopened.mainPhotoUrl), "reopened order points at a revoked photo");
-        assert.equal(await (await fetch(reopened.mainPhotoUrl)).text(), "BLOB_r11_2");
-        const edit = await store.commitPatch(idOf(2), {
-          source: "user", immediate: true, apply: () => ({ customerName: "重开后改名" }),
+        const before = store.getCachedOrder("sg_r11_1").orderRevision;
+        await store.markExported("sg_r11_1", { orderRevision: before });
+        await store.commitPatch("sg_r11_1", {
+          source: "system", immediate: true, previewThumbUrl: "data:image/jpeg;base64,R11_COVER", apply: () => ({}),
         });
-        assert.equal(edit.applied, true);
-        assert.equal((await loadShiguangProject(accountId, idOf(2))).customerName, "重开后改名");
-
-        // Background QC reads of every other order must not evict the order being edited.
-        for (let i = 3; i <= 12; i += 1) await store.openProject(idOf(i), { background: true });
-        assert.ok(getManagedBlobEntry(edit.order.mainPhotoUrl), "background reads evicted the active order");
+        const saved = await loadShiguangProject(accountId, "sg_r11_1");
+        assert.equal(saved.orderRevision, before);
+        assert.equal(saved.lastExportedRevision, before);
+        const summary = store.getSnapshot().summaries.find((s) => s.projectId === "sg_r11_1");
+        assert.equal(summary.previewThumbUrl, "data:image/jpeg;base64,R11_COVER");
       });
     },
   },

@@ -241,8 +241,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
           if (!thumbUrl) return;
           void store.commitPatch(pid, {
             source: "system",
-            apply: (cur) =>
-              cur.lastExportedRevision !== undefined && cur.lastExportedRevision >= (cur.orderRevision ?? 1) ? null : {},
+            apply: () => ({}),
             previewThumbUrl: thumbUrl,
           }).then((res) => {
             if (res.applied && res.order) syncCommittedOrderRevisions(res.order);

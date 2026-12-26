@@ -36,15 +36,17 @@ export function AccountControls({
   async function signOut() {
     setBusy(true);
     try {
-      if (beforeSignOut && !saveFailedOnce) {
+      if (beforeSignOut) {
         try {
           await beforeSignOut();
         } catch (error) {
           console.warn("[kada] Could not save the local order before sign-out", error);
-          setSaveFailedOnce(true);
-          toast.error("当前制作单尚未保存成功，已取消退出。请先重试保存，若确认放弃未保存改动可再次点击「仍要退出」");
-          setBusy(false);
-          return;
+          if (!saveFailedOnce) {
+            setSaveFailedOnce(true);
+            toast.error("当前制作单尚未保存成功，已取消退出。请先重试保存，若确认放弃未保存改动可再次点击「仍要退出」");
+            setBusy(false);
+            return;
+          }
         }
       }
       await postJson("/api/session", "DELETE", {});

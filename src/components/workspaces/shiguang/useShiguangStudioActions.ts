@@ -648,9 +648,8 @@ export function useShiguangStudioActions({
   );
 
   const captureExportSnapshot = useCallback(async (reqProjectId: string) => {
-    if (store) {
-      await store.flushProject(reqProjectId);
-    }
+    // Export is how a user rescues a result that cannot be saved locally, so a failed save must not block it.
+    await store?.flushProject(reqProjectId).catch(() => undefined);
     const latestStoreOrder = store?.getCachedOrder(reqProjectId);
     return {
       orderRevision: latestStoreOrder?.orderRevision ?? order.orderRevision,

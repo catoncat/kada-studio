@@ -16,7 +16,7 @@ import { deleteProjectJobsInTx, getActiveJobProjectIds } from "@/lib/shiguang-id
 
 export {
   captureShiguangPreviewThumb, collectShiguangOrderManagedBlobIds, gcUnreferencedShiguangBlobs,
-  getShiguangPersistedBlobIds, isShiguangProjectTombstoned, listShiguangTombstones,
+  isShiguangProjectTombstoned, listShiguangTombstones,
   ShiguangProjectDeletedError,
 } from "@/lib/shiguang-idb-blobs";
 export {

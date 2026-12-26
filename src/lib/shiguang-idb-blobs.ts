@@ -103,9 +103,6 @@ export function getPersistedBlobSet(accountId: string): Set<string> {
   return set;
 }
 
-export const getShiguangPersistedBlobIds = (accountId: string): ReadonlySet<string> =>
-  new Set(getPersistedBlobSet(accountId));
-
 export function resetShiguangBlobDbConnections(): void {
   for (const promise of dbPromiseByAccount.values()) {
     void promise.then((db) => db.close()).catch(() => undefined);

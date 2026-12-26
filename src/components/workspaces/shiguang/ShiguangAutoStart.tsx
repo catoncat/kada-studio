@@ -21,21 +21,28 @@ const SLOTS: readonly { readonly title: string; readonly hint?: string }[] = [
 ];
 
 /** 自动出片入口：两张照片到齐就开始，不需要再按任何按钮。 */
-export function ShiguangAutoStart({ reading, rawPool, resolveRawFullUrl, onStart }: {
+export function ShiguangAutoStart({ reading, rawPool, defaultOrderNo = "", resolveRawFullUrl, onStart }: {
   readonly reading: boolean;
   readonly rawPool: readonly RawPhotoItem[];
+  readonly defaultOrderNo?: string;
   readonly resolveRawFullUrl: (rawId: string, fallbackUrl: string) => Promise<string>;
   /** assignRoles：两张一起放进来，由 AI 判断哪张进画框。 */
-  readonly onStart: (photos: readonly [AutoPhoto, AutoPhoto], assignRoles: boolean, customerName: string) => void;
+  readonly onStart: (photos: readonly [AutoPhoto, AutoPhoto], assignRoles: boolean, customerName: string, orderNo: string) => void;
 }) {
   const [photos, setPhotos] = useState<readonly [AutoPhoto | null, AutoPhoto | null]>([null, null]);
   const [name, setName] = useState("");
+  const [orderNo, setOrderNo] = useState(defaultOrderNo);
+  const [prevDefaultOrderNo, setPrevDefaultOrderNo] = useState(defaultOrderNo);
+  if (defaultOrderNo !== prevDefaultOrderNo) {
+    setPrevDefaultOrderNo(defaultOrderNo);
+    setOrderNo(defaultOrderNo);
+  }
   const [picking, setPicking] = useState<Slot | null>(null);
 
   const place = (slot: Slot, photo: AutoPhoto) => {
     const next: readonly [AutoPhoto | null, AutoPhoto | null] = slot === 0 ? [photo, photos[1]] : [photos[0], photo];
     setPhotos(next);
-    if (next[0] && next[1]) onStart([next[0], next[1]], false, name);
+    if (next[0] && next[1]) onStart([next[0], next[1]], false, name, orderNo);
   };
   const toPhoto = async (file: File): Promise<AutoPhoto> => ({
     url: registerManagedBlob(file) || (await fileToDataUrl(file)),
@@ -53,7 +60,7 @@ export function ShiguangAutoStart({ reading, rawPool, resolveRawFullUrl, onStart
       return;
     }
     setPhotos([first, second]);
-    onStart([first, second], true, name);
+    onStart([first, second], true, name, orderNo);
   };
 
   const pageDrop = useShiguangPhotoDrop((_, all) => void addFiles(all, photos[0] ? 1 : 0));
@@ -65,21 +72,36 @@ export function ShiguangAutoStart({ reading, rawPool, resolveRawFullUrl, onStart
           自动出片
         </h1>
 
-        <label className="block max-w-[420px] space-y-1.5">
-          <span className="block text-[13px] font-medium text-[var(--sg-text-secondary)]">顾客姓名（选填）</span>
-          <input
-            type="text"
-            maxLength={12}
-            value={name}
-            disabled={reading}
-            onChange={(e) => {
-              const next = e.target.value;
-              setName(next);
-              if (next.trim()) prefetchSignatureFont("zhimangxing");
-            }}
-            className={`${INPUT_FIELD} h-10 text-[15px]`}
-          />
-        </label>
+        <div className="grid max-w-[640px] gap-3 sm:grid-cols-2">
+          <label className="block space-y-1.5">
+            <span className="block text-[13px] font-medium text-[var(--sg-text-secondary)]">顾客编号 / 单号（选填）</span>
+            <input
+              type="text"
+              maxLength={40}
+              value={orderNo}
+              disabled={reading}
+              placeholder="用于制作记录分组区分"
+              onChange={(e) => setOrderNo(e.target.value)}
+              className={`${INPUT_FIELD} h-10 text-[15px]`}
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="block text-[13px] font-medium text-[var(--sg-text-secondary)]">顾客姓名（选填）</span>
+            <input
+              type="text"
+              maxLength={12}
+              value={name}
+              disabled={reading}
+              placeholder="用于墙面手写落款"
+              onChange={(e) => {
+                const next = e.target.value;
+                setName(next);
+                if (next.trim()) prefetchSignatureFont("zhimangxing");
+              }}
+              className={`${INPUT_FIELD} h-10 text-[15px]`}
+            />
+          </label>
+        </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           {SLOTS.map(({ title, hint }, index) => (

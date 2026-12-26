@@ -59,6 +59,7 @@ export function useShiguangStudioActions({
   gazeSummary,
   settings,
   isOrderBound,
+  boundOrderNo = "",
   outputDirHandle,
   resolveRawFullUrl,
   addDeliverablesBatch,
@@ -78,6 +79,7 @@ export function useShiguangStudioActions({
   readonly gazeSummary: GazeVectorSummary | null;
   readonly settings: KadaSettings;
   readonly isOrderBound: boolean;
+  readonly boundOrderNo?: string;
   readonly outputDirHandle: FileSystemDirectoryHandle | null;
   readonly resolveRawFullUrl: (rawId: string, fallbackUrl: string) => Promise<string>;
   readonly addDeliverablesBatch: (
@@ -448,12 +450,12 @@ export function useShiguangStudioActions({
 
   const handleNextCustomerWithRecipe = useCallback(() => {
     const currentRecipe = buildShopRecipeFromOrder(order, order.title);
-    const nextOrder = applyShopRecipeToOrder(order, currentRecipe, true);
+    const nextOrder = applyShopRecipeToOrder(order, currentRecipe, true, boundOrderNo);
     resetOrderClean(nextOrder, "");
     clearOrderSessionNotes();
     setStepId("photo");
     toast.success("已保留当前光影墙、画框、文案与投影配方，请导入下一位客片");
-  }, [clearOrderSessionNotes, order, resetOrderClean, setStepId]);
+  }, [boundOrderNo, clearOrderSessionNotes, order, resetOrderClean, setStepId]);
 
   return {
     cutoutDiagnostic,

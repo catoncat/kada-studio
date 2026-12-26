@@ -112,29 +112,46 @@ export function ShiguangAutoResultPanel(props: ShiguangStepControlsProps & { rea
         )}
       </div>
 
-      <div>
-        <div className="mb-1.5 flex items-center justify-between text-[12.5px]">
-          <label htmlFor="sg-auto-name" className="font-medium text-[var(--sg-text-secondary)]">顾客姓名</label>
-          {signature && (
-            <button type="button" onClick={props.onOpenSigPresetsModal} className="text-[var(--sg-accent-text)] hover:underline">换字体</button>
-          )}
+      <div className="space-y-3">
+        <div>
+          <label htmlFor="sg-auto-order-no" className="mb-1.5 block text-[12.5px] font-medium text-[var(--sg-text-secondary)]">
+            顾客编号 / 单号
+          </label>
+          <input
+            id="sg-auto-order-no"
+            type="text"
+            maxLength={40}
+            value={order.orderNo}
+            placeholder="用于制作记录分组区分"
+            onChange={(e) => onPatchOrder({ orderNo: e.target.value })}
+            className={INPUT_FIELD}
+          />
         </div>
-        <input
-          id="sg-auto-name"
-          type="text"
-          maxLength={12}
-          value={order.customerName}
-          onFocus={() => {
-            if (signature) prefetchSignatureFont(signature.fontId);
-          }}
-          onChange={(e) => {
-            onPatchOrder({ customerName: e.target.value });
-            if (signature) {
-              props.onUpdateFontSignature(e.target.value, signature.fontId, signature.presetId, signature.followCopyInk, signature.inkHex);
-            }
-          }}
-          className={INPUT_FIELD}
-        />
+
+        <div>
+          <div className="mb-1.5 flex items-center justify-between text-[12.5px]">
+            <label htmlFor="sg-auto-name" className="font-medium text-[var(--sg-text-secondary)]">顾客姓名</label>
+            {signature && (
+              <button type="button" onClick={props.onOpenSigPresetsModal} className="text-[var(--sg-accent-text)] hover:underline">换字体</button>
+            )}
+          </div>
+          <input
+            id="sg-auto-name"
+            type="text"
+            maxLength={12}
+            value={order.customerName}
+            onFocus={() => {
+              if (signature) prefetchSignatureFont(signature.fontId);
+            }}
+            onChange={(e) => {
+              onPatchOrder({ customerName: e.target.value });
+              if (signature) {
+                props.onUpdateFontSignature(e.target.value, signature.fontId, signature.presetId, signature.followCopyInk, signature.inkHex);
+              }
+            }}
+            className={INPUT_FIELD}
+          />
+        </div>
       </div>
 
       <div className="space-y-2">

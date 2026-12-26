@@ -361,7 +361,7 @@ export function useShiguangJevAndHistory({
           const prev = latestOrderRef.current;
           if (prev.projectId !== reqProjectId || prev.mainPhotoUrl !== mainUrl) return;
           const touched = manualFieldsRef.current;
-          const jevPatch: Partial<ShiguangOrderState> = {};
+          const jevPatch: { -readonly [K in keyof ShiguangOrderState]?: ShiguangOrderState[K] } = {};
           const nextPeople = !touched.has("peopleKind") && res.peopleKind ? res.peopleKind : prev.peopleKind;
           if (!touched.has("peopleKind")) {
             if (nextPeople !== prev.peopleKind) jevPatch.peopleKind = nextPeople;
@@ -381,7 +381,7 @@ export function useShiguangJevAndHistory({
           setOrder((cur) => {
             if (cur.projectId !== reqProjectId || cur.mainPhotoUrl !== mainUrl) return cur;
             const curTouched = manualFieldsRef.current;
-            const safe: Partial<ShiguangOrderState> = {};
+            const safe: { -readonly [K in keyof ShiguangOrderState]?: ShiguangOrderState[K] } = {};
             if (!curTouched.has("peopleKind")) {
               if (jevPatch.peopleKind !== undefined) safe.peopleKind = jevPatch.peopleKind;
               if (jevPatch.frameFit !== undefined) safe.frameFit = jevPatch.frameFit;

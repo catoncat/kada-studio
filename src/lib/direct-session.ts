@@ -26,6 +26,8 @@ export interface DirectSession {
 const GATEWAY_PROBE_TIMEOUT_MS = 6_000;
 const GATEWAY_CACHE_TTL_MS = 5 * 60_000;
 const GATEWAY_FAILURE_COOLDOWN_MS = 60_000;
+const INFERENCE_OPEN_TIMEOUT_MS = 15_000;
+const DIRECT_MAX_QUEUE_ROUNDS = 20;
 interface GatewaySelection { baseUrl: string; reachable: boolean; unreachableHosts: string[] }
 
 const gatewayBaseUrlCache = new Map<string, { baseUrl: string; expiresAt: number }>();
@@ -48,11 +50,16 @@ function createAttemptKey(): string {
   return `att_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
 }
 
-async function probeGateway(baseUrl: string): Promise<boolean> {
+async function probeGateway(baseUrl: string, apiKey?: string): Promise<boolean> {
   const probeTimeout = createTimeoutAbort(GATEWAY_PROBE_TIMEOUT_MS);
   try {
+    const token = apiKey?.trim();
     const response = await fetch(`${baseUrl}/models`, {
-      method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
+      method: "GET",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store",
       signal: probeTimeout.signal,
     });
     await response.body?.cancel().catch(() => undefined);
@@ -98,7 +105,7 @@ async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): 
     });
     pending = (async () => {
       // Probe all lines together so a poisoned or timed-out primary cannot hold up the reachable mirror.
-      const results = await Promise.all(ordered.map(probeGateway));
+      const results = await Promise.all(ordered.map((candidate) => probeGateway(candidate, model.apiKey)));
       const probedAt = Date.now();
       const selectedIndex = results.findIndex(Boolean);
       const unreachableHosts = ordered.filter((_, index) => !results[index]).map(gatewayHost);
@@ -126,19 +133,30 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
     excludeModelIds?: string[];
     failedModel?: { modelId: string; upstreamStatus?: number; error?: string };
   }): Promise<DirectSession | null> {
-  const response = await sessionFetch("/api/inference", {
-    method: "POST", signal, cache: "no-store", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      kind,
-      modelId,
-      resolution: spec?.resolution,
-      ratio: spec?.ratio,
-      mode: spec?.mode ?? context?.mode,
-      excludeModelIds: spec?.excludeModelIds,
-      failedModel: spec?.failedModel,
-      context,
-    }),
-  });
+  const openAbort = combineAbortSignals([signal], INFERENCE_OPEN_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await sessionFetch("/api/inference", {
+      method: "POST", signal: openAbort.signal, cache: "no-store", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind,
+        modelId,
+        resolution: spec?.resolution,
+        ratio: spec?.ratio,
+        mode: spec?.mode ?? context?.mode,
+        excludeModelIds: spec?.excludeModelIds,
+        failedModel: spec?.failedModel,
+        context,
+      }),
+    });
+  } catch (error) {
+    if (openAbort.timedOut() && !signal?.aborted) {
+      throw new Error("连接生图服务超时，请检查网络后重试");
+    }
+    throw error;
+  } finally {
+    openAbort.cleanup();
+  }
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error(data.error || "无法连接模型"), { requestId: data.requestId, code: data.code });
   if (data.proxyRequired === true) {
@@ -240,6 +258,9 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
         }
         const next = await authorization.json().catch(() => ({} as { error?: string; retryAfterMs?: number; model?: DirectModel; id?: number }));
         if (authorization.status === 429) {
+          if (queuedRounds >= DIRECT_MAX_QUEUE_ROUNDS) {
+            throw Object.assign(new Error(next.error || "当前生图通道持续繁忙，请稍后再试"), { requestId: data.traceId });
+          }
           const retryAfter = typeof next.retryAfterMs === "number" && Number.isFinite(next.retryAfterMs)
             ? Math.min(5_000, Math.max(400, next.retryAfterMs)) : 1_500;
           const delay = Math.min(8_000, retryAfter * Math.pow(1.6, Math.min(queuedRounds++, 5))) + Math.random() * 250;

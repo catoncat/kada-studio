@@ -23,6 +23,13 @@ export const AUTO_CUTOUT_LABEL = "AI 自动出片";
 export const GAZE_ISSUE = "眼神没有看向画框";
 export const IDENTITY_ISSUE = "长相和原片不够像";
 
+export class ShiguangLostLeadershipError extends Error {
+  constructor() {
+    super("当前标签页已失去编辑权，已停止发起生成请求");
+    this.name = "ShiguangLostLeadershipError";
+  }
+}
+
 export interface AutoPhotoInput {
   readonly url: string;
   readonly name: string;
@@ -128,7 +135,7 @@ export async function prepareAutoOrderDraft(params: PrepareAutoOrderDraftParams)
 
   const [ownedFirstUrl, ownedSecondUrl] = await Promise.all([ensureOwnedManagedBlob(photos[0].url), ensureOwnedManagedBlob(photos[1].url)]);
   const ownedPhotos: readonly [AutoPhotoInput, AutoPhotoInput] = [{ ...photos[0], url: ownedFirstUrl }, { ...photos[1], url: ownedSecondUrl }];
-  const existing = params.projectId ? await store.openProject(params.projectId) : null;
+  const existing = params.projectId ? await store.openProject(params.projectId, { background: true }) : null;
   let persistedSkeleton: ShiguangOrderState;
   if (existing) {
     const swapRes = await store.commitPatch(projectId, {
@@ -350,11 +357,17 @@ export async function executeAutoComposeStages(host: AutoComposeStageHost): Prom
       .finally(() => host.setAgentBusy(false));
     const gaze = computeGazeVectorSummary(workOrder, await loadShiguangSceneAssets(workOrder, ""));
     const runPass = async (attempt: 1 | 2, target: ShiguangOrderState) => {
+      if (!store.isLeader()) return null;
       job = { ...job, stage: attempt === 1 ? "make" : "redo-make", attempt };
       host.onJobUpdated(job);
       const res = await host.dispatchFigure(
         job,
-        (onStatus) => target.figureSource === "ai-matting" ? generateAiStrictMattingCutout(target, host.settings, onStatus) : generateAiOutsideFigureCutout(target, gaze, host.settings, onStatus),
+        (onStatus) => {
+          if (!store.isLeader()) throw new ShiguangLostLeadershipError();
+          return target.figureSource === "ai-matting"
+            ? generateAiStrictMattingCutout(target, host.settings, onStatus)
+            : generateAiOutsideFigureCutout(target, gaze, host.settings, onStatus);
+        },
         async () => { if (attempt === 2) host.markRedoStarted(); await recordAutoTrace(store, projectId, {}, true); },
         attempt === 2 ? host.shouldStopRedo : undefined,
       );
@@ -366,7 +379,7 @@ export async function executeAutoComposeStages(host: AutoComposeStageHost): Prom
       await syncJob({ ...job, stage, status: "queued", updatedAt: Date.now() });
       await recordAutoTrace(store, projectId, { seconds: sec }, false);
       await wallPickPromise;
-      const cur = (await store.openProject(projectId)) ?? target;
+      const cur = (await store.openProject(projectId, { background: true })) ?? target;
       const qc = await runOffscreenFigureQc({ ...cur, cutoutDataUrl: url, figureSource: target.figureSource, placement: { ...cur.placement, mirror: target.placement.mirror } }, verId, cur.orderRevision ?? 1, url);
       await recordAutoTrace(store, projectId, { issues: qc.status === "unavailable" ? null : qc.issues }, false);
       return { cur, qc };
@@ -375,7 +388,7 @@ export async function executeAutoComposeStages(host: AutoComposeStageHost): Prom
     const p1Start = Date.now();
     const res1 = await runPass(1, workOrder);
     if (!res1) {
-      if (!isDeleted()) await syncJob({ ...job, status: "cancelled", errorMessage: host.cancelQueuedMsg, updatedAt: Date.now() });
+      if (!isDeleted() && store.isLeader()) await syncJob({ ...job, status: "cancelled", errorMessage: host.cancelQueuedMsg, updatedAt: Date.now() });
       return;
     }
     const p1Url = await ensureOwnedManagedBlob(promoteImageUrlToObjectUrl(res1.dataUrl) || res1.dataUrl);
@@ -400,6 +413,7 @@ export async function executeAutoComposeStages(host: AutoComposeStageHost): Prom
       await syncJob({ ...job, stage: "redo-queued", status: "queued", attempt: 2, updatedAt: Date.now() });
       const p2Start = Date.now();
       const res2 = await runPass(2, redoOrder);
+      if (!res2 && !store.isLeader()) return;
       if (res2) {
         const p2Url = await ensureOwnedManagedBlob(promoteImageUrlToObjectUrl(res2.dataUrl) || res2.dataUrl);
         const p2Id = uid("ver_p2");
@@ -420,7 +434,7 @@ export async function executeAutoComposeStages(host: AutoComposeStageHost): Prom
     await recordAutoTrace(store, projectId, {}, false, note ?? "", Math.round((Date.now() - startedAt) / 1000));
     if (!isDeleted()) await syncJob({ ...job, status: isCancelled() ? "cancelled" : "completed", stage: "done", updatedAt: Date.now() });
   } catch (err) {
-    if (isDeleted()) return;
+    if (isDeleted() || err instanceof ShiguangLostLeadershipError || !store.isLeader()) return;
     await host.onError(job, err, pass1Version ? "重新生成" : "人物生成");
     const unknown = err instanceof ShiguangUpstreamResultUnknownError;
     const errNote = pass1Version

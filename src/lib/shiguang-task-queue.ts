@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import type { ShiguangCutoutVersion, ShiguangCutoutVersionSource, ShiguangOrderState } from "@/data/shiguang-catalog";
+import type { ShiguangCutoutVersion, ShiguangCutoutVersionSource, ShiguangOrderState, ShiguangOutsidePlacement } from "@/data/shiguang-catalog";
 import type { ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
 import {
   ensureOwnedManagedBlob, extractBlobRefId, getManagedBlobEntry, isBlobRef, promoteImageUrlToObjectUrl,
 } from "@/lib/image-memory";
 import {
-  AUTO_CUTOUT_LABEL, buildCutoutVersion, executeAutoComposeStages, type AutoPhotoInput,
+  AUTO_CUTOUT_LABEL, buildCutoutVersion, executeAutoComposeStages, ShiguangLostLeadershipError, type AutoPhotoInput,
 } from "@/lib/shiguang-auto-runner";
 import {
   cleanupTerminalShiguangJobs, deleteShiguangJob, getShiguangJob, listShiguangJobs, markInflightJobsInterrupted,
@@ -31,6 +31,7 @@ export type SingleFigureJobKind = Exclude<ShiguangJobKind, "auto-compose">;
 const UNKNOWN_NOTE = "已发出请求但未收到结果，无法自动取回，重新生成可能产生新费用";
 const CANCEL_QUEUED_MSG = "已取消排队，未产生费用";
 const CANCEL_INFLIGHT_MSG = "请求已发往生成服务，停止等待不保证免计费";
+const CANCEL_REDO_INFLIGHT_MSG = "第二遍人物请求已发往生成服务，停止等待不保证免计费";
 const CANCEL_REDO_MSG = "已停止后续自动重做，不会产生第二次费用";
 const CANCEL_POST_PASS1_MSG = "首版人物已生成，已停止后续质检与重做";
 const LOST_WRITE_MSG = "人物已生成但当前标签页暂无法写入（可能已失去编辑权），人物已暂留本页，接管编辑权后可重试保存";
@@ -74,6 +75,7 @@ interface JobRuntimeCtrl {
 interface PendingPersistEntry {
   readonly projectId: string; readonly version: ShiguangCutoutVersion; readonly expectedInputRevision: number;
   readonly autoSelectIfMatching: boolean; readonly extraPatch?: Partial<ShiguangOrderState>;
+  readonly extraPlacementPatch?: Partial<ShiguangOutsidePlacement>;
   readonly previewThumbUrl?: string; readonly thumbOrderRevision?: number;
 }
 
@@ -104,6 +106,7 @@ export interface EnqueueFigureJobParams {
   readonly instruction?: string; readonly gazeSummary?: GazeVectorSummary | null;
   readonly sceneDataUrl?: string; readonly confirmedRetryUnknown?: boolean;
   readonly extraPatch?: Partial<ShiguangOrderState>;
+  readonly extraPlacementPatch?: Partial<ShiguangOutsidePlacement>;
 }
 
 const uid = (p: string) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -150,25 +153,41 @@ export class ShiguangTaskQueue {
   hasInflightWork = (): boolean =>
     Array.from(this.jobs.values()).some((j) => j.status === "inflight")
     || Array.from(this.ctrls.values()).some((c) => c.sentToUpstream && !c.settled);
+  hasActiveOrQueuedWork = (): boolean =>
+    this.activeFigureOwnerByProject.size > 0
+    || Array.from(this.jobs.values()).some((j) => j.status === "inflight" || j.status === "queued")
+    || Array.from(this.ctrls.values()).some((c) => c.sentToUpstream && !c.settled);
+
+  private assertStillLeader(): boolean {
+    return this.getStore().isLeader();
+  }
 
   private bindStore(): void {
     if (this.unsubscribeStore || this.disposed) return;
     const store = this.getStore();
     this.lastTakeoverEpoch = store.getSnapshot().takeoverEpoch ?? 0;
-    store.setTakeoverGuard(() => this.hasInflightWork());
+    store.setTakeoverGuard(() => this.hasActiveOrQueuedWork());
     this.unsubscribeStore = store.subscribe(() => {
       const epoch = store.getSnapshot().takeoverEpoch ?? 0;
       if (epoch > this.lastTakeoverEpoch) {
         this.lastTakeoverEpoch = epoch;
-        void this.reloadJobsFromIdb();
+        void this.reloadJobsFromIdb({ markInterrupted: true });
       }
     });
   }
 
-  private reloadJobsFromIdb(): Promise<void> {
+  private reloadJobsFromIdb(options?: { readonly markInterrupted?: boolean }): Promise<void> {
     if (this.disposed) return Promise.resolve();
-    if (this.reloadPromise) return this.reloadPromise;
+    if (this.reloadPromise) {
+      if (options?.markInterrupted && this.getStore().isLeader()) {
+        return this.reloadPromise.then(() => this.reloadJobsFromIdb(options));
+      }
+      return this.reloadPromise;
+    }
     this.reloadPromise = (async () => {
+      if (options?.markInterrupted && this.getStore().isLeader()) {
+        await markInflightJobsInterrupted(this.accountId).catch(() => []);
+      }
       const listed = await listShiguangJobs(this.accountId).catch(() => null);
       if (!listed || this.disposed) return;
       const fresh = new Map<string, ShiguangPersistedJob>();
@@ -254,7 +273,7 @@ export class ShiguangTaskQueue {
     }
     const store = this.getStore();
     store.setProtectedProjectIds(projectIds);
-    store.setProtectedBlobIds(blobIds);
+    store.setProtectedBlobIds(blobIds, "queue");
   }
 
   private async ensureCanEnqueue(
@@ -303,7 +322,8 @@ export class ShiguangTaskQueue {
     try {
       const commitRes = await this.getStore().commitCutoutVersion(entry.projectId, entry.version, {
         expectedInputRevision: entry.expectedInputRevision, autoSelectIfMatching: entry.autoSelectIfMatching,
-        extraPatch: entry.extraPatch, previewThumbUrl: entry.previewThumbUrl, thumbOrderRevision: entry.thumbOrderRevision,
+        extraPatch: entry.extraPatch, extraPlacementPatch: entry.extraPlacementPatch,
+        previewThumbUrl: entry.previewThumbUrl, thumbOrderRevision: entry.thumbOrderRevision,
       });
       if (!commitRes.applied) {
         if (commitRes.reason === "deleted") {
@@ -352,15 +372,23 @@ export class ShiguangTaskQueue {
   ): Promise<{ job: ShiguangPersistedJob; result: CutoutResult | null }> {
     await this.imageGenSem.acquire();
     try {
-      if (ctrl.cancelled || ctrl.deleted || stopRedoCheck?.()) return { job, result: null };
+      if (ctrl.cancelled || ctrl.deleted || stopRedoCheck?.() || !this.assertStillLeader()) return { job, result: null };
       await onBeforeSend();
+      if (ctrl.cancelled || ctrl.deleted || stopRedoCheck?.() || !this.assertStillLeader()) return { job, result: null };
       const nextJob: ShiguangPersistedJob = { ...job, status: "inflight", updatedAt: Date.now() };
       await this.writeJob(nextJob, ctrl, true);
+      if (ctrl.cancelled || ctrl.deleted || stopRedoCheck?.() || !this.assertStillLeader()) return { job, result: null };
       ctrl.figureStep = "make"; ctrl.figureSince = Date.now(); ctrl.figureStatus = undefined; ctrl.sentToUpstream = true;
       this.notify();
-      const res = await run((s) => { ctrl.figureStatus = statusLabel(s); this.notify(); });
-      ctrl.sentToUpstream = false;
-      return { job: nextJob, result: res };
+      try {
+        const res = await run((s) => { ctrl.figureStatus = statusLabel(s); this.notify(); });
+        return { job: nextJob, result: res };
+      } catch (err) {
+        if (err instanceof ShiguangLostLeadershipError) return { job, result: null };
+        throw err;
+      } finally {
+        ctrl.sentToUpstream = false;
+      }
     } finally {
       this.imageGenSem.release();
     }
@@ -443,7 +471,7 @@ export class ShiguangTaskQueue {
     let started = false;
     try {
       const store = await this.ensureCanEnqueue(projectId, true, params.confirmedRetryUnknown, jobId);
-      const order = await store.openProject(projectId);
+      const order = await store.openProject(projectId, { background: true });
       if (!order) throw new Error("未找到该制作单");
       const now = Date.now();
       const needsCutout = params.kind === "ai-gaze-fix" || params.kind === "ai-text-edit";
@@ -471,15 +499,18 @@ export class ShiguangTaskQueue {
       }
       const d = await this.dispatchFigureCall(
         { ...job, stage: "make" }, ctrl,
-        (onStatus) => params.kind === "ai-matting" ? generateAiStrictMattingCutout(order, params.settings, onStatus)
-          : params.kind === "ai-gaze-fix" ? generateAiGazeFixedCutout(order, params.gazeSummary ?? null, params.settings)
-            : params.kind === "ai-text-edit" ? generateAiTextEditCutout(order, params.instruction ?? "", sceneDataUrl, params.settings, onStatus)
-              : generateAiOutsideFigureCutout(order, params.gazeSummary ?? null, params.settings, onStatus),
+        (onStatus) => {
+          if (!this.assertStillLeader()) throw new ShiguangLostLeadershipError();
+          return params.kind === "ai-matting" ? generateAiStrictMattingCutout(order, params.settings, onStatus)
+            : params.kind === "ai-gaze-fix" ? generateAiGazeFixedCutout(order, params.gazeSummary ?? null, params.settings)
+              : params.kind === "ai-text-edit" ? generateAiTextEditCutout(order, params.instruction ?? "", sceneDataUrl, params.settings, onStatus)
+                : generateAiOutsideFigureCutout(order, params.gazeSummary ?? null, params.settings, onStatus);
+        },
         async () => undefined,
       );
       job = d.job;
       if (!d.result) {
-        if (!ctrl.deleted) await this.writeJob({ ...job, status: "cancelled", errorMessage: CANCEL_QUEUED_MSG, updatedAt: Date.now() }, ctrl);
+        if (!ctrl.deleted && this.assertStillLeader()) await this.writeJob({ ...job, status: "cancelled", errorMessage: CANCEL_QUEUED_MSG, updatedAt: Date.now() }, ctrl);
         return;
       }
       const ownedUrl = await ensureOwnedManagedBlob(promoteImageUrlToObjectUrl(d.result.dataUrl) || d.result.dataUrl);
@@ -489,6 +520,7 @@ export class ShiguangTaskQueue {
       const commitRes = await this.commitAndTrack(job, {
         projectId: job.projectId, version, expectedInputRevision: job.inputRevision,
         autoSelectIfMatching: !ctrl.cancelled, extraPatch: params.extraPatch,
+        extraPlacementPatch: params.extraPlacementPatch,
       });
       if (!commitRes.committed) return;
       if (!ctrl.deleted) await this.writeJob({ ...job, status: ctrl.cancelled ? "cancelled" : "completed", stage: "done", updatedAt: Date.now() }, ctrl);
@@ -505,7 +537,7 @@ export class ShiguangTaskQueue {
     await this.hydrate();
     const job = this.jobs.get(jobId) ?? (await getShiguangJob(this.accountId, jobId));
     if (!job || job.status !== "postprocess_failed" || !job.rawResultUrl) return false;
-    const order = await this.getStore().openProject(job.projectId);
+    const order = await this.getStore().openProject(job.projectId, { background: true });
     if (!order) return false;
     try {
       const nextUrl = mode === "rematte"
@@ -563,15 +595,17 @@ export class ShiguangTaskQueue {
     }
     if (options?.stopRedoOnly) {
       if (ctrl && !ctrl.redoStarted) { ctrl.stopRedoOnly = true; this.notify(); return { zeroCostGuaranteed: true, message: CANCEL_REDO_MSG }; }
-      return { zeroCostGuaranteed: false, message: CANCEL_INFLIGHT_MSG };
+      const msg = job.stage === "redo-make" ? CANCEL_REDO_INFLIGHT_MSG : CANCEL_INFLIGHT_MSG;
+      return { zeroCostGuaranteed: false, message: msg };
     }
     if (job.kind === "auto-compose" && (AUTO_POST_PASS1_STAGES.has(job.stage) || (job.attempt ?? 1) >= 2 || ctrl?.pass1Committed)) {
       if (ctrl) { ctrl.cancelled = true; ctrl.stopRedoOnly = true; }
       if (job.status === "queued" && this.activeFigureOwnerByProject.get(job.projectId) === jobId) {
         this.activeFigureOwnerByProject.delete(job.projectId);
       }
-      await this.writeJob({ ...job, status: "cancelled", errorMessage: CANCEL_POST_PASS1_MSG, updatedAt: Date.now() }, ctrl);
-      return { zeroCostGuaranteed: false, message: CANCEL_POST_PASS1_MSG };
+      const msg = job.stage === "redo-make" ? CANCEL_REDO_INFLIGHT_MSG : CANCEL_POST_PASS1_MSG;
+      await this.writeJob({ ...job, status: "cancelled", errorMessage: msg, updatedAt: Date.now() }, ctrl);
+      return { zeroCostGuaranteed: false, message: msg };
     }
     if (job.status === "queued") {
       if (ctrl) ctrl.cancelled = true;

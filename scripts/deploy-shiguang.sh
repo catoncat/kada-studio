@@ -19,8 +19,10 @@ release="/opt/shiguang/releases/$1"
 cd "$release"
 install -d /usr/local/lib/kada /var/lib/shiguang
 install -m644 ops/backup.mjs /usr/local/lib/kada/backup.mjs
+install -m644 ops/shiguang.service /etc/systemd/system/shiguang.service
 install -m644 ops/shiguang-backup.service ops/shiguang-backup.timer /etc/systemd/system/
 systemctl daemon-reload
+systemctl enable shiguang
 systemctl enable --now shiguang-backup.timer
 systemctl start shiguang-backup.service || true
 pnpm install --frozen-lockfile --prefer-offline --registry=https://registry.npmmirror.com

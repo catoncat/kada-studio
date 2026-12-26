@@ -4,7 +4,20 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, RefreshCw, Search, XCircle } from "lucide-react";
 import { DccButton } from "@/components/ui/dcc-primitives";
-import { postJson, sessionFetch } from "@/lib/authenticated-fetch";
+import { sessionFetch } from "@/lib/authenticated-fetch";
+
+async function sendAdminJson<T>(url: string, method: "POST" | "PUT", body: Record<string, unknown>): Promise<T> {
+  const response = await sessionFetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error((data as { error?: string } | null)?.error || `请求失败（HTTP ${response.status}）`);
+  }
+  return data as T;
+}
 import {
   BILLING_OWNER_LABELS,
   type BillingOwner,
@@ -107,7 +120,7 @@ function ServiceCard({
         pricePerCallYuan: pricePerCallYuan.trim(),
       };
       if (apiKey.trim()) payload.apiKey = apiKey.trim();
-      const res = await postJson<{ service: ManagedServiceConfig }>("/api/admin/services", "PUT", payload);
+      const res = await sendAdminJson<{ service: ManagedServiceConfig }>("/api/admin/services", "PUT", payload);
       setApiKey("");
       if (res?.service) {
         const s = res.service;
@@ -142,7 +155,7 @@ function ServiceCard({
       };
       if (apiKey.trim()) payload.apiKey = apiKey.trim();
       if (showMultimodalFields) payload.reasoningEffort = reasoningEffort;
-      setTestResult(await postJson<TestResult>("/api/admin/services/test", "POST", payload));
+      setTestResult(await sendAdminJson<TestResult>("/api/admin/services/test", "POST", payload));
     } catch (error) {
       setTestResult({ ok: false, latencyMs: 0, message: error instanceof Error ? error.message : "测试请求失败" });
     } finally {

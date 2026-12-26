@@ -118,19 +118,7 @@ function readUsageMeta(ids: number[]) {
   return map;
 }
 
-function BillingTab({ query }: { query: Query }) {
-  const users = listAccounts(true);
-  const userId = typeof query.user === "string" && users.some((user) => user.id === query.user) ? query.user : "";
-  const billingOwner = typeof query.billingOwner === "string" && VALID_BILLING_OWNERS.has(query.billingOwner as BillingOwner)
-    ? (query.billingOwner as BillingOwner)
-    : "";
-  const serviceCategory = typeof query.serviceCategory === "string" && VALID_CATEGORIES.has(query.serviceCategory as ServiceCategory)
-    ? (query.serviceCategory as ServiceCategory)
-    : "";
-  const start = day(query.start);
-  const end = day(query.end);
-  const invalidRange = Boolean(start && end && start > end);
-
+function resolveBillingWindow(query: Query, start: string, end: string, invalidRange: boolean) {
   let range = "";
   let from = 0;
   let until = Number.MAX_SAFE_INTEGER;
@@ -169,6 +157,22 @@ function BillingTab({ query }: { query: Query }) {
       exportEnd = shDayString(until - DAY_MS);
     }
   }
+  return { range, from, until, exportStart, exportEnd };
+}
+
+function BillingTab({ query }: { query: Query }) {
+  const users = listAccounts(true);
+  const userId = typeof query.user === "string" && users.some((user) => user.id === query.user) ? query.user : "";
+  const billingOwner = typeof query.billingOwner === "string" && VALID_BILLING_OWNERS.has(query.billingOwner as BillingOwner)
+    ? (query.billingOwner as BillingOwner)
+    : "";
+  const serviceCategory = typeof query.serviceCategory === "string" && VALID_CATEGORIES.has(query.serviceCategory as ServiceCategory)
+    ? (query.serviceCategory as ServiceCategory)
+    : "";
+  const start = day(query.start);
+  const end = day(query.end);
+  const invalidRange = Boolean(start && end && start > end);
+  const { range, from, until, exportStart, exportEnd } = resolveBillingWindow(query, start, end, invalidRange);
 
   const summary = readBillingSummary({ from, until, userId: userId || undefined, billingOwner, serviceCategory });
   return (

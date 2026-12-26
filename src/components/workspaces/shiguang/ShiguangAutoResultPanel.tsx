@@ -219,10 +219,14 @@ export function ShiguangAutoFooter(props: ShiguangStepControlsProps & { readonly
         <Download className="h-4 w-4" />
         {props.exportBusy ? "正在导出…" : "导出摆台和跨页"}
       </button>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" disabled={notReady} onClick={props.onSaveToKadaDeliverables} className={smallButton}>存成片墙</button>
-        <button type="button" onClick={props.auto.onNextOrder} className={smallButton}>下一单</button>
-      </div>
+      {props.standalone ? (
+        <button type="button" onClick={props.auto.onNextOrder} className={`${smallButton} w-full`}>下一单</button>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" disabled={notReady} onClick={props.onSaveToKadaDeliverables} className={smallButton}>存成片墙</button>
+          <button type="button" onClick={props.auto.onNextOrder} className={smallButton}>下一单</button>
+        </div>
+      )}
     </div>
   );
 }

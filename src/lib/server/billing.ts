@@ -90,7 +90,7 @@ export function readBillingSummary(filters: BillingFilterParams): BillingSummary
   const { where, params } = buildWhere(filters);
   const connection = db();
 
-  const totals = connection.prepare(`
+  const rawTotals = connection.prepare(`
     SELECT
       COALESCE(SUM(cost_micro_cny), 0) AS totalCostMicroCny,
       COALESCE(SUM(CASE WHEN ${OWNER_EXPR} = 'provider' THEN cost_micro_cny ELSE 0 END), 0) AS providerCostMicroCny,
@@ -104,6 +104,7 @@ export function readBillingSummary(filters: BillingFilterParams): BillingSummary
       COALESCE(SUM(total_tokens), 0) AS totalTokens
     FROM usage ${where}
   `).get(...params) as unknown as BillingSummary["totals"];
+  const totals: BillingSummary["totals"] = { ...rawTotals };
 
   const bucketSelect = `
     COUNT(*) AS calls,
@@ -129,14 +130,14 @@ export function readBillingSummary(filters: BillingFilterParams): BillingSummary
     label: SERVICE_CATEGORY_LABELS[row.key as ServiceCategory] ?? row.key,
   }));
 
-  const byAccount: BillingBucketSummary[] = connection.prepare(`
+  const byAccount: BillingBucketSummary[] = (connection.prepare(`
     SELECT user_id AS key, MAX(username) AS label, ${bucketSelect}
     FROM usage ${where}
     GROUP BY user_id
     ORDER BY costMicroCny DESC, calls DESC
-  `).all(...params) as unknown as RawBucketRow[];
+  `).all(...params) as unknown as RawBucketRow[]).map((row) => ({ ...row }));
 
-  const byModel = connection.prepare(`
+  const byModel: BillingModelSummary[] = (connection.prepare(`
     SELECT
       model_id AS modelId,
       MAX(model_name) AS modelName,
@@ -146,7 +147,7 @@ export function readBillingSummary(filters: BillingFilterParams): BillingSummary
     FROM usage ${where}
     GROUP BY model_id, ${CATEGORY_EXPR}, ${OWNER_EXPR}
     ORDER BY costMicroCny DESC, calls DESC
-  `).all(...params) as unknown as BillingModelSummary[];
+  `).all(...params) as unknown as BillingModelSummary[]).map((row) => ({ ...row }));
 
   return { totals, byCategory, byAccount, byModel };
 }

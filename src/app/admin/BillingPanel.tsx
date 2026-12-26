@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Download, RefreshCw } from "lucide-react";
 import { DccButton } from "@/components/ui/dcc-primitives";
-import { postJson } from "@/lib/authenticated-fetch";
+import { sessionFetch } from "@/lib/authenticated-fetch";
 import type { ManagedAccount } from "@/lib/server/accounts";
 import {
   BILLING_OWNER_LABELS,
@@ -86,9 +86,16 @@ export function BillingPanel({
     setBackfilling(true);
     setBackfillMsg(undefined);
     try {
-      const res = await postJson<{ updated: number }>("/api/admin/billing/backfill", "POST", {});
+      const response = await sessionFetch("/api/admin/billing/backfill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const res = (await response.json().catch(() => null)) as { updated?: number; error?: string } | null;
+      if (!response.ok) throw new Error(res?.error || `请求失败（HTTP ${response.status}）`);
+      const updated = res?.updated ?? 0;
       setBackfillMsg({
-        text: res.updated > 0 ? `已按当前单价补算 ${res.updated} 条记录` : "没有可补算的记录，请先确认对应模型或接口已设单价",
+        text: updated > 0 ? `已按当前单价补算 ${updated} 条记录` : "没有可补算的记录，请先确认对应模型或接口已设单价",
         error: false,
       });
       router.refresh();
@@ -302,23 +309,23 @@ export function BillingPanel({
           <p className="py-4 text-sm text-[var(--kada-text-secondary)]">当前条件下没有记录。</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+            <table className="w-full min-w-[660px] border-collapse text-left text-sm">
               <thead className="text-xs text-[var(--kada-text-secondary)]">
                 <tr>
-                  {["模型", "类别", "归属", "调用 / 成功 / 失败", "出图", "输入 / 输出 Token", "费用", "未计价"].map((h) => (
-                    <th key={h} scope="col" className="px-2.5 py-2 font-medium">{h}</th>
+                  {["模型", "类别", "归属", "调用/成/败", "出图", "Token (入/出)", "费用", "未计价"].map((h) => (
+                    <th key={h} scope="col" className="whitespace-nowrap px-2 py-2 font-medium">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="tabular-nums text-[var(--kada-text)]">
                 {summary.byModel.map((row) => (
                   <tr key={`${row.serviceCategory}:${row.billingOwner}:${row.modelId}`} className="border-t border-[var(--kada-border-strong)] align-top">
-                    <td className="max-w-52 px-2.5 py-2.5">
+                    <td className="max-w-48 px-2 py-2.5">
                       <p className="break-words font-medium">{row.modelName}</p>
                       <p className="break-all font-mono text-[11px] text-[var(--kada-text-secondary)]">{row.modelId}</p>
                     </td>
-                    <td className="whitespace-nowrap px-2.5 py-2.5">{SERVICE_CATEGORY_LABELS[row.serviceCategory]}</td>
-                    <td className="whitespace-nowrap px-2.5 py-2.5">
+                    <td className="whitespace-nowrap px-2 py-2.5">{SERVICE_CATEGORY_LABELS[row.serviceCategory]}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5">
                       <span className={`rounded-[2px] border px-1.5 py-0.5 text-[11px] ${
                         row.billingOwner === "provider"
                           ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
@@ -327,11 +334,11 @@ export function BillingPanel({
                         {BILLING_OWNER_LABELS[row.billingOwner]}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-2.5 py-2.5">{formatCount(row.calls)} / {formatCount(row.succeeded)} / {formatCount(row.failed)}</td>
-                    <td className="whitespace-nowrap px-2.5 py-2.5">{row.images > 0 ? `${formatCount(row.images)} 张` : "—"}</td>
-                    <td className="whitespace-nowrap px-2.5 py-2.5">{formatCount(row.inputTokens)} / {formatCount(row.outputTokens)}</td>
-                    <td className="whitespace-nowrap px-2.5 py-2.5 font-medium">{formatYuan(row.costMicroCny)}</td>
-                    <td className="px-2.5 py-2.5 text-amber-300">{row.unpricedCount > 0 ? formatCount(row.unpricedCount) : "—"}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5">{formatCount(row.calls)}/{formatCount(row.succeeded)}/{formatCount(row.failed)}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5">{row.images > 0 ? `${formatCount(row.images)} 张` : "—"}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5">{formatCount(row.inputTokens)}/{formatCount(row.outputTokens)}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5 font-medium">{formatYuan(row.costMicroCny)}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-amber-300">{row.unpricedCount > 0 ? formatCount(row.unpricedCount) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

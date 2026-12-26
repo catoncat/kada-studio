@@ -1,0 +1,91 @@
+{
+  "date": "2026-12-26",
+  "time": "11:05",
+  "title": "新增时光对望独立版、三类接口配置与计费对账",
+  "items": [
+    "支持以独立版方式单独部署时光对望工作台，提供专属登录入口与精简顶栏，不混入其他修图工序",
+    "管理后台支持统一配置生图、视觉识别和多模态对话三类接口，并支持连通测试与密钥加密保存",
+    "独立版默认由服务端代发生图并实时落账，管理员可按账号、日期、接口类型和归属查看花费汇总并导出对账表",
+    "支持为各接口设置人民币单价与计费归属（我方接口或客户自备），并可一键按当前单价补算未计价记录"
+  ],
+  "nav": "shiguang",
+  "costCny": 59.05,
+  "costDetail": {
+    "usd": 8.85,
+    "rate": 6.67,
+    "turns": 122,
+    "inputTokens": 1776654,
+    "cacheReadTokens": 16708199,
+    "outputTokens": 265030,
+    "models": [
+      {
+        "name": "Gemini Helium",
+        "cny": 29.75
+      },
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 29.3
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T02:43:55.000Z",
+    "untilIso": "2026-12-26T03:05:05.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "5a8a6639-6fbd-4498-970d-7cc916fe06d9",
+        "sinceIso": "2026-12-26T02:54:37.000Z",
+        "untilIso": "2026-12-26T02:59:25.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 5.42,
+          "turns": 20
+        }
+      },
+      {
+        "sessionId": "78e4cdd9-2edb-4b2c-8081-032d82f93049",
+        "sinceIso": "2026-12-26T02:54:37.000Z",
+        "untilIso": "2026-12-26T02:57:36.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 4.2,
+          "turns": 14
+        }
+      },
+      {
+        "sessionId": "be4f8f7d-59f7-4cb4-9191-fb3bba844c8f",
+        "sinceIso": "2026-12-26T02:43:55.000Z",
+        "untilIso": "2026-12-26T03:05:05.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 42.41,
+          "turns": 60
+        }
+      },
+      {
+        "sessionId": "d79cb33e-6f3b-48b0-90f9-363a5d272182",
+        "sinceIso": "2026-12-26T02:54:37.000Z",
+        "untilIso": "2026-12-26T02:58:21.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 4.41,
+          "turns": 14
+        }
+      },
+      {
+        "sessionId": "ebb3b90e-e254-49ec-bbb6-b433ac6095d6",
+        "sinceIso": "2026-12-26T02:54:37.000Z",
+        "untilIso": "2026-12-26T02:56:37.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 2.61,
+          "turns": 14
+        }
+      }
+    ],
+    "note": "主动开发 · 5 个会话 · 历时 21 分钟 · 打包 4 项更新"
+  },
+  "commit": "ad98ae4f8440e4a1638aea57aea5e88b60b0f39a",
+  "watermarkIso": "2026-12-26T03:05:11.655Z"
+}

@@ -10,12 +10,14 @@ export interface AppUpdateBannerProps {
   initialBuildId: string;
   onBeforeReload?: () => Promise<void> | void;
   onOpenReleaseNotes?: () => void;
+  brandName?: string;
 }
 
 export function AppUpdateBanner({
   initialBuildId,
   onBeforeReload,
   onOpenReleaseNotes,
+  brandName = "KADA Studio",
 }: AppUpdateBannerProps) {
   const [availableBuildId, setAvailableBuildId] = useState<string | null>(null);
   const [dismissedBuildId, setDismissedBuildId] = useState<string | null>(null);
@@ -89,7 +91,7 @@ export function AppUpdateBanner({
       <div className="flex min-w-0 items-center gap-2">
         <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#C89352]" />
         <span className="truncate">
-          KADA Studio 已发布新版本，当前任务不受影响，可随时刷新启用。
+          {brandName} 已发布新版本，当前任务不受影响，可随时刷新启用。
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-2">

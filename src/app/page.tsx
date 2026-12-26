@@ -8,16 +8,19 @@ import { getShipboxClientConfig } from "@/lib/server/shipbox";
 export default async function HomePage() {
   const account = await requireAccount();
   const shipboxConfig = getShipboxClientConfig(account);
-  const releaseNotes = getPublicReleaseNotes();
+  const allReleaseNotes = getPublicReleaseNotes();
   const initialBuildId = getAppBuildId();
 
   if (isShiguangEdition()) {
+    const shiguangNotes = allReleaseNotes.filter(
+      (note) => note.nav === "shiguang" || note.title.includes("时光对望"),
+    );
     return (
       <ShiguangStandaloneApp
         key={account.id}
         account={account}
         shipboxConfig={shipboxConfig}
-        releaseNotes={releaseNotes}
+        releaseNotes={shiguangNotes}
         initialBuildId={initialBuildId}
       />
     );
@@ -28,7 +31,7 @@ export default async function HomePage() {
       key={account.id}
       account={account}
       shipboxConfig={shipboxConfig}
-      releaseNotes={releaseNotes}
+      releaseNotes={allReleaseNotes}
       initialBuildId={initialBuildId}
     />
   );

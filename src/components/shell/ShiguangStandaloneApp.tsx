@@ -370,6 +370,7 @@ function ShiguangStandaloneViewport({
 
         <AppUpdateBanner
           initialBuildId={initialBuildId}
+          brandName="时光对望"
           onBeforeReload={persistOrderSession}
           onOpenReleaseNotes={releaseNotes.length > 0 ? handleOpenReleaseNotes : undefined}
         />
@@ -387,6 +388,7 @@ function ShiguangStandaloneViewport({
           open={releaseNotesOpen}
           onClose={() => setReleaseNotesOpen(false)}
           notes={releaseNotes}
+          brandName="时光对望"
         />
       </div>
     </ShipboxFeedbackProvider>

@@ -86,6 +86,7 @@ export interface ReleaseNotesModalProps {
   onClose: () => void;
   notes: readonly PublicReleaseNote[];
   onNavigateWorkspace?: (workspace: WorkspaceId) => void;
+  brandName?: string;
 }
 
 export function ReleaseNotesModal({
@@ -93,6 +94,7 @@ export function ReleaseNotesModal({
   onClose,
   notes,
   onNavigateWorkspace,
+  brandName = "KADA Studio",
 }: ReleaseNotesModalProps) {
   useEffect(() => {
     if (!open) return;
@@ -135,7 +137,7 @@ export function ReleaseNotesModal({
             <div>
               <h2 className="text-[13px] font-semibold text-[#F0F0F4]">更新日志</h2>
               <p className="text-[11px] text-[#8E8E96]">
-                KADA Studio 近期功能与体验改进
+                {brandName} 近期功能与体验改进
               </p>
             </div>
           </div>

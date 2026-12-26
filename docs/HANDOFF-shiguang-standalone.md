@@ -14,9 +14,23 @@
 
 | 目标名 (`--target`) | SSH 别名 | 公网入口 | 角色 | 说明 |
 |---|---|---|---|---|
-| `customer-main` | `shiguang-cust1`（`8.138.36.160:2202`） | `https://8.138.36.160` | 客户生产 | 外部客户独立阿里云 ECS（Alibaba Cloud Linux 4，2C4G / 80G / 5M / 2G Swap，443 自动 HTTPS） |
+| `customer-main` | `shiguang-cust1`（`8.138.36.160:2202`） | `https://8.138.36.160` | 客户生产 | 外部客户独立阿里云 ECS（Alibaba Cloud Linux 4，2C4G / 80G / 5M / 2G Swap，443 自动 HTTPS；待域名完成阿里云备案后切域名） |
 
 查看清单：`bash scripts/deploy-shiguang.sh --list`
+
+### 切换或管理客户域名（一步联动 Caddy + 清单 + Shipbox 白名单）
+
+业务代码（`src/`）无硬编码域名，Cookie、Origin 校验与 PWA 均动态跟随访问域名。绑定或更换客户域名只需在 DNS 指向目标 IP 后执行：
+
+```bash
+bash scripts/set-shiguang-domain.sh \
+  --target customer-main \
+  --domain shiguang.160.mqxpyy.com \
+  --redirect-ip 8.138.36.160 \
+  --shipbox-app shiguang
+```
+
+脚本自动完成：DNS A 记录校验 → 远端 `/etc/caddy/Caddyfile` 校验并热重载（自动签发 90 天 Let's Encrypt 证书，失败自动回滚）→ HTTPS 探活 → 更新 `ops/shiguang-hosts.conf` → 更新 Shipbox 反馈来源白名单。
 
 ## 3. 日常改码与智能分流发布
 
@@ -84,4 +98,4 @@ node scripts/sync-centos-prices.mjs --apply --backfill
 - 服务端代发生图（备选）：`src/lib/server/proxy-generate.ts`、`src/app/api/proxy/generate/route.ts`
 - 计费、补算与 CSV：`src/lib/server/billing.ts`、`src/app/admin/BillingPanel.tsx`
 - PWA 与缓存：`src/lib/pwa-manifest.ts`、`public/sw.js`、`src/components/shell/PwaRegister.tsx`、`src/components/shell/PwaInstallButton.tsx`
-- 运维脚本：`ops/shiguang-hosts.conf`、`scripts/deploy-by-diff.sh`、`scripts/bootstrap-shiguang-host.sh`、`scripts/deploy-shiguang.sh`、`scripts/seed-shiguang-remote.mjs`、`scripts/sync-centos-prices.mjs`
+- 运维脚本：`ops/shiguang-hosts.conf`、`scripts/deploy-by-diff.sh`、`scripts/set-shiguang-domain.sh`、`scripts/bootstrap-shiguang-host.sh`、`scripts/deploy-shiguang.sh`、`scripts/seed-shiguang-remote.mjs`、`scripts/sync-centos-prices.mjs`

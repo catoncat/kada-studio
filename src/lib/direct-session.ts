@@ -1,4 +1,5 @@
 import { sessionFetch } from "@/lib/authenticated-fetch";
+import { combineAbortSignals, createTimeoutAbort, throwIfSignalAborted, type ManagedAbortSignal } from "./abort-signal";
 import { flushInferenceReports, queueInferenceReport } from "./inference-outbox";
 import { safeCount, safeText, type AttemptReport, type InferenceContext } from "./inference-types";
 import { sleepWithAbort, UpstreamTimeoutError } from "./upstream-errors";
@@ -40,16 +41,26 @@ function gatewayHost(baseUrl: string): string {
   try { return new URL(baseUrl).host; } catch { return baseUrl; }
 }
 
+function createAttemptKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `att_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
 async function probeGateway(baseUrl: string): Promise<boolean> {
+  const probeTimeout = createTimeoutAbort(GATEWAY_PROBE_TIMEOUT_MS);
   try {
     const response = await fetch(`${baseUrl}/models`, {
       method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
-      signal: AbortSignal.timeout(GATEWAY_PROBE_TIMEOUT_MS),
+      signal: probeTimeout.signal,
     });
     await response.body?.cancel().catch(() => undefined);
     return response.status < 500;
   } catch {
     return false;
+  } finally {
+    probeTimeout.cleanup();
   }
 }
 
@@ -101,7 +112,7 @@ async function resolveGatewayBaseUrl(model: DirectModel, signal?: AbortSignal): 
     gatewayProbeInFlight.set(cacheKey, pending);
   }
   const selection = await pending;
-  signal?.throwIfAborted();
+  throwIfSignalAborted(signal);
   return selection;
 }
 
@@ -139,7 +150,7 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
   let started = performance.now();
   let inTransport = false;
   let elapsed = 0;
-  let timeoutSignal: AbortSignal | undefined;
+  let activeUpstreamAbort: ManagedAbortSignal | undefined;
   const meter = {
     response(upstream: Response, payload?: unknown) {
       if (!report) return;
@@ -179,10 +190,12 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
       if (!report) return;
       if (inTransport) report.durationMs = Math.round(performance.now() - started);
       inTransport = false;
-      report.error ||= safeText(timeoutSignal?.aborted ? "上游请求超时" : error instanceof Error ? error.message : String(error));
+      report.error ||= safeText(activeUpstreamAbort?.timedOut() ? "上游请求超时" : error instanceof Error ? error.message : String(error));
     },
   };
   async function seal(awaitFlush = false) {
+    activeUpstreamAbort?.cleanup();
+    activeUpstreamAbort = undefined;
     if (!report) return;
     const finished = report;
     report = undefined;
@@ -206,21 +219,24 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
       const geminiMatch = !openaiEndpoint ? pathname.match(/\/v1beta\/models\/[a-zA-Z0-9._-]+:generateContent$/) : null;
       const endpoint = openaiEndpoint ?? geminiMatch?.[0];
       if (!endpoint) throw new Error("不支持的模型接口");
-      const attemptKey = crypto.randomUUID();
+      const attemptKey = createAttemptKey();
       let retries = 0;
       let queuedRounds = 0;
       for (;;) {
-        signal?.throwIfAborted();
+        throwIfSignalAborted(signal);
         let authorization: Response;
+        const attemptAbort = combineAbortSignals([signal], 10_000);
         try {
           authorization = await sessionFetch("/api/inference/attempt", {
             method: "POST", headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(10_000)]),
+            signal: attemptAbort.signal,
             body: JSON.stringify({ parentId: data.id, attemptKey, endpoint }),
           });
         } catch (error) {
           if (signal?.aborted || retries++ >= 1) throw error;
           await sleepWithAbort(1000, signal || new AbortController().signal); continue;
+        } finally {
+          attemptAbort.cleanup();
         }
         const next = await authorization.json().catch(() => ({} as { error?: string; retryAfterMs?: number; model?: DirectModel; id?: number }));
         if (authorization.status === 429) {
@@ -248,10 +264,12 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
         }
       }
       const { baseUrl: targetBaseUrl, unreachableHosts } = selection;
-      signal?.throwIfAborted();
+      throwIfSignalAborted(signal);
       onStatusChange?.("正在生成");
       started = performance.now(); inTransport = true;
-      timeoutSignal = AbortSignal.timeout(timeoutMs);
+      activeUpstreamAbort?.cleanup();
+      const upstreamAbort = combineAbortSignals([signal], timeoutMs);
+      activeUpstreamAbort = upstreamAbort;
       const headers = new Headers(init.headers);
       headers.set("Authorization", `Bearer ${model.apiKey}`);
       try {
@@ -260,13 +278,16 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
           ? `${normalizedBase.replace(/\/v1(?:beta)?$/i, "")}${endpoint}`
           : `${normalizedBase}${endpoint}`;
         const upstream = await fetch(upstreamUrl, { ...init, headers, credentials: "omit", redirect: "error",
-          signal: AbortSignal.any([...(signal ? [signal] : []), timeoutSignal]) });
+          signal: upstreamAbort.signal });
         if (upstream.status === 429) markGatewayUnavailable(model, targetBaseUrl);
         return upstream;
       } catch (error) {
         if (!signal?.aborted) markGatewayUnavailable(model, targetBaseUrl);
         meter.failure(error);
-        if (timeoutSignal.aborted && !signal?.aborted) throw new UpstreamTimeoutError();
+        const didTimeout = upstreamAbort.timedOut();
+        upstreamAbort.cleanup();
+        if (activeUpstreamAbort === upstreamAbort) activeUpstreamAbort = undefined;
+        if (didTimeout && !signal?.aborted) throw new UpstreamTimeoutError();
         const host = gatewayHost(targetBaseUrl);
         const detail = error instanceof Error && error.message.trim() ? error.message.trim() : "网络请求失败";
         const reason = error instanceof TypeError ? `网络连接中断或线路不可达（${detail}）` : detail;

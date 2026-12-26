@@ -1,4 +1,5 @@
 import type { InferenceContext } from "@/lib/inference-types";
+import { combineAbortSignals, throwIfSignalAborted } from "@/lib/abort-signal";
 import { type KadaSettings, type ManagedModelOption } from "@/types/kada";
 import { sessionFetch } from "@/lib/authenticated-fetch";
 import {
@@ -107,14 +108,14 @@ async function bakeExifOrientationToDataUrl(
   if (typeof document === "undefined" || typeof Image === "undefined") {
     return dataUrl;
   }
-  signal?.throwIfAborted();
+  throwIfSignalAborted(signal);
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
     el.onerror = () => reject(new Error("图片方向校正失败"));
     el.src = dataUrl;
   });
-  signal?.throwIfAborted();
+  throwIfSignalAborted(signal);
   const w = img.naturalWidth || img.width;
   const h = img.naturalHeight || img.height;
   if (!w || !h) return dataUrl;
@@ -197,11 +198,11 @@ export async function flipImageHorizontalDataUrl(
     return trimmed;
   }
 
-  options?.signal?.throwIfAborted();
+  throwIfSignalAborted(options?.signal);
   const portableDataUrl = await ensurePortableImageDataUrl(trimmed, {
     signal: options?.signal,
   });
-  options?.signal?.throwIfAborted();
+  throwIfSignalAborted(options?.signal);
 
   if (!portableDataUrl) return "";
 
@@ -213,7 +214,7 @@ export async function flipImageHorizontalDataUrl(
     el.src = portableDataUrl;
   });
 
-  options?.signal?.throwIfAborted();
+  throwIfSignalAborted(options?.signal);
 
   const nw = img.naturalWidth || img.width;
   const nh = img.naturalHeight || img.height;
@@ -269,7 +270,7 @@ export async function flipImageHorizontalToObjectUrl(
   const trimmed = (urlOrData || "").trim();
   if (!trimmed) return "";
 
-  options?.signal?.throwIfAborted();
+  throwIfSignalAborted(options?.signal);
 
   let pending = flippedHorizontalUrlCache.get(trimmed);
   if (!pending) {
@@ -293,7 +294,7 @@ export async function flipImageHorizontalToObjectUrl(
   }
 
   const resolved = await pending;
-  options?.signal?.throwIfAborted();
+  throwIfSignalAborted(options?.signal);
   return resolved;
 }
 
@@ -311,7 +312,7 @@ async function prepareReferences(
 ) {
   const refs: string[] = [];
   for (const image of images.slice(0, 6)) {
-    signal?.throwIfAborted();
+    throwIfSignalAborted(signal);
     const portable = await ensurePortableImageDataUrl(image, { ...options, signal });
     if (portable) refs.push(portable);
   }
@@ -333,21 +334,23 @@ async function executeProxyGenerateClient(
 }> {
   let queuedRounds = 0;
   for (;;) {
-    signal.throwIfAborted();
+    throwIfSignalAborted(signal);
     onStatusChange?.("正在生成");
-    const timeoutSignal = AbortSignal.timeout(PROXY_GENERATE_TIMEOUT_MS);
+    const proxyAbort = combineAbortSignals([signal], PROXY_GENERATE_TIMEOUT_MS);
     let response: Response;
     try {
       response = await sessionFetch("/api/proxy/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
-        signal: AbortSignal.any([signal, timeoutSignal]),
+        signal: proxyAbort.signal,
         body: JSON.stringify(input),
       });
     } catch (error) {
+      const didTimeout = proxyAbort.timedOut();
+      proxyAbort.cleanup();
       if (signal.aborted) throw error;
-      if (timeoutSignal.aborted) {
+      if (didTimeout) {
         throw Object.assign(new Error("生图请求超时，请稍后核对结果再重试"), {
           resultUnknown: true,
         });
@@ -368,6 +371,7 @@ async function executeProxyGenerateClient(
       resultUnknown?: boolean;
       retryAfterMs?: number;
     };
+    proxyAbort.cleanup();
 
     if (response.status === 429 && data.code === "SLOTS_FULL" && queuedRounds < PROXY_MAX_QUEUE_ROUNDS) {
       const retryAfter =
@@ -417,7 +421,7 @@ export async function executeKadaGenerate(
   let resolvedModelId = "";
   const baseDefaults = { model: modelId, finalPrompt: input.prompt || "" };
   try {
-    signal.throwIfAborted();
+    throwIfSignalAborted(signal);
     onStatusChange?.("正在生成");
     const sourceDataUrl = await ensurePortableImageDataUrl(input.sourceDataUrl, { signal });
     const referenceDataUrls = await prepareReferences(input.referenceDataUrls?.length
@@ -485,7 +489,7 @@ export async function executeKadaGenerate(
 export async function executeKadaAgent(params: KadaAgentParams): Promise<KadaAgentResult> {
   const startedAt = Date.now();
   const { signal = new AbortController().signal, ...input } = params;
-  signal.throwIfAborted();
+  throwIfSignalAborted(signal);
   const [originalImageDataUrls, referenceImageDataUrls] = await Promise.all([
     prepareReferences(input.originalImageDataUrls ?? [], signal),
     prepareReferences(input.referenceImageDataUrls ?? [], signal),

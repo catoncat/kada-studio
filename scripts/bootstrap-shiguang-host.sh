@@ -53,6 +53,7 @@ rendered_caddyfile="$(
     let tpl = fs.readFileSync("ops/Caddyfile.shiguang-standalone", "utf8");
     tpl = tpl.replaceAll("__PUBLIC_HOST__", process.env.PUBLIC_HOST);
     tpl = tpl.replaceAll("__TLS_BLOCK__", process.env.TLS_BLOCK);
+    tpl = tpl.replaceAll("__EXTRA_BLOCKS__", "");
     process.stdout.write(tpl);
   '
 )"

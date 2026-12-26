@@ -1,3 +1,4 @@
+import { throwIfSignalAborted } from "@/lib/abort-signal";
 import { releaseCanvas } from "@/lib/image-memory";
 
 export interface RegionBounds {
@@ -232,7 +233,7 @@ function loadBrowserImage(
   url: string,
   signal?: AbortSignal
 ): Promise<HTMLImageElement> {
-  signal?.throwIfAborted();
+  throwIfSignalAborted(signal);
   return new Promise((resolve, reject) => {
     const img = new Image();
     if (!url.startsWith("data:") && !url.startsWith("blob:")) {
@@ -272,7 +273,7 @@ export async function prepareRegionEdit(
     loadBrowserImage(sourceUrl, options?.signal),
     loadBrowserImage(maskUrl, options?.signal),
   ]);
-  options?.signal?.throwIfAborted();
+  throwIfSignalAborted(options?.signal);
   const w = source.naturalWidth;
   const h = source.naturalHeight;
   if (mask.naturalWidth !== w || mask.naturalHeight !== h) {
@@ -319,7 +320,7 @@ export async function composeRegionEdit(
   options?: { signal?: AbortSignal; featherRadius?: number }
 ): Promise<string> {
   const result = await loadBrowserImage(resultUrl, options?.signal);
-  options?.signal?.throwIfAborted();
+  throwIfSignalAborted(options?.signal);
   const { plan, pixels, maskPixels } = prepared;
   const returnedRatio = result.naturalWidth / result.naturalHeight;
   const expectedRatio = plan.width / plan.height;
@@ -344,7 +345,7 @@ export async function composeRegionEdit(
       plan,
       options?.featherRadius ?? 6
     );
-    options?.signal?.throwIfAborted();
+    throwIfSignalAborted(options?.signal);
     const outImg = fctx.createImageData(plan.sourceWidth, plan.sourceHeight);
     outImg.data.set(blended);
     fctx.putImageData(outImg, 0, 0);

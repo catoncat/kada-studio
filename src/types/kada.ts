@@ -227,7 +227,7 @@ export const DEFAULT_KADA_SETTINGS: KadaSettings = {
   resolution: "4K",
   concurrency: 3,
   outputFormat: "jpg",
-  askExportLocation: true,
+  askExportLocation: false,
   canvasBg: "dark",
   autoSaveToDisk: true,
   autoSaveSubfolderMode: "fx",

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { RotateCcw, Search } from "lucide-react";
+import { createTimeoutAbort } from "@/lib/abort-signal";
 import { useKadaStore } from "@/store/kada-store";
 import { DccButton } from "@/components/ui/dcc-primitives";
 
@@ -17,10 +18,11 @@ export function JobRetryAction({ jobId }: { jobId: string }) {
   const queryRecord = async () => {
     setQuerying(true);
     setQueryResult(null);
+    const queryTimeout = createTimeoutAbort(8_000);
     try {
       const response = await fetch("/api/inference/status", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(8_000), body: JSON.stringify({ jobIds: [jobId] }),
+        signal: queryTimeout.signal, body: JSON.stringify({ jobIds: [jobId] }),
       });
       if (!response.ok) throw new Error("query failed");
       const data = await response.json() as { jobs?: Record<string, { started: boolean; traceId: string; status: string; upstreamStatus?: number | null }> };
@@ -39,6 +41,7 @@ export function JobRetryAction({ jobId }: { jobId: string }) {
     } catch {
       setQueryResult({ message: "暂时无法查询网关记录，请稍后重试。", safeToRetry: false });
     } finally {
+      queryTimeout.cleanup();
       setQuerying(false);
     }
   };

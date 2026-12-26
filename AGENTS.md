@@ -18,7 +18,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **发布方式（同仓双版，双机独立交付，按改动范围自动分流）**：
   - **两台唯一生产机**：
     - **KADA 主站**（腾讯机 `tc-lanli-2c4g`）：`https://106.52.243.126`（`:3080`），单发用 `bash scripts/deploy-server.sh`。
-    - **时光对望独立版**（客户阿里云 `shiguang-cust1`，清单见 `ops/shiguang-hosts.conf`）：`https://8.138.36.160`（标准 443 端口），单发用 `bash scripts/deploy-shiguang.sh`（支持 `--list`、`--target <name>`、`--all`）。
+    - **时光对望独立版**（客户阿里云 `shiguang-cust1`，清单见 `ops/shiguang-hosts.conf`）：当前 `https://8.138.36.160`（标准 443 端口），单发用 `bash scripts/deploy-shiguang.sh`（支持 `--list`、`--target <name>`、`--all`）；待客户域名完成阿里云备案后用 `bash scripts/set-shiguang-domain.sh` 一键切域名。
     - *(腾讯云上不再部署时光对望独立版。)*
   - **统一智能发布入口（Shipbox `kada` 与 `shiguang` 两边均调用此命令）**：`bash scripts/deploy-by-diff.sh`（支持 `--dry-run` / `--force`）。脚本自动读取两台线上机器 `/opt/{kada,shiguang}/current` 正在运行的 commit SHA，分别对 `HEAD` 计算 `git diff`：仅改 KADA 专属路径只发 KADA；仅改时光独立版外壳/图标只发客户机；涉及共享模块（`workspaces/shiguang/*`、`lib/shiguang-*`、`api/shiguang/*`、`lib/server/*`、登录/后台/计费/PWA 等）则自动两边都发。发布脚本均自动保留最近 3 个 release 并清理旧构建。推送 `origin/main` 不触发 CI 部署。
   - **交付全新客户裸机（3 步闭环）**：

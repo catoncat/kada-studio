@@ -26,3 +26,4 @@ __TLS_BLOCK__
 		request_buffers 4MB
 	}
 }
+__EXTRA_BLOCKS__

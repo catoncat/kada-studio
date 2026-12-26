@@ -47,7 +47,7 @@ bash scripts/deploy-by-diff.sh
 bash scripts/deploy-server.sh
 ```
 
-脚本排除本地环境、数据库和依赖，在 Linux 执行锁定版本安装、lint 和构建，准备静态资源及更新日志后原子切换入口，探活失败自动回退原发布，成功后自动保留最近 3 个 release 并清理旧构建。每次发布先做一致性备份。时光对望独立版已迁至客户阿里云独立机（`https://8.138.36.160`），详见 `docs/HANDOFF-shiguang-standalone.md`。
+脚本排除本地环境、数据库和依赖，在 Linux 执行锁定版本安装、lint 和构建，准备静态资源及更新日志后原子切换入口，探活失败自动回退原发布，成功后自动保留最近 3 个 release 并清理旧构建。每次发布先做一致性备份。时光对望独立版已迁至客户阿里云独立机（`https://8.138.36.160`，支持用 `scripts/set-shiguang-domain.sh` 切换备案域名），详见 `docs/HANDOFF-shiguang-standalone.md`。
 
 手动回滚，选择之前成功的目录（不会回滚数据库）：
 

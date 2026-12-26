@@ -58,6 +58,7 @@ classify_file() {
     ops/shiguang-hosts.conf|\
     scripts/deploy-*.sh|\
     scripts/bootstrap-*.sh|\
+    scripts/set-shiguang-domain.sh|\
     scripts/seed-*.mjs|\
     scripts/sync-*.mjs|\
     scripts/tujing-*)

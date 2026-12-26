@@ -1,4 +1,5 @@
 import { imageSize } from "image-size";
+import { combineAbortSignals } from "./abort-signal";
 
 export function imageInputToBlob(dataUrl: string) {
   const match = /^data:(image\/[\w.+-]+);base64,([\s\S]+)$/.exec(dataUrl);
@@ -22,15 +23,20 @@ export async function inlineRemoteImageAsDataUrl(value: string, signal: AbortSig
   if (value.startsWith("data:image/")) return value;
   const url = new URL(value);
   if (url.protocol !== "https:") throw new Error("上游图片需通过 HTTPS 下载");
-  const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]), credentials: "omit" });
-  if (!response.ok) throw new Error(`下载上游图片失败（HTTP ${response.status}）`);
-  const blob = await response.blob();
-  return await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("无法读取上游图片"));
-    reader.readAsDataURL(blob);
-  });
+  const downloadAbort = combineAbortSignals([signal], 45_000);
+  try {
+    const response = await fetch(url, { signal: downloadAbort.signal, credentials: "omit" });
+    if (!response.ok) throw new Error(`下载上游图片失败（HTTP ${response.status}）`);
+    const blob = await response.blob();
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("无法读取上游图片"));
+      reader.readAsDataURL(blob);
+    });
+  } finally {
+    downloadAbort.cleanup();
+  }
 }
 
 export function readDataUrlOrientation(dataUrl?: string): number {

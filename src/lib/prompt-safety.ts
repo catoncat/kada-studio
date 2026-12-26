@@ -1,3 +1,4 @@
+import { combineAbortSignals } from "@/lib/abort-signal";
 import { sessionFetch } from "@/lib/authenticated-fetch";
 import { isGeminiImageModel } from "@/lib/direct-requests";
 
@@ -73,15 +74,15 @@ export async function optimizePromptForSafety(params: {
   if (cached) return cached;
 
   const task = (async (): Promise<{ prompt: string; changed: boolean }> => {
+    const rewriteAbort = combineAbortSignals(
+      [params.signal],
+      strength === "strict" ? 6_500 : 5_500,
+    );
     try {
-      const timeoutSignal = AbortSignal.timeout(strength === "strict" ? 6_500 : 5_500);
-      const signal = params.signal
-        ? AbortSignal.any([params.signal, timeoutSignal])
-        : timeoutSignal;
       const res = await sessionFetch("/api/ai/task", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal,
+        signal: rewriteAbort.signal,
         cache: "no-store",
         body: JSON.stringify({
           task: "prompt-safety-optimize",
@@ -105,6 +106,8 @@ export async function optimizePromptForSafety(params: {
       return { prompt: params.prompt, changed: false };
     } catch {
       return { prompt: params.prompt, changed: false };
+    } finally {
+      rewriteAbort.cleanup();
     }
   })();
 

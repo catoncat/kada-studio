@@ -1,3 +1,4 @@
+import { createTimeoutAbort } from "./abort-signal";
 import type { InferenceReport } from "./inference-types";
 
 interface Entry { key: string; report: InferenceReport }
@@ -49,7 +50,11 @@ function load(accountId: string) {
 export async function queueInferenceReport(accountId: string, report: InferenceReport) {
   await load(accountId);
   const key = report.kind === "attempt" ? `attempt:${report.id}` : `task:${report.id}:${report.updatedAt}`;
-  const entry = { key, report: structuredClone(report) };
+  const clonedReport =
+    typeof structuredClone === "function"
+      ? structuredClone(report)
+      : (JSON.parse(JSON.stringify(report)) as InferenceReport);
+  const entry = { key, report: clonedReport };
   memory(accountId).set(key, entry);
   await transact(accountId, (store) => store.put(entry)).catch(() => {
     console.warn("[kada-inference] 本地记录暂存失败，当前页面将继续尝试同步");
@@ -67,9 +72,10 @@ export function flushInferenceReports(accountId: string): Promise<void> {
       pendingReflush.delete(accountId);
       while (memory(accountId).size) {
         const entries = reportBatch(accountId);
+        const flushTimeout = createTimeoutAbort(8000);
         try {
           const response = await fetch("/api/inference/reports", { method: "POST", credentials: "same-origin",
-            headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(8000),
+            headers: { "Content-Type": "application/json" }, signal: flushTimeout.signal,
             body: JSON.stringify({ accountId, reports: entries.map((entry) => entry.report) }), keepalive: true });
           if (!response.ok) return;
           const result = await response.json() as { accepted?: string[]; discarded?: string[] };
@@ -79,7 +85,7 @@ export function flushInferenceReports(accountId: string): Promise<void> {
           // Delete durably before forgetting the memory copy. Replays are idempotent.
           await transact(accountId, (store) => { for (const entry of settled) store.delete(entry.key); });
           for (const entry of settled) memory(accountId).delete(entry.key);
-        } catch { return; }
+        } catch { return; } finally { flushTimeout.cleanup(); }
       }
     } while (pendingReflush.has(accountId) && memory(accountId).size > 0);
   })().finally(() => {

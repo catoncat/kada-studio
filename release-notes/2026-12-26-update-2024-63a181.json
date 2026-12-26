@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-26",
+  "time": "20:24",
+  "title": "管理后台模型页升级为分组卡片视图",
+  "items": [
+    "模型接入改为多列分组卡片排版，按模型系列自然分组并默认优先展示已启用模型（已停用模型自动折叠收纳），支持一键切换按系列或按价格排序",
+    "每张卡片突出展示模型名、4K 规格角标、单张价格与各网关进价对比，并配独立启停开关；点击卡片「管理」弹出聚焦面板调整通道与参数，避免页面跳动"
+  ],
+  "nav": "shiguang",
+  "costCny": 38.17,
+  "costDetail": {
+    "usd": 5.72,
+    "rate": 6.67,
+    "turns": 21,
+    "inputTokens": 75646,
+    "cacheReadTokens": 7559128,
+    "outputTokens": 32559,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 38.17
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T11:59:28.000Z",
+    "untilIso": "2026-12-26T12:23:42.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "8e4975ac-bee0-474f-9bc4-1d0015cd134e",
+        "sinceIso": "2026-12-26T11:59:28.000Z",
+        "untilIso": "2026-12-26T12:23:42.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 38.17,
+          "turns": 21
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 24 分钟 · 打包 2 项更新"
+  },
+  "commit": "6df9fea0846fbdb26a777b7f6bcb90ceaaca3b4e",
+  "watermarkIso": "2026-12-26T12:24:16.543Z"
+}

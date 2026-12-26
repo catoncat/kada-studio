@@ -2,24 +2,22 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, Search } from "lucide-react";
 import { DccButton } from "@/components/ui/dcc-primitives";
 import type { ManagedGateway } from "@/lib/server/gateways";
 import type { ManagedModel, ModelKind } from "@/lib/server/models";
 import type { AppEdition } from "@/lib/edition";
 import { GatewayConnectPanel } from "./GatewayConnectPanel";
 import { GatewayPoolBar } from "./GatewayPoolBar";
-import { ModelRowCard } from "./ModelRowCard";
+import { ModelCard } from "./ModelCard";
+import { ModelDetailModal } from "./ModelDetailModal";
+import { groupModelsByFamily, sortModelsByPrice } from "./model-grouping";
 import { PriceQuickConfig } from "./PriceQuickConfig";
 
 const subtle = "text-[var(--kada-text-secondary)]";
 
-const PURPOSE: Record<ModelKind, string> = {
-  image: "按模型聚合所有已接入网关与密钥，一眼对比各网关进价、管理启用状态与主备通道。",
-  agent: "提示词助手：负责读图、改写提示词与对话辅助；同一时间只启用一个。",
-};
-
-type FilterMode = "all" | "enabled" | "multi";
+type FilterMode = "active" | "all" | "multi";
+type SortMode = "family" | "price";
 
 export function GatewayManager({
   models, gateways, kind, edition = "kada",
@@ -30,54 +28,123 @@ export function GatewayManager({
   edition?: AppEdition;
 }) {
   const router = useRouter();
-  const shiguang = edition === "shiguang";
   const list = useMemo(() => models.filter((m) => m.kind === kind), [models, kind]);
   const [connectTarget, setConnectTarget] = useState<{ mode: "new" } | { mode: "existing"; gateway: ManagedGateway } | null>(null);
   const [showPrices, setShowPrices] = useState(false);
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<FilterMode>("all");
+  const [filter, setFilter] = useState<FilterMode>("active");
+  const [sortBy, setSortBy] = useState<SortMode>("family");
+  const [showDisabled, setShowDisabled] = useState(false);
+  const [managingModelId, setManagingModelId] = useState<string | null>(null);
 
-  const enabledCount = list.filter((m) => m.enabled === 1).length;
-  const multiChannelCount = list.filter((m) => m.connections.length > 1).length;
-  const totalKeys = gateways.reduce((sum, gw) => sum + gw.keys.length, 0);
+  const enabledList = useMemo(() => list.filter((m) => m.enabled === 1), [list]);
+  const disabledList = useMemo(() => list.filter((m) => m.enabled !== 1), [list]);
+  const multiCount = useMemo(() => list.filter((m) => m.connections.length > 1).length, [list]);
 
-  const visibleModels = useMemo(() => {
+  const matchesQuery = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return [...list]
-      .filter((model) => {
-        if (filter === "enabled" && model.enabled !== 1) return false;
-        if (filter === "multi" && model.connections.length <= 1) return false;
-        if (!q) return true;
-        if (model.name.toLowerCase().includes(q) || model.modelId.toLowerCase().includes(q)) return true;
-        return model.connections.some(
-          (c) => c.gatewayName.toLowerCase().includes(q) || c.baseUrl.toLowerCase().includes(q) || c.keyLabel.toLowerCase().includes(q),
-        );
-      })
-      .sort((a, b) => {
-        if (a.enabled !== b.enabled) return b.enabled - a.enabled;
-        if (b.connections.length !== a.connections.length) return b.connections.length - a.connections.length;
-        return a.name.localeCompare(b.name);
-      });
-  }, [list, filter, search]);
+    return (model: ManagedModel) => {
+      if (!q) return true;
+      if (model.name.toLowerCase().includes(q) || model.modelId.toLowerCase().includes(q)) return true;
+      return model.connections.some(
+        (c) => c.gatewayName.toLowerCase().includes(q) || c.baseUrl.toLowerCase().includes(q) || c.keyLabel.toLowerCase().includes(q),
+      );
+    };
+  }, [search]);
+
+  const primaryModels = useMemo(() => {
+    const base = filter === "multi"
+      ? list.filter((m) => m.connections.length > 1)
+      : filter === "all"
+        ? enabledList
+        : enabledList;
+    return base.filter(matchesQuery);
+  }, [enabledList, filter, list, matchesQuery]);
+
+  const filteredDisabled = useMemo(
+    () => (filter === "multi" ? [] : disabledList.filter(matchesQuery)),
+    [disabledList, filter, matchesQuery],
+  );
+
+  const groupedPrimary = useMemo(
+    () => (sortBy === "family" ? groupModelsByFamily(primaryModels) : [{ id: "by-price", label: "", models: sortModelsByPrice(primaryModels) }]),
+    [primaryModels, sortBy],
+  );
+
+  const managingModel = managingModelId ? list.find((m) => m.id === managingModelId) ?? null : null;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold">
-            {kind === "image" ? (shiguang ? "生图模型" : "团队生图模型") : "视觉助手模型"}
-          </h2>
-          <p className={`mt-1 max-w-2xl text-xs leading-relaxed ${subtle}`}>{PURPOSE[kind]}</p>
-          <p className={`mt-1 text-xs ${subtle}`}>
-            共 {list.length} 个模型（{enabledCount} 个已启用）· 已接入 {gateways.length} 个网关 / {totalKeys} 把 Key
-          </p>
+      {/* 顶部紧凑操作栏：筛选 + 排序 + 搜索 + 核心按钮 */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-[3px] border border-[var(--kada-border)] bg-[var(--kada-recessed)] p-0.5 text-xs">
+            {([
+              { id: "active", label: `已启用 ${enabledList.length}` },
+              { id: "all", label: `全部 ${list.length}` },
+              ...(multiCount > 0 ? [{ id: "multi", label: `多通道 ${multiCount}` }] : []),
+            ] as Array<{ id: FilterMode; label: string }>).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setFilter(tab.id);
+                  if (tab.id === "all") setShowDisabled(true);
+                }}
+                className={`cursor-pointer rounded-[2px] px-2.5 py-1 text-[11.5px] tabular-nums transition-colors ${
+                  filter === tab.id
+                    ? "bg-[var(--kada-panel)] font-medium text-[var(--kada-amber)]"
+                    : `${subtle} hover:text-[var(--kada-text)]`
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {kind === "image" && list.length > 2 && (
+            <div className="flex items-center rounded-[3px] border border-[var(--kada-border)] bg-[var(--kada-recessed)] p-0.5 text-xs">
+              {([
+                { id: "family", label: "按系列" },
+                { id: "price", label: "按价格" },
+              ] as Array<{ id: SortMode; label: string }>).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSortBy(opt.id)}
+                  className={`cursor-pointer rounded-[2px] px-2 py-1 text-[11.5px] transition-colors ${
+                    sortBy === opt.id
+                      ? "bg-[var(--kada-panel)] font-medium text-[var(--kada-text)]"
+                      : `${subtle} hover:text-[var(--kada-text)]`
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {list.length > 4 && (
+            <label className="flex h-8 items-center gap-1.5 rounded-[3px] border border-[var(--kada-border-strong)] bg-[var(--kada-recessed)] px-2.5 focus-within:border-[var(--kada-amber)]">
+              <Search size={13} className={`shrink-0 ${subtle}`} />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="搜模型或网关"
+                aria-label="搜索模型或网关"
+                className="w-36 bg-transparent text-xs text-[var(--kada-text)] placeholder:text-[var(--kada-text-secondary)] focus:outline-none sm:w-44"
+              />
+            </label>
+          )}
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           {kind === "image" && list.length > 0 && (
             <DccButton variant="secondary" size="md"
               onClick={() => { setShowPrices((v) => !v); setConnectTarget(null); setNotice(""); }}>
-              快速配置售价
+              快速配价
             </DccButton>
           )}
           <DccButton variant="accent" size="md" icon={<Plus size={13} />}
@@ -87,6 +154,7 @@ export function GatewayManager({
         </div>
       </div>
 
+      {/* 极简网关与密钥池条 */}
       <GatewayPoolBar
         gateways={gateways}
         onNotice={setNotice}
@@ -126,67 +194,84 @@ export function GatewayManager({
         />
       )}
 
-      {list.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            {([
-              { id: "all", label: `全部 (${list.length})` },
-              { id: "enabled", label: `已启用 (${enabledCount})` },
-              ...(multiChannelCount > 0 ? [{ id: "multi", label: `多通道 (${multiChannelCount})` }] : []),
-            ] as Array<{ id: FilterMode; label: string }>).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                className={`rounded-[2px] border px-2.5 py-1 text-[11px] transition-colors ${
-                  filter === tab.id
-                    ? "border-[var(--kada-amber)] text-[var(--kada-amber)]"
-                    : "border-[var(--kada-border)] text-[var(--kada-text-secondary)] hover:text-[var(--kada-text)]"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-          {list.length > 4 && (
-            <label className="relative flex items-center">
-              <Search size={12} className={`pointer-events-none absolute left-2.5 ${subtle}`} />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="搜模型、ID 或网关"
-                aria-label="搜索模型或网关"
-                className="kada-account-input h-7 w-52 pl-7 pr-2 text-xs"
-              />
-            </label>
-          )}
-        </div>
-      )}
-
       {list.length === 0 && !connectTarget && (
-        <div className="rounded-[3px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] p-5 text-sm text-[var(--kada-text-secondary)]">
-          还没有接入模型。点击右上角「接入网关 / 加 Key」，填写网关地址和一把或多把 API Key，即可拉取并聚合模型。
+        <div className="rounded-[4px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] p-6 text-center">
+          <p className={`text-sm ${subtle}`}>还没有接入任何模型</p>
+          <div className="mt-3">
+            <DccButton variant="accent" size="md" icon={<Plus size={13} />}
+              onClick={() => setConnectTarget({ mode: "new" })}>
+              接入第一个网关
+            </DccButton>
+          </div>
         </div>
       )}
 
-      {list.length > 0 && visibleModels.length === 0 && (
-        <div className="rounded-[3px] border border-[var(--kada-border)] bg-[var(--kada-panel)] p-4 text-xs text-[var(--kada-text-secondary)]">
+      {/* 主区域：按系列/价格分组的 3 列卡片网格 */}
+      {primaryModels.length > 0 && (
+        <div className="space-y-5">
+          {groupedPrimary.map((group) => (
+            <section key={group.id} className="space-y-2.5">
+              {group.label && (
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xs font-semibold text-[var(--kada-text)]">{group.label}</h3>
+                  <span className={`tabular-nums text-[11px] ${subtle}`}>{group.models.length}</span>
+                  <div className="h-px flex-1 bg-[var(--kada-border)]/70" />
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {group.models.map((model) => (
+                  <ModelCard
+                    key={model.id}
+                    model={model}
+                    onManage={(m) => setManagingModelId(m.id)}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {list.length > 0 && primaryModels.length === 0 && filteredDisabled.length === 0 && (
+        <div className="rounded-[4px] border border-[var(--kada-border)] bg-[var(--kada-panel)] p-5 text-xs text-[var(--kada-text-secondary)]">
           没有符合筛选条件的模型。
         </div>
       )}
 
-      <div className="space-y-2">
-        {visibleModels.map((model) => (
-          <ModelRowCard
-            key={model.id}
-            model={model}
-            gateways={gateways}
-            edition={edition}
-            onNotice={setNotice}
-          />
-        ))}
-      </div>
+      {/* 已停用模型：默认折叠收纳在底部，不干扰主视线 */}
+      {filteredDisabled.length > 0 && (
+        <section className="space-y-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => setShowDisabled((v) => !v)}
+            className={`inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium transition-colors hover:text-[var(--kada-text)] ${subtle}`}
+          >
+            {showDisabled || Boolean(search.trim()) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            <span>已停用模型（{filteredDisabled.length}）</span>
+          </button>
+          {(showDisabled || Boolean(search.trim())) && (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {sortModelsByPrice(filteredDisabled).map((model) => (
+                <ModelCard
+                  key={model.id}
+                  model={model}
+                  onManage={(m) => setManagingModelId(m.id)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {managingModel && (
+        <ModelDetailModal
+          model={managingModel}
+          gateways={gateways}
+          edition={edition}
+          onClose={() => setManagingModelId(null)}
+          onNotice={setNotice}
+        />
+      )}
     </div>
   );
 }

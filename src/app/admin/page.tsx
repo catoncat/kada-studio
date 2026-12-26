@@ -221,7 +221,9 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
                   </Link>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-[var(--kada-text-secondary)]">用途：{current.purpose}</p>
+              {(section === "multimodal" || section === "jev") && (
+                <p className="mt-2 text-xs text-[var(--kada-text-secondary)]">用途：{current.purpose}</p>
+              )}
             </div>
             {(section === "image" || section === "agent") && (
               <GatewayManager models={listManagedModels()} gateways={listGateways()} kind={section} edition={edition} />

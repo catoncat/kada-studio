@@ -190,9 +190,9 @@ export function GatewayPoolBar({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center gap-1.5 rounded-[3px] border border-[var(--kada-border)] bg-[var(--kada-recessed)] px-3 py-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <span className={`mr-1 inline-flex items-center gap-1 text-[11px] font-medium ${subtle}`}>
-          <Server size={12} />已接入网关
+          <Server size={12} />网关
         </span>
         {gateways.map((gw) => {
           const health = gatewayHealth(gw);
@@ -202,20 +202,19 @@ export function GatewayPoolBar({
               key={gw.id}
               type="button"
               onClick={() => openGateway(gw)}
-              className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1 text-[11px] transition-colors ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[11.5px] transition-colors ${
                 selected
                   ? "border-[var(--kada-amber)] bg-[var(--kada-panel)] text-[var(--kada-text)]"
-                  : "border-[var(--kada-border-strong)] bg-[var(--kada-panel)] text-[var(--kada-text-secondary)] hover:text-[var(--kada-text)]"
+                  : "border-[var(--kada-border-strong)] bg-[var(--kada-recessed)] text-[var(--kada-text-secondary)] hover:border-[var(--kada-border-strong)] hover:bg-[var(--kada-panel)] hover:text-[var(--kada-text)]"
               }`}
             >
-              <span className={`inline-block h-1.5 w-1.5 rounded-full ${health.dot}`} />
+              <span className={`inline-block size-1.5 rounded-full ${health.dot}`} />
               <span className="font-medium text-[var(--kada-text)]">{gw.name}</span>
-              <span>{gw.keys.length} Key</span>
-              <span>· {gw.modelCount} 模型</span>
+              <span className="tabular-nums">{gw.keys.length} Key</span>
+              <span className="tabular-nums">· {gw.modelCount}</span>
             </button>
           );
         })}
-        <span className={`ml-auto text-[10.5px] ${subtle}`}>点击网关可增删多把 Key、测速或拉取模型</span>
       </div>
 
       {active && (

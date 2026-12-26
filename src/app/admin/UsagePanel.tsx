@@ -276,8 +276,16 @@ export function UsagePanel({ query }: { query: Query }) {
             <table className="w-full min-w-[680px] border-collapse text-left text-sm">
               <thead className="text-xs text-[var(--kada-text-secondary)]">
                 <tr>
-                  {["账号", "活跃状态", "生图成功", "生图失败", "待确认", "最近活跃", "明细"].map((heading) => (
-                    <th key={heading} scope="col" className="whitespace-nowrap px-2.5 py-2 font-medium">{heading}</th>
+                  {[
+                    { label: "账号" },
+                    { label: "活跃状态" },
+                    { label: "生图成功" },
+                    { label: "生图失败" },
+                    { label: "待确认" },
+                    { label: "最近活跃 ↓", ariaSort: "descending" as const },
+                    { label: "明细" },
+                  ].map(({ label, ariaSort }) => (
+                    <th key={label} scope="col" aria-sort={ariaSort} className="whitespace-nowrap px-2.5 py-2 font-medium">{label}</th>
                   ))}
                 </tr>
               </thead>

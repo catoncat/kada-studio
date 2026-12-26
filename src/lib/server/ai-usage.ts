@@ -13,6 +13,7 @@ export const AI_FEATURES = {
   "shiguang-check": "检查人物",
   "shiguang-wall-scenes": "墙模板归类",
   "prompt-safety-optimize": "提示词改写",
+  "theme-smart-match": "同款智能配对",
 } as const;
 export type AiFeature = keyof typeof AI_FEATURES;
 

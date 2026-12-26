@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-26",
+  "time": "15:04",
+  "title": "生图通道异常时自动切换备用模型",
+  "items": [
+    "自动匹配模式下，当首选生图模型通道暂时无可用资源时，自动切换至可用高清备用模型继续生成，减少 503 中断与反复等待",
+    "异常通道恢复后会自动切回首选高清模型，无需手动来回切换",
+    "手动锁定单个模型遇通道不可用时，给出更清晰的切换提示"
+  ],
+  "nav": "theme",
+  "costCny": 16.58,
+  "costDetail": {
+    "usd": 2.49,
+    "rate": 6.67,
+    "turns": 34,
+    "inputTokens": 369222,
+    "cacheReadTokens": 3862106,
+    "outputTokens": 55528,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 13.32
+      },
+      {
+        "name": "Gemini Helium",
+        "cny": 3.25
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T06:54:43.000Z",
+    "untilIso": "2026-12-26T07:04:13.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "ab949216-c23d-4d54-b965-5f299995e888",
+        "sinceIso": "2026-12-26T06:54:43.000Z",
+        "untilIso": "2026-12-26T07:04:13.000Z",
+        "attribution": {
+          "kind": "takeover",
+          "cny": 16.58,
+          "turns": 34,
+          "workOrderId": "wo_fb_my42cz7t_e3e14cd60bcb"
+        }
+      }
+    ],
+    "note": "人工接管处理 · 历时 10 分钟 · 打包 3 项更新"
+  },
+  "commit": "867d632dcb4f8b58a062746b3e62110ae08d1c77",
+  "workOrderId": "wo_fb_my42cz7t_e3e14cd60bcb",
+  "watermarkIso": "2026-12-26T07:04:23.978Z"
+}

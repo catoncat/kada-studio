@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
+import { toast } from "sonner";
 
 const POLL_INTERVAL_MS = 60_000;
 const MIN_CHECK_GAP_MS = 8_000;
@@ -75,8 +76,11 @@ export function AppUpdateBanner({
     setReloading(true);
     try {
       await onBeforeReload?.();
-    } catch {
-      // Reload anyway
+    } catch (error) {
+      console.warn("[AppUpdateBanner] onBeforeReload failed:", error);
+      setReloading(false);
+      toast.error("当前制作单尚未保存成功，已取消自动刷新，请先检查或重试保存");
+      return;
     }
     window.location.reload();
   };

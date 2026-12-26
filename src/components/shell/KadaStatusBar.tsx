@@ -35,6 +35,17 @@ export function KadaStatusBar() {
     ratio: settings.ratio,
     models: managedModels,
   });
+  const preferredModel = isAutoModel
+    ? resolveImageModelForSpec({
+        requestedModelId: settings.imageModelId,
+        resolution: settings.resolution,
+        ratio: settings.ratio,
+        models: managedModels.map((m) => ({ ...m, coolingDown: false })),
+      })
+    : undefined;
+  const isFallbackActive = Boolean(
+    isAutoModel && imageModel && preferredModel && preferredModel.modelId !== imageModel.modelId,
+  );
   const specLabel = settings.imageOutputSize
     ? formatImageSizeLabel(settings.imageOutputSize)
     : settings.ratio && settings.ratio !== "auto"
@@ -178,10 +189,12 @@ export function KadaStatusBar() {
           title={`生图模型 · 打开偏好设置 (${modLabels.settings})`}
           className="dcc-mono flex items-center gap-1.5 truncate hover:text-[#DCDCE0] transition-colors"
         >
-          <span className="truncate">
+          <span className={`truncate ${isFallbackActive ? "text-[#E8BA7E]" : ""}`}>
             {imageModel
               ? isAutoModel
-                ? `自动 · ${imageModel.name}`
+                ? isFallbackActive
+                  ? `自动 → ${imageModel.name}（备用）`
+                  : `自动 → ${imageModel.name}`
                 : imageModel.name
               : "未配模型"} · {specLabel} · {formatLabel}
           </span>

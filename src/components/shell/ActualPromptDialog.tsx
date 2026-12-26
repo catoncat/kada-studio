@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { Check, Copy, X } from "lucide-react";
 import type { GenerationJob } from "@/types/kada";
 import { cleanPromptForDisplay, splitPromptSections } from "@/lib/prompt-display";
+import { formatModelDisplayName } from "@/lib/model-routing";
+import { useKadaStore } from "@/store/kada-store";
 
 interface ActualPromptDialogProps {
   job: GenerationJob | null;
@@ -12,6 +14,7 @@ interface ActualPromptDialogProps {
 }
 
 export function ActualPromptDialog({ job, onClose }: ActualPromptDialogProps) {
+  const { managedModels } = useKadaStore();
   const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -63,7 +66,10 @@ export function ActualPromptDialog({ job, onClose }: ActualPromptDialogProps) {
             </div>
             <div className="mt-0.5 truncate text-[11px] text-[#8E8E96]">
               {job.title}
-              {job.modelId ? ` · ${job.modelId}` : ""}
+              {(() => {
+                const label = formatModelDisplayName(job.modelId, managedModels);
+                return label ? ` · ${label}` : "";
+              })()}
               {job.status === "failed" ? " · 请求失败" : ""}
             </div>
           </div>

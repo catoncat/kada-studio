@@ -112,6 +112,20 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
     ratio: settings.ratio,
     models: managedModels,
   });
+  const preferredImageModel = isAutoModel
+    ? resolveImageModelForSpec({
+        requestedModelId: settings.imageModelId,
+        resolution: settings.resolution,
+        ratio: settings.ratio,
+        models: managedModels.map((m) => ({ ...m, coolingDown: false })),
+      })
+    : undefined;
+  const isFallbackActive = Boolean(
+    isAutoModel &&
+      effectiveImageModel &&
+      preferredImageModel &&
+      preferredImageModel.modelId !== effectiveImageModel.modelId,
+  );
   const agentModel = managedModels.find(({ kind }) => kind === "agent");
 
   async function refreshModelList() {
@@ -212,9 +226,17 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
                 disabled={selectableImageModels.length === 0}>
                 {selectableImageModels.length === 0 && <option value="">暂无可用生图模型</option>}
                 {selectableImageModels.length > 0 && (
-                  <option value={AUTO_IMAGE_MODEL_ID}>自动匹配（按清晰度自动选最优，推荐）</option>
+                  <option value={AUTO_IMAGE_MODEL_ID}>
+                    {effectiveImageModel
+                      ? `自动匹配（当前：${effectiveImageModel.name}${isFallbackActive ? " · 备用" : ""}）`
+                      : "自动匹配（按清晰度自动选最优，推荐）"}
+                  </option>
                 )}
-                {selectableImageModels.map(({ name, modelId }) => <option key={modelId} value={modelId}>{name}</option>)}
+                {selectableImageModels.map(({ name, modelId, coolingDown }) => (
+                  <option key={modelId} value={modelId}>
+                    {name}{coolingDown ? "（通道繁忙）" : ""}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="flex items-center justify-between gap-3">
@@ -222,9 +244,11 @@ function SettingsModalContent({ onClose }: { onClose: () => void }) {
               <span>{agentModel?.name || "本地提示词编译"}</span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[11px] text-[#9E9EA6]">
+              <p className={`text-[11px] ${isFallbackActive ? "text-[#E8BA7E]" : "text-[#9E9EA6]"}`}>
                 {isAutoModel && effectiveImageModel
-                  ? `当前 ${settings.resolution} 将自动使用：${effectiveImageModel.name}（可用模型由管理员配置）。`
+                  ? isFallbackActive
+                    ? `当前 ${settings.resolution} 首选通道繁忙，已自动使用备用：${effectiveImageModel.name}（通道恢复后将自动切回）。`
+                    : `当前 ${settings.resolution} 将自动使用：${effectiveImageModel.name}（可用模型由管理员配置）。`
                   : "可用模型由管理员配置。"}
               </p>
               <DccButton size="xs" loading={refreshing} onClick={refreshModelList}>刷新模型</DccButton>

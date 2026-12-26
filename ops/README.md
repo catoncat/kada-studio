@@ -37,13 +37,13 @@
 
 推送 `origin/main` 自动触发 GitHub Actions，专用 self-hosted runner `kada-mac` 在当前 Mac mini 常驻，启动项 `actions.runner.catoncat-kada-studio.luna-kada`，目录 `~/.local/share/actions-runner-kada`。只允许官方仓库 main 发布，不执行 PR 代码。runner 离线时服务继续运行，新的发布排队。
 
-手动发布：
+手动发布（单次构建，同步更新 KADA `:3080` 与时光对望独立版 `:3081`；如需跳过时光对望可传 `DEPLOY_SHIGUANG=0`，仅发布时光对望可用 `bash scripts/deploy-shiguang.sh`）：
 
 ```sh
 bash scripts/deploy-server.sh
 ```
 
-脚本排除本地环境、数据库和依赖，在 Linux 执行锁定版本安装、lint 和构建，复制静态资源及更新日志后原子切换入口。探活失败自动回退原发布。每次发布先做一致性备份。
+脚本排除本地环境、数据库和依赖，在 Linux 执行锁定版本安装、lint 和构建，分别准备独立静态资源（时光对望仅保留 `public/shiguang`、`icon.svg`、`sw.js`）及更新日志后依次原子切换两个实例入口。任一实例探活失败仅自动回退该实例原发布。每次发布先做一致性备份。
 
 手动回滚，选择之前成功的目录（不会回滚数据库）：
 

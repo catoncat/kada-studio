@@ -202,6 +202,7 @@ export interface ManagedModelOption {
   kind: "image" | "agent";
   modelId: string;
   outputSizes?: string[];
+  deliveryMode?: "proxy" | "direct";
 }
 
 export interface KadaSettings {

@@ -111,6 +111,21 @@ export function db(): DatabaseSync {
         updated_by TEXT NOT NULL,
         updated_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS service_configs (
+        service_key TEXT PRIMARY KEY CHECK (service_key IN ('jev', 'multimodal')),
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        base_url TEXT NOT NULL,
+        encrypted_key TEXT NOT NULL,
+        model_id TEXT NOT NULL,
+        fallback_models_json TEXT NOT NULL DEFAULT '[]',
+        extra_json TEXT NOT NULL DEFAULT '{}',
+        billing_owner TEXT NOT NULL DEFAULT 'provider' CHECK (billing_owner IN ('provider', 'customer')),
+        price_input_per_m_micro_cny INTEGER,
+        price_output_per_m_micro_cny INTEGER,
+        price_per_call_micro_cny INTEGER,
+        updated_at INTEGER NOT NULL
+      );
     `);
     initializeInferenceSchema(connection);
     database = connection;

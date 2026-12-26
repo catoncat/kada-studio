@@ -3,11 +3,11 @@ import { promisify } from "node:util";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { getSessionCookieName } from "@/lib/edition";
 import { db, transaction } from "./database";
 
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const SESSION_RENEW_AFTER_MS = 60 * 60 * 1000;
-const SESSION_COOKIE = "kada_session";
 const LOGIN_WINDOW = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 10;
 const MAX_CONCURRENT_PASSWORD_CHECKS = 8;
@@ -61,7 +61,7 @@ function sessionHash(token: string) {
 }
 
 function setSessionCookie(jar: Awaited<ReturnType<typeof cookies>>, token: string) {
-  jar.set(SESSION_COOKIE, token, {
+  jar.set(getSessionCookieName(), token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production" && process.env.KADA_INSECURE_HTTP !== "1",
@@ -143,7 +143,7 @@ export async function logIn(usernameValue: unknown, passwordValue: unknown) {
 
 export async function getAccount(): Promise<Account | undefined> {
   await connection();
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const token = (await cookies()).get(getSessionCookieName())?.value;
   if (!token || !/^[\w-]{43}$/.test(token)) return;
   const account = db().prepare(`
     SELECT users.id, users.username, users.role FROM sessions JOIN users ON users.id = sessions.user_id
@@ -157,7 +157,7 @@ export async function renewSession(): Promise<Account | undefined> {
   const account = await getAccount();
   if (!account) return;
   const jar = await cookies();
-  const token = jar.get(SESSION_COOKIE)!.value;
+  const token = jar.get(getSessionCookieName())!.value;
   const now = Date.now();
   const renewed = db().prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at < ?")
     .run(now + SESSION_SECONDS * 1000, sessionHash(token), now + SESSION_SECONDS * 1000 - SESSION_RENEW_AFTER_MS);
@@ -173,9 +173,10 @@ export async function requireAccount(): Promise<Account> {
 
 export async function logOut() {
   const jar = await cookies();
-  const token = jar.get(SESSION_COOKIE)?.value;
+  const cookieName = getSessionCookieName();
+  const token = jar.get(cookieName)?.value;
   if (token) db().prepare("DELETE FROM sessions WHERE token_hash = ?").run(sessionHash(token));
-  jar.delete(SESSION_COOKIE);
+  jar.delete(cookieName);
 }
 
 export function listAccounts(includeDeleted = false): ManagedAccount[] {

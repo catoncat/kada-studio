@@ -59,7 +59,7 @@ import { ShiguangEditorTopChrome, ShiguangLeftNavRail, type ShiguangNavMode } fr
 import { ShiguangWallManager } from "./ShiguangWallManager";
 import { useShiguangUiTheme } from "./useShiguangTheme";
 
-export function ShiguangStudioWorkspace() {
+export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: boolean } = {}) {
   const {
     accountId,
     activeWorkspace,
@@ -483,6 +483,7 @@ export function ShiguangStudioWorkspace() {
 
           <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
             <ShiguangStepControls
+              standalone={standalone}
               auto={order.auto && {
                 library: wallLibrary,
                 runLabel: autoCompose.runLabel,

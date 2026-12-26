@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isShiguangEdition } from "@/lib/edition";
 import { getAccount } from "@/lib/server/accounts";
 import { apiError, jsonObject, RequestInputError } from "@/lib/server/http";
 import { createRequestId, reportServerError } from "@/lib/server/shipbox-errors";
@@ -19,7 +20,15 @@ async function requireAdminAccount() {
   return { account };
 }
 
+function notFoundInShiguang(): Response {
+  return new Response(JSON.stringify({ error: "Not found" }), {
+    status: 404,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 export async function GET() {
+  if (isShiguangEdition()) return notFoundInShiguang();
   const auth = await requireAdminAccount();
   if (auth.error) return auth.error;
   const { items, totalBytes } = listSharedLayoutTemplates();
@@ -31,6 +40,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (isShiguangEdition()) return notFoundInShiguang();
   const auth = await requireAdminAccount();
   if (auth.error) return auth.error;
 
@@ -95,6 +105,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  if (isShiguangEdition()) return notFoundInShiguang();
   const auth = await requireAdminAccount();
   if (auth.error) return auth.error;
   try {
@@ -117,6 +128,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  if (isShiguangEdition()) return notFoundInShiguang();
   const auth = await requireAdminAccount();
   if (auth.error) return auth.error;
   try {

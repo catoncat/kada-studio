@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
+import { isShiguangEdition } from "@/lib/edition";
 import { getAccount } from "@/lib/server/accounts";
 import { apiError } from "@/lib/server/http";
 import { listSharedLayoutTemplates } from "@/lib/server/layout-templates";
@@ -12,6 +13,12 @@ const IMAGE_EXT_RE = /\.(?:jpe?g|png|webp)$/i;
  * 同时兼容自托管直接放入 `public/layout-refs/` 的静态图片。
  */
 export async function GET() {
+  if (isShiguangEdition()) {
+    return new Response(JSON.stringify({ error: "Not found" }), {
+      status: 404,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
   const account = await getAccount();
   if (!account) return apiError("请先登录", 401);
 

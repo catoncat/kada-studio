@@ -1,4 +1,6 @@
 import { KadaStudioApp } from "@/components/shell/KadaStudioApp";
+import { ShiguangStandaloneApp } from "@/components/shell/ShiguangStandaloneApp";
+import { isShiguangEdition } from "@/lib/edition";
 import { requireAccount } from "@/lib/server/accounts";
 import { getAppBuildId, getPublicReleaseNotes } from "@/lib/server/release-notes";
 import { getShipboxClientConfig } from "@/lib/server/shipbox";
@@ -8,6 +10,18 @@ export default async function HomePage() {
   const shipboxConfig = getShipboxClientConfig(account);
   const releaseNotes = getPublicReleaseNotes();
   const initialBuildId = getAppBuildId();
+
+  if (isShiguangEdition()) {
+    return (
+      <ShiguangStandaloneApp
+        key={account.id}
+        account={account}
+        shipboxConfig={shipboxConfig}
+        releaseNotes={releaseNotes}
+        initialBuildId={initialBuildId}
+      />
+    );
+  }
 
   return (
     <KadaStudioApp

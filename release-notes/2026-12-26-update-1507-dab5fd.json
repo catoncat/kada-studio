@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-26",
+  "time": "15:07",
+  "title": "修复管理后台请求用量漏记失败记录与列表留白异常",
+  "items": [
+    "修复生图调用失败（含上游返回 503 等报错）在补传队列受阻或准备阶段中断时未能及时登记与计入失败汇总的问题，确保所有成员的成功、失败与待确认记录都能在「管理后台 → 请求用量」按账号完整展示",
+    "统一「请求用量」顶部请求数与成功/失败/待确认汇总口径，与明细列表保持一致",
+    "修复请求用量列表因上游请求编号过长折行导致单行出现大段空白的问题，恢复紧凑清晰的表格排版"
+  ],
+  "costCny": 11.69,
+  "costDetail": {
+    "usd": 1.75,
+    "rate": 6.67,
+    "turns": 23,
+    "inputTokens": 155631,
+    "cacheReadTokens": 2148714,
+    "outputTokens": 42762,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 11.69
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T06:59:24.000Z",
+    "untilIso": "2026-12-26T07:06:47.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "1d32f1de-8c3e-4a8d-bfba-a2aa6cfe68ee",
+        "sinceIso": "2026-12-26T06:59:24.000Z",
+        "untilIso": "2026-12-26T07:06:47.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 11.69,
+          "turns": 23,
+          "workOrderId": "wo_fb_my42j3m7_9af472626212"
+        }
+      }
+    ],
+    "note": "自动反馈 · 历时 7 分钟 · 打包 3 项更新"
+  },
+  "commit": "bbab1cb220dafa79f5363a8506d70a6ef037ac23",
+  "workOrderId": "wo_fb_my42j3m7_9af472626212",
+  "watermarkIso": "2026-12-26T07:07:06.149Z"
+}

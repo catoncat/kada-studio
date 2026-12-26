@@ -47,10 +47,11 @@ export function readUsage(filters: { userId: string; from: number; until: number
   const totals = connection.prepare(`
     SELECT COUNT(*) AS requests, COUNT(CASE WHEN status = 'success' THEN 1 END) AS succeeded,
       COUNT(CASE WHEN status = 'failed' THEN 1 END) AS failed,
+      COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending,
       SUM(total_tokens) AS tokens, COUNT(total_tokens) AS knownTokenRequests,
       COALESCE(SUM(image_count), 0) AS images
-    FROM usage ${where} AND (trace_id IS NULL OR attempt_no > 0)
-  `).get(...values) as { requests: number; succeeded: number; failed: number; tokens: number | null; knownTokenRequests: number; images: number };
+    FROM usage ${where}
+  `).get(...values) as { requests: number; succeeded: number; failed: number; pending: number; tokens: number | null; knownTokenRequests: number; images: number };
   return {
     records: records.slice(0, 50),
     next: records.length > 50 ? records[49].id : null,

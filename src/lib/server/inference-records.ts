@@ -172,66 +172,87 @@ export function beginInferenceAttempt(account: Account, parentId: unknown, attem
 export function saveInferenceReports(account: Account, inputs: unknown[], legacy = false) {
   if (inputs.length > 20) throw new RequestInputError("记录数量过多");
   const failures: { message: string; traceId: string; status?: number }[] = [];
-  const accepted = transaction((connection) => inputs.map((raw) => {
-    if (!raw || typeof raw !== "object") throw new RequestInputError("记录格式无效");
-    const input = raw as Record<string, unknown>;
-    if (input.kind === "task") {
-      const id = safeText(input.id, 100), batchId = safeText(input.batchId, 100);
-      const updatedAt = safeCount(input.updatedAt, Number.MAX_SAFE_INTEGER);
-      const status = String(input.status);
-      if (!id || !batchId || updatedAt === undefined || !["queued", "processing", "completed", "failed", "uncertain"].includes(status)) {
-        throw new RequestInputError("任务记录格式无效");
+  const accepted: string[] = [];
+  const discarded: string[] = [];
+  transaction((connection) => {
+    for (const raw of inputs) {
+      if (!raw || typeof raw !== "object") {
+        if (legacy) throw new RequestInputError("记录格式无效");
+        continue;
       }
-      connection.prepare(`INSERT INTO generation_tasks
-        (user_id, task_id, batch_id, batch_index, title, source_name, workspace, status, error_message, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, task_id) DO UPDATE SET
-        batch_id=excluded.batch_id, batch_index=excluded.batch_index, title=excluded.title,
-        source_name=excluded.source_name, workspace=excluded.workspace, status=excluded.status,
-        error_message=excluded.error_message, updated_at=excluded.updated_at
-        WHERE excluded.updated_at > generation_tasks.updated_at`)
-        .run(account.id, id, batchId, safeCount(input.batchIndex, 10000) ?? null, safeText(input.title, 180),
-          safeText(input.sourceName, 180), safeText(input.workspace, 40), status, safeText(input.error), updatedAt);
-      return `task:${id}:${updatedAt}`;
+      const input = raw as Record<string, unknown>;
+      if (input.kind === "task") {
+        const id = safeText(input.id, 100), batchId = safeText(input.batchId, 100);
+        const updatedAt = safeCount(input.updatedAt, Number.MAX_SAFE_INTEGER);
+        const status = String(input.status);
+        const taskKey = id && updatedAt !== undefined ? `task:${id}:${updatedAt}` : "";
+        if (!id || !batchId || updatedAt === undefined || !["queued", "processing", "completed", "failed", "uncertain"].includes(status)) {
+          if (legacy) throw new RequestInputError("任务记录格式无效");
+          if (taskKey) discarded.push(taskKey);
+          continue;
+        }
+        connection.prepare(`INSERT INTO generation_tasks
+          (user_id, task_id, batch_id, batch_index, title, source_name, workspace, status, error_message, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, task_id) DO UPDATE SET
+          batch_id=excluded.batch_id, batch_index=excluded.batch_index, title=excluded.title,
+          source_name=excluded.source_name, workspace=excluded.workspace, status=excluded.status,
+          error_message=excluded.error_message, updated_at=excluded.updated_at
+          WHERE excluded.updated_at > generation_tasks.updated_at`)
+          .run(account.id, id, batchId, safeCount(input.batchIndex, 10000) ?? null, safeText(input.title, 180),
+            safeText(input.sourceName, 180), safeText(input.workspace, 40), status, safeText(input.error), updatedAt);
+        accepted.push(`task:${id}:${updatedAt}`);
+        continue;
+      }
+      const attemptKey = Number.isSafeInteger(input.id) ? `attempt:${Number(input.id)}` : "";
+      if (!Number.isSafeInteger(input.id) || typeof input.success !== "boolean") {
+        if (legacy) throw new RequestInputError("调用记录格式无效");
+        if (attemptKey) discarded.push(attemptKey);
+        continue;
+      }
+      const row = connection.prepare("SELECT * FROM usage WHERE id = ? AND user_id = ?").get(Number(input.id), account.id) as unknown as UsageRow | undefined;
+      if (!row) {
+        if (legacy) throw new RequestInputError("请求不存在或属于其他账号");
+        discarded.push(attemptKey);
+        continue;
+      }
+      const incoming = input as unknown as AttemptReport;
+      const inputTokens = safeCount(incoming.inputTokens), outputTokens = safeCount(incoming.outputTokens);
+      const total = safeCount(incoming.totalTokens) ?? (inputTokens !== undefined && outputTokens !== undefined ? safeCount(inputTokens + outputTokens) : undefined);
+      const upstreamStatus = safeCount(incoming.upstreamStatus, 599);
+      const error = incoming.success ? "" : safeText(incoming.error) || (upstreamStatus ? `HTTP ${upstreamStatus}` : "未收到完整结果");
+      const imageCount = incoming.success ? Math.min(safeCount(incoming.images) ?? 0, row.kind === "image" ? 1 : 0) : 0;
+      const billingMeta = getModelBillingMeta(row.kind, row.model_id, connection);
+      const { costMicroCny, unitPriceSnapshot } = computeUsageCost(billingMeta, {
+        success: incoming.success,
+        imageCount,
+        inputTokens,
+        outputTokens,
+      });
+      const changed = connection.prepare(`UPDATE usage SET status = ?, duration_ms = ?, upstream_status = ?,
+        upstream_request_id = ?, input_tokens = ?, output_tokens = ?, total_tokens = ?, image_count = ?,
+        error_message = ?, reported_at = ?, lease_until = NULL, attempt_no = MAX(attempt_no, ?),
+        cost_micro_cny = ?, unit_price_snapshot = ?
+        WHERE id = ? AND status = 'pending' AND COALESCE(delivery_mode, 'direct') != 'proxy'`)
+        .run(incoming.success ? "success" : "failed", safeCount(incoming.durationMs, 86_400_000) ?? Math.max(0, Date.now() - row.started_at),
+          upstreamStatus !== undefined && upstreamStatus >= 100 ? upstreamStatus : null, safeText(incoming.requestId, 200) || null,
+          inputTokens ?? null, outputTokens ?? null, total ?? null,
+          imageCount, error || null, Date.now(), legacy ? 1 : 0,
+          costMicroCny, unitPriceSnapshot, row.id).changes;
+      if (changed && !incoming.success) {
+        let context: InferenceContext = {};
+        try { context = JSON.parse(row.context_json || "{}") as InferenceContext; } catch { context = {}; }
+        failures.push({ message: `${row.model_id} ${row.trace_id || row.id} #${row.attempt_no} ${context.title || ""}: ${error}`, traceId: row.trace_id || String(row.id), status: upstreamStatus });
+      }
+      accepted.push(`attempt:${row.id}`);
     }
-    if (!Number.isSafeInteger(input.id) || typeof input.success !== "boolean") throw new RequestInputError("调用记录格式无效");
-    const row = connection.prepare("SELECT * FROM usage WHERE id = ? AND user_id = ?").get(Number(input.id), account.id) as unknown as UsageRow | undefined;
-    if (!row) throw new RequestInputError("请求不存在或属于其他账号");
-    const incoming = input as unknown as AttemptReport;
-    const inputTokens = safeCount(incoming.inputTokens), outputTokens = safeCount(incoming.outputTokens);
-    const total = safeCount(incoming.totalTokens) ?? (inputTokens !== undefined && outputTokens !== undefined ? safeCount(inputTokens + outputTokens) : undefined);
-    const upstreamStatus = safeCount(incoming.upstreamStatus, 599);
-    const error = incoming.success ? "" : safeText(incoming.error) || (upstreamStatus ? `HTTP ${upstreamStatus}` : "未收到完整结果");
-    const imageCount = incoming.success ? Math.min(safeCount(incoming.images) ?? 0, row.kind === "image" ? 1 : 0) : 0;
-    const billingMeta = getModelBillingMeta(row.kind, row.model_id, connection);
-    const { costMicroCny, unitPriceSnapshot } = computeUsageCost(billingMeta, {
-      success: incoming.success,
-      imageCount,
-      inputTokens,
-      outputTokens,
-    });
-    const changed = connection.prepare(`UPDATE usage SET status = ?, duration_ms = ?, upstream_status = ?,
-      upstream_request_id = ?, input_tokens = ?, output_tokens = ?, total_tokens = ?, image_count = ?,
-      error_message = ?, reported_at = ?, lease_until = NULL, attempt_no = MAX(attempt_no, ?),
-      cost_micro_cny = ?, unit_price_snapshot = ?
-      WHERE id = ? AND status = 'pending' AND COALESCE(delivery_mode, 'direct') != 'proxy'`)
-      .run(incoming.success ? "success" : "failed", safeCount(incoming.durationMs, 86_400_000) ?? Math.max(0, Date.now() - row.started_at),
-        upstreamStatus !== undefined && upstreamStatus >= 100 ? upstreamStatus : null, safeText(incoming.requestId, 200) || null,
-        inputTokens ?? null, outputTokens ?? null, total ?? null,
-        imageCount, error || null, Date.now(), legacy ? 1 : 0,
-        costMicroCny, unitPriceSnapshot, row.id).changes;
-    if (changed && !incoming.success) {
-      const context = JSON.parse(row.context_json || "{}") as InferenceContext;
-      failures.push({ message: `${row.model_id} ${row.trace_id || row.id} #${row.attempt_no} ${context.title || ""}: ${error}`, traceId: row.trace_id || String(row.id), status: upstreamStatus });
-    }
-    return `attempt:${row.id}`;
-  }));
+  });
   for (const failure of failures) {
     console.warn("[kada-inference] browser-reported failure", failure.traceId, failure.message);
     reportServerError({ route: "/api/inference", method: "CLIENT", status: failure.status,
       kind: failure.status ? "http_5xx" : "network_fail", errorName: "DirectInferenceError", error: new Error(failure.message),
       requestId: failure.traceId, actorRole: account.role });
   }
-  return accepted;
+  return { accepted, discarded };
 }
 export function readBatchTasks(userId = "") {
   return db().prepare(`SELECT user_id AS userId, task_id AS taskId, batch_id AS batchId, title,

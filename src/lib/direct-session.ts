@@ -134,11 +134,17 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
       const result = payload as {
         id?: unknown;
         error?: { message?: unknown } | string;
+        message?: unknown;
         usage?: Record<string, unknown>;
         usageMetadata?: Record<string, unknown>;
       } | null;
       report.requestId = upstream.headers.get("x-request-id") || upstream.headers.get("request-id") || (typeof result?.id === "string" ? result.id : "");
-      if (!upstream.ok) report.error = safeText(typeof result?.error === "string" ? result.error : result?.error?.message) || `HTTP ${upstream.status}`;
+      if (!upstream.ok) {
+        const errorDetail = typeof result?.error === "string"
+          ? result.error
+          : (result?.error?.message ?? result?.message);
+        report.error = safeText(errorDetail) || `HTTP ${upstream.status}`;
+      }
       const usage = result?.usage;
       const geminiUsage = result?.usageMetadata;
       if (usage) {
@@ -161,13 +167,19 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
       report.error ||= safeText(timeoutSignal?.aborted ? "上游请求超时" : error instanceof Error ? error.message : String(error));
     },
   };
-  async function seal() {
+  async function seal(awaitFlush = false) {
     if (!report) return;
     const finished = report;
     report = undefined;
     elapsed += finished.durationMs;
     await queueInferenceReport(data.accountId, finished);
-    void flushInferenceReports(data.accountId);
+    const flushing = flushInferenceReports(data.accountId);
+    if (awaitFlush) {
+      await Promise.race([
+        flushing,
+        new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
+      ]);
+    }
   }
   return {
     id: data.id, traceId: data.traceId, model, meter,
@@ -251,6 +263,6 @@ export async function openDirectSession(kind: "image" | "agent", modelId = "", s
         });
       }
     },
-    async finish() { await seal(); model.apiKey = ""; },
+    async finish() { await seal(true); model.apiKey = ""; },
   };
 }

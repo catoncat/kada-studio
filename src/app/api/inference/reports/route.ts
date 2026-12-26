@@ -10,6 +10,6 @@ export async function POST(req: NextRequest) {
     const input = await inferenceInput(req);
     if (input.accountId !== account.id) return json({ error: "记录属于其他账号" }, 403);
     if (!Array.isArray(input.reports)) throw new RequestInputError("记录格式无效");
-    return json({ accepted: saveInferenceReports(account, input.reports) });
+    return json(saveInferenceReports(account, input.reports));
   } catch (error) { return inferenceError(error, "/api/inference/reports"); }
 }

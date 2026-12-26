@@ -1,5 +1,6 @@
 "use client";
 
+import { RESULT_UNKNOWN_HINT } from "@/lib/upstream-errors";
 import React, {
   createContext,
   useCallback,
@@ -840,7 +841,7 @@ export function KadaProvider({
             if (!callStates || call?.started) {
               return { ...job, status: "failed" as const, requiresConfirmation: true,
                 requestId: call?.traceId || job.requestId,
-                error: "任务中断，网关可能已生成并扣费。请先核对已有成片或网关记录，再决定是否重新生成。", updatedAt: Date.now() };
+                error: `任务中途中断。${RESULT_UNKNOWN_HINT}`, updatedAt: Date.now() };
             }
             const storedTask = loadedJobs.retryTasks.get(job.id);
             if (storedTask) {
@@ -3026,7 +3027,7 @@ export function KadaProvider({
           code: genRes.code,
           resultUnknown,
           error: resultUnknown
-            ? `${baseError}。网关可能已生成并扣费，请先核对记录。`
+            ? `${baseError}。${RESULT_UNKNOWN_HINT}`
             : baseError,
         };
       }
@@ -3480,7 +3481,7 @@ export function KadaProvider({
             const requiresConfirmation = Boolean(err && typeof err === "object" && "resultUnknown" in err && err.resultUnknown);
             setJobs((prev) => prev.map((j) => j.id === jobId
               ? { ...j, status: "failed", progress: undefined, requiresConfirmation,
-                  error: requiresConfirmation ? `${message}。网关可能已生成并扣费，请先核对记录。` : message, updatedAt: Date.now() }
+                  error: requiresConfirmation ? `${message}。${RESULT_UNKNOWN_HINT}` : message, updatedAt: Date.now() }
               : j));
           }
         } finally {

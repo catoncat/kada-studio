@@ -351,12 +351,12 @@ async function executeProxyGenerateClient(
       proxyAbort.cleanup();
       if (signal.aborted) throw error;
       if (didTimeout) {
-        throw Object.assign(new Error("生图请求超时，请稍后核对结果再重试"), {
+        throw Object.assign(new Error("生成等待时间过长，暂未收到结果"), {
           resultUnknown: true,
         });
       }
       throw Object.assign(
-        error instanceof Error ? error : new Error("网络连接中断，请稍后核对结果再重试"),
+        error instanceof Error ? error : new Error("网络连接中断，暂未收到结果，请检查网络"),
         { resultUnknown: true },
       );
     }

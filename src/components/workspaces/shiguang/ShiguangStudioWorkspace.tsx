@@ -347,16 +347,15 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
     if (!isShiguangActive || routeHydratedRef.current || !store) return;
     const route = parseShiguangRouteFromSearch(window.location.search);
     currentRouteRef.current = route;
-    if (route.view === "order" && route.projectId) {
-      routeHydratedRef.current = true;
-      void openProject(route.projectId, { panel: route.panel, fromUrl: true });
-      return;
-    }
     const seq = navSeqGuardRef.current.current();
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (cancelled || navSeqGuardRef.current.current() !== seq) return;
       routeHydratedRef.current = true;
+      if (route.view === "order" && route.projectId) {
+        void openProject(route.projectId, { panel: route.panel, fromUrl: true });
+        return;
+      }
       setNavMode(route.view === "orders" ? "projects" : route.view === "walls" ? "walls" : "start");
     });
     return () => { cancelled = true; };

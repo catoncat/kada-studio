@@ -172,7 +172,7 @@ async function trimOverflowProjects(
   protectedProjectIds?: ReadonlySet<string>,
   protectedBlobIds?: ReadonlySet<string>,
 ): Promise<{ evictedIds: string[]; overLimitProtectedCount: number }> {
-  const summaries = (await readAll(db, SUMMARIES_STORE).catch(() => [])).filter(isSummary).sort((a, b) => b.updatedAt - a.updatedAt);
+  const summaries = (await readAll(db, SUMMARIES_STORE).catch((): unknown[] => [])).filter(isSummary).sort((a, b) => b.updatedAt - a.updatedAt);
   if (summaries.length <= MAX_SAVED_PROJECTS) return { evictedIds: [], overLimitProtectedCount: 0 };
 
   const protectedSet = await getProtectedProjectSet(db, summaries, protectedProjectIds);
@@ -204,7 +204,7 @@ export async function checkShiguangRetentionPressure(
     return { totalCount: 0, maxCount: MAX_SAVED_PROJECTS, protectedCount: 0, evictableCount: 0, overLimit: false };
   }
   const db = await openShiguangDb(accountId);
-  const summaries = (await readAll(db, SUMMARIES_STORE).catch(() => [])).filter(isSummary);
+  const summaries = (await readAll(db, SUMMARIES_STORE).catch((): unknown[] => [])).filter(isSummary);
   const protectedSet = await getProtectedProjectSet(db, summaries, protectedProjectIds);
   const protectedCount = summaries.filter((s) => protectedSet.has(s.projectId)).length;
   return {

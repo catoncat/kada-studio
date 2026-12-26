@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-26",
+  "time": "15:24",
+  "title": "生图模型选择标明单张参考价格",
+  "items": [
+    "在偏好设置模型下拉、底部状态栏及时光对望顶栏标明各生图模型的单张参考价格，方便按画质与成本取舍"
+  ],
+  "nav": "theme",
+  "costCny": 21.6,
+  "costDetail": {
+    "usd": 3.24,
+    "rate": 6.67,
+    "turns": 15,
+    "inputTokens": 623647,
+    "cacheReadTokens": 3547406,
+    "outputTokens": 14389,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 16.63
+      },
+      {
+        "name": "Gemini Helium",
+        "cny": 4.96
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T07:18:45.000Z",
+    "untilIso": "2026-12-26T07:24:42.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "ab949216-c23d-4d54-b965-5f299995e888",
+        "sinceIso": "2026-12-26T07:18:45.000Z",
+        "untilIso": "2026-12-26T07:24:42.000Z",
+        "attribution": {
+          "kind": "unassigned",
+          "cny": 21.6,
+          "turns": 15
+        }
+      }
+    ],
+    "note": "未归属 · 历时 6 分钟"
+  },
+  "commit": "380761cb307faad96bc99fdda2e3978242ecf1cc",
+  "watermarkIso": "2026-12-26T07:24:49.941Z"
+}

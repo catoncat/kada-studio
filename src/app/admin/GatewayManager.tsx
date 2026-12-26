@@ -11,6 +11,8 @@ import { BILLING_OWNER_LABELS, DELIVERY_MODE_LABELS, type BillingOwner, type Del
 import type { GatewayModel } from "@/types/gateway";
 import { formatModelImagePrice } from "@/lib/model-routing";
 import { ModelEditor } from "./AdminForms";
+import { PriceQuickConfig } from "./PriceQuickConfig";
+import { formatOfficialPrice } from "@/lib/model-price";
 
 const panel = "rounded-[3px] border border-[var(--kada-border-strong)] bg-[var(--kada-panel)] p-4 sm:p-5";
 const subtle = "text-[var(--kada-text-secondary)]";
@@ -62,6 +64,7 @@ export function GatewayManager({ models, kind, edition = "kada" }: {
   const [connBusy, setConnBusy] = useState(false);
   const [testingKey, setTestingKey] = useState("");
   const [testResult, setTestResult] = useState<Record<string, TestResult>>({});
+  const [showPrices, setShowPrices] = useState(false);
   const [openModels, setOpenModels] = useState<Record<string, boolean>>({});
 
   async function discover() {
@@ -211,13 +214,32 @@ export function GatewayManager({ models, kind, edition = "kada" }: {
             {list.filter((m) => m.enabled).length} 个已启用 · 每个模型可配置多条网关连接，浏览器按请求轮换；单次生成失败不会盲目重投。
           </p>
         </div>
-        <DccButton variant="accent" size="md" onClick={() => { setAdding(true); setError(""); setNotice(""); }} icon={<Plus size={13} />}>
-          接入网关
-        </DccButton>
+        <div className="flex flex-wrap items-center gap-2">
+          {kind === "image" && (
+            <DccButton variant="secondary" size="md" onClick={() => { setShowPrices(true); setAdding(false); setError(""); setNotice(""); }}>
+              快速配置价格
+            </DccButton>
+          )}
+          <DccButton variant="accent" size="md" onClick={() => { setAdding(true); setShowPrices(false); setError(""); setNotice(""); }} icon={<Plus size={13} />}>
+            接入网关
+          </DccButton>
+        </div>
       </div>
 
       {notice && <p role="status" className="text-emerald-300">{notice}</p>}
       {error && <p role="alert" className="text-rose-300">{error}</p>}
+
+      {showPrices && kind === "image" && (
+        <PriceQuickConfig
+          models={list}
+          onCancel={() => setShowPrices(false)}
+          onSaved={(count) => {
+            setShowPrices(false);
+            setNotice(`已保存 ${count} 个模型的实际售价`);
+            router.refresh();
+          }}
+        />
+      )}
 
       {adding && (
         <section className={panel} aria-label="接入网关">
@@ -250,7 +272,7 @@ export function GatewayManager({ models, kind, edition = "kada" }: {
                 </select>
               </label>
               {kind === "image" && (
-                <label className={subtle}>单张价格（元 / 张）
+                <label className={subtle}>默认实际售价（元 / 张）
                   <input type="number" min="0" max="100000" step="0.0001" value={pricePerImageYuan}
                     onChange={(e) => setPricePerImageYuan(e.target.value)} placeholder="选填" className={field} />
                 </label>
@@ -273,6 +295,11 @@ export function GatewayManager({ models, kind, edition = "kada" }: {
                         <span className="min-w-0">
                           <span className="block break-all text-[12px] font-medium">{m.name || m.id}</span>
                           {m.name && m.name !== m.id && <span className={`block break-all text-[11px] ${subtle}`}>{m.id}</span>}
+                          {existing?.officialPriceMicroCny != null && (
+                            <span className={`mt-1 block text-[11px] text-amber-300`}>
+                              官方参考价 {formatOfficialPrice(existing.officialPriceMicroCny, existing.officialPriceUnit)}
+                            </span>
+                          )}
                           {existing && (
                             <span className="mt-1 block text-[11px] text-amber-300">
                               已有模型 · 将添加为第 {existing.connections.length + 1} 条连接
@@ -318,7 +345,14 @@ export function GatewayManager({ models, kind, edition = "kada" }: {
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <span className={metaChip}>{model.connections.length} 条连接 · {normal} 正常{cooling > 0 ? ` · ${cooling} 冷却中` : ""}</span>
                   <span className={metaChip}>{BILLING_OWNER_LABELS[model.billingOwner ?? "provider"]}</span>
-                  {model.kind === "image" && <span className={metaChip}>{formatModelImagePrice(model.pricePerImageMicroCny) || "未设单价"}</span>}
+                  {model.kind === "image" && <span className={metaChip}>实际 {formatModelImagePrice(model.pricePerImageMicroCny) || "未设单价"}</span>}
+                  {model.kind === "image" && (
+                    <span className={metaChip}>
+                      {model.officialPriceMicroCny != null
+                        ? `官方 ${formatOfficialPrice(model.officialPriceMicroCny, model.officialPriceUnit)}`
+                        : "官方价未录入"}
+                    </span>
+                  )}
                   {model.kind === "image" && <span className={metaChip}>{DELIVERY_MODE_LABELS[model.deliveryMode ?? "direct"]}</span>}
                 </div>
               </div>

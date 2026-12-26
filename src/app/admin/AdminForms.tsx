@@ -8,6 +8,7 @@ import type { ManagedModel } from "@/lib/server/models";
 import type { AppEdition } from "@/lib/edition";
 import { BILLING_OWNER_LABELS, DELIVERY_MODE_LABELS, type BillingOwner, type DeliveryMode } from "@/types/billing";
 import { postJson } from "@/lib/authenticated-fetch";
+import { formatOfficialPrice } from "@/lib/model-price";
 
 const input = "kada-account-input mt-1 block w-full";
 
@@ -172,7 +173,15 @@ export function ModelEditor({ model, edition = "kada" }: { model?: ManagedModel;
           <option value="customer">{BILLING_OWNER_LABELS.customer}</option>
         </select>
       </label>
-      <label className="text-sm text-[var(--kada-text-secondary)]">单张价格（元 / 张）
+      {model?.kind === "image" && (
+        <div className="text-xs text-[var(--kada-text-secondary)] sm:col-span-2">
+          官方参考价：{model.officialPriceMicroCny != null
+            ? `${formatOfficialPrice(model.officialPriceMicroCny, model.officialPriceUnit)}${model.officialPriceSource ? `（${model.officialPriceSource}）` : ""}`
+            : "未录入"}
+          <span className="ml-2">仅作参考，不参与计费</span>
+        </div>
+      )}
+      <label className="text-sm text-[var(--kada-text-secondary)]">实际售价（元 / 张）
         <input
           name="pricePerImageYuan"
           type="number"

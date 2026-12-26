@@ -14,6 +14,10 @@ export function initializeInferenceSchema(connection: DatabaseSync) {
     ["price_per_image_micro_cny", "INTEGER"],
     ["price_input_per_m_micro_cny", "INTEGER"],
     ["price_output_per_m_micro_cny", "INTEGER"],
+    ["official_price_micro_cny", "INTEGER"],
+    ["official_price_unit", "TEXT"],
+    ["official_price_source", "TEXT"],
+    ["official_price_updated_at", "INTEGER"],
   ]) {
     if (!modelColumns.has(name)) connection.exec(`ALTER TABLE models ADD COLUMN ${name} ${type}`);
   }

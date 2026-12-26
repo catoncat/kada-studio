@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-26",
+  "time": "19:11",
+  "title": "模型价格支持官方参考价与快速配置",
+  "items": [
+    "管理员现在可以在模型接入里看到每个生图模型的官方参考价，并通过「快速配置价格」一次性填写或按官方价倍率填入实际售价，保存后立即用于计费。"
+  ],
+  "nav": "shiguang",
+  "costCny": 5.52,
+  "costDetail": {
+    "usd": 0.83,
+    "rate": 6.67,
+    "turns": 51,
+    "inputTokens": 276667,
+    "cacheReadTokens": 5023488,
+    "outputTokens": 43573,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 5.52
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-26T10:52:16.921Z",
+    "untilIso": "2026-12-26T11:11:27.834Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a2b1fa-cbeb-7250-ac2e-0e6c7769bd96",
+        "sinceIso": "2026-12-26T10:52:16.921Z",
+        "untilIso": "2026-12-26T11:11:27.834Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 5.52,
+          "turns": 51
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 19 分钟"
+  },
+  "commit": "113c6d8a9bebc1f5b96c88ec58d4cb153732b3db",
+  "watermarkIso": "2026-12-26T11:11:27.875Z"
+}

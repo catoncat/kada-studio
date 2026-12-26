@@ -115,6 +115,7 @@ export function resolvePersonalModel(userId: string, selectionId: string): Upstr
     id: `personal:${row.id}`, name: row.name, kind: "image", modelId: row.modelId,
     baseUrl: row.baseUrl, enabled: 1, billingOwner: "customer", deliveryMode: "direct",
     pricePerImageMicroCny: null, priceInputPerMMicroCny: null, priceOutputPerMMicroCny: null,
+    officialPriceMicroCny: null, officialPriceUnit: null, officialPriceSource: null, officialPriceUpdatedAt: null,
     outputSizes, connections: [], apiKey: decryptSecret(row.encryptedKey), connectionId: `personal:${row.id}`,
   };
 }

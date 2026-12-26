@@ -14,6 +14,11 @@ import {
 export { decryptSecret, encryptSecret, ModelInputError, parseApiKey, parseBaseUrl, parseBillingOwner, parseDeliveryMode, parseYuanToMicroCny, parseMicroCny, resolveEffectiveDeliveryMode } from "./model-input";
 
 export type ModelKind = "image" | "agent";
+export type PriceUnit = "per_image" | "per_request" | "per_call";
+
+function normalizePriceUnit(value: unknown): PriceUnit | null {
+  return value === "per_image" || value === "per_request" || value === "per_call" ? value : null;
+}
 
 export interface ModelConnection {
   id: string;
@@ -41,6 +46,10 @@ export interface ManagedModel {
   pricePerImageMicroCny: number | null;
   priceInputPerMMicroCny: number | null;
   priceOutputPerMMicroCny: number | null;
+  officialPriceMicroCny: number | null;
+  officialPriceUnit: PriceUnit | null;
+  officialPriceSource: string | null;
+  officialPriceUpdatedAt: number | null;
   outputSizes?: string[];
   connections: ModelConnection[];
 }
@@ -93,6 +102,10 @@ const MODEL_COLUMNS = `id, name, kind, model_id AS modelId, base_url AS baseUrl,
   price_per_image_micro_cny AS pricePerImageMicroCny,
   price_input_per_m_micro_cny AS priceInputPerMMicroCny,
   price_output_per_m_micro_cny AS priceOutputPerMMicroCny,
+  official_price_micro_cny AS officialPriceMicroCny,
+  official_price_unit AS officialPriceUnit,
+  official_price_source AS officialPriceSource,
+  official_price_updated_at AS officialPriceUpdatedAt,
   (SELECT sizes FROM model_image_sizes WHERE model_image_sizes.model_id = models.id) AS sizeList`;
 
 const CONNECTION_COLUMNS = `id, model_id AS modelRowId, base_url AS baseUrl, encrypted_key AS encryptedKey,
@@ -109,6 +122,10 @@ function describeModel({ sizeList, ...model }: ModelRow, connections: ModelConne
     pricePerImageMicroCny: hasFiniteNonNeg(model.pricePerImageMicroCny) ? model.pricePerImageMicroCny : null,
     priceInputPerMMicroCny: hasFiniteNonNeg(model.priceInputPerMMicroCny) ? model.priceInputPerMMicroCny : null,
     priceOutputPerMMicroCny: hasFiniteNonNeg(model.priceOutputPerMMicroCny) ? model.priceOutputPerMMicroCny : null,
+    officialPriceMicroCny: hasFiniteNonNeg(model.officialPriceMicroCny) ? model.officialPriceMicroCny : null,
+    officialPriceUnit: normalizePriceUnit(model.officialPriceUnit),
+    officialPriceSource: typeof model.officialPriceSource === "string" && model.officialPriceSource.trim() ? model.officialPriceSource.trim() : null,
+    officialPriceUpdatedAt: typeof model.officialPriceUpdatedAt === "number" && Number.isFinite(model.officialPriceUpdatedAt) ? model.officialPriceUpdatedAt : null,
     outputSizes: model.kind === "image"
       ? imageSizesForModel(model.modelId, normalizeImageSizes(sizeList ? JSON.parse(sizeList) : []))
       : undefined,
@@ -474,6 +491,30 @@ export function saveModel(input: Record<string, unknown>, id: string) {
         perOutput.provided ? perOutput.value : previous.priceOutputPerMMicroCny, id);
     if (previous.modelId !== modelId || kind !== "image") {
       connection.prepare("DELETE FROM model_image_sizes WHERE model_id = ?").run(id);
+    }
+  });
+}
+
+export function updateModelPrices(input: Record<string, unknown>) {
+  if (!Array.isArray(input.prices) || input.prices.length < 1 || input.prices.length > 200) {
+    throw new ModelInputError("请选择要更新价格的模型");
+  }
+  const prices = input.prices.map((item) => {
+    if (!item || typeof item !== "object") throw new ModelInputError("价格配置无效");
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.id !== "string" || !rec.id) throw new ModelInputError("缺少模型 ID");
+    const price = parseOptionalPriceField(rec, "pricePerImageYuan", "pricePerImageMicroCny", "单张图片价格");
+    if (!price.provided) throw new ModelInputError("请填写价格");
+    return { id: rec.id, value: price.value };
+  });
+  transaction((connection) => {
+    const findModel = connection.prepare("SELECT kind FROM models WHERE id = ?");
+    const update = connection.prepare("UPDATE models SET price_per_image_micro_cny = ? WHERE id = ?");
+    for (const item of prices) {
+      const row = findModel.get(item.id) as { kind: ModelKind } | undefined;
+      if (!row) throw new ModelInputError("模型不存在");
+      if (row.kind !== "image") throw new ModelInputError("仅生图模型支持单张价格");
+      update.run(item.value, item.id);
     }
   });
 }

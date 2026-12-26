@@ -22,6 +22,7 @@ function normalizePriceUnit(value: unknown): PriceUnit | null {
 
 export interface ModelConnection {
   id: string;
+  keyHint?: string;
   modelRowId: string;
   baseUrl: string;
   enabled: number;

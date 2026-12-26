@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-26",
+  "time": "19:17",
+  "title": "模型接入改为按网关管理",
+  "items": [
+    "模型接入入口改回「接入网关」：先填写网关地址和 API Key，测试并选择模型，接入后按网关卡片展示和管理。",
+    "每个网关可以测试、编辑、删除，也可以继续添加模型；同一个模型可以挂到多个网关下，并能单独从某个网关移出。",
+    "模型列表默认收起，点击「管理」再展开；模型的启用状态、计费和售价仍在模型上编辑。"
+  ],
+  "nav": "shiguang",
+  "costCny": 2.89,
+  "costDetail": {
+    "usd": 0.43,
+    "rate": 6.67,
+    "turns": 15,
+    "inputTokens": 182663,
+    "cacheReadTokens": 1892608,
+    "outputTokens": 17060,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 2.89
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-26T11:14:10.536Z",
+    "untilIso": "2026-12-26T11:17:33.874Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a2b1ce-27c1-707c-899a-bddc39e252d5",
+        "sinceIso": "2026-12-26T11:14:10.536Z",
+        "untilIso": "2026-12-26T11:17:33.874Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 2.89,
+          "turns": 15
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 3 分钟 · 打包 3 项更新"
+  },
+  "commit": "2cfae377bef40b68c0a6d28a7c8561917ae2519d",
+  "watermarkIso": "2026-12-26T11:17:33.936Z"
+}

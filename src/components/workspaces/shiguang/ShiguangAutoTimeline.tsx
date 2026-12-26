@@ -22,6 +22,7 @@ interface Step {
 function layoutSteps(plan: ShiguangAutoPlan, agent: ShiguangAutoActivity["agent"]): readonly Step[] {
   if (agent === "pick") return [{ id: "pick", title: "选墙、配色、选文案", active: true }];
   const [look] = plan.looks;
+  if (!look) return [{ id: "pick", title: "等待选墙配色", active: true }];
   const style = getShiguangStyleById(look.wallId);
   const compared = plan.trace?.compared;
   return [

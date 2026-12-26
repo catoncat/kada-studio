@@ -22,10 +22,14 @@ import {
   type ShiguangLayerImage,
 } from "@/lib/shiguang-wall-warp";
 
+export type ShiguangAssetLoadStatus = "idle" | "loading" | "ready" | "error";
+
 export interface ResolvedShiguangAssets {
   readonly wallImg: HTMLImageElement | null;
   readonly mainPhotoImg: HTMLImageElement | null;
+  readonly mainPhotoStatus?: ShiguangAssetLoadStatus;
   readonly secondaryPhotoImg?: HTMLImageElement | null;
+  readonly secondaryPhotoStatus?: ShiguangAssetLoadStatus;
   readonly cutoutImg: HTMLImageElement | null;
   readonly copyMaskImg: ShiguangLayerImage | null;
   readonly signatureImg: HTMLImageElement | null;
@@ -506,7 +510,15 @@ export function runShiguangPreflight(
 
   // 1. Main photo & face direction
   if (!order.mainPhotoUrl || !assets.mainPhotoImg) {
-    items.push({ id: "photo", label: "尚未放入框内原片", status: "block", detail: "请在「1 原片」选择一张照片放入画框。" });
+    const failed = Boolean(order.mainPhotoUrl && assets.mainPhotoStatus === "error");
+    items.push({
+      id: "photo",
+      label: failed ? "框内原片无法显示" : "尚未放入框内原片",
+      status: "block",
+      detail: failed
+        ? "当前照片无法解码，请在「1 框内照片」更换标准 JPG / PNG / WebP 照片。"
+        : "请在「1 原片」选择一张照片放入画框。",
+    });
   } else {
     const mw = assets.mainPhotoImg.naturalWidth || assets.mainPhotoImg.width;
     const mh = assets.mainPhotoImg.naturalHeight || assets.mainPhotoImg.height;
@@ -522,11 +534,14 @@ export function runShiguangPreflight(
   }
 
   if (order.frameLayout === "dual" && (!order.secondaryPhotoUrl || !assets.secondaryPhotoImg)) {
+    const failed = Boolean(order.secondaryPhotoUrl && assets.secondaryPhotoStatus === "error");
     items.push({
       id: "secondary-photo",
-      label: "尚未放入右框照片",
+      label: failed ? "右框照片无法显示" : "尚未放入右框照片",
       status: "block",
-      detail: "当前为双框版式，请在「1 框内照片」为右框放入照片，或切回单框版式。",
+      detail: failed
+        ? "右框照片无法解码，请在「1 框内照片」更换标准 JPG / PNG / WebP 照片。"
+        : "当前为双框版式，请在「1 框内照片」为右框放入照片，或切回单框版式。",
     });
   }
 

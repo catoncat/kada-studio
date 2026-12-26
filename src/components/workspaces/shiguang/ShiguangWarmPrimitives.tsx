@@ -202,7 +202,13 @@ export function CompactSlider({
   );
 }
 
-const ACCEPTED_SHIGUANG_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ACCEPTED_SHIGUANG_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/pjpeg",
+  "image/png",
+  "image/webp",
+]);
 const ACCEPTED_SHIGUANG_IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp"]);
 
 export function isAcceptedShiguangImageFile(file: File | null | undefined): file is File {

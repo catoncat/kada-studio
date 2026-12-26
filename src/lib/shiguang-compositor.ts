@@ -40,6 +40,7 @@ import {
   type RenderSceneResult,
   type ResolvedShiguangAssets,
   type SceneGeometry,
+  type ShiguangAssetLoadStatus,
 } from "@/lib/shiguang-geometry";
 
 export {
@@ -119,6 +120,7 @@ function drawSingleGalleryFrame(
   photoImg: HTMLImageElement | null | undefined,
   faceDirection: ShiguangFaceDirection,
   placeholderLabel: string,
+  photoStatus?: ShiguangAssetLoadStatus,
 ): void {
   const {
     shape,
@@ -206,12 +208,19 @@ function drawSingleGalleryFrame(
     }
     ctx.restore();
   } else {
+    const isError = photoStatus === "error";
+    const isLoading = photoStatus === "loading";
+    const label = isError
+      ? "照片无法显示，请更换"
+      : isLoading
+        ? "正在读取照片..."
+        : placeholderLabel;
     ctx.save();
-    ctx.fillStyle = "#8B7B6E";
-    ctx.font = `400 ${Math.max(13, Math.round(canvasH * 0.022))}px "Songti SC", "STSong", serif`;
+    ctx.fillStyle = isError ? "#9C4338" : "#8B7B6E";
+    ctx.font = `400 ${Math.max(13, Math.round(canvasH * (isError ? 0.018 : 0.022)))}px "Songti SC", "STSong", serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(placeholderLabel, innerX + innerW / 2, innerY + innerH / 2);
+    ctx.fillText(label, innerX + innerW / 2, innerY + innerH / 2);
     ctx.restore();
   }
 
@@ -242,6 +251,7 @@ function drawGalleryFrameAndPhoto(
         assets.mainPhotoImg,
         order.faceDirection,
         isDual ? "左框照片" : "放入原片",
+        assets.mainPhotoStatus,
       );
     } else {
       drawSingleGalleryFrame(
@@ -252,6 +262,7 @@ function drawGalleryFrameAndPhoto(
         assets.secondaryPhotoImg,
         order.secondaryFaceDirection ?? "right",
         "右框照片",
+        assets.secondaryPhotoStatus,
       );
     }
   }

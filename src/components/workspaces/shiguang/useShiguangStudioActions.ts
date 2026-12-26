@@ -5,7 +5,10 @@ import { toast } from "sonner";
 import type { CreateDeliverableInput } from "@/store/kada-store";
 import type { DeliverableCard, KadaSettings, RawPhotoItem, TaskScope } from "@/types/kada";
 import { fileToDataUrl } from "@/lib/idb";
-import { registerManagedBlob } from "@/lib/image-memory";
+import { primeThumbnailFromImage, registerManagedBlob } from "@/lib/image-memory";
+import { prepareShiguangUploadedPhoto } from "@/lib/shiguang-photo-file";
+
+const PHOTO_UPLOAD_ERROR_TOAST_ID = "sg-photo-upload-error";
 
 function fileToShiguangUrl(file: File): Promise<string> {
   const objectUrl = registerManagedBlob(file);
@@ -92,10 +95,17 @@ export function useShiguangStudioActions({
   const unconfirmedFigure = unconfirmedFigures[order.projectId];
   const [exportBusy, setExportBusy] = useState(false);
   const [lastExportReceipt, setLastExportReceipt] = useState<string | null>(null);
+  const [photoUploadError, setPhotoUploadError] = useState<{
+    readonly primary?: string;
+    readonly secondary?: string;
+  }>({});
+  const uploadSeqRef = useRef({ primary: 0, secondary: 0 });
 
   const clearOrderSessionNotes = useCallback(() => {
     setCutoutDiagnostic("");
     setLastExportReceipt(null);
+    setPhotoUploadError({});
+    toast.dismiss(PHOTO_UPLOAD_ERROR_TOAST_ID);
   }, []);
 
   const handleSelectWallInsideEditor = useCallback(
@@ -118,7 +128,10 @@ export function useShiguangStudioActions({
 
   const handlePickMainFromRaw = useCallback(
     async (raw: RawPhotoItem) => {
+      uploadSeqRef.current.primary += 1;
       const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
+      setPhotoUploadError((prev) => (prev.primary ? { ...prev, primary: undefined } : prev));
+      toast.dismiss(PHOTO_UPLOAD_ERROR_TOAST_ID);
       patchOrder({
         mainPhotoUrl: fullUrl,
         mainPhotoName: raw.name,
@@ -132,21 +145,39 @@ export function useShiguangStudioActions({
 
   const handleUploadMainFile = useCallback(
     async (file: File) => {
-      const url = await fileToShiguangUrl(file);
-      patchOrder({
-        mainPhotoUrl: url,
-        mainPhotoName: file.name,
-        mainPhotoRawId: undefined,
-        frameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
-        eyesIn: null,
-      });
+      const seq = (uploadSeqRef.current.primary += 1);
+      try {
+        const prepared = await prepareShiguangUploadedPhoto(file);
+        if (uploadSeqRef.current.primary !== seq) return;
+        primeThumbnailFromImage(prepared.url, prepared.img, 180);
+        setPhotoUploadError((prev) => (prev.primary ? { ...prev, primary: undefined } : prev));
+        toast.dismiss(PHOTO_UPLOAD_ERROR_TOAST_ID);
+        patchOrder({
+          mainPhotoUrl: prepared.url,
+          mainPhotoName: file.name,
+          mainPhotoRawId: undefined,
+          frameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
+          eyesIn: null,
+        });
+      } catch (err) {
+        if (uploadSeqRef.current.primary !== seq) return;
+        const message =
+          err instanceof Error
+            ? err.message
+            : `无法解码「${file.name}」，请更换标准 JPG / PNG / WebP 照片。`;
+        setPhotoUploadError((prev) => ({ ...prev, primary: message }));
+        toast.error(message, { id: PHOTO_UPLOAD_ERROR_TOAST_ID, duration: 4000 });
+      }
     },
     [patchOrder],
   );
 
   const handlePickSecondaryFromRaw = useCallback(
     async (raw: RawPhotoItem) => {
+      uploadSeqRef.current.secondary += 1;
       const fullUrl = await resolveRawFullUrl(raw.id, raw.dataUrl);
+      setPhotoUploadError((prev) => (prev.secondary ? { ...prev, secondary: undefined } : prev));
+      toast.dismiss(PHOTO_UPLOAD_ERROR_TOAST_ID);
       patchOrder({
         secondaryPhotoUrl: fullUrl,
         secondaryPhotoName: raw.name,
@@ -159,13 +190,28 @@ export function useShiguangStudioActions({
 
   const handleUploadSecondaryFile = useCallback(
     async (file: File) => {
-      const url = await fileToShiguangUrl(file);
-      patchOrder({
-        secondaryPhotoUrl: url,
-        secondaryPhotoName: file.name,
-        secondaryPhotoRawId: undefined,
-        secondaryFrameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
-      });
+      const seq = (uploadSeqRef.current.secondary += 1);
+      try {
+        const prepared = await prepareShiguangUploadedPhoto(file);
+        if (uploadSeqRef.current.secondary !== seq) return;
+        primeThumbnailFromImage(prepared.url, prepared.img, 180);
+        setPhotoUploadError((prev) => (prev.secondary ? { ...prev, secondary: undefined } : prev));
+        toast.dismiss(PHOTO_UPLOAD_ERROR_TOAST_ID);
+        patchOrder({
+          secondaryPhotoUrl: prepared.url,
+          secondaryPhotoName: file.name,
+          secondaryPhotoRawId: undefined,
+          secondaryFrameCrop: { ...DEFAULT_SHIGUANG_FRAME_CROP },
+        });
+      } catch (err) {
+        if (uploadSeqRef.current.secondary !== seq) return;
+        const message =
+          err instanceof Error
+            ? err.message
+            : `无法解码「${file.name}」，请更换标准 JPG / PNG / WebP 照片。`;
+        setPhotoUploadError((prev) => ({ ...prev, secondary: message }));
+        toast.error(message, { id: PHOTO_UPLOAD_ERROR_TOAST_ID, duration: 4000 });
+      }
     },
     [patchOrder],
   );
@@ -415,6 +461,7 @@ export function useShiguangStudioActions({
     aiBusyLabel,
     exportBusy,
     lastExportReceipt,
+    photoUploadError,
     clearOrderSessionNotes,
     handleSelectWallInsideEditor,
     handlePickMainFromRaw,

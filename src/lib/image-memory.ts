@@ -124,6 +124,83 @@ export function releaseCanvas(canvas: HTMLCanvasElement): void {
   canvas.height = 0;
 }
 
+function renderImageToThumbnailBlob(
+  img: HTMLImageElement,
+  maxSide: number,
+  onDone: (blob: Blob | null) => void,
+): void {
+  const nw = img.naturalWidth || img.width;
+  const nh = img.naturalHeight || img.height;
+  if (!nw || !nh) {
+    onDone(null);
+    return;
+  }
+  const scale = maxSide / Math.max(nw, nh);
+  const tw = Math.max(1, Math.round(nw * scale));
+  const th = Math.max(1, Math.round(nh * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = tw;
+  canvas.height = th;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    releaseCanvas(canvas);
+    onDone(null);
+    return;
+  }
+  try {
+    ctx.fillStyle = "#141416";
+    ctx.fillRect(0, 0, tw, th);
+    ctx.drawImage(img, 0, 0, tw, th);
+    canvas.toBlob(
+      (blob) => {
+        releaseCanvas(canvas);
+        onDone(blob);
+      },
+      "image/jpeg",
+      0.78
+    );
+  } catch {
+    releaseCanvas(canvas);
+    onDone(null);
+  }
+}
+
+/**
+ * Seeds the thumbnail cache from an already-decoded HTMLImageElement so newly uploaded
+ * photos appear immediately without a second full-resolution decode.
+ */
+export function primeThumbnailFromImage(
+  src: string,
+  img: HTMLImageElement,
+  maxSide = 180,
+): void {
+  if (!src || typeof document === "undefined") return;
+  if (!src.startsWith("blob:") && !src.startsWith("data:image/")) return;
+  const cacheKey = `${maxSide}:${src}`;
+  if (thumbCache.has(cacheKey) || inflightThumbs.has(cacheKey)) return;
+  const nw = img.naturalWidth || img.width;
+  const nh = img.naturalHeight || img.height;
+  if (!nw || !nh) return;
+  if (Math.max(nw, nh) <= maxSide) {
+    thumbCache.set(cacheKey, src);
+    return;
+  }
+  const pending = new Promise<string>((resolve) => {
+    renderImageToThumbnailBlob(img, maxSide, (blob) => {
+      if (blob) {
+        const thumbUrl = URL.createObjectURL(blob);
+        thumbCache.set(cacheKey, thumbUrl);
+        resolve(thumbUrl);
+      } else {
+        resolve(src);
+      }
+    });
+  }).finally(() => {
+    inflightThumbs.delete(cacheKey);
+  });
+  inflightThumbs.set(cacheKey, pending);
+}
+
 /**
  * Generates and caches a compact JPEG thumbnail ObjectURL (maxSide <= 360px, ~15-25KB)
  * so filmstrips and grids never decode dozens of 4K bitmaps (32MB each) into GPU memory.
@@ -152,40 +229,24 @@ export function getThumbnailUrl(src: string, maxSide = 360): Promise<string> {
         img.onload = () => {
           const nw = img.naturalWidth || img.width;
           const nh = img.naturalHeight || img.height;
-          if (!nw || !nh || Math.max(nw, nh) <= maxSide) {
+          if (!nw || !nh) {
+            resolve(src);
+            return;
+          }
+          if (Math.max(nw, nh) <= maxSide) {
             thumbCache.set(cacheKey, src);
             resolve(src);
             return;
           }
-          const scale = maxSide / Math.max(nw, nh);
-          const tw = Math.max(1, Math.round(nw * scale));
-          const th = Math.max(1, Math.round(nh * scale));
-          const canvas = document.createElement("canvas");
-          canvas.width = tw;
-          canvas.height = th;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            releaseCanvas(canvas);
-            resolve(src);
-            return;
-          }
-          ctx.fillStyle = "#141416";
-          ctx.fillRect(0, 0, tw, th);
-          ctx.drawImage(img, 0, 0, tw, th);
-          canvas.toBlob(
-            (blob) => {
-              releaseCanvas(canvas);
-              if (blob) {
-                const thumbUrl = URL.createObjectURL(blob);
-                thumbCache.set(cacheKey, thumbUrl);
-                resolve(thumbUrl);
-              } else {
-                resolve(src);
-              }
-            },
-            "image/jpeg",
-            0.78
-          );
+          renderImageToThumbnailBlob(img, maxSide, (blob) => {
+            if (blob) {
+              const thumbUrl = URL.createObjectURL(blob);
+              thumbCache.set(cacheKey, thumbUrl);
+              resolve(thumbUrl);
+            } else {
+              resolve(src);
+            }
+          });
         };
         img.onerror = () => resolve(src);
         img.src = src;
@@ -209,11 +270,17 @@ export function useThumbnailUrl(src?: string, maxSide = 360): string {
   useEffect(() => {
     if (!src || !isManagedOrData || cached) return;
     let cancelled = false;
-    void getThumbnailUrl(src, maxSide).then((url) => {
-      if (!cancelled) {
-        setAsyncResult({ key: cacheKey, url });
-      }
-    });
+    void getThumbnailUrl(src, maxSide)
+      .then((url) => {
+        if (!cancelled) {
+          setAsyncResult({ key: cacheKey, url });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAsyncResult({ key: cacheKey, url: src });
+        }
+      });
     return () => {
       cancelled = true;
     };

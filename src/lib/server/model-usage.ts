@@ -135,11 +135,19 @@ export function readUsageAccountSummary(filters: { from: number; until: number }
   }
 
   rows.sort((a, b) => {
-    const aImg = a.imageSucceeded + a.imageFailed + a.imagePending;
-    const bImg = b.imageSucceeded + b.imageFailed + b.imagePending;
-    if (bImg !== aImg) return bImg - aImg;
-    if (b.imageSucceeded !== a.imageSucceeded) return b.imageSucceeded - a.imageSucceeded;
-    if (b.totalRequests !== a.totalRequests) return b.totalRequests - a.totalRequests;
+    const aActive = a.totalRequests > 0;
+    const bActive = b.totalRequests > 0;
+    if (aActive !== bActive) return aActive ? -1 : 1;
+    if (aActive && bActive) {
+      const aLast = a.lastActiveAt ?? 0;
+      const bLast = b.lastActiveAt ?? 0;
+      if (bLast !== aLast) return bLast - aLast;
+      const aImg = a.imageSucceeded + a.imageFailed + a.imagePending;
+      const bImg = b.imageSucceeded + b.imageFailed + b.imagePending;
+      if (bImg !== aImg) return bImg - aImg;
+      if (b.imageSucceeded !== a.imageSucceeded) return b.imageSucceeded - a.imageSucceeded;
+      if (b.totalRequests !== a.totalRequests) return b.totalRequests - a.totalRequests;
+    }
     if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
     return a.username.localeCompare(b.username, "zh-CN");
   });

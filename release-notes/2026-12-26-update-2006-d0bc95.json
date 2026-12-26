@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-26",
+  "time": "20:06",
+  "title": "管理后台按账号汇总默认按最近活跃时间排序",
+  "items": [
+    "管理后台「请求用量 → 按账号汇总」默认按「最近活跃」时间由近到远排列，并在表头标注排序方向",
+    "当前所选日期范围（默认全天）内所有有使用记录的账号（含仅使用辅助功能的账号）都会按最近活跃时间完整展示，未使用的账号统一排在最后"
+  ],
+  "screenshotOmittedReason": "仅调整表格默认排序与表头箭头标注，未改变页面布局",
+  "costCny": 2.64,
+  "costDetail": {
+    "usd": 0.4,
+    "rate": 6.67,
+    "turns": 17,
+    "inputTokens": 95580,
+    "cacheReadTokens": 1014294,
+    "outputTokens": 23431,
+    "models": [
+      {
+        "name": "Gemini Helium",
+        "cny": 2.64
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T12:03:59.000Z",
+    "untilIso": "2026-12-26T12:06:25.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "b79e9a32-8438-432b-a2ce-bfaeb43805ad",
+        "sinceIso": "2026-12-26T12:03:59.000Z",
+        "untilIso": "2026-12-26T12:06:25.000Z",
+        "attribution": {
+          "kind": "automatic",
+          "cny": 2.64,
+          "turns": 17,
+          "workOrderId": "wo_fb_my4deisa_5775df570705"
+        }
+      }
+    ],
+    "note": "自动反馈（经济档） · 历时 2 分钟 · 打包 2 项更新"
+  },
+  "commit": "1c4d16e73f0c2cc2fa6c93834ae03ad10d0d68b7",
+  "workOrderId": "wo_fb_my4deisa_5775df570705",
+  "watermarkIso": "2026-12-26T12:06:32.853Z"
+}

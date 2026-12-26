@@ -8,12 +8,11 @@ import { SHIGUANG_SCENES, isShiguangSceneId } from "@/data/shiguang-wall-cards";
 import { lookPatch, planLooks, type ShiguangLook } from "@/lib/shiguang-auto-plan";
 import type { PreflightCheckItem } from "@/lib/shiguang-compositor";
 import { prefetchSignatureFont } from "@/lib/shiguang-typography";
-import type { ShiguangAutoActions } from "./ShiguangAutoResultPanel";
 import { ShiguangAutoTimeline } from "./ShiguangAutoTimeline";
 import { ShiguangFigureTextEditBox } from "./ShiguangFigureTextEditBox";
 import { ShiguangFigureVersionStrip } from "./ShiguangFigureVersionStrip";
 import {
-  INPUT_FIELD, SECTION_LABEL, type ShiguangRefineSection,
+  INPUT_FIELD, SECTION_LABEL, type ShiguangAutoActions, type ShiguangRefineSection,
   type ShiguangStepControlsProps, type ShiguangWorkbenchPanel,
 } from "./ShiguangStepControlsTypes";
 import { ShiguangStepEarlyControls } from "./ShiguangStepEarlyControls";

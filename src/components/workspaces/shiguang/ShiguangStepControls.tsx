@@ -2,8 +2,7 @@
 
 import React, { useState, useSyncExternalStore } from "react";
 import { ChevronDown, ChevronUp, Download } from "lucide-react";
-import type { ShiguangAutoActions } from "./ShiguangAutoResultPanel";
-import type { ShiguangStepControlsProps, ShiguangWorkbenchPanel } from "./ShiguangStepControlsTypes";
+import type { ShiguangAutoActions, ShiguangStepControlsProps, ShiguangWorkbenchPanel } from "./ShiguangStepControlsTypes";
 import { computeShiguangExportState, ShiguangUnifiedPanel } from "./ShiguangUnifiedPanel";
 
 export type {

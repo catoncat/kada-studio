@@ -87,11 +87,24 @@ export function parseBillingOwner(value: unknown): BillingOwner {
   throw new ModelInputError("请选择有效的计费归属");
 }
 
-export function parseDeliveryMode(value: unknown): DeliveryMode {
-  if (value === undefined || value === null || value === "") {
-    return isShiguangEdition() ? "proxy" : "direct";
+export function resolveEffectiveDeliveryMode(
+  billingOwner: BillingOwner,
+  requested?: DeliveryMode | string | null,
+): DeliveryMode {
+  if (isShiguangEdition()) {
+    if (billingOwner === "provider") return "proxy";
+    return requested === "proxy" ? "proxy" : "direct";
   }
-  if (value === "proxy" || value === "direct") return value;
+  return requested === "proxy" ? "proxy" : "direct";
+}
+
+export function parseDeliveryMode(value: unknown, billingOwner: BillingOwner = "provider"): DeliveryMode {
+  if (value === undefined || value === null || value === "") {
+    return resolveEffectiveDeliveryMode(billingOwner, isShiguangEdition() && billingOwner === "customer" ? "direct" : undefined);
+  }
+  if (value === "proxy" || value === "direct") {
+    return resolveEffectiveDeliveryMode(billingOwner, value);
+  }
   throw new ModelInputError("请选择有效的调用方式");
 }
 
@@ -190,10 +203,11 @@ const MODEL_COLUMNS = `id, name, kind, model_id AS modelId, base_url AS baseUrl,
   (SELECT sizes FROM model_image_sizes WHERE model_image_sizes.model_id = models.id) AS sizeList`;
 
 function describeModel({ sizeList, ...model }: ModelRow): ManagedModel {
+  const billingOwner: BillingOwner = model.billingOwner === "customer" ? "customer" : "provider";
   return {
     ...model,
-    billingOwner: model.billingOwner === "customer" ? "customer" : "provider",
-    deliveryMode: isShiguangEdition() ? "proxy" : (model.deliveryMode === "proxy" ? "proxy" : "direct"),
+    billingOwner,
+    deliveryMode: resolveEffectiveDeliveryMode(billingOwner, model.deliveryMode),
     pricePerImageMicroCny: hasFiniteNonNeg(model.pricePerImageMicroCny) ? model.pricePerImageMicroCny : null,
     priceInputPerMMicroCny: hasFiniteNonNeg(model.priceInputPerMMicroCny) ? model.priceInputPerMMicroCny : null,
     priceOutputPerMMicroCny: hasFiniteNonNeg(model.priceOutputPerMMicroCny) ? model.priceOutputPerMMicroCny : null,
@@ -285,7 +299,12 @@ export function addGatewayModels(input: Record<string, unknown>) {
     throw new ModelInputError("每次请选择 1–50 个模型");
   }
   const defaultBillingOwner = parseBillingOwner(input.billingOwner);
-  const defaultDeliveryMode: DeliveryMode = isShiguangEdition() ? "proxy" : parseDeliveryMode(input.deliveryMode);
+  const explicitDefaultDeliveryMode =
+    input.deliveryMode === "proxy" || input.deliveryMode === "direct"
+      ? input.deliveryMode
+      : input.deliveryMode === undefined || input.deliveryMode === null || input.deliveryMode === ""
+        ? undefined
+        : (() => { throw new ModelInputError("请选择有效的调用方式"); })();
   const defaultPricePerImage = parseOptionalPriceField(input, "pricePerImageYuan", "pricePerImageMicroCny", "单张图片价格").value;
   const defaultPriceInput = parseOptionalPriceField(input, "priceInputPerMYuan", "priceInputPerMMicroCny", "输入单价").value;
   const defaultPriceOutput = parseOptionalPriceField(input, "priceOutputPerMYuan", "priceOutputPerMMicroCny", "输出单价").value;
@@ -296,11 +315,9 @@ export function addGatewayModels(input: Record<string, unknown>) {
     const { kind, name, modelId, imageSizes } = rec;
     if (kind !== "image" && kind !== "agent") throw new ModelInputError("请选择模型用途");
     const billingOwner = rec.billingOwner !== undefined ? parseBillingOwner(rec.billingOwner) : defaultBillingOwner;
-    const deliveryMode: DeliveryMode = isShiguangEdition()
-      ? "proxy"
-      : rec.deliveryMode !== undefined
-        ? parseDeliveryMode(rec.deliveryMode)
-        : defaultDeliveryMode;
+    const deliveryMode: DeliveryMode = rec.deliveryMode !== undefined
+      ? parseDeliveryMode(rec.deliveryMode, billingOwner)
+      : parseDeliveryMode(explicitDefaultDeliveryMode, billingOwner);
     const perImage = parseOptionalPriceField(rec, "pricePerImageYuan", "pricePerImageMicroCny", "单张图片价格");
     const perInput = parseOptionalPriceField(rec, "priceInputPerMYuan", "priceInputPerMMicroCny", "输入单价");
     const perOutput = parseOptionalPriceField(rec, "priceOutputPerMYuan", "priceOutputPerMMicroCny", "输出单价");
@@ -365,8 +382,12 @@ export function saveModel(input: Record<string, unknown>, id: string) {
 
   const hasBillingOwner = input.billingOwner !== undefined;
   const parsedBillingOwner = hasBillingOwner ? parseBillingOwner(input.billingOwner) : null;
-  const hasDeliveryMode = input.deliveryMode !== undefined;
-  const parsedDeliveryMode = hasDeliveryMode ? parseDeliveryMode(input.deliveryMode) : null;
+  const hasDeliveryMode = input.deliveryMode !== undefined && input.deliveryMode !== "";
+  const parsedDeliveryMode = hasDeliveryMode
+    ? (input.deliveryMode === "proxy" || input.deliveryMode === "direct"
+      ? input.deliveryMode
+      : (() => { throw new ModelInputError("请选择有效的调用方式"); })())
+    : null;
   const perImage = parseOptionalPriceField(input, "pricePerImageYuan", "pricePerImageMicroCny", "单张图片价格");
   const perInput = parseOptionalPriceField(input, "priceInputPerMYuan", "priceInputPerMMicroCny", "输入单价");
   const perOutput = parseOptionalPriceField(input, "priceOutputPerMYuan", "priceOutputPerMMicroCny", "输出单价");
@@ -403,6 +424,11 @@ export function saveModel(input: Record<string, unknown>, id: string) {
     if (enabled && kind === "agent") {
       connection.prepare("UPDATE models SET enabled = 0 WHERE kind = 'agent' AND id != ?").run(id);
     }
+    const nextBillingOwner: BillingOwner = parsedBillingOwner ?? previous.billingOwner ?? "provider";
+    const nextDeliveryMode: DeliveryMode = resolveEffectiveDeliveryMode(
+      nextBillingOwner,
+      parsedDeliveryMode ?? (hasBillingOwner && nextBillingOwner === "customer" && isShiguangEdition() ? "direct" : previous.deliveryMode),
+    );
     connection.prepare(`
       UPDATE models SET name = ?, kind = ?, model_id = ?, base_url = ?,
         encrypted_key = COALESCE(?, encrypted_key), enabled = ?,
@@ -416,8 +442,8 @@ export function saveModel(input: Record<string, unknown>, id: string) {
       baseUrl,
       encrypted,
       Number(enabled),
-      parsedBillingOwner ?? previous.billingOwner ?? "provider",
-      isShiguangEdition() ? "proxy" : (parsedDeliveryMode ?? previous.deliveryMode ?? "direct"),
+      nextBillingOwner,
+      nextDeliveryMode,
       perImage.provided ? perImage.value : previous.pricePerImageMicroCny,
       perInput.provided ? perInput.value : previous.priceInputPerMMicroCny,
       perOutput.provided ? perOutput.value : previous.priceOutputPerMMicroCny,

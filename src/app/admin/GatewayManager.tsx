@@ -9,7 +9,9 @@ import type { ManagedModel, ModelKind } from "@/lib/server/models";
 import type { AppEdition } from "@/lib/edition";
 import {
   BILLING_OWNER_LABELS,
+  DELIVERY_MODE_LABELS,
   type BillingOwner,
+  type DeliveryMode,
 } from "@/types/billing";
 import type { GatewayModel } from "@/types/gateway";
 import { ModelEditor } from "./AdminForms";
@@ -112,6 +114,9 @@ function ModelStatus({ model, edition }: { model: ManagedModel; edition: AppEdit
             {model.kind === "image" && (
               <span className={metaChip}>{formatImagePrice(model.pricePerImageMicroCny)}</span>
             )}
+            {edition === "shiguang" && model.kind === "image" && (
+              <span className={metaChip}>{DELIVERY_MODE_LABELS[model.deliveryMode ?? "proxy"]}</span>
+            )}
           </div>
         </div>
         <DccButton size="xs" loading={busy} onClick={toggle} aria-label={`${model.enabled ? "停用" : "启用"} ${model.name}`}>
@@ -134,6 +139,7 @@ export function GatewayManager({ connections, edition = "kada" }: { connections:
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [billingOwner, setBillingOwner] = useState<BillingOwner>("provider");
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>(shiguang ? "proxy" : "direct");
   const [pricePerImageYuan, setPricePerImageYuan] = useState("");
   const [directory, setDirectory] = useState<Directory>();
   const [loading, setLoading] = useState(false);
@@ -170,6 +176,7 @@ export function GatewayManager({ connections, edition = "kada" }: { connections:
     setBaseUrl("");
     setApiKey("");
     setBillingOwner("provider");
+    setDeliveryMode(shiguang ? "proxy" : "direct");
     setPricePerImageYuan("");
     setManual(false);
     setModelId("");
@@ -297,6 +304,7 @@ export function GatewayManager({ connections, edition = "kada" }: { connections:
       await postJson("/api/admin/models", "POST", {
         ...input,
         billingOwner,
+        deliveryMode: shiguang && billingOwner === "provider" ? "proxy" : deliveryMode,
         pricePerImageYuan: pricePerImageYuan.trim(),
         models: modelSelection,
       });
@@ -348,7 +356,15 @@ export function GatewayManager({ connections, edition = "kada" }: { connections:
               )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className={subtle}>计费归属
-                  <select value={billingOwner} onChange={(event) => setBillingOwner(event.target.value as BillingOwner)} className={field}>
+                  <select
+                    value={billingOwner}
+                    onChange={(event) => {
+                      const next = event.target.value as BillingOwner;
+                      setBillingOwner(next);
+                      if (shiguang) setDeliveryMode(next === "provider" ? "proxy" : "direct");
+                    }}
+                    className={field}
+                  >
                     <option value="provider">{BILLING_OWNER_LABELS.provider}</option>
                     <option value="customer">{BILLING_OWNER_LABELS.customer}</option>
                   </select>
@@ -365,6 +381,29 @@ export function GatewayManager({ connections, edition = "kada" }: { connections:
                     className={field}
                   />
                 </label>
+                {shiguang && (
+                  <div className="sm:col-span-2">
+                    {billingOwner === "provider" ? (
+                      <p className={`text-[11px] ${subtle}`}>
+                        调用方式：<span className="text-[var(--kada-text)]">{DELIVERY_MODE_LABELS.proxy}</span>（我方接口强制服务端转发，保护密钥并确保精确对账）
+                      </p>
+                    ) : (
+                      <label className={`block ${subtle}`}>调用方式
+                        <select
+                          value={deliveryMode}
+                          onChange={(event) => setDeliveryMode(event.target.value as DeliveryMode)}
+                          className={field}
+                        >
+                          <option value="direct">{DELIVERY_MODE_LABELS.direct}（节省服务器带宽）</option>
+                          <option value="proxy">{DELIVERY_MODE_LABELS.proxy}（保留统一记账）</option>
+                        </select>
+                        {deliveryMode === "direct" && (
+                          <span className="mt-1 block text-[11px]">直连模式下密钥仅登录后在浏览器内存按次下发；若使用共享渠道，建议先在上游为客户签发限额子 Key。</span>
+                        )}
+                      </label>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <DccButton variant="secondary" loading={loading} disabled={!credentials()} icon={<RefreshCw size={12} />}

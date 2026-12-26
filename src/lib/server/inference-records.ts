@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { BillingOwner, DeliveryMode } from "@/types/billing";
 import { db, transaction } from "./database";
 import type { Account } from "./accounts";
-import { findModel } from "./models";
+import { findModel, resolveEffectiveDeliveryMode } from "./models";
 import { RequestInputError } from "./http";
 import { reportServerError } from "./shipbox-errors";
 import { safeCount, safeText, type AttemptReport, type InferenceContext } from "@/lib/inference-types";
@@ -48,9 +48,10 @@ export function getModelBillingMeta(
         price_output_per_m_micro_cny: number | null;
       }
     | undefined;
+  const billingOwner: BillingOwner = row?.billing_owner === "customer" ? "customer" : "provider";
   return {
-    billingOwner: row?.billing_owner === "customer" ? "customer" : "provider",
-    deliveryMode: row?.delivery_mode === "proxy" ? "proxy" : "direct",
+    billingOwner,
+    deliveryMode: resolveEffectiveDeliveryMode(billingOwner, row?.delivery_mode),
     pricePerImageMicroCny: parseNullablePrice(row?.price_per_image_micro_cny),
     priceInputPerMMicroCny: parseNullablePrice(row?.price_input_per_m_micro_cny),
     priceOutputPerMMicroCny: parseNullablePrice(row?.price_output_per_m_micro_cny),

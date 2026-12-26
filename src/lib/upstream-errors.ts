@@ -31,8 +31,28 @@ const RETRYABLE_UPSTREAM_STATUSES = new Set([429, 500, 502, 503, 504, 520, 522, 
 const CONTENT_POLICY_RE =
   /safety|image_safety|image_prohibited_content|prohibited_content|recitation|block_reason|blocked_reason|content[_\s-]?policy|moderation|policy[_\s-]?violation|prohibited|blocked|nsfw|sensitive|违规|敏感|安全审核|内容安全|防护限制|内容政策|违反了?(?:关于|我们)?.*(?:限制|政策|规范)/i;
 
+const MODEL_POOL_UNAVAILABLE_RE =
+  /no\s+available\s+(?:gemini|openai|claude|model|upstream)?\s*(?:accounts?|channels?|instances?|providers?|keys?)|no\s+available\s+accounts?|模型不可用|无可用(?:渠道|账号|通道)|model[_\s-]?not[_\s-]?found/i;
+
+const UPSTREAM_TEMP_UNAVAILABLE_RE = /upstream\s+service\s+temporarily\s+unavailable/i;
+
 export function isContentPolicyError(detail?: string): boolean {
   return Boolean(detail && CONTENT_POLICY_RE.test(detail));
+}
+
+export function isDefinitivePoolExhaustedError(status: number, detail?: string): boolean {
+  return (
+    (status === 503 || status === 502 || status === 404) &&
+    Boolean(detail && MODEL_POOL_UNAVAILABLE_RE.test(detail))
+  );
+}
+
+export function isModelPoolUnavailableError(status: number, detail?: string): boolean {
+  return (
+    status === 503 ||
+    isDefinitivePoolExhaustedError(status, detail) ||
+    (status === 502 && Boolean(detail && UPSTREAM_TEMP_UNAVAILABLE_RE.test(detail)))
+  );
 }
 
 const PAYLOAD_TOO_LARGE_RE =

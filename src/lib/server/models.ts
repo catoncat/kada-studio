@@ -1,8 +1,9 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { imageSizesForModel, normalizeImageSizes } from "@/lib/image-output";
-import { resolveImageModelForSpec } from "@/lib/model-routing";
+import { isAutoImageModelId, resolveImageModelForSpec } from "@/lib/model-routing";
 import type { BillingOwner, DeliveryMode } from "@/types/billing";
 import { db, transaction } from "./database";
+import { getCooledDownImageModelIds } from "./model-health";
 
 export type ModelKind = "image" | "agent";
 
@@ -237,7 +238,7 @@ export function findModel(kind: ModelKind, modelId = ""): UpstreamModel | undefi
 
 export function resolveImageModel(
   requestedModelId = "",
-  options?: { resolution?: string; ratio?: string; mode?: string },
+  options?: { resolution?: string; ratio?: string; mode?: string; excludeModelIds?: string[] },
 ): UpstreamModel | undefined {
   const resolved = resolveImageModelForSpec({
     requestedModelId,
@@ -245,6 +246,10 @@ export function resolveImageModel(
     ratio: options?.ratio,
     mode: options?.mode,
     models: listEnabledModels(),
+    excludeModelIds: options?.excludeModelIds,
+    deprioritizeModelIds: isAutoImageModelId(requestedModelId)
+      ? getCooledDownImageModelIds()
+      : undefined,
   });
   return resolved ? findModel("image", resolved.modelId) : undefined;
 }

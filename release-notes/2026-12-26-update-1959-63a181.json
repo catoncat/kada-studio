@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-26",
+  "time": "19:59",
+  "title": "管理后台模型列表升级：按模型聚合多网关与多密钥对比管理",
+  "items": [
+    "模型接入改为按模型一行展示，默认就能看到每个模型已接入的各路接口、单张进价对比、当前主用通道和运行状态，方便对比价格与快速启停",
+    "顶部新增紧凑网关与密钥管理条，支持一次添加多个网关或同一网关批量填入多把密钥，并自动将同名模型聚合进同一行；同档位多密钥自动轮询扩容，不同价格接口按低价优先、异常自动切备用"
+  ],
+  "nav": "shiguang",
+  "costCny": 67.86,
+  "costDetail": {
+    "usd": 10.17,
+    "rate": 6.67,
+    "turns": 48,
+    "inputTokens": 205845,
+    "cacheReadTokens": 12329103,
+    "outputTokens": 77863,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 67.86
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T11:14:37.000Z",
+    "untilIso": "2026-12-26T11:59:17.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "8e4975ac-bee0-474f-9bc4-1d0015cd134e",
+        "sinceIso": "2026-12-26T11:14:37.000Z",
+        "untilIso": "2026-12-26T11:59:17.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 67.86,
+          "turns": 48
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 45 分钟 · 打包 2 项更新"
+  },
+  "commit": "5bafdb1000cde7d19581ec2d07f098ca22d1d8d5",
+  "watermarkIso": "2026-12-26T11:59:27.610Z"
+}

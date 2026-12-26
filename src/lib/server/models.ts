@@ -4,6 +4,10 @@ import { imageSizesForModel, normalizeImageSizes } from "@/lib/image-output";
 import { isAutoImageModelId, resolveImageModelForSpec } from "@/lib/model-routing";
 import type { BillingOwner, DeliveryMode } from "@/types/billing";
 import { db, transaction } from "./database";
+import {
+  defaultGatewayName, ensureGatewayAndKeysTx, ensureGatewaysBackfilled,
+  keyHintOf, parseGatewayKeyList, resolveGatewayCredentials,
+} from "./gateways";
 import { getCooledDownImageModelIds } from "./model-health";
 import {
   decryptSecret, encryptSecret, hasFiniteNonNeg, MICRO_PER_YUAN, ModelInputError,
@@ -11,7 +15,12 @@ import {
   parseOptionalPriceField, resolveEffectiveDeliveryMode, text,
 } from "./model-input";
 
-export { decryptSecret, encryptSecret, ModelInputError, parseApiKey, parseBaseUrl, parseBillingOwner, parseDeliveryMode, parseYuanToMicroCny, parseMicroCny, resolveEffectiveDeliveryMode } from "./model-input";
+export {
+  decryptSecret, encryptSecret, ModelInputError, parseApiKey, parseBaseUrl,
+  parseBillingOwner, parseDeliveryMode, parseYuanToMicroCny, parseMicroCny,
+  resolveEffectiveDeliveryMode,
+} from "./model-input";
+export { resolveGatewayCredentials as resolveGateway } from "./gateways";
 
 export type ModelKind = "image" | "agent";
 export type PriceUnit = "per_image" | "per_request" | "per_call";
@@ -22,11 +31,16 @@ function normalizePriceUnit(value: unknown): PriceUnit | null {
 
 export interface ModelConnection {
   id: string;
-  keyHint?: string;
   modelRowId: string;
+  gatewayId: string;
+  gatewayName: string;
+  gatewayKeyId: string;
+  keyLabel: string;
+  keyHint: string;
   baseUrl: string;
   enabled: number;
   priority: number;
+  costPerImageMicroCny: number | null;
   maxConcurrency: number | null;
   cooldownUntil: number | null;
   lastCheckedAt: number | null;
@@ -60,9 +74,23 @@ interface ModelRow extends Omit<ManagedModel, "outputSizes" | "connections"> {
 }
 
 export interface ConnectionRow {
-  id: string; modelRowId: string; baseUrl: string; encryptedKey: string; enabled: number;
-  priority: number; maxConcurrency: number | null; cooldownUntil: number | null;
-  lastCheckedAt: number | null; lastLatencyMs: number | null; lastError: string | null; createdAt: number;
+  id: string;
+  modelRowId: string;
+  gatewayId: string | null;
+  gatewayName: string | null;
+  gatewayKeyId: string | null;
+  keyLabel: string | null;
+  baseUrl: string;
+  encryptedKey: string;
+  enabled: number;
+  priority: number;
+  costPerImageMicroCny: number | null;
+  maxConcurrency: number | null;
+  cooldownUntil: number | null;
+  lastCheckedAt: number | null;
+  lastLatencyMs: number | null;
+  lastError: string | null;
+  createdAt: number;
 }
 
 export interface UpstreamModel extends ManagedModel {
@@ -109,9 +137,18 @@ const MODEL_COLUMNS = `id, name, kind, model_id AS modelId, base_url AS baseUrl,
   official_price_updated_at AS officialPriceUpdatedAt,
   (SELECT sizes FROM model_image_sizes WHERE model_image_sizes.model_id = models.id) AS sizeList`;
 
-const CONNECTION_COLUMNS = `id, model_id AS modelRowId, base_url AS baseUrl, encrypted_key AS encryptedKey,
-  enabled, priority, max_concurrency AS maxConcurrency, cooldown_until AS cooldownUntil,
-  last_checked_at AS lastCheckedAt, last_latency_ms AS lastLatencyMs, last_error AS lastError, created_at AS createdAt`;
+const CONNECTION_JOIN_SELECT = `
+  SELECT c.id, c.model_id AS modelRowId, c.gateway_id AS gatewayId, g.name AS gatewayName,
+    c.gateway_key_id AS gatewayKeyId, k.label AS keyLabel, c.base_url AS baseUrl,
+    c.encrypted_key AS encryptedKey, c.enabled, c.priority,
+    c.cost_per_image_micro_cny AS costPerImageMicroCny,
+    c.max_concurrency AS maxConcurrency, c.cooldown_until AS cooldownUntil,
+    c.last_checked_at AS lastCheckedAt, c.last_latency_ms AS lastLatencyMs,
+    c.last_error AS lastError, c.created_at AS createdAt
+  FROM model_connections c
+  LEFT JOIN gateways g ON g.id = c.gateway_id
+  LEFT JOIN gateway_keys k ON k.id = c.gateway_key_id
+`;
 
 function describeModel({ sizeList, ...model }: ModelRow, connections: ModelConnection[] = []): ManagedModel {
   const billingOwner: BillingOwner = model.billingOwner === "customer" ? "customer" : "provider";
@@ -135,16 +172,47 @@ function describeModel({ sizeList, ...model }: ModelRow, connections: ModelConne
 }
 
 function publicConnection(row: ConnectionRow): ModelConnection {
+  let hint = "••••";
+  try {
+    hint = keyHintOf(decryptSecret(row.encryptedKey));
+  } catch {
+    hint = "••••";
+  }
   return {
-    id: row.id, modelRowId: row.modelRowId, baseUrl: row.baseUrl, enabled: row.enabled,
-    priority: row.priority, maxConcurrency: row.maxConcurrency, cooldownUntil: row.cooldownUntil,
-    lastCheckedAt: row.lastCheckedAt, lastLatencyMs: row.lastLatencyMs, lastError: row.lastError,
+    id: row.id,
+    modelRowId: row.modelRowId,
+    gatewayId: row.gatewayId ?? row.baseUrl,
+    gatewayName: row.gatewayName || defaultGatewayName(row.baseUrl),
+    gatewayKeyId: row.gatewayKeyId ?? row.id,
+    keyLabel: row.keyLabel || "",
+    keyHint: hint,
+    baseUrl: row.baseUrl,
+    enabled: row.enabled,
+    priority: row.priority,
+    costPerImageMicroCny: hasFiniteNonNeg(row.costPerImageMicroCny) ? row.costPerImageMicroCny : null,
+    maxConcurrency: row.maxConcurrency,
+    cooldownUntil: row.cooldownUntil,
+    lastCheckedAt: row.lastCheckedAt,
+    lastLatencyMs: row.lastLatencyMs,
+    lastError: row.lastError,
     createdAt: row.createdAt,
   };
 }
 
+function sortConnectionsForDisplay(list: ModelConnection[]): ModelConnection[] {
+  return [...list].sort((a, b) => {
+    if (a.enabled !== b.enabled) return b.enabled - a.enabled;
+    if (a.priority !== b.priority) return a.priority - b.priority;
+    const costA = a.costPerImageMicroCny ?? Number.MAX_SAFE_INTEGER;
+    const costB = b.costPerImageMicroCny ?? Number.MAX_SAFE_INTEGER;
+    if (costA !== costB) return costA - costB;
+    return a.createdAt - b.createdAt;
+  });
+}
+
 function connectionsByModel(connection: DatabaseSync = db()): Map<string, ModelConnection[]> {
-  const rows = connection.prepare(`SELECT ${CONNECTION_COLUMNS} FROM model_connections ORDER BY priority, created_at, id`)
+  ensureGatewaysBackfilled(connection);
+  const rows = connection.prepare(`${CONNECTION_JOIN_SELECT} ORDER BY c.priority, c.created_at, c.id`)
     .all() as unknown as ConnectionRow[];
   const map = new Map<string, ModelConnection[]>();
   for (const row of rows) {
@@ -152,11 +220,13 @@ function connectionsByModel(connection: DatabaseSync = db()): Map<string, ModelC
     list.push(publicConnection(row));
     map.set(row.modelRowId, list);
   }
+  for (const [key, list] of map) map.set(key, sortConnectionsForDisplay(list));
   return map;
 }
 
 function storedConnections(modelRowId: string, connection: DatabaseSync = db()): ConnectionRow[] {
-  return connection.prepare(`SELECT ${CONNECTION_COLUMNS} FROM model_connections WHERE model_id = ? ORDER BY priority, created_at, id`)
+  ensureGatewaysBackfilled(connection);
+  return connection.prepare(`${CONNECTION_JOIN_SELECT} WHERE c.model_id = ? ORDER BY c.priority, c.created_at, c.id`)
     .all(modelRowId) as unknown as ConnectionRow[];
 }
 
@@ -182,16 +252,48 @@ export function listEnabledModels() {
 
 const roundRobin = new Map<string, number>();
 
-function pickHealthyConnection(connections: ConnectionRow[], excludeIds?: string[]): ConnectionRow | undefined {
+/**
+ * 调度顺序：
+ * 1. 按手动优先级（priority 越小越优先），同优先级按通道进价（便宜优先，未填进价排在已标价之后）；
+ * 2. 同一档位（如同一网关的多把 Key 或同价网关）自动轮询分摊并发；
+ * 3. 健康通道优先，全部冷却时回退到冷却池。
+ */
+function buildTieredCandidates(connections: ConnectionRow[], excludeIds?: string[]): ConnectionRow[] {
   const excluded = new Set(excludeIds ?? []);
   const enabled = connections.filter((c) => c.enabled === 1 && !excluded.has(c.id));
-  if (enabled.length === 0) return undefined;
+  if (enabled.length === 0) return [];
   const now = Date.now();
   const healthy = enabled.filter((c) => !c.cooldownUntil || c.cooldownUntil <= now);
-  const pool = healthy.length > 0 ? healthy : enabled;
-  const index = roundRobin.get(connections[0]?.modelRowId ?? "") ?? 0;
-  const chosen = pool[index % pool.length];
-  roundRobin.set(connections[0]?.modelRowId ?? "", index + 1);
+  const cooling = enabled.filter((c) => c.cooldownUntil != null && c.cooldownUntil > now);
+  const modelKey = enabled[0]?.modelRowId ?? "";
+  const cursor = roundRobin.get(modelKey) ?? 0;
+
+  const orderPool = (pool: ConnectionRow[]): ConnectionRow[] => {
+    const tiers = new Map<string, { priority: number; cost: number; items: ConnectionRow[] }>();
+    for (const item of pool) {
+      const cost = hasFiniteNonNeg(item.costPerImageMicroCny) ? item.costPerImageMicroCny : Number.MAX_SAFE_INTEGER;
+      const tierKey = `${item.priority}:${cost}`;
+      const tier = tiers.get(tierKey) ?? { priority: item.priority, cost, items: [] };
+      tier.items.push(item);
+      tiers.set(tierKey, tier);
+    }
+    const sortedTiers = [...tiers.values()].sort((a, b) => (a.priority - b.priority) || (a.cost - b.cost));
+    const ordered: ConnectionRow[] = [];
+    for (const tier of sortedTiers) {
+      const len = tier.items.length;
+      const start = cursor % len;
+      for (let i = 0; i < len; i += 1) ordered.push(tier.items[(start + i) % len]);
+    }
+    return ordered;
+  };
+
+  return [...orderPool(healthy), ...orderPool(cooling)];
+}
+
+function pickHealthyConnection(connections: ConnectionRow[], excludeIds?: string[]): ConnectionRow | undefined {
+  const ordered = buildTieredCandidates(connections, excludeIds);
+  const chosen = ordered[0];
+  if (chosen) roundRobin.set(chosen.modelRowId, (roundRobin.get(chosen.modelRowId) ?? 0) + 1);
   return chosen;
 }
 
@@ -205,7 +307,7 @@ export function findModel(kind: ModelKind, modelId = "", connection: DatabaseSyn
   const connections = storedConnections(row.id, connection);
   const picked = pickHealthyConnection(connections);
   if (!picked) return undefined;
-  const publicConnections = connections.map(publicConnection);
+  const publicConnections = sortConnectionsForDisplay(connections.map(publicConnection));
   return {
     ...describeModel(row, publicConnections),
     baseUrl: picked.baseUrl,
@@ -244,7 +346,7 @@ export function upstreamModelForConnection(
   const connections = storedConnections(modelRowId, connection);
   const picked = connections.find((c) => c.id === connectionId);
   if (!picked) return undefined;
-  const publicConnections = connections.map(publicConnection);
+  const publicConnections = sortConnectionsForDisplay(connections.map(publicConnection));
   return {
     ...describeModel(row, publicConnections),
     baseUrl: picked.baseUrl,
@@ -260,24 +362,18 @@ export function selectConnectionForAttempt(
 ): { connection: ConnectionRow; model: ModelRow } | undefined {
   const row = connection.prepare(`SELECT ${MODEL_COLUMNS} FROM models WHERE id = ?`).get(modelRowId) as unknown as ModelRow | undefined;
   if (!row) return undefined;
-  const connections = storedConnections(modelRowId, connection);
-  const excluded = new Set(excludeConnectionIds);
-  const enabled = connections.filter((c) => c.enabled === 1 && !excluded.has(c.id));
-  const now = Date.now();
-  const healthy = enabled.filter((c) => !c.cooldownUntil || c.cooldownUntil <= now);
-  const candidates = healthy.length > 0 ? healthy : enabled;
+  const candidates = buildTieredCandidates(storedConnections(modelRowId, connection), excludeConnectionIds);
   if (candidates.length === 0) return undefined;
+  const now = Date.now();
   const fallbackLimit = Number(process.env.KADA_UPSTREAM_CONCURRENCY || 6);
   const globalLimit = Number.isInteger(fallbackLimit) && fallbackLimit > 0 ? Math.min(fallbackLimit, 24) : 6;
-  const start = (roundRobin.get(modelRowId) ?? 0) % candidates.length;
-  for (let i = 0; i < candidates.length; i += 1) {
-    const candidate = candidates[(start + i) % candidates.length];
+  for (const candidate of candidates) {
     const limit = candidate.maxConcurrency ?? globalLimit;
     const occupied = connection.prepare(
       "SELECT COUNT(*) AS count FROM usage WHERE connection_id = ? AND status = 'pending' AND lease_until > ?",
     ).get(candidate.id, now) as { count: number };
     if (occupied.count < limit) {
-      roundRobin.set(modelRowId, start + i + 1);
+      roundRobin.set(modelRowId, (roundRobin.get(modelRowId) ?? 0) + 1);
       return { connection: candidate, model: row };
     }
   }
@@ -285,69 +381,135 @@ export function selectConnectionForAttempt(
 }
 
 export function connectionCredentials(connectionId: string): { baseUrl: string; apiKey: string } {
-  const row = db().prepare("SELECT base_url AS baseUrl, encrypted_key AS encryptedKey FROM model_connections WHERE id = ?")
-    .get(connectionId) as { baseUrl: string; encryptedKey: string } | undefined;
-  if (!row) throw new ModelInputError("此网关连接已移除，请重新接入");
-  return { baseUrl: row.baseUrl, apiKey: decryptSecret(row.encryptedKey) };
+  return resolveGatewayCredentials({ connectionId });
 }
 
-export function resolveGateway(input: Record<string, unknown>) {
-  if (typeof input.connectionId === "string" && input.connectionId) return connectionCredentials(input.connectionId);
-  return { baseUrl: parseBaseUrl(input.baseUrl), apiKey: parseApiKey(input.apiKey) };
+interface ResolvedTargetKey {
+  gatewayId: string;
+  gatewayKeyId: string;
+  baseUrl: string;
+  encryptedKey: string;
+  maxConcurrency: number | null;
 }
 
-function parseConnectionInput(input: Record<string, unknown>, requireKey: boolean) {
+function resolveTargetKeysTx(connection: DatabaseSync, input: Record<string, unknown>): ResolvedTargetKey[] {
+  ensureGatewaysBackfilled(connection);
+  if (typeof input.gatewayKeyId === "string" && input.gatewayKeyId) {
+    const row = connection.prepare(`
+      SELECT k.id AS gatewayKeyId, k.gateway_id AS gatewayId, g.base_url AS baseUrl,
+        k.encrypted_key AS encryptedKey, k.max_concurrency AS maxConcurrency
+      FROM gateway_keys k JOIN gateways g ON g.id = k.gateway_id WHERE k.id = ?
+    `).get(input.gatewayKeyId) as ResolvedTargetKey | undefined;
+    if (!row) throw new ModelInputError("指定的 API Key 不存在");
+    return [row];
+  }
+  if (typeof input.gatewayId === "string" && input.gatewayId) {
+    const wantedIds = Array.isArray(input.gatewayKeyIds)
+      ? input.gatewayKeyIds.filter((id): id is string => typeof id === "string" && id.length > 0)
+      : [];
+    const rows = connection.prepare(`
+      SELECT k.id AS gatewayKeyId, k.gateway_id AS gatewayId, g.base_url AS baseUrl,
+        k.encrypted_key AS encryptedKey, k.max_concurrency AS maxConcurrency, k.enabled
+      FROM gateway_keys k JOIN gateways g ON g.id = k.gateway_id
+      WHERE k.gateway_id = ? ORDER BY k.created_at, k.id
+    `).all(input.gatewayId) as unknown as Array<ResolvedTargetKey & { enabled: number }>;
+    const filtered = wantedIds.length > 0
+      ? rows.filter((r) => wantedIds.includes(r.gatewayKeyId))
+      : rows.filter((r) => r.enabled === 1);
+    const chosen = filtered.length > 0 ? filtered : rows;
+    if (chosen.length === 0) throw new ModelInputError("该网关下没有可用的 API Key");
+    return chosen;
+  }
+  if (typeof input.connectionId === "string" && input.connectionId) {
+    const row = connection.prepare(`
+      SELECT gateway_id AS gatewayId, gateway_key_id AS gatewayKeyId, base_url AS baseUrl,
+        encrypted_key AS encryptedKey, max_concurrency AS maxConcurrency
+      FROM model_connections WHERE id = ?
+    `).get(input.connectionId) as ResolvedTargetKey | undefined;
+    if (!row || !row.gatewayId || !row.gatewayKeyId) throw new ModelInputError("此网关连接已移除，请重新接入");
+    return [row];
+  }
   const baseUrl = parseBaseUrl(input.baseUrl);
-  const rawKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
-  const apiKey = rawKey ? parseApiKey(input.apiKey) : (requireKey ? (() => { throw new ModelInputError("请填写 API Key"); })() : null);
-  return {
-    baseUrl,
-    apiKey,
-    enabled: typeof input.enabled === "boolean" ? Number(input.enabled) : undefined,
-    priority: typeof input.priority === "number" && Number.isFinite(input.priority) ? Math.round(input.priority) : undefined,
-    maxConcurrency: parseMaxConcurrency(input.maxConcurrency),
-  };
+  const name = typeof input.gatewayName === "string" ? input.gatewayName : (typeof input.name === "string" ? input.name : "");
+  const keys = parseGatewayKeyList(input);
+  const { gatewayId, keyIds } = ensureGatewayAndKeysTx(connection, { baseUrl, name, keys });
+  const rows = connection.prepare(`
+    SELECT k.id AS gatewayKeyId, k.gateway_id AS gatewayId, g.base_url AS baseUrl,
+      k.encrypted_key AS encryptedKey, k.max_concurrency AS maxConcurrency
+    FROM gateway_keys k JOIN gateways g ON g.id = k.gateway_id WHERE k.gateway_id = ?
+  `).all(gatewayId) as unknown as ResolvedTargetKey[];
+  const idSet = new Set(keyIds);
+  return rows.filter((r) => idSet.has(r.gatewayKeyId));
 }
 
 export function addModelConnection(modelRowId: string, input: Record<string, unknown>) {
-  const parsed = parseConnectionInput(input, true);
-  const encrypted = encryptSecret(parsed.apiKey!);
-  transaction((connection) => {
+  const priority = typeof input.priority === "number" && Number.isFinite(input.priority) ? Math.round(input.priority) : 0;
+  const maxConcurrency = input.maxConcurrency === undefined ? undefined : parseMaxConcurrency(input.maxConcurrency);
+  const cost = parseOptionalPriceField(input, "costPerImageYuan", "costPerImageMicroCny", "通道进价");
+
+  return transaction((connection) => {
     const model = connection.prepare("SELECT id FROM models WHERE id = ?").get(modelRowId);
     if (!model) throw new ModelInputError("模型不存在");
-    const existing = storedConnections(modelRowId, connection);
-    for (const item of existing) {
-      if (item.baseUrl === parsed.baseUrl && decryptSecret(item.encryptedKey) === parsed.apiKey) {
-        throw new ModelInputError("该模型已存在相同的网关连接");
-      }
+    const targetKeys = resolveTargetKeysTx(connection, input);
+    const checkDup = connection.prepare("SELECT 1 FROM model_connections WHERE model_id = ? AND gateway_key_id = ? LIMIT 1");
+    const insertConn = connection.prepare(`
+      INSERT INTO model_connections
+        (id, model_id, base_url, encrypted_key, enabled, priority, max_concurrency, created_at, gateway_id, gateway_key_id, cost_per_image_micro_cny)
+      VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+    `);
+    let added = 0;
+    const now = Date.now();
+    for (const target of targetKeys) {
+      if (checkDup.get(modelRowId, target.gatewayKeyId)) continue;
+      insertConn.run(
+        randomUUID(), modelRowId, target.baseUrl, target.encryptedKey,
+        priority, maxConcurrency === undefined ? target.maxConcurrency : maxConcurrency,
+        now, target.gatewayId, target.gatewayKeyId, cost.provided ? cost.value : null,
+      );
+      added += 1;
     }
-    const max = connection.prepare("SELECT COALESCE(MAX(priority), -1) AS max FROM model_connections WHERE model_id = ?")
-      .get(modelRowId) as { max: number };
-    connection.prepare(`INSERT INTO model_connections
-      (id, model_id, base_url, encrypted_key, enabled, priority, max_concurrency, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(randomUUID(), modelRowId, parsed.baseUrl, encrypted, parsed.enabled ?? 1, parsed.priority ?? max.max + 1, parsed.maxConcurrency, Date.now());
+    if (added === 0) throw new ModelInputError("该模型已经挂入了所选网关密钥");
+    return { added };
   });
 }
 
 export function updateModelConnection(connectionId: string, input: Record<string, unknown>) {
-  const current = db().prepare("SELECT * FROM model_connections WHERE id = ?").get(connectionId) as unknown as ConnectionRow | undefined;
+  const current = db().prepare("SELECT * FROM model_connections WHERE id = ?").get(connectionId) as unknown as {
+    id: string; model_id: string; base_url: string; encrypted_key: string; enabled: number;
+    priority: number; max_concurrency: number | null; cost_per_image_micro_cny: number | null;
+  } | undefined;
   if (!current) throw new ModelInputError("网关连接不存在");
-  const parsed = parseConnectionInput({ ...input, baseUrl: input.baseUrl ?? current.baseUrl }, false);
-  if (parsed.baseUrl !== current.baseUrl && !parsed.apiKey) {
+  const nextBaseUrl = input.baseUrl !== undefined ? parseBaseUrl(input.baseUrl) : current.base_url;
+  const rawKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
+  const nextKey = rawKey ? parseApiKey(rawKey) : null;
+  if (nextBaseUrl !== current.base_url && !nextKey) {
     throw new ModelInputError("更换上游地址时，请填写新地址对应的 API Key");
   }
+  const nextEnabled = typeof input.enabled === "boolean" ? Number(input.enabled) : current.enabled;
+  const nextPriority = typeof input.priority === "number" && Number.isFinite(input.priority)
+    ? Math.max(0, Math.min(99, Math.round(input.priority)))
+    : current.priority;
+  const nextMaxConcurrency = input.maxConcurrency === undefined
+    ? current.max_concurrency
+    : parseMaxConcurrency(input.maxConcurrency);
+  const cost = parseOptionalPriceField(input, "costPerImageYuan", "costPerImageMicroCny", "通道进价");
+  const nextCost = cost.provided ? cost.value : current.cost_per_image_micro_cny;
+
   transaction((connection) => {
-    connection.prepare(`UPDATE model_connections SET base_url = ?, encrypted_key = COALESCE(?, encrypted_key),
-      enabled = ?, priority = ?, max_concurrency = ? WHERE id = ?`)
-      .run(
-        parsed.baseUrl,
-        parsed.apiKey ? encryptSecret(parsed.apiKey) : null,
-        parsed.enabled ?? current.enabled,
-        parsed.priority ?? current.priority,
-        input.maxConcurrency === undefined ? current.maxConcurrency : parsed.maxConcurrency,
-        connectionId,
-      );
+    connection.prepare(`
+      UPDATE model_connections
+      SET base_url = ?, encrypted_key = COALESCE(?, encrypted_key),
+        enabled = ?, priority = ?, max_concurrency = ?, cost_per_image_micro_cny = ?
+      WHERE id = ?
+    `).run(
+      nextBaseUrl,
+      nextKey ? encryptSecret(nextKey) : null,
+      nextEnabled,
+      nextPriority,
+      nextMaxConcurrency,
+      nextCost,
+      connectionId,
+    );
   });
 }
 
@@ -377,9 +539,25 @@ export function recordConnectionHealth(connectionId: string, result: {
     .run(now, result.latencyMs ?? null, result.error?.slice(0, 300) ?? "测试失败", cooldown, connectionId);
 }
 
+export function recordGatewayHealth(target: { gatewayKeyId?: string; gatewayId?: string }, result: {
+  ok: boolean; latencyMs?: number; error?: string;
+}, connection: DatabaseSync = db()) {
+  const now = Date.now();
+  const where = target.gatewayKeyId ? "gateway_key_id = ?" : target.gatewayId ? "gateway_id = ?" : "";
+  const arg = target.gatewayKeyId || target.gatewayId;
+  if (!where || !arg) return;
+  if (result.ok) {
+    connection.prepare(`UPDATE model_connections SET last_checked_at = ?, last_latency_ms = ?, last_error = NULL, cooldown_until = NULL WHERE ${where}`)
+      .run(now, result.latencyMs ?? null, arg);
+  } else {
+    connection.prepare(`UPDATE model_connections SET last_checked_at = ?, last_latency_ms = ?, last_error = ? WHERE ${where}`)
+      .run(now, result.latencyMs ?? null, result.error?.slice(0, 300) ?? "测试失败", arg);
+  }
+}
+
 export function addGatewayModels(input: Record<string, unknown>) {
-  if (!Array.isArray(input.models) || input.models.length < 1 || input.models.length > 50) {
-    throw new ModelInputError("每次请选择 1–50 个模型");
+  if (!Array.isArray(input.models) || input.models.length < 1 || input.models.length > 80) {
+    throw new ModelInputError("每次请选择 1–80 个模型");
   }
   const defaultBillingOwner = parseBillingOwner(input.billingOwner);
   const explicitDefaultDeliveryMode =
@@ -389,6 +567,7 @@ export function addGatewayModels(input: Record<string, unknown>) {
         ? undefined
         : (() => { throw new ModelInputError("请选择有效的调用方式"); })();
   const defaultPricePerImage = parseOptionalPriceField(input, "pricePerImageYuan", "pricePerImageMicroCny", "单张图片价格").value;
+  const defaultCostPerImage = parseOptionalPriceField(input, "costPerImageYuan", "costPerImageMicroCny", "通道进价").value;
   const defaultPriceInput = parseOptionalPriceField(input, "priceInputPerMYuan", "priceInputPerMMicroCny", "输入单价").value;
   const defaultPriceOutput = parseOptionalPriceField(input, "priceOutputPerMYuan", "priceOutputPerMMicroCny", "输出单价").value;
 
@@ -402,12 +581,14 @@ export function addGatewayModels(input: Record<string, unknown>) {
       ? parseDeliveryMode(rec.deliveryMode, billingOwner)
       : parseDeliveryMode(explicitDefaultDeliveryMode, billingOwner);
     const perImage = parseOptionalPriceField(rec, "pricePerImageYuan", "pricePerImageMicroCny", "单张图片价格");
+    const perCost = parseOptionalPriceField(rec, "costPerImageYuan", "costPerImageMicroCny", "通道进价");
     const perInput = parseOptionalPriceField(rec, "priceInputPerMYuan", "priceInputPerMMicroCny", "输入单价");
     const perOutput = parseOptionalPriceField(rec, "priceOutputPerMYuan", "priceOutputPerMMicroCny", "输出单价");
     return {
       kind, name: text(name, "显示名称", 100), modelId: text(modelId, "模型 ID", 200),
       imageSizes: normalizeImageSizes(imageSizes), billingOwner, deliveryMode,
       pricePerImageMicroCny: perImage.provided ? perImage.value : defaultPricePerImage,
+      costPerImageMicroCny: perCost.provided ? perCost.value : defaultCostPerImage,
       priceInputPerMMicroCny: perInput.provided ? perInput.value : defaultPriceInput,
       priceOutputPerMMicroCny: perOutput.provided ? perOutput.value : defaultPriceOutput,
     };
@@ -415,10 +596,11 @@ export function addGatewayModels(input: Record<string, unknown>) {
   if (selected.filter(({ kind }) => kind === "agent").length > 1) {
     throw new ModelInputError("工作台同一时间只启用一个视觉助手");
   }
-  const { baseUrl, apiKey } = resolveGateway(input);
-  const encrypted = encryptSecret(apiKey);
-  transaction((connection) => {
+
+  return transaction((connection) => {
+    const targetKeys = resolveTargetKeysTx(connection, input);
     const findExisting = connection.prepare("SELECT id FROM models WHERE kind = ? AND model_id = ?");
+    const checkDup = connection.prepare("SELECT 1 FROM model_connections WHERE model_id = ? AND gateway_key_id = ? LIMIT 1");
     const insertModel = connection.prepare(`
       INSERT INTO models (
         id, name, kind, model_id, base_url, encrypted_key, enabled, created_at,
@@ -427,28 +609,43 @@ export function addGatewayModels(input: Record<string, unknown>) {
       ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
     `);
     const insertConnection = connection.prepare(`
-      INSERT INTO model_connections (id, model_id, base_url, encrypted_key, enabled, priority, created_at)
-      VALUES (?, ?, ?, ?, 1, ?, ?)
+      INSERT INTO model_connections
+        (id, model_id, base_url, encrypted_key, enabled, priority, max_concurrency, created_at, gateway_id, gateway_key_id, cost_per_image_micro_cny)
+      VALUES (?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?)
     `);
     const insertSizes = connection.prepare("INSERT INTO model_image_sizes (model_id, sizes) VALUES (?, ?)");
+    let createdModels = 0;
+    let addedConnections = 0;
+    const now = Date.now();
+
     for (const item of selected) {
       const existing = findExisting.get(item.kind, item.modelId) as { id: string } | undefined;
-      if (existing) {
-        const connections = storedConnections(existing.id, connection);
-        const duplicate = connections.some((c) => c.baseUrl === baseUrl && decryptSecret(c.encryptedKey) === apiKey);
-        if (duplicate) throw new ModelInputError(`模型 ${item.modelId} 已接入这条网关连接`);
-        const max = connection.prepare("SELECT COALESCE(MAX(priority), -1) AS max FROM model_connections WHERE model_id = ?")
-          .get(existing.id) as { max: number };
-        insertConnection.run(randomUUID(), existing.id, baseUrl, encrypted, max.max + 1, Date.now());
-        continue;
+      let modelRowId = existing?.id;
+      if (!modelRowId) {
+        if (item.kind === "agent") connection.prepare("UPDATE models SET enabled = 0 WHERE kind = 'agent'").run();
+        modelRowId = randomUUID();
+        const first = targetKeys[0];
+        insertModel.run(
+          modelRowId, item.name, item.kind, item.modelId, first.baseUrl, first.encryptedKey, now,
+          item.billingOwner, item.deliveryMode, item.pricePerImageMicroCny,
+          item.priceInputPerMMicroCny, item.priceOutputPerMMicroCny,
+        );
+        if (item.kind === "image" && item.imageSizes.length) insertSizes.run(modelRowId, JSON.stringify(item.imageSizes));
+        createdModels += 1;
       }
-      if (item.kind === "agent") connection.prepare("UPDATE models SET enabled = 0 WHERE kind = 'agent'").run();
-      const id = randomUUID();
-      insertModel.run(id, item.name, item.kind, item.modelId, baseUrl, encrypted, Date.now(),
-        item.billingOwner, item.deliveryMode, item.pricePerImageMicroCny, item.priceInputPerMMicroCny, item.priceOutputPerMMicroCny);
-      insertConnection.run(id, id, baseUrl, encrypted, 0, Date.now());
-      if (item.kind === "image" && item.imageSizes.length) insertSizes.run(id, JSON.stringify(item.imageSizes));
+      for (const target of targetKeys) {
+        if (checkDup.get(modelRowId, target.gatewayKeyId)) continue;
+        insertConnection.run(
+          randomUUID(), modelRowId, target.baseUrl, target.encryptedKey,
+          target.maxConcurrency, now, target.gatewayId, target.gatewayKeyId, item.costPerImageMicroCny,
+        );
+        addedConnections += 1;
+      }
     }
+    if (createdModels === 0 && addedConnections === 0) {
+      throw new ModelInputError("所选模型已全部挂入这些密钥，无需重复接入");
+    }
+    return { createdModels, addedConnections, keyCount: targetKeys.length };
   });
 }
 

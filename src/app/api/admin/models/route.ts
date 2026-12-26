@@ -10,14 +10,15 @@ async function mutate(request: Request, method: "create" | "update" | "delete") 
   try {
     const input = await jsonObject(request);
     if (method === "create") {
-      addGatewayModels(input);
+      const result = addGatewayModels(input);
+      return Response.json({ success: true, ...result }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
     } else {
       if (typeof input.id !== "string") return apiError("缺少模型 ID", 400);
       if (method === "delete") deleteModel(input.id);
       else if (input.name === undefined) setModelEnabled(input.id, input.enabled);
       else saveModel(input, input.id);
     }
-    return Response.json({ success: true }, { status: method === "create" ? 201 : 200 });
+    return Response.json({ success: true }, { status: 200 });
   } catch (error) {
     if (error instanceof RequestInputError || error instanceof ModelInputError) {
       return apiError(error.message, 400);

@@ -37,6 +37,23 @@ export function initializeInferenceSchema(connection: DatabaseSync) {
     if (!columns.has(name)) connection.exec(`ALTER TABLE usage ADD COLUMN ${name} ${type}`);
   }
   connection.exec(`
+    CREATE TABLE IF NOT EXISTS gateways (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      base_url TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS gateways_base_url ON gateways(base_url);
+    CREATE TABLE IF NOT EXISTS gateway_keys (
+      id TEXT PRIMARY KEY,
+      gateway_id TEXT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+      label TEXT NOT NULL DEFAULT '',
+      encrypted_key TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+      max_concurrency INTEGER,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS gateway_keys_gateway ON gateway_keys(gateway_id, created_at);
     CREATE TABLE IF NOT EXISTS model_connections (
       id TEXT PRIMARY KEY,
       model_id TEXT NOT NULL REFERENCES models(id) ON DELETE CASCADE,
@@ -49,7 +66,10 @@ export function initializeInferenceSchema(connection: DatabaseSync) {
       last_checked_at INTEGER,
       last_latency_ms INTEGER,
       last_error TEXT,
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL,
+      gateway_id TEXT,
+      gateway_key_id TEXT,
+      cost_per_image_micro_cny INTEGER
     );
     CREATE INDEX IF NOT EXISTS model_connections_model ON model_connections(model_id, priority, created_at);
     CREATE TABLE IF NOT EXISTS user_models (
@@ -75,6 +95,18 @@ export function initializeInferenceSchema(connection: DatabaseSync) {
       PRIMARY KEY (user_id, task_id)
     );
     CREATE INDEX IF NOT EXISTS generation_tasks_batch ON generation_tasks(user_id, batch_id);
+  `);
+  const connColumns = new Set((connection.prepare("PRAGMA table_info(model_connections)").all() as { name: string }[]).map((row) => row.name));
+  for (const [name, type] of [
+    ["gateway_id", "TEXT"],
+    ["gateway_key_id", "TEXT"],
+    ["cost_per_image_micro_cny", "INTEGER"],
+  ]) {
+    if (!connColumns.has(name)) connection.exec(`ALTER TABLE model_connections ADD COLUMN ${name} ${type}`);
+  }
+  connection.exec(`
+    CREATE INDEX IF NOT EXISTS model_connections_gateway ON model_connections(gateway_id);
+    CREATE INDEX IF NOT EXISTS model_connections_key ON model_connections(gateway_key_id);
   `);
   // Existing single-connection models become the first connection of each model.
   const legacyRows = connection.prepare(`

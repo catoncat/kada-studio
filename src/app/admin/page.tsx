@@ -6,6 +6,7 @@ import { AccountControls } from "@/components/shell/AccountControls";
 import { getAppEdition, isShiguangEdition } from "@/lib/edition";
 import { listAccounts, requireAccount } from "@/lib/server/accounts";
 import { readBillingSummary } from "@/lib/server/billing";
+import { listGateways } from "@/lib/server/gateways";
 import { listManagedModels } from "@/lib/server/models";
 import { getManagedServiceConfigs } from "@/lib/server/service-configs";
 import { AiSpendPanel } from "./AiSpendPanel";
@@ -223,7 +224,7 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Query> }) 
               <p className="mt-2 text-xs text-[var(--kada-text-secondary)]">用途：{current.purpose}</p>
             </div>
             {(section === "image" || section === "agent") && (
-              <GatewayManager models={listManagedModels()} kind={section} edition={edition} />
+              <GatewayManager models={listManagedModels()} gateways={listGateways()} kind={section} edition={edition} />
             )}
             {(section === "multimodal" || section === "jev") && (
               <ServiceConfigPanel initialConfigs={getManagedServiceConfigs()} section={section} />

@@ -30,6 +30,8 @@ import {
 import {
   formatUpstreamFailureResponse,
   isContentPolicyError,
+  isDefinitivePoolExhaustedError,
+  isModelPoolUnavailableError,
   isRetryableNetworkError,
   isRetryableUpstreamStatus,
   sanitizeUpstreamDetail,
@@ -38,6 +40,7 @@ import {
   type UpstreamAttemptResult,
   type UpstreamEndpointKind,
 } from "@/lib/upstream-errors";
+import { isAutoImageModelId } from "@/lib/model-routing";
 import { optimizePromptForSafety, promptNeedsSafetyOptimization } from "@/lib/prompt-safety";
 import {
   compileGenerationMessages,
@@ -58,6 +61,7 @@ class ImageOutputError extends Error {}
 // 4K GPT-image generations regularly finish after 180s; keep the browser budget
 // below the 390s server lease but long enough for the gateway to finish.
 const IMAGE_GENERATION_TIMEOUT_MS = 300_000;
+const MAX_AUTO_MODEL_FAILOVERS = 2;
 
 export interface ImageCall {
   account: DirectSession;
@@ -68,6 +72,7 @@ export interface ImageCall {
   compileInput: CompileGenerationRequest;
   reqSignal: AbortSignal;
   onStatusChange?: (status: string) => void;
+  allowAutoFailover?: boolean;
 }
 
 function resolveEffectiveGenerationMode(
@@ -461,7 +466,12 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
       options.account.meter.failure(result.rawErrorText || result.error);
       lastAttempt = { ...result, attempts: attemptIndex };
       const elapsedMs = options.account.elapsedMs();
+      const failureDetail = result.rawErrorText || result.error;
+      const poolExhausted =
+        isDefinitivePoolExhaustedError(result.status, failureDetail) ||
+        (Boolean(options.allowAutoFailover) && isModelPoolUnavailableError(result.status, failureDetail));
       const canRetry =
+        !poolExhausted &&
         attemptIndex < maxAttempts &&
         Boolean(result.retryable) &&
         (options.compileInput.mode !== "shiguang-cutout" || result.status === 429) &&
@@ -509,107 +519,185 @@ async function executeWithDualProtocol(options: ImageCall): Promise<UpstreamAtte
 }
 
 export async function generateDirect(input: CompileGenerationRequest, reqSignal: AbortSignal, onStatusChange?: (status: string) => void, context?: InferenceContext) {
-  const account = await openDirectSession(
-    "image",
-    input.modelId,
-    reqSignal,
-    { ...context, mode: input.mode },
-    onStatusChange,
-    { resolution: input.resolution, ratio: input.ratio, mode: input.mode },
-  );
-  if (!account) throw new Error("暂无可用生图模型");
-  try {
-    const model = account.model;
-    const resolvedSource = input.sourceDataUrl || "";
-    const resolvedRefs = input.referenceDataUrls || [];
-    const mode = resolveEffectiveGenerationMode(input.mode, Boolean(resolvedSource), resolvedRefs.length);
-    const output = resolveOutput({ ...input, mode }, model, resolvedSource || resolvedRefs[0]);
-    let effectivePrompt = input.prompt;
-    if (effectivePrompt?.trim() && promptNeedsSafetyOptimization(effectivePrompt, model.modelId)) {
-      onStatusChange?.("正在优化提示词防审核误判");
-      const optimized = await optimizePromptForSafety({
-        prompt: effectivePrompt,
-        modelId: model.modelId,
-        mode,
-        strength: "standard",
-        signal: reqSignal,
-      });
-      if (optimized.changed) {
-        effectivePrompt = optimized.prompt;
+  const allowAutoFailover = isAutoImageModelId(input.modelId);
+  const triedModelIds: string[] = [];
+  let failedModel: { modelId: string; upstreamStatus?: number; error?: string } | undefined;
+  let lastFailureError: Error | null = null;
+
+  for (let failoverIndex = 0; failoverIndex <= (allowAutoFailover ? MAX_AUTO_MODEL_FAILOVERS : 0); failoverIndex++) {
+    let account: DirectSession | null;
+    try {
+      account = await openDirectSession(
+        "image",
+        input.modelId,
+        reqSignal,
+        { ...context, mode: input.mode },
+        onStatusChange,
+        {
+          resolution: input.resolution,
+          ratio: input.ratio,
+          mode: input.mode,
+          excludeModelIds: triedModelIds.length ? triedModelIds : undefined,
+          failedModel,
+        },
+      );
+    } catch (error) {
+      if (
+        triedModelIds.length > 0 &&
+        lastFailureError &&
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "NO_FALLBACK_MODEL"
+      ) {
+        throw lastFailureError;
       }
+      throw error;
     }
-    let compileInput: CompileGenerationRequest = {
-      ...input,
-      ...output,
-      prompt: effectivePrompt,
-      mode,
-      modelId: model.modelId,
+    if (!account) {
+      if (lastFailureError) throw lastFailureError;
+      throw new Error("暂无可用生图模型");
+    }
+    let sessionFinished = false;
+    const finishSession = async () => {
+      if (sessionFinished) return;
+      sessionFinished = true;
+      await account.finish();
+      account.model.apiKey = "";
     };
-    let compiled = compileGenerationMessages(compileInput);
-    let attempt = await executeWithDualProtocol({ account, model, resolvedSource, resolvedRefs, compiled, compileInput, reqSignal, onStatusChange });
-
-    // Single automatic strict safety-rewrite retry when upstream rejects for content/image safety.
-    if (
-      !attempt.ok &&
-      !reqSignal.aborted &&
-      (mode !== "shiguang-cutout" || attempt.status < 500) &&
-      isContentPolicyError(attempt.rawErrorText || attempt.error)
-    ) {
-      const hasCustomPrompt = Boolean(compileInput.prompt?.trim());
-      const rewriteSource = hasCustomPrompt ? compileInput.prompt! : compiled.finalPrompt;
-      const optimized = await optimizePromptForSafety({
-        prompt: rewriteSource,
-        modelId: model.modelId,
-        mode,
-        strength: "strict",
-        safetyBlockReason: sanitizeUpstreamDetail(attempt.rawErrorText || attempt.error, 120),
-        signal: reqSignal,
-      });
-      if (optimized.changed && !reqSignal.aborted) {
-        onStatusChange?.("触发安全审核，正在优化提示词并重试");
-        if (hasCustomPrompt) {
-          compileInput = { ...compileInput, prompt: optimized.prompt };
-          compiled = compileGenerationMessages(compileInput);
-        } else {
-          compiled = replaceCompiledPromptText(compiled, optimized.prompt);
-        }
-        const retryResult = await runSingleProtocolAttempt({
-          account,
-          model,
-          resolvedSource,
-          resolvedRefs,
-          compiled,
-          compileInput,
-          reqSignal,
-          onStatusChange,
+    try {
+      const model = account.model;
+      const resolvedSource = input.sourceDataUrl || "";
+      const resolvedRefs = input.referenceDataUrls || [];
+      const mode = resolveEffectiveGenerationMode(input.mode, Boolean(resolvedSource), resolvedRefs.length);
+      const output = resolveOutput({ ...input, mode }, model, resolvedSource || resolvedRefs[0]);
+      let effectivePrompt = input.prompt;
+      if (effectivePrompt?.trim() && promptNeedsSafetyOptimization(effectivePrompt, model.modelId)) {
+        onStatusChange?.("正在优化提示词防审核误判");
+        const optimized = await optimizePromptForSafety({
+          prompt: effectivePrompt,
+          modelId: model.modelId,
+          mode,
+          strength: "standard",
+          signal: reqSignal,
         });
-        attempt = { ...retryResult, attempts: (attempt.attempts ?? 1) + 1 };
+        if (optimized.changed) {
+          effectivePrompt = optimized.prompt;
+        }
       }
-    }
+      let compileInput: CompileGenerationRequest = {
+        ...input,
+        ...output,
+        prompt: effectivePrompt,
+        mode,
+        modelId: model.modelId,
+      };
+      let compiled = compileGenerationMessages(compileInput);
+      const canAttemptFailover = allowAutoFailover && failoverIndex < MAX_AUTO_MODEL_FAILOVERS;
+      let attempt = await executeWithDualProtocol({
+        account,
+        model,
+        resolvedSource,
+        resolvedRefs,
+        compiled,
+        compileInput,
+        reqSignal,
+        onStatusChange,
+        allowAutoFailover: canAttemptFailover,
+      });
 
-    if (!attempt.ok) {
-      const formatted = formatUpstreamFailureResponse({
-        upstreamStatus: attempt.status, baseError: attempt.error, rawErrorText: attempt.rawErrorText,
-        modelId: model.modelId, mode, endpoint: attempt.endpoint, attempts: attempt.attempts,
+      // Single automatic strict safety-rewrite retry when upstream rejects for content/image safety.
+      if (
+        !attempt.ok &&
+        !reqSignal.aborted &&
+        (mode !== "shiguang-cutout" || attempt.status < 500) &&
+        isContentPolicyError(attempt.rawErrorText || attempt.error)
+      ) {
+        const hasCustomPrompt = Boolean(compileInput.prompt?.trim());
+        const rewriteSource = hasCustomPrompt ? compileInput.prompt! : compiled.finalPrompt;
+        const optimized = await optimizePromptForSafety({
+          prompt: rewriteSource,
+          modelId: model.modelId,
+          mode,
+          strength: "strict",
+          safetyBlockReason: sanitizeUpstreamDetail(attempt.rawErrorText || attempt.error, 120),
+          signal: reqSignal,
+        });
+        if (optimized.changed && !reqSignal.aborted) {
+          onStatusChange?.("触发安全审核，正在优化提示词并重试");
+          if (hasCustomPrompt) {
+            compileInput = { ...compileInput, prompt: optimized.prompt };
+            compiled = compileGenerationMessages(compileInput);
+          } else {
+            compiled = replaceCompiledPromptText(compiled, optimized.prompt);
+          }
+          const retryResult = await runSingleProtocolAttempt({
+            account,
+            model,
+            resolvedSource,
+            resolvedRefs,
+            compiled,
+            compileInput,
+            reqSignal,
+            onStatusChange,
+          });
+          attempt = { ...retryResult, attempts: (attempt.attempts ?? 1) + 1 };
+        }
+      }
+
+      if (!attempt.ok) {
+        const failureDetail = attempt.rawErrorText || attempt.error;
+        const formatted = formatUpstreamFailureResponse({
+          upstreamStatus: attempt.status, baseError: attempt.error, rawErrorText: attempt.rawErrorText,
+          modelId: model.modelId, mode, endpoint: attempt.endpoint, attempts: attempt.attempts,
+        });
+        const resultUnknown =
+          attempt.status === 504 ||
+          attempt.status === 524 ||
+          (mode === "shiguang-cutout" && attempt.status >= 500);
+        const shouldFailover =
+          canAttemptFailover &&
+          !reqSignal.aborted &&
+          !resultUnknown &&
+          isModelPoolUnavailableError(attempt.status, failureDetail);
+        if (shouldFailover) {
+          lastFailureError = Object.assign(new Error(formatted.userMessage), {
+            requestId: account.traceId,
+            resultUnknown: false,
+          });
+          triedModelIds.push(model.modelId);
+          failedModel = {
+            modelId: model.modelId,
+            upstreamStatus: attempt.status,
+            error: failureDetail,
+          };
+          await finishSession();
+          onStatusChange?.("当前模型通道不可用，自动切换备用模型重试");
+          continue;
+        }
+        const safetyHint =
+          isGeminiImageModel(model.modelId) && isContentPolicyError(failureDetail)
+            ? "（Gemini 对儿童/人像场景审核较严，已自动优化重试一次仍被拦截；可精简描述或切至 GPT Image 2.6 再试）"
+            : "";
+        const poolHint =
+          !allowAutoFailover && isModelPoolUnavailableError(attempt.status, failureDetail)
+            ? "（当前所选模型上游通道暂时无可用资源，可在偏好设置切为「自动匹配」或其他可用模型后重试）"
+            : "";
+        throw Object.assign(new Error(`${formatted.userMessage}${safetyHint}${poolHint}`), {
+          resultUnknown,
+        });
+      }
+      return { ...attempt, model: model.modelId, finalPrompt: compiled.finalPrompt, requestId: account.traceId };
+    } catch (error) {
+      account.meter.failure(error);
+      throw Object.assign(error instanceof Error ? error : new Error(String(error)), {
+        requestId: account.traceId,
+        resultUnknown: !reqSignal.aborted && ((error instanceof Error && (error.name === "TypeError" || error instanceof UpstreamTimeoutError)) ||
+          Boolean(error && typeof error === "object" && "resultUnknown" in error && error.resultUnknown)),
       });
-      const safetyHint =
-        isGeminiImageModel(model.modelId) && isContentPolicyError(attempt.rawErrorText || attempt.error)
-          ? "（Gemini 对儿童/人像场景审核较严，已自动优化重试一次仍被拦截；可精简描述或切至 GPT Image 2.6 再试）"
-          : "";
-      throw Object.assign(new Error(`${formatted.userMessage}${safetyHint}`), {
-        resultUnknown: attempt.status === 504 || attempt.status === 524 || (mode === "shiguang-cutout" && attempt.status >= 500),
-      });
+    } finally {
+      await finishSession();
     }
-    return { ...attempt, model: model.modelId, finalPrompt: compiled.finalPrompt, requestId: account.traceId };
-  } catch (error) {
-    account.meter.failure(error);
-    throw Object.assign(error instanceof Error ? error : new Error(String(error)), {
-      requestId: account.traceId,
-      resultUnknown: !reqSignal.aborted && ((error instanceof Error && (error.name === "TypeError" || error instanceof UpstreamTimeoutError)) ||
-        Boolean(error && typeof error === "object" && "resultUnknown" in error && error.resultUnknown)),
-    });
-  } finally {
-    await account.finish();
-    account.model.apiKey = "";
   }
+  throw lastFailureError ?? new Error("暂无可用生图模型");
 }

@@ -7,6 +7,7 @@ import {
   type ModelBillingMeta,
 } from "./inference-records";
 import { resolveImageModel, type UpstreamModel } from "./models";
+import { recordImageModelFailure, recordImageModelSuccess } from "./model-health";
 import { createRequestId, reportServerError } from "./shipbox-errors";
 import { imageInputToBlob, readDataUrlDimensions } from "@/lib/direct-assets";
 import {
@@ -47,11 +48,14 @@ import {
 import {
   formatUpstreamFailureResponse,
   isContentPolicyError,
+  isDefinitivePoolExhaustedError,
+  isModelPoolUnavailableError,
   sanitizeUpstreamDetail,
   sleepWithAbort,
   UpstreamTimeoutError,
   type UpstreamEndpointKind,
 } from "@/lib/upstream-errors";
+import { isAutoImageModelId } from "@/lib/model-routing";
 
 const IMAGE_GENERATION_TIMEOUT_MS = 300_000;
 const REMOTE_IMAGE_TIMEOUT_MS = 45_000;
@@ -59,6 +63,7 @@ const MAX_REMOTE_IMAGE_BYTES = 25 * 1024 * 1024;
 const IMAGE_LEASE_MS = 390_000;
 const MAX_REFERENCE_IMAGES = 6;
 const MAX_UPSTREAM_ATTEMPTS = 3;
+const MAX_AUTO_MODEL_FAILOVERS = 2;
 
 class ProxyRequestInputError extends Error {}
 class ProxyImageOutputError extends Error {}
@@ -695,6 +700,7 @@ function allocateProxyUsageSlot(params: {
 
 function settleProxyUsage(params: {
   usageId: number;
+  modelId: string;
   startedAt: number;
   billingMeta: ModelBillingMeta;
   telemetry: UpstreamTelemetry;
@@ -710,7 +716,7 @@ function settleProxyUsage(params: {
   });
   const now = Date.now();
   const durationMs = Math.max(0, now - params.startedAt);
-  db()
+  const changed = db()
     .prepare(
       `UPDATE usage SET
         status = ?,
@@ -744,7 +750,11 @@ function settleProxyUsage(params: {
       unitPriceSnapshot,
       params.telemetry.endpointPath,
       params.usageId,
-    );
+    ).changes;
+  if (changed) {
+    if (params.success) recordImageModelSuccess(params.modelId);
+    else recordImageModelFailure(params.modelId, params.telemetry.upstreamStatus, params.errorMessage);
+  }
 }
 
 export async function executeProxyGenerate(
@@ -779,144 +789,191 @@ export async function executeProxyGenerate(
       .filter(Boolean);
     const mode = resolveEffectiveGenerationMode(input.mode, Boolean(resolvedSource), resolvedRefs.length);
 
+    const allowAutoFailover = isAutoImageModelId(requestedModelId);
+    const triedModelIds: string[] = [];
+    const context = cleanContext({ ...input.context, mode });
+
     model = resolveImageModel(requestedModelId, { resolution, ratio, mode });
     if (!model) {
       return { ok: false, status: 400, error: "该模型不可用，请重新选择", requestId: traceId };
     }
 
-    const output = resolveOutput({ ...input, mode }, model, resolvedSource || resolvedRefs[0]);
-    const compileInput: CompileGenerationRequest = {
-      ...input,
-      ...output,
-      sourceDataUrl: resolvedSource,
-      referenceDataUrl: undefined,
-      referenceDataUrls: resolvedRefs,
-      mode,
-      modelId: model.modelId,
-    };
-    const compiled = compileGenerationMessages(compileInput);
-    const context = cleanContext({ ...input.context, mode });
-    billingMeta = getModelBillingMeta("image", model.modelId);
-    const initialEndpoint = defaultEndpointPath(
-      model.modelId,
-      Boolean(resolvedSource || resolvedRefs.length > 0),
-    );
-    telemetry = { endpointPath: initialEndpoint };
-    startedAt = Date.now();
-
-    usageId = allocateProxyUsageSlot({
-      account,
-      model,
-      billingMeta,
-      traceId,
-      endpointPath: initialEndpoint,
-      contextJson: JSON.stringify(context),
-      startedAt,
-    });
-    if (usageId === null) {
-      return {
-        ok: false,
-        status: 429,
-        code: "SLOTS_FULL",
-        error: "等待其他任务完成",
-        retryAfterMs: 1500,
-        requestId: traceId,
-      };
-    }
-
-    const baseUrls = Array.from(
-      new Set([model.baseUrl.replace(/\/+$/, ""), ...gatewayFallbackBaseUrls(model.baseUrl)]),
-    );
-    const retryBudgetMs = mode === "special-layout" ? 160_000 : 135_000;
-    let lastAttempt: ProxyAttemptOutcome | null = null;
-    let finalResultUrl = "";
-
-    for (let attemptIndex = 1; attemptIndex <= MAX_UPSTREAM_ATTEMPTS; attemptIndex++) {
-      const baseUrl = baseUrls[(attemptIndex - 1) % baseUrls.length];
-      try {
-        const result = await runSingleProtocolAttempt({
-          model,
-          baseUrl,
-          resolvedSource,
-          resolvedRefs,
-          compiled,
-          compileInput,
-          reqSignal,
-          telemetry,
-        });
-        if (result.ok) {
-          finalResultUrl = result.resultUrl;
-          lastAttempt = { ...result, attempts: attemptIndex };
-          break;
-        }
-        lastAttempt = { ...result, attempts: attemptIndex };
-        const elapsedMs = Date.now() - startedAt;
-        const canRetry =
-          attemptIndex < MAX_UPSTREAM_ATTEMPTS &&
-          result.retryable &&
-          !reqSignal.aborted &&
-          elapsedMs < retryBudgetMs;
-        if (!canRetry) break;
-        await sleepWithAbort(1500 * attemptIndex, reqSignal);
-      } catch (error) {
-        const elapsedMs = Date.now() - startedAt;
-        const hasResultUnknown = Boolean(
-          error && typeof error === "object" && "resultUnknown" in error && error.resultUnknown,
-        );
-        const canRetry =
-          attemptIndex < MAX_UPSTREAM_ATTEMPTS &&
-          !hasResultUnknown &&
-          isPreConnectNetworkError(error, reqSignal) &&
-          elapsedMs < retryBudgetMs;
-        if (!canRetry) throw error;
-        await sleepWithAbort(1500 * attemptIndex, reqSignal);
-      }
-    }
-
-    if (!lastAttempt || !lastAttempt.ok) {
-      const status = lastAttempt?.status ?? 502;
-      const baseError = lastAttempt?.error ?? "上游模型请求失败";
-      const rawErrorText = redactSecret(lastAttempt?.rawErrorText ?? "", model.apiKey);
-      const formatted = formatUpstreamFailureResponse({
-        upstreamStatus: status,
-        baseError,
-        rawErrorText,
-        modelId: model.modelId,
+    for (let failoverIndex = 0; failoverIndex <= (allowAutoFailover ? MAX_AUTO_MODEL_FAILOVERS : 0); failoverIndex++) {
+      const output = resolveOutput({ ...input, mode }, model, resolvedSource || resolvedRefs[0]);
+      const compileInput: CompileGenerationRequest = {
+        ...input,
+        ...output,
+        sourceDataUrl: resolvedSource,
+        referenceDataUrl: undefined,
+        referenceDataUrls: resolvedRefs,
         mode,
-        endpoint: lastAttempt?.endpoint,
-        attempts: lastAttempt?.attempts ?? MAX_UPSTREAM_ATTEMPTS,
+        modelId: model.modelId,
+      };
+      const compiled = compileGenerationMessages(compileInput);
+      billingMeta = getModelBillingMeta("image", model.modelId);
+      const initialEndpoint = defaultEndpointPath(
+        model.modelId,
+        Boolean(resolvedSource || resolvedRefs.length > 0),
+      );
+      telemetry = { endpointPath: initialEndpoint };
+      startedAt = Date.now();
+      settlementError = "";
+
+      usageId = allocateProxyUsageSlot({
+        account,
+        model,
+        billingMeta,
+        traceId,
+        endpointPath: initialEndpoint,
+        contextJson: JSON.stringify(context),
+        startedAt,
       });
-      settlementError = safeText(rawErrorText || baseError, 600);
-      if (!reqSignal.aborted) {
-        reportServerError({
-          route: "/api/proxy/generate",
-          method: "POST",
-          status: formatted.httpStatus,
-          kind: "http_5xx",
-          errorName: "ProxyImageUpstreamError",
-          error: new Error(redactSecret(formatted.telemetryMessage, model.apiKey)),
+      if (usageId === null) {
+        return {
+          ok: false,
+          status: 429,
+          code: "SLOTS_FULL",
+          error: "等待其他任务完成",
+          retryAfterMs: 1500,
           requestId: traceId,
-          actorRole: account.role,
-        });
+        };
       }
+
+      const baseUrls = Array.from(
+        new Set([model.baseUrl.replace(/\/+$/, ""), ...gatewayFallbackBaseUrls(model.baseUrl)]),
+      );
+      const retryBudgetMs = mode === "special-layout" ? 160_000 : 135_000;
+      const canAttemptFailover = allowAutoFailover && failoverIndex < MAX_AUTO_MODEL_FAILOVERS;
+      let lastAttempt: ProxyAttemptOutcome | null = null;
+      let finalResultUrl = "";
+
+      for (let attemptIndex = 1; attemptIndex <= MAX_UPSTREAM_ATTEMPTS; attemptIndex++) {
+        const baseUrl = baseUrls[(attemptIndex - 1) % baseUrls.length];
+        try {
+          const result = await runSingleProtocolAttempt({
+            model,
+            baseUrl,
+            resolvedSource,
+            resolvedRefs,
+            compiled,
+            compileInput,
+            reqSignal,
+            telemetry,
+          });
+          if (result.ok) {
+            finalResultUrl = result.resultUrl;
+            lastAttempt = { ...result, attempts: attemptIndex };
+            break;
+          }
+          lastAttempt = { ...result, attempts: attemptIndex };
+          const elapsedMs = Date.now() - startedAt;
+          const poolExhausted =
+            isDefinitivePoolExhaustedError(result.status, result.rawErrorText) ||
+            (canAttemptFailover && isModelPoolUnavailableError(result.status, result.rawErrorText));
+          const canRetry =
+            !poolExhausted &&
+            attemptIndex < MAX_UPSTREAM_ATTEMPTS &&
+            result.retryable &&
+            !reqSignal.aborted &&
+            elapsedMs < retryBudgetMs;
+          if (!canRetry) break;
+          await sleepWithAbort(1500 * attemptIndex, reqSignal);
+        } catch (error) {
+          const elapsedMs = Date.now() - startedAt;
+          const hasResultUnknown = Boolean(
+            error && typeof error === "object" && "resultUnknown" in error && error.resultUnknown,
+          );
+          const canRetry =
+            attemptIndex < MAX_UPSTREAM_ATTEMPTS &&
+            !hasResultUnknown &&
+            isPreConnectNetworkError(error, reqSignal) &&
+            elapsedMs < retryBudgetMs;
+          if (!canRetry) throw error;
+          await sleepWithAbort(1500 * attemptIndex, reqSignal);
+        }
+      }
+
+      if (!lastAttempt || !lastAttempt.ok) {
+        const status = lastAttempt?.status ?? 502;
+        const baseError = lastAttempt?.error ?? "上游模型请求失败";
+        const rawErrorText = redactSecret(lastAttempt?.rawErrorText ?? "", model.apiKey);
+        const formatted = formatUpstreamFailureResponse({
+          upstreamStatus: status,
+          baseError,
+          rawErrorText,
+          modelId: model.modelId,
+          mode,
+          endpoint: lastAttempt?.endpoint,
+          attempts: lastAttempt?.attempts ?? MAX_UPSTREAM_ATTEMPTS,
+        });
+        settlementError = safeText(rawErrorText || baseError, 600);
+        const shouldFailover =
+          canAttemptFailover &&
+          !reqSignal.aborted &&
+          !lastAttempt?.resultUnknown &&
+          !(mode === "shiguang-cutout" && status >= 500) &&
+          isModelPoolUnavailableError(status, rawErrorText);
+        if (shouldFailover) {
+          const failedModelId = model.modelId;
+          settleProxyUsage({
+            usageId,
+            modelId: failedModelId,
+            startedAt,
+            billingMeta,
+            telemetry,
+            success: false,
+            errorMessage: settlementError,
+          });
+          usageId = null;
+          model.apiKey = "";
+          triedModelIds.push(failedModelId);
+          const nextModel = resolveImageModel(requestedModelId, {
+            resolution,
+            ratio,
+            mode,
+            excludeModelIds: triedModelIds,
+          });
+          if (nextModel) {
+            model = nextModel;
+            continue;
+          }
+        }
+        if (!reqSignal.aborted) {
+          reportServerError({
+            route: "/api/proxy/generate",
+            method: "POST",
+            status: formatted.httpStatus,
+            kind: "http_5xx",
+            errorName: "ProxyImageUpstreamError",
+            error: new Error(redactSecret(formatted.telemetryMessage, model.apiKey)),
+            requestId: traceId,
+            actorRole: account.role,
+          });
+        }
+        const poolHint =
+          !allowAutoFailover && isModelPoolUnavailableError(status, rawErrorText)
+            ? "（当前所选模型上游通道暂时无可用资源，可在偏好设置切为「自动匹配」或其他可用模型后重试）"
+            : "";
+        return {
+          ok: false,
+          status: formatted.httpStatus,
+          error: `${formatted.userMessage}${poolHint}`,
+          requestId: traceId,
+          code: lastAttempt?.resultUnknown ? "RESULT_UNKNOWN" : undefined,
+          resultUnknown: Boolean(lastAttempt?.resultUnknown),
+        };
+      }
+
+      succeeded = true;
       return {
-        ok: false,
-        status: formatted.httpStatus,
-        error: formatted.userMessage,
+        ok: true,
+        resultUrl: finalResultUrl,
+        model: model.modelId,
+        finalPrompt: compiled.finalPrompt,
         requestId: traceId,
-        code: lastAttempt?.resultUnknown ? "RESULT_UNKNOWN" : undefined,
-        resultUnknown: Boolean(lastAttempt?.resultUnknown),
       };
     }
-
-    succeeded = true;
-    return {
-      ok: true,
-      resultUrl: finalResultUrl,
-      model: model.modelId,
-      finalPrompt: compiled.finalPrompt,
-      requestId: traceId,
-    };
+    return { ok: false, status: 502, error: "上游模型请求失败", requestId: traceId };
   } catch (error) {
     if (error instanceof ProxyRequestInputError || error instanceof ProxyImageOutputError) {
       settlementError = safeText(error.message, 600);
@@ -977,6 +1034,7 @@ export async function executeProxyGenerate(
       try {
         settleProxyUsage({
           usageId,
+          modelId: model?.modelId ?? "",
           startedAt,
           billingMeta,
           telemetry,

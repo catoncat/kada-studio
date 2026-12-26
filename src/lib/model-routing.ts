@@ -65,6 +65,12 @@ function supportsRatio(model: ManagedModelOption, ratio: string): boolean {
   });
 }
 
+function supportsRequestedRatio(model: ManagedModelOption, ratio?: string): boolean {
+  if (!ratio || ratio === "auto") return true;
+  if (!model.outputSizes?.length) return true;
+  return supportsRatio(model, ratio);
+}
+
 function has4kOutputSize(model: ManagedModelOption): boolean {
   const sizes = model.outputSizes ?? [];
   return sizes.some((size) => resolutionTierForSize(size) === "4K");
@@ -92,23 +98,53 @@ function pickBestAutoModel(
   return pool[0];
 }
 
+function pickAutoWithHealth(
+  candidates: ManagedModelOption[],
+  tier: ResolutionOption,
+  deprioritized: ReadonlySet<string>,
+): ManagedModelOption | undefined {
+  if (!candidates.length) return undefined;
+  if (deprioritized.size > 0) {
+    const healthy = candidates.filter(
+      (m) => !deprioritized.has(m.modelId.trim().toLowerCase()),
+    );
+    if (healthy.length > 0) {
+      return pickBestAutoModel(healthy, tier);
+    }
+  }
+  return pickBestAutoModel(candidates, tier);
+}
+
 export function resolveImageModelForSpec(options: {
   requestedModelId?: string;
   resolution?: string;
   ratio?: string;
   mode?: string;
   models: ManagedModelOption[];
+  excludeModelIds?: readonly string[];
+  deprioritizeModelIds?: readonly string[];
 }): ManagedModelOption | undefined {
   const images = options.models.filter((m) => m.kind === "image");
   if (!images.length) return undefined;
 
   const tier = normalizeResolutionTier(options.resolution);
+  const isAuto = isAutoImageModelId(options.requestedModelId);
+  const excluded = isAuto
+    ? new Set((options.excludeModelIds ?? []).map((id) => id.trim().toLowerCase()).filter(Boolean))
+    : new Set<string>();
+  const deprioritized = isAuto
+    ? new Set((options.deprioritizeModelIds ?? []).map((id) => id.trim().toLowerCase()).filter(Boolean))
+    : new Set<string>();
+  const availableImages = excluded.size > 0
+    ? images.filter((m) => !excluded.has(m.modelId.trim().toLowerCase()))
+    : images;
+  if (!availableImages.length) return undefined;
 
   // Transparent RGBA cutouts require OpenAI gpt-image-* native background=transparent support.
   if (options.mode === "shiguang-cutout") {
-    const gptImages = images.filter((m) => GPT_IMAGE_MODEL_RE.test(m.modelId));
+    const gptImages = availableImages.filter((m) => GPT_IMAGE_MODEL_RE.test(m.modelId));
     if (gptImages.length > 0) {
-      if (!isAutoImageModelId(options.requestedModelId)) {
+      if (!isAuto) {
         const requested = options.requestedModelId!.trim();
         const candidateId = is4kModelVariant(requested) ? strip4kSuffix(requested) : requested;
         const matched = gptImages.find(
@@ -116,11 +152,14 @@ export function resolveImageModelForSpec(options: {
         );
         if (matched) return matched;
       }
-      return pickBestAutoModel(gptImages, tier);
+      return pickAutoWithHealth(gptImages, tier, deprioritized);
+    }
+    if (isAuto && excluded.size > 0) {
+      return undefined;
     }
   }
 
-  if (!isAutoImageModelId(options.requestedModelId)) {
+  if (!isAuto) {
     const requested = options.requestedModelId!.trim();
     if (is4kModelVariant(requested)) {
       const baseId = strip4kSuffix(requested).toLowerCase();
@@ -132,13 +171,23 @@ export function resolveImageModelForSpec(options: {
   }
 
   if (options.ratio === "2:1") {
-    const exact2to1 = images.filter((m) => supportsRatio(m, "2:1"));
+    const exact2to1 = availableImages.filter((m) => supportsRatio(m, "2:1"));
     if (exact2to1.length > 0) {
-      return pickBestAutoModel(exact2to1, tier);
+      return pickAutoWithHealth(exact2to1, tier, deprioritized);
     }
   }
 
-  return pickBestAutoModel(images, tier);
+  if (isAuto && options.ratio && options.ratio !== "auto") {
+    const ratioCompatible = availableImages.filter((m) => supportsRequestedRatio(m, options.ratio));
+    if (ratioCompatible.length > 0) {
+      return pickAutoWithHealth(ratioCompatible, tier, deprioritized);
+    }
+    if (excluded.size > 0) {
+      return undefined;
+    }
+  }
+
+  return pickAutoWithHealth(availableImages, tier, deprioritized);
 }
 
 export function listSelectableImageModels(models: ManagedModelOption[]): ManagedModelOption[] {

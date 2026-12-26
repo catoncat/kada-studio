@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Standalone, deterministic, zero-external-dependency verification harness for the
- * 11 high-risk Shiguang v2 redesign scenarios (S1..S11) plus 10 AMP Opus 5.6
- * behavioral regression tests (R1..R10).
+ * 11 high-risk Shiguang v2 redesign scenarios (S1..S11) plus 15 AMP Opus 5.6
+ * behavioral regression tests (R1..R15).
  *
  * Loads the real repository TypeScript modules from src/ via Node v26
  * module.registerHooks + stripTypeScriptTypes(..., { mode: "transform" })
@@ -2270,6 +2270,177 @@ const scenarios = [
       }
     },
   },
+  {
+    id: "R11",
+    name: "内存回收后旧单可重开保存 + 后台读取不抢当前单保护",
+    async run() {
+      const accountId = "acc_r11";
+      const idOf = (i) => `sg_r11_${i}`;
+      const heavyBlobUrl = (label) => {
+        const blob = new Blob([`BLOB_${label}`], { type: "image/jpeg" });
+        Object.defineProperty(blob, "size", { value: 30 * 1024 * 1024 });
+        return registerManagedBlob(blob);
+      };
+      await withStore(accountId, async (store) => {
+        const undoOnlyUrl = heavyBlobUrl("r11_1");
+        store.setProtectedBlobIds(new Set([getManagedBlobEntry(undoOnlyUrl).id]), "history");
+        for (let i = 1; i <= 12; i += 1) {
+          await store.registerNewOrder(
+            { ...createInitialShiguangOrder("01", idOf(i)), mainPhotoUrl: i === 1 ? undoOnlyUrl : heavyBlobUrl(`r11_${i}`) },
+            { immediate: true },
+          );
+          await store.openProject(idOf(i));
+        }
+        // Blobs held only by the undo stack survive even when the queue replaces its own set.
+        store.setProtectedBlobIds(new Set(["queue_blob"]), "queue");
+        assert.ok(getManagedBlobEntry(undoOnlyUrl), "undo-stack blob was evicted");
+
+        const reopened = await store.openProject(idOf(2));
+        assert.ok(getManagedBlobEntry(reopened.mainPhotoUrl), "reopened order points at a revoked photo");
+        assert.equal(await (await fetch(reopened.mainPhotoUrl)).text(), "BLOB_r11_2");
+        const edit = await store.commitPatch(idOf(2), {
+          source: "user", immediate: true, apply: () => ({ customerName: "重开后改名" }),
+        });
+        assert.equal(edit.applied, true);
+        assert.equal((await loadShiguangProject(accountId, idOf(2))).customerName, "重开后改名");
+
+        // Background QC reads of every other order must not evict the order being edited.
+        for (let i = 3; i <= 12; i += 1) await store.openProject(idOf(i), { background: true });
+        assert.ok(getManagedBlobEntry(edit.order.mainPhotoUrl), "background reads evicted the active order");
+      });
+    },
+  },
+  {
+    id: "R12",
+    name: "准备/排队中拒绝接管 + 失去编辑权不再付费 + 接管后标记待确认",
+    async run() {
+      const accountId = "acc_r12";
+      const projectId = "sg_r12";
+      const { getShiguangOrderStore } = orderStoreMod;
+      const store = getShiguangOrderStore(accountId);
+      const queue = getShiguangTaskQueue(accountId);
+      const rival = new ShiguangTabLockManager(accountId);
+      const origFetch = globalThis.fetch;
+      const upstreamCalls = [];
+      globalThis.fetch = (input, init) => {
+        const url = String(input?.url ?? input);
+        if (/^(blob|data):/.test(url)) return origFetch(input, init);
+        upstreamCalls.push(url);
+        return Promise.reject(new Error("upstream blocked in test"));
+      };
+      try {
+        await store.tabLock.ready();
+        await store.registerNewOrder(
+          { ...createInitialShiguangOrder("01", projectId), mainPhotoUrl: "data:image/jpeg;base64,R12_MAIN" },
+          { immediate: true },
+        );
+        await queue.hydrate();
+        await rival.start();
+
+        const auto = await queue.enqueueAutoCompose({
+          photos: [
+            { url: "data:image/jpeg;base64,R12_P1", name: "p1.jpg" },
+            { url: "data:image/jpeg;base64,R12_P2", name: "p2.jpg" },
+          ],
+          assignRoles: false, customerName: "R12", library: { cards: [], firstPicks: {} }, settings: {},
+        });
+        assert.equal(queue.getSnapshot().jobs.find((j) => j.jobId === auto.jobId)?.stage, "prepare");
+        assert.equal(await rival.requestTakeover(), false, "takeover allowed during the prepare stage");
+        assert.match(rival.getLastTakeoverError() ?? "", /排队/);
+        await queue.cancelProjectJobs(auto.projectId);
+        await waitForCondition(() => !queue.hasActiveOrQueuedWork(), 4_000, "auto job to settle");
+
+        upstreamCalls.length = 0;
+        const jobId = await queue.enqueueFigureJob({ projectId, kind: "ai-outside", settings: {} });
+        store.tabLock.yieldLeadership();
+        await waitTicks(200);
+        assert.deepEqual(upstreamCalls, [], "readonly tab still sent an upstream request");
+
+        // The generating tab died with the request in flight: the next leader must ask before paying again.
+        await putShiguangJob(accountId, { ...(await getShiguangJob(accountId, jobId)), jobId: "job_r12_dead", status: "inflight", stage: "make" });
+        assert.equal(await store.tabLock.requestTakeover(), true);
+        await waitForCondition(
+          () => queue.getSnapshot().jobs.find((j) => j.jobId === "job_r12_dead")?.status === "interrupted_unconfirmed",
+          2_000, "dead inflight job to be marked unconfirmed",
+        );
+        await assert.rejects(queue.enqueueFigureJob({ projectId, kind: "ai-outside", settings: {} }));
+      } finally {
+        globalThis.fetch = origFetch;
+        rival.dispose();
+        disposeShiguangTaskQueue(accountId);
+        disposeShiguangOrderStore(accountId);
+      }
+    },
+  },
+  {
+    id: "R13",
+    name: "修订号过期时手动抠图仍选用 + 扶框只写间距",
+    async run() {
+      const projectId = "sg_r13";
+      await withStore("acc_r13", async (store) => {
+        await store.registerNewOrder(
+          { ...createInitialShiguangOrder("01", projectId), mainPhotoUrl: "data:image/jpeg;base64,R13" },
+          { immediate: true },
+        );
+        const moved = await store.commitPatch(projectId, {
+          source: "user",
+          apply: (cur) => ({ mainPhotoUrl: "data:image/jpeg;base64,R13_B", placement: { ...cur.placement, footOffsetPct: 9, gapPct: 7 } }),
+        });
+        assert.equal(moved.order.inputRevision, 2);
+        const res = await store.commitCutoutVersion(projectId, makeVersion("v_manual", "data:image/png;base64,R13_M"), {
+          expectedInputRevision: 1, forceSelect: true, bumpInputRevision: true, extraPlacementPatch: { gapPct: 0 },
+        });
+        assert.equal(res.order.activeCutoutVersionId, "v_manual");
+        assert.equal(res.order.inputRevision, 3);
+        assert.equal(res.order.placement.gapPct, 0);
+        assert.equal(res.order.placement.footOffsetPct, 9);
+      });
+    },
+  },
+  {
+    id: "R14",
+    name: "第二遍已发出时取消，提示可能计费",
+    async run() {
+      const accountId = "acc_r14";
+      const holder = new ShiguangTabLockManager(accountId);
+      await holder.start();
+      const queue = getShiguangTaskQueue(accountId);
+      try {
+        await putShiguangJob(accountId, {
+          jobId: "job_r14", accountId, projectId: "sg_r14", kind: "auto-compose", stage: "redo-make",
+          status: "inflight", inputRevision: 1, inputRefs: [], attempt: 2, startedAt: Date.now(), updatedAt: Date.now(),
+        });
+        await queue.hydrate();
+        const res = await queue.cancelJob("job_r14");
+        assert.equal(res.zeroCostGuaranteed, false);
+        assert.match(res.message, /不保证免计费/);
+      } finally {
+        holder.dispose();
+        disposeShiguangTaskQueue(accountId);
+        disposeShiguangOrderStore(accountId);
+      }
+    },
+  },
+  {
+    id: "R15",
+    name: "照片识别晚于提交生成时，付费人物仍自动选用",
+    async run() {
+      const projectId = "sg_r15";
+      await withStore("acc_r15", async (store) => {
+        await store.registerNewOrder(
+          { ...createInitialShiguangOrder("01", projectId), mainPhotoUrl: "data:image/jpeg;base64,R15", peopleKind: "single" },
+          { immediate: true },
+        );
+        const jev = await store.commitPatch(projectId, { source: "background-jev", apply: () => ({ peopleKind: "group" }) });
+        assert.equal(jev.applied, true);
+        const paid = await store.commitCutoutVersion(projectId, makeVersion("v_paid", "data:image/png;base64,R15_P"), {
+          expectedInputRevision: 1, autoSelectIfMatching: true,
+        });
+        assert.equal(paid.order.peopleKind, "group");
+        assert.equal(paid.order.activeCutoutVersionId, "v_paid");
+      });
+    },
+  },
 ];
 
 /* -------------------------------------------------------------------------- */
@@ -2297,7 +2468,7 @@ for (const scenario of scenarios) {
 
 resetShiguangDbConnectionsForTest();
 
-console.log("\nShiguang v2 High-Risk Behavioral Verification (S1..S11 + R1..R10)");
+console.log("\nShiguang v2 High-Risk Behavioral Verification (S1..S11 + R1..R15)");
 console.log("─".repeat(76));
 for (const r of results) {
   const badge = r.status === "PASS" ? "PASS" : "FAIL";

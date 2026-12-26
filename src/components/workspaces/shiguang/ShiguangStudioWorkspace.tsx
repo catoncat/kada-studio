@@ -92,6 +92,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
   const navSeqGuardRef = useRef(createNavSeqGuard());
   const routeHydratedRef = useRef(false);
   const currentRouteRef = useRef<ShiguangRouteState>({ view: "new" });
+  const activeProjectIdRef = useRef("");
   const lastSyncedOrderRevRef = useRef<{ projectId: string; rev: number }>({ projectId: "", rev: 0 });
   const pendingUserCommitsRef = useRef<Map<string, number>>(new Map());
   const registeredIdsRef = useRef<Set<string>>(new Set());
@@ -185,7 +186,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
     });
   }, []);
   const orderRef = useRef(order), navModeRef = useRef(navMode), panelRef = useRef(panel);
-  const focusedSectionRef = useRef(focusedSection), activeProjectIdRef = useRef(order.projectId);
+  const focusedSectionRef = useRef(focusedSection);
   useEffect(() => {
     orderRef.current = order; activeProjectIdRef.current = order.projectId;
     navModeRef.current = navMode; panelRef.current = panel; focusedSectionRef.current = focusedSection;

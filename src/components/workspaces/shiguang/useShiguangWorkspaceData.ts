@@ -10,10 +10,16 @@ import {
 import type { ResolvedShiguangAssets } from "@/lib/shiguang-compositor";
 import type { ShiguangAssetLoadStatus } from "@/lib/shiguang-geometry";
 import { resolveShiguangCopyMask } from "@/lib/shiguang-copy-text";
-import {
-  listShiguangProjects,
-  type SavedShiguangProjectSummary,
+import type {
+  SavedShiguangProjectSummary,
+  ShiguangRetentionPressureInfo,
 } from "@/lib/shiguang-idb";
+import {
+  getShiguangOrderStore,
+  type ShiguangOrderStore,
+  type ShiguangOrderStoreSnapshot,
+} from "@/lib/shiguang-order-store";
+import type { ShiguangTabRole } from "@/lib/shiguang-tab-lock";
 import { loadHtmlImage, samplePhotoAverageRgb } from "@/lib/shiguang-matting";
 import { BUILTIN_SHIGUANG_WALL_LIBRARY, type ShiguangWallLibrary } from "@/data/shiguang-wall-cards";
 import { loadShiguangWallLibrary } from "@/lib/shiguang-wall-client";
@@ -199,35 +205,93 @@ export function useShiguangWallLibrary(isActive: boolean) {
 }
 
 export function useSavedShiguangProjects(accountId: string) {
-  const [projects, setProjects] = useState<SavedShiguangProjectSummary[]>([]);
-
-  const refreshProjects = useCallback(async () => {
-    try {
-      const list = await listShiguangProjects(accountId);
-      setProjects(list);
-    } catch {
-      // Ignore IDB errors in restricted environments
-    }
-  }, [accountId]);
-
-  const upsertProjectSummary = useCallback((summary: SavedShiguangProjectSummary) => {
-    setProjects((prev) => {
-      const rest = prev.filter((item) => item.projectId !== summary.projectId);
-      return [summary, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
-    });
-  }, []);
+  const [storeState, setStoreState] = useState<{
+    readonly accountId: string;
+    readonly store: ShiguangOrderStore | null;
+    readonly snapshot: ShiguangOrderStoreSnapshot | null;
+  }>({ accountId, store: null, snapshot: null });
+  const [overrideState, setOverrideState] = useState<{
+    readonly accountId: string;
+    readonly items: ReadonlyMap<string, SavedShiguangProjectSummary>;
+  }>({ accountId, items: new Map() });
 
   useEffect(() => {
     let cancelled = false;
-    listShiguangProjects(accountId)
-      .then((list) => {
-        if (!cancelled) setProjects(list);
-      })
-      .catch(() => {});
+    const nextStore = getShiguangOrderStore(accountId);
+    const sync = () => {
+      if (cancelled) return;
+      setStoreState({
+        accountId,
+        store: nextStore,
+        snapshot: nextStore.getSnapshot(),
+      });
+    };
+    const unsubscribe = nextStore.subscribe(sync);
+    void Promise.resolve().then(sync);
+    void nextStore.hydrate().catch(() => {
+      // Ignore IDB errors in restricted environments
+    });
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, [accountId]);
 
-  return { projects, refreshProjects, upsertProjectSummary };
+  const activeStore = storeState.accountId === accountId ? storeState.store : null;
+  const activeSnapshot = storeState.accountId === accountId ? storeState.snapshot : null;
+
+  const refreshProjects = useCallback(async () => {
+    try {
+      const targetStore = activeStore ?? getShiguangOrderStore(accountId);
+      setOverrideState({ accountId, items: new Map() });
+      await targetStore.hydrate();
+    } catch {
+      // Ignore IDB errors in restricted environments
+    }
+  }, [accountId, activeStore]);
+
+  const upsertProjectSummary = useCallback((summary: SavedShiguangProjectSummary) => {
+    setOverrideState((prev) => {
+      const next = prev.accountId === accountId ? new Map(prev.items) : new Map<string, SavedShiguangProjectSummary>();
+      next.set(summary.projectId, summary);
+      return { accountId, items: next };
+    });
+  }, [accountId]);
+
+  const requestTabTakeover = useCallback(async (): Promise<boolean> => {
+    const targetStore = activeStore ?? getShiguangOrderStore(accountId);
+    return targetStore.tabLock.requestTakeover();
+  }, [accountId, activeStore]);
+
+  const projects = useMemo<SavedShiguangProjectSummary[]>(() => {
+    const base = activeSnapshot?.summaries ?? [];
+    const overrides = overrideState.accountId === accountId ? overrideState.items : null;
+    if (!overrides || overrides.size === 0) return [...base];
+    const byId = new Map<string, SavedShiguangProjectSummary>();
+    for (const item of base) byId.set(item.projectId, item);
+    for (const [id, item] of overrides) {
+      const existing = byId.get(id);
+      if (!existing || item.updatedAt >= existing.updatedAt) {
+        byId.set(id, item);
+      }
+    }
+    return Array.from(byId.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [accountId, activeSnapshot, overrideState]);
+
+  const tabRole: ShiguangTabRole = activeSnapshot?.tabRole ?? "readonly";
+  const retentionWarning = activeSnapshot?.retentionWarning ?? false;
+  const retentionPressure: ShiguangRetentionPressureInfo | null = activeSnapshot?.retentionPressure ?? null;
+  const lastSaveError = activeSnapshot?.lastSaveError ?? null;
+
+  return {
+    projects,
+    refreshProjects,
+    upsertProjectSummary,
+    store: activeStore,
+    tabRole,
+    retentionWarning,
+    retentionPressure,
+    lastSaveError,
+    requestTabTakeover,
+  };
 }

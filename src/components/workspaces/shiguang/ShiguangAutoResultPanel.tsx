@@ -14,6 +14,7 @@ import { prefetchSignatureFont } from "@/lib/shiguang-typography";
 import { ShiguangAutoTimeline } from "./ShiguangAutoTimeline";
 import type { ShiguangAutoActivity } from "./useShiguangAutoCompose";
 import { INPUT_FIELD, SECTION_LABEL, type ShiguangStepControlsProps } from "./ShiguangStepControlsTypes";
+import { ShiguangFigureTextEditBox } from "./ShiguangFigureTextEditBox";
 import { ShiguangWallToneControls } from "./ShiguangWallToneControls";
 import { CompactSlider } from "./ShiguangWarmPrimitives";
 
@@ -192,10 +193,18 @@ export function ShiguangAutoResultPanel(props: ShiguangStepControlsProps & { rea
             onChange={(heightPct) => onPatchOrder({ placement: { ...order.placement, heightPct } })}
           />
           {!unconfirmed && (
-            <button type="button" disabled={busy} onClick={auto.onRunFigure} className={`${smallButton} w-full`}>
-              <RotateCcw className="h-3.5 w-3.5" />
-              重新生成人物
-            </button>
+            <>
+              <ShiguangFigureTextEditBox
+                compact
+                disabled={busy}
+                busy={Boolean(props.aiBusyLabel?.includes("微调"))}
+                onSubmit={props.onRunAiTextEdit}
+              />
+              <button type="button" disabled={busy} onClick={auto.onRunFigure} className={`${smallButton} w-full`}>
+                <RotateCcw className="h-3.5 w-3.5" />
+                重新生成人物
+              </button>
+            </>
           )}
         </div>
       )}
@@ -258,11 +267,12 @@ export function ShiguangAutoFooter(props: ShiguangStepControlsProps & { readonly
       </div>
     );
   }
-  const notReady = props.exportBusy || Boolean(props.auto.runLabel) || props.preflightItems.some((item) => item.status === "block");
+  const busyLabel = props.auto.runLabel || props.aiBusyLabel || "";
+  const notReady = props.exportBusy || Boolean(busyLabel) || props.preflightItems.some((item) => item.status === "block");
   const primaryLabel = props.exportBusy
     ? "正在导出…"
-    : props.auto.runLabel
-      ? `${props.auto.runLabel}…`
+    : busyLabel
+      ? (busyLabel.endsWith("…") || busyLabel.endsWith("...") ? busyLabel : `${busyLabel}…`)
       : "导出摆台和跨页";
   return (
     <div className="flex-1 space-y-2">

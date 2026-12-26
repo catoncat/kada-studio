@@ -14,10 +14,11 @@ import {
   type ShiguangShopRecipe,
 } from "@/data/shiguang-catalog";
 import {
+  computeSceneGeometry,
   renderShiguangSceneToCanvas,
   type ResolvedShiguangAssets,
 } from "@/lib/shiguang-compositor";
-import { normalizeOutsideCutout, type CutoutResult } from "@/lib/shiguang-matting";
+import { loadHtmlImage, normalizeOutsideCutout, type CutoutResult } from "@/lib/shiguang-matting";
 import {
   buildShiguangDeliveryZip,
   encodeShiguangPrintJpeg,
@@ -265,25 +266,88 @@ export async function generateAiGazeFixedCutout(
   return normalizeOutsideCutout(res.resultUrl);
 }
 
+const TEXT_EDIT_NEEDS_SCENE_REF_RE =
+  /画框|相框|视线|眼神|凝视|对望|朝向|转头|转身|扶着|扶框|手扶|轻扶|抚摸|触摸|靠在|靠着|贴近|靠近|站位|位置|高度|抬高|降低|低头|抬头|仰头|抬手|伸手|移到|往左|往右|向左|向右|偏左|偏右|更近|更远|角度|光影|光线|明暗|阴影/i;
+
+export function textEditNeedsSceneReference(instruction: string): boolean {
+  return TEXT_EDIT_NEEDS_SCENE_REF_RE.test(instruction);
+}
+
+/** 保持透明通道水平翻转框外人物 PNG，使送给模型的方向与成片所见方向一致。 */
+async function flipTransparentPngHorizontal(srcUrl: string): Promise<string> {
+  if (typeof document === "undefined") return srcUrl;
+  const img = await loadHtmlImage(srcUrl);
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!w || !h) return srcUrl;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    releaseCanvas(canvas);
+    return srcUrl;
+  }
+  try {
+    ctx.save();
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, 0, 0, w, h);
+    ctx.restore();
+    const out = canvas.toDataURL("image/png");
+    return out && out !== "data:," ? out : srcUrl;
+  } finally {
+    releaseCanvas(canvas);
+  }
+}
+
+/**
+ * 仅裁切「画框 + 框外人物」相邻区域作为空间参考，避免左墙大面积空墙与文案污染透明底人物。
+ */
 export async function renderShiguangCompositeReference(
   order: ShiguangOrderState,
   assets: ResolvedShiguangAssets,
 ): Promise<string> {
   if (typeof document === "undefined") return "";
-  const canvas = document.createElement("canvas");
-  canvas.width = 1600;
-  canvas.height = 800;
+  const full = document.createElement("canvas");
+  full.width = 1600;
+  full.height = 800;
   try {
-    renderShiguangSceneToCanvas(canvas, "crosspage", order, assets, {
+    renderShiguangSceneToCanvas(full, "crosspage", order, assets, {
       showGazeGuide: false,
       showSeamGuide: false,
       previewBg: "wall",
     });
-    return canvas.toDataURL("image/jpeg", 0.9);
+    const geom = computeSceneGeometry(full.width, full.height, order, assets);
+    if (geom.figW > 0 && geom.figH > 0) {
+      const padX = full.width * 0.03;
+      const padY = full.height * 0.04;
+      const x0 = Math.max(0, Math.floor(Math.min(geom.fx, geom.figX) - padX));
+      const y0 = Math.max(0, Math.floor(Math.min(geom.fy, geom.figY) - padY));
+      const x1 = Math.min(full.width, Math.ceil(Math.max(geom.fx + geom.fw, geom.figX + geom.figW) + padX));
+      const y1 = Math.min(full.height, Math.ceil(Math.max(geom.fy + geom.fh, geom.figY + geom.figH) + padY));
+      const cw = x1 - x0;
+      const ch = y1 - y0;
+      if (cw >= 64 && ch >= 64) {
+        const crop = document.createElement("canvas");
+        crop.width = cw;
+        crop.height = ch;
+        try {
+          const ctx = crop.getContext("2d");
+          if (ctx) {
+            ctx.drawImage(full, x0, y0, cw, ch, 0, 0, cw, ch);
+            return crop.toDataURL("image/jpeg", 0.9);
+          }
+        } finally {
+          releaseCanvas(crop);
+        }
+      }
+    }
+    return "";
   } catch {
     return "";
   } finally {
-    releaseCanvas(canvas);
+    releaseCanvas(full);
   }
 }
 
@@ -301,12 +365,22 @@ export async function generateAiTextEditCutout(
   if (!trimmed) {
     throw new Error("请先填写要修改的内容");
   }
-  const prompt = buildInAppTextEditPrompt(order, trimmed);
+  const sourceDataUrl = order.placement.mirror
+    ? await flipTransparentPngHorizontal(order.cutoutDataUrl)
+    : order.cutoutDataUrl;
+  const identityRefUrl = order.secondRefUrl || order.mainPhotoUrl || "";
+  const hasIdentityRef = Boolean(identityRefUrl && identityRefUrl !== order.cutoutDataUrl);
+  const hasSceneRef = Boolean(sceneDataUrl);
+  const referenceDataUrls = [
+    ...(hasIdentityRef ? [identityRefUrl] : []),
+    ...(hasSceneRef ? [sceneDataUrl] : []),
+  ];
+  const prompt = buildInAppTextEditPrompt(order, trimmed, { hasIdentityRef, hasSceneRef });
   const res = await executeKadaGenerate(
     {
       mode: "shiguang-cutout",
-      sourceDataUrl: order.cutoutDataUrl,
-      referenceDataUrls: sceneDataUrl ? [sceneDataUrl] : [],
+      sourceDataUrl,
+      referenceDataUrls,
       prompt,
       ratio: "auto",
       resolution: "4K",
@@ -315,10 +389,7 @@ export async function generateAiTextEditCutout(
     },
     settings,
   );
-  if (!res.success || !res.resultUrl) {
-    throw new Error(res.error || "AI 文字调整未返回有效图像");
-  }
-  return normalizeOutsideCutout(res.resultUrl);
+  return normalizeGeneratedFigure(res, "AI 文字调整未返回有效图像");
 }
 
 export const SHIGUANG_PRINT_SIZE = {

@@ -172,21 +172,33 @@ export function buildInAppGazeFixPrompt(
 }
 
 /**
- * 构建「按文字调整框外人物」提示词：第1张为当前框外透明人物（主图），第2张为当前整张成片（仅作场景参考）。
+ * 构建「按文字微调框外人物」提示词：
+ * - 第 1 张固定为当前框外透明人物（已按成片所见朝向对齐，作为主编辑底图）
+ * - 第 2 张（若有）为客户原始客片（严格锁脸与真实身份，防止多次微调变脸）
+ * - 第 3 张（按需）为画框与人物局部关系参考（仅在指令涉及视线/朝向/扶框/位置/光影时传入）
  */
 export function buildInAppTextEditPrompt(
   order: ShiguangOrderState,
   instruction: string,
+  refs?: { readonly hasIdentityRef?: boolean; readonly hasSceneRef?: boolean },
 ): string {
   const trimmed = instruction.trim();
+  const hasIdentityRef = Boolean(refs?.hasIdentityRef);
+  const hasSceneRef = Boolean(refs?.hasSceneRef);
   const keepHandPose = isShiguangFrameTouchPose(order.poseInstruction)
     ? "（含已抬起向左轻扶框缘的手臂与手指姿态）"
     : "";
+  const sceneIdx = hasIdentityRef ? 3 : 2;
+  const legendParts = [
+    "第1张图为当前框外人物的透明背景素材（唯一画面编辑底图）",
+    ...(hasIdentityRef ? ["第2张图为客户原始照片（唯一真实五官与身份锁脸基准，防止多次微调变脸）"] : []),
+    ...(hasSceneRef ? [`第${sceneIdx}张图为画框与框外人物的局部相对位置参考（仅参考相对高度、朝向、视线方向与光线，严禁把画框、墙面或背景画进输出）`] : []),
+  ];
   return [
     "【时光对望 · 框外人物文字微调】",
-    "第1张图为当前框外人物的透明背景素材（主图），第2张图为当前整张成片（仅作场景、位置、比例与光影参考，严禁重画第2张图）。",
+    `${legendParts.join("；")}。`,
     `用户本次修改要求：${trimmed}`,
-    `只对第1张图中的框外人物做上述修改。除用户明确要求改动的部分外，人物真实五官身份、面部神态、发型配饰、体型比例、站姿动作${keepHandPose}、未提及的服装款式颜色与鞋履轮廓必须保持不变；不要受第2张图中框内照片、画框、墙面、文案或签名影响。`,
+    `只对第1张图中的框外人物做上述精确修改。除用户明确要求改动的部分外，人物真实五官身份${hasIdentityRef ? "（严格对照第2张原片锁定）" : ""}、面部神态、发型配饰、体型比例、站姿动作${keepHandPose}、未提及的服装款式颜色与鞋履轮廓必须保持不变。`,
     "输出要求：只输出修改后的框外人物独立透明 PNG（RGBA 透明底），完整保留从头顶到双脚鞋底及四周透明安全边距；严禁输出画框、墙面、地面、投影、文字、签名、辅助线或任何背景色块。",
     "保持商业摄影级超清画质，面部五官、眼神光、发丝、服装面料与鞋履细节清晰锐利，边缘自然无白边、灰边、黑线或棋盘格残留。",
   ].join("\n");

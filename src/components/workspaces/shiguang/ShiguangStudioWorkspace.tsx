@@ -638,7 +638,7 @@ export function ShiguangStudioWorkspace({ standalone }: { readonly standalone?: 
               onRunAiFigure={(kind, confirmed) => void acts.handleRunAiFigure(kind, confirmed)}
               onOpenEyeModal={() => setModal({ kind: "eye" })}
               onRunAiGazeFix={() => void acts.handleRunAiGazeFix()}
-              onRunAiTextEdit={(instruction) => void acts.handleRunAiTextEdit(instruction)}
+              onRunAiTextEdit={(instruction) => acts.handleRunAiTextEdit(instruction)}
               onUpdateFontSignature={(t, f, p, fc, hex) =>
                 void acts.handleUpdateFontSignature(t, f, p, fc, hex)
               }

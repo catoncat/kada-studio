@@ -48,6 +48,7 @@ import {
   generateAiTextEditCutout,
   renderShiguangCompositeReference,
   ShiguangFigureResultUnknown,
+  textEditNeedsSceneReference,
 } from "@/lib/shiguang-order-actions";
 
 export function useShiguangStudioActions({
@@ -342,30 +343,48 @@ export function useShiguangStudioActions({
     }
   }, [gazeSummary, order, setFreshCutout, settings]);
 
-  const handleRunAiTextEdit = useCallback(async (instruction: string) => {
+  const handleRunAiTextEdit = useCallback(async (instruction: string): Promise<boolean> => {
     const text = instruction.trim();
     if (!text) {
       toast.error("请先填写要修改的内容");
-      return;
+      return false;
     }
     if (!order.cutoutDataUrl) {
       toast.error("请先生成或导入框外人物");
-      return;
+      return false;
     }
-    if (aiBusyLabel) return;
-    setAiBusyLabel("正在按文字调整框外人物...");
+    if (figureRunning.current || aiBusyLabel || unconfirmedFigure !== undefined) return false;
+    figureRunning.current = true;
+    setAiBusyLabel("正在按文字微调框外人物...");
+    const showStatus = (status: string | undefined) => {
+      if (status) setAiBusyLabel(status);
+    };
     try {
-      const sceneDataUrl = await renderShiguangCompositeReference(order, assets);
-      const normalized = await generateAiTextEditCutout(order, text, sceneDataUrl, settings);
-      setCutoutDiagnostic("已按文字调整框外人物");
-      setFreshCutout(normalized.dataUrl, "AI 文字调整");
-      toast.success("框外人物已按文字调整");
+      const sceneDataUrl = textEditNeedsSceneReference(text)
+        ? await renderShiguangCompositeReference(order, assets)
+        : "";
+      const normalized = await generateAiTextEditCutout(order, text, sceneDataUrl, settings, showStatus);
+      setCutoutDiagnostic("已按文字微调框外人物");
+      setFreshCutout(
+        normalized.dataUrl,
+        "AI 文字微调",
+        order.placement.mirror ? { placement: { ...order.placement, mirror: false } } : undefined,
+      );
+      toast.success("框外人物已按文字微调");
+      return true;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "AI 文字调整失败");
+      if (err instanceof ShiguangFigureResultUnknown) {
+        markFigureUnconfirmed(order.projectId, err.requestId);
+        toast.error("这次等待时间过长，暂未收到微调结果。稍等片刻没有结果再重试");
+      } else {
+        toast.error(err instanceof Error ? err.message : "AI 文字微调失败");
+      }
+      return false;
     } finally {
+      figureRunning.current = false;
       setAiBusyLabel(null);
     }
-  }, [aiBusyLabel, assets, order, setFreshCutout, settings]);
+  }, [aiBusyLabel, assets, markFigureUnconfirmed, order, setFreshCutout, settings, unconfirmedFigure]);
 
   const handleUpdateFontSignature = useCallback(
     async (

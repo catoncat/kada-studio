@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-26",
+  "time": "20:47",
+  "title": "优化时光对望框外人物文字微调体验与保真度",
+  "items": [
+    "自动出片成片页直接新增「文字微调人物」入口，出完片不用再切换步骤即可直接输入修改要求，并支持快捷键提交与顶部一键撤销",
+    "文字微调时自动锁定客户原片五官防止连改变脸，并修复镜像贴墙后左右朝向相反的问题；仅在涉及视线、扶框或位置时才附加画框局部参考，减少背景残留"
+  ],
+  "nav": "shiguang",
+  "costCny": 29.74,
+  "costDetail": {
+    "usd": 4.46,
+    "rate": 6.67,
+    "turns": 14,
+    "inputTokens": 50012,
+    "cacheReadTokens": 6214728,
+    "outputTokens": 19129,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 29.74
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T12:39:42.000Z",
+    "untilIso": "2026-12-26T12:47:11.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "8e4975ac-bee0-474f-9bc4-1d0015cd134e",
+        "sinceIso": "2026-12-26T12:39:42.000Z",
+        "untilIso": "2026-12-26T12:47:11.000Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 29.74,
+          "turns": 14
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 7 分钟 · 打包 2 项更新"
+  },
+  "commit": "65fdd72648b229f5e389990293ca8a95c6b160b4",
+  "watermarkIso": "2026-12-26T12:47:45.823Z"
+}

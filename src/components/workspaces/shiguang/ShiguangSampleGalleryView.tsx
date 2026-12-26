@@ -12,7 +12,10 @@ import {
   type ShiguangWallStyle,
 } from "@/data/shiguang-catalog";
 import type { SavedShiguangProjectSummary } from "@/lib/shiguang-idb";
-import { ShiguangProjectsView } from "./ShiguangProjectsView";
+import {
+  ShiguangProjectsView,
+  type ShiguangProjectLiveStatus,
+} from "./ShiguangProjectsView";
 
 export interface ShiguangSampleGalleryViewProps {
   readonly mode: "samples" | "projects";
@@ -21,6 +24,9 @@ export interface ShiguangSampleGalleryViewProps {
   readonly projects: readonly SavedShiguangProjectSummary[];
   readonly activeProjectId: string | null;
   readonly boundOrderNo?: string;
+  readonly liveStatuses?: Readonly<Record<string, ShiguangProjectLiveStatus | undefined>>;
+  readonly retentionWarning?: boolean;
+  readonly embedded?: boolean;
   readonly onSelectSample: (style: ShiguangWallStyle) => void;
   readonly onSelectEdition?: (edition: Exclude<ShiguangEditionId, "standard">) => void;
   readonly onStartCustomWall: () => void;
@@ -40,6 +46,9 @@ export function ShiguangSampleGalleryView({
   projects,
   activeProjectId,
   boundOrderNo,
+  liveStatuses,
+  retentionWarning,
+  embedded = false,
   onSelectSample,
   onSelectEdition,
   onStartCustomWall,
@@ -72,6 +81,8 @@ export function ShiguangSampleGalleryView({
         projects={projects}
         activeProjectId={activeProjectId}
         boundOrderNo={boundOrderNo}
+        liveStatuses={liveStatuses}
+        retentionWarning={retentionWarning}
         onOpenProject={onOpenProject}
         onDuplicateProject={onDuplicateProject}
         onDeleteProject={onDeleteProject}
@@ -81,28 +92,34 @@ export function ShiguangSampleGalleryView({
     );
   }
 
-  return (
-    <div className="flex-1 overflow-y-auto bg-[var(--sg-bg-page)] px-6 py-5 text-[var(--sg-text)]">
-      <div className="mx-auto max-w-[1720px] space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-baseline gap-3">
+  const content = (
+    <div className={embedded ? "space-y-4" : "mx-auto max-w-[1720px] space-y-4"}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          {embedded ? (
+            <>
+              <h2 className="text-[18px] font-semibold text-[var(--sg-text)]">按样片制作</h2>
+              <span className="text-[13px] text-[var(--sg-text-secondary)]">点一款光影墙，直接带着版式进入编辑</span>
+            </>
+          ) : (
             <h1
               className="text-[24px] font-semibold tracking-[-0.02em] text-[var(--sg-text)]"
               style={{ fontFamily: "var(--sg-font-display)" }}
             >
               点一款样片，直接进入制作
             </h1>
-          </div>
-
-          <button
-            type="button"
-            onClick={onStartCustomWall}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-3.5 text-[13px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]"
-          >
-            <Plus className="h-3.5 w-3.5 text-[var(--sg-accent-text)]" />
-            <span>自定义 2:1 空墙开单</span>
-          </button>
+          )}
         </div>
+
+        <button
+          type="button"
+          onClick={onStartCustomWall}
+          className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-3.5 text-[13px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)]"
+        >
+          <Plus className="h-3.5 w-3.5 text-[var(--sg-accent-text)]" />
+          <span>自定义 2:1 空墙开单</span>
+        </button>
+      </div>
 
         {onSelectEdition && (
           <section aria-label="上门新生儿专属版式" className="space-y-2">
@@ -270,8 +287,15 @@ export function ShiguangSampleGalleryView({
               </button>
             );
           })}
-        </div>
       </div>
+    </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <div className="flex-1 overflow-y-auto bg-[var(--sg-bg-page)] px-6 py-5 text-[var(--sg-text)]">
+      {content}
     </div>
   );
 }

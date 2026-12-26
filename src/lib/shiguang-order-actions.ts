@@ -18,6 +18,7 @@ import {
   renderShiguangSceneToCanvas,
   type ResolvedShiguangAssets,
 } from "@/lib/shiguang-compositor";
+import { prepareShiguangModelInput } from "@/lib/shiguang-cutout-input";
 import { loadHtmlImage, normalizeOutsideCutout, type CutoutResult } from "@/lib/shiguang-matting";
 import {
   buildShiguangDeliveryZip,
@@ -199,11 +200,15 @@ export async function generateAiOutsideFigureCutout(
   }
   const hasSecond = Boolean(order.secondRefUrl && order.mainPhotoUrl);
   const prompt = buildInAppOutsideFigurePrompt(order, gazeSummary, hasSecond);
+  const [preparedSource, preparedSecond] = await Promise.all([
+    prepareShiguangModelInput(primarySource),
+    hasSecond ? prepareShiguangModelInput(order.mainPhotoUrl) : Promise.resolve(""),
+  ]);
   const res = await executeKadaGenerate(
     {
       mode: "shiguang-cutout",
-      sourceDataUrl: primarySource,
-      referenceDataUrls: hasSecond ? [order.mainPhotoUrl] : [],
+      sourceDataUrl: preparedSource,
+      referenceDataUrls: hasSecond && preparedSecond ? [preparedSecond] : [],
       prompt,
       ratio: resolveShiguangOutsideFigureRatio(order),
       resolution: "4K",
@@ -225,12 +230,13 @@ export async function generateAiStrictMattingCutout(
     throw new Error("请先在「01 原片」导入主照片，或上传第二张全身客片");
   }
   const prompt = buildInAppStrictMattingPrompt(order);
+  const preparedSource = await prepareShiguangModelInput(primarySource);
   const res = await executeKadaGenerate(
     {
       mode: "shiguang-cutout",
-      sourceDataUrl: primarySource,
+      sourceDataUrl: preparedSource,
       prompt,
-      ratio: await resolveShiguangMattingRatio(order, primarySource),
+      ratio: await resolveShiguangMattingRatio(order, preparedSource),
       resolution: "4K",
       onStatusChange,
       telemetry: { workspace: "shiguang", mode: "shiguang-cutout" },
@@ -252,7 +258,7 @@ export async function generateAiGazeFixedCutout(
   const res = await executeKadaGenerate(
     {
       mode: "shiguang-cutout",
-      sourceDataUrl: order.cutoutDataUrl,
+      sourceDataUrl: await prepareShiguangModelInput(order.cutoutDataUrl, { preserveAlpha: true }),
       prompt,
       ratio: "auto",
       resolution: "4K",
@@ -365,15 +371,16 @@ export async function generateAiTextEditCutout(
   if (!trimmed) {
     throw new Error("请先填写要修改的内容");
   }
-  const sourceDataUrl = order.placement.mirror
+  const mirroredSource = order.placement.mirror
     ? await flipTransparentPngHorizontal(order.cutoutDataUrl)
     : order.cutoutDataUrl;
+  const sourceDataUrl = await prepareShiguangModelInput(mirroredSource, { preserveAlpha: true });
   const identityRefUrl = order.secondRefUrl || order.mainPhotoUrl || "";
   const hasIdentityRef = Boolean(identityRefUrl && identityRefUrl !== order.cutoutDataUrl);
   const hasSceneRef = Boolean(sceneDataUrl);
   const referenceDataUrls = [
-    ...(hasIdentityRef ? [identityRefUrl] : []),
-    ...(hasSceneRef ? [sceneDataUrl] : []),
+    ...(hasIdentityRef ? [await prepareShiguangModelInput(identityRefUrl)] : []),
+    ...(hasSceneRef ? [await prepareShiguangModelInput(sceneDataUrl)] : []),
   ];
   const prompt = buildInAppTextEditPrompt(order, trimmed, { hasIdentityRef, hasSceneRef });
   const res = await executeKadaGenerate(

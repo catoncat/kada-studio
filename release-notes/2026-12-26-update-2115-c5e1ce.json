@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-26",
+  "time": "21:15",
+  "title": "大照片制作不再卡超时",
+  "items": [
+    "上传十几兆的原图后，制作前会自动把送给 AI 的照片压到合适大小，避免长时间无响应或提示超时；原图与成片打印清晰度不受影响。"
+  ],
+  "nav": "shiguang",
+  "costCny": 2.25,
+  "costDetail": {
+    "usd": 0.34,
+    "rate": 6.67,
+    "turns": 24,
+    "inputTokens": 150381,
+    "cacheReadTokens": 1221376,
+    "outputTokens": 12564,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 2.25
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-26T13:12:10.091Z",
+    "untilIso": "2026-12-26T13:15:54.501Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a2b27a-7479-719a-9a5c-f76b06ad7f65",
+        "sinceIso": "2026-12-26T13:12:10.091Z",
+        "untilIso": "2026-12-26T13:15:54.501Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 2.25,
+          "turns": 24
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 4 分钟"
+  },
+  "commit": "accde86306c8e8f2b25b7796652b7f4c54f6a9fa",
+  "watermarkIso": "2026-12-26T13:15:54.617Z"
+}

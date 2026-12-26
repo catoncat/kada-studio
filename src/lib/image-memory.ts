@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 
 export const BLOB_REF_PREFIX = "kada-blob://";
 
-interface ManagedBlobEntry {
+export interface ManagedBlobEntry {
   id: string;
   blob: Blob;
   objectUrl: string;
+  size: number;
+  lastAccessedAt: number;
 }
 
 const urlToEntry = new Map<string, ManagedBlobEntry>();
@@ -71,11 +73,20 @@ export function registerManagedBlob(blob: Blob, existingId?: string): string {
   }
   if (existingId) {
     const existing = idToEntry.get(existingId);
-    if (existing) return existing.objectUrl;
+    if (existing) {
+      existing.lastAccessedAt = Date.now();
+      return existing.objectUrl;
+    }
   }
   const id = existingId || createBlobId();
   const objectUrl = URL.createObjectURL(blob);
-  const entry: ManagedBlobEntry = { id, blob, objectUrl };
+  const entry: ManagedBlobEntry = {
+    id,
+    blob,
+    objectUrl,
+    size: blob.size,
+    lastAccessedAt: Date.now(),
+  };
   urlToEntry.set(objectUrl, entry);
   idToEntry.set(id, entry);
   return objectUrl;
@@ -100,11 +111,112 @@ export function promoteImageUrlToObjectUrl(url?: string): string {
 
 export function getManagedBlobEntry(url?: string): ManagedBlobEntry | undefined {
   if (!url) return undefined;
-  return urlToEntry.get(url);
+  const entry = urlToEntry.get(url);
+  if (entry) {
+    entry.lastAccessedAt = Date.now();
+  }
+  return entry;
 }
 
 export function getManagedObjectUrlById(id: string): string | undefined {
-  return idToEntry.get(id)?.objectUrl;
+  const entry = idToEntry.get(id);
+  if (!entry) return undefined;
+  entry.lastAccessedAt = Date.now();
+  return entry.objectUrl;
+}
+
+const DEFAULT_MANAGED_BLOB_BUDGET_BYTES = 256 * 1024 * 1024;
+const UNMANAGED_BLOB_EXPIRED_MESSAGE = "原片缓存已失效，请重新选择该照片";
+
+export async function ensureOwnedManagedBlob(url: string): Promise<string> {
+  if (!url) return "";
+  if (getManagedBlobEntry(url)) return url;
+  if (url.startsWith("data:image/")) {
+    const blob = dataUrlToBlobSync(url);
+    if (!blob) return url;
+    return registerManagedBlob(blob) || url;
+  }
+  if (url.startsWith("blob:")) {
+    let blob: Blob;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      blob = await res.blob();
+    } catch (error) {
+      throw new Error(UNMANAGED_BLOB_EXPIRED_MESSAGE, { cause: error });
+    }
+    return registerManagedBlob(blob) || url;
+  }
+  return url;
+}
+
+export function releaseManagedBlobById(id: string): boolean {
+  const entry = idToEntry.get(id);
+  if (!entry) return false;
+  idToEntry.delete(id);
+  urlToEntry.delete(entry.objectUrl);
+  const canRevoke = typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function";
+  const thumbSuffix = `:${entry.objectUrl}`;
+  for (const [key, thumbUrl] of Array.from(thumbCache.entries())) {
+    if (!key.endsWith(thumbSuffix)) continue;
+    thumbCache.delete(key);
+    if (canRevoke && thumbUrl !== entry.objectUrl && thumbUrl.startsWith("blob:")) {
+      try {
+        URL.revokeObjectURL(thumbUrl);
+      } catch {
+        // ignore
+      }
+    }
+  }
+  if (canRevoke) {
+    try {
+      URL.revokeObjectURL(entry.objectUrl);
+    } catch {
+      // ignore
+    }
+  }
+  return true;
+}
+
+export function evictManagedBlobsOverBudget(options: {
+  readonly persistedIds: ReadonlySet<string>;
+  readonly pinnedIds?: ReadonlySet<string>;
+  readonly budgetBytes?: number;
+}): readonly string[] {
+  const budgetBytes = options.budgetBytes ?? DEFAULT_MANAGED_BLOB_BUDGET_BYTES;
+  let totalBytes = 0;
+  for (const entry of idToEntry.values()) {
+    totalBytes += entry.size;
+  }
+  if (totalBytes <= budgetBytes) return [];
+
+  const candidates: ManagedBlobEntry[] = [];
+  for (const entry of idToEntry.values()) {
+    if (!options.persistedIds.has(entry.id)) continue;
+    if (options.pinnedIds?.has(entry.id)) continue;
+    candidates.push(entry);
+  }
+  candidates.sort((a, b) => a.lastAccessedAt - b.lastAccessedAt);
+
+  const evicted: string[] = [];
+  for (const candidate of candidates) {
+    if (totalBytes <= budgetBytes) break;
+    if (releaseManagedBlobById(candidate.id)) {
+      totalBytes -= candidate.size;
+      evicted.push(candidate.id);
+    }
+  }
+  return evicted;
+}
+
+export function getManagedBlobStats(): { readonly count: number; readonly totalBytes: number } {
+  let totalBytes = 0;
+  for (const entry of idToEntry.values()) {
+    totalBytes += entry.size;
+  }
+  return { count: idToEntry.size, totalBytes };
 }
 
 export function isBlobRef(value?: string): boolean {

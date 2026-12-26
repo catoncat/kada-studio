@@ -6,7 +6,7 @@ import {
   pickSaveTarget,
   writeBlobToSaveTarget,
 } from "@/lib/export-save";
-import { releaseCanvas } from "@/lib/image-memory";
+import { promoteImageUrlToObjectUrl, releaseCanvas } from "@/lib/image-memory";
 import {
   DEFAULT_SHIGUANG_FRAME_CROP,
   getShiguangStyleById,
@@ -100,6 +100,13 @@ export function applyShopRecipeToOrder(
   const now = Date.now();
   return {
     ...prev,
+    orderRevision: forNextCustomer ? 1 : prev.orderRevision,
+    inputRevision: forNextCustomer ? 1 : prev.inputRevision,
+    cutoutVersions: forNextCustomer ? [] : prev.cutoutVersions,
+    activeCutoutVersionId: forNextCustomer ? undefined : prev.activeCutoutVersionId,
+    lastExportedRevision: forNextCustomer ? undefined : prev.lastExportedRevision,
+    lastExportedVersionId: forNextCustomer ? undefined : prev.lastExportedVersionId,
+    missingAssetFields: forNextCustomer ? undefined : prev.missingAssetFields,
     projectId: forNextCustomer ? `sg_${now.toString(36)}` : prev.projectId,
     auto: forNextCustomer ? undefined : prev.auto,
     title: `${style.id} ${style.label}`,
@@ -173,18 +180,56 @@ function resolveShiguangOutsideFigureRatio(order: ShiguangOrderState): AspectRat
 }
 
 export class ShiguangFigureResultUnknown extends Error {
-  constructor(readonly requestId: string | undefined, cause?: unknown) {
-    super("本次全身照结果待确认", { cause });
+  readonly kind = "upstream_unknown" as const;
+
+  constructor(readonly requestId: string | undefined, cause?: unknown, message = "本次全身照结果待确认") {
+    super(message, { cause });
+    this.name = "ShiguangFigureResultUnknown";
+  }
+}
+
+export class ShiguangUpstreamResultUnknownError extends ShiguangFigureResultUnknown {
+  constructor(requestId: string | undefined, cause?: unknown, message = "本次全身照结果待确认") {
+    super(requestId, cause, message);
+    this.name = "ShiguangUpstreamResultUnknownError";
+  }
+}
+
+export class ShiguangPostProcessError extends Error {
+  readonly kind = "postprocess_failed" as const;
+
+  constructor(
+    readonly rawResultUrl: string,
+    readonly requestId: string | undefined,
+    cause?: unknown,
+    message = "成片已生成，本地透明处理失败，可免费重试或直接使用原图",
+  ) {
+    super(message, { cause });
+    this.name = "ShiguangPostProcessError";
+  }
+}
+
+export class ShiguangLocalPersistError extends Error {
+  readonly kind = "persist_failed" as const;
+
+  constructor(cause?: unknown, message = "本地保存失败，当前画面仍保留在内存中，请释放空间后重试") {
+    super(message, { cause });
+    this.name = "ShiguangLocalPersistError";
   }
 }
 
 async function normalizeGeneratedFigure(res: KadaGenerateResult, fallbackMessage: string): Promise<CutoutResult> {
-  if (res.code === "RESULT_UNKNOWN") throw new ShiguangFigureResultUnknown(res.requestId, res.error);
-  if (!res.success || !res.resultUrl) throw new Error(res.error || fallbackMessage);
+  if (res.code === "RESULT_UNKNOWN") {
+    throw new ShiguangUpstreamResultUnknownError(res.requestId, res.error);
+  }
+  if (!res.success || !res.resultUrl) {
+    throw new Error(res.error || fallbackMessage);
+  }
   try {
     return await normalizeOutsideCutout(res.resultUrl);
   } catch (error) {
-    throw new ShiguangFigureResultUnknown(res.requestId, error);
+    const rawUrl = promoteImageUrlToObjectUrl(res.resultUrl) || res.resultUrl;
+    throw new ShiguangPostProcessError(rawUrl, res.requestId, error);
   }
 }
 

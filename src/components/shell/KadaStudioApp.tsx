@@ -60,7 +60,7 @@ function KadaStudioViewport({
   const {
     activeWorkspace,
     setActiveWorkspace,
-    persistOrderSession,
+    persistAllForExit,
     stageSourceMode,
     canvasToolMode,
     setCanvasViewMode,
@@ -256,7 +256,7 @@ function KadaStudioViewport({
 
         <AppUpdateBanner
           initialBuildId={initialBuildId}
-          onBeforeReload={persistOrderSession}
+          onBeforeReload={persistAllForExit}
           onOpenReleaseNotes={releaseNotes.length > 0 ? handleOpenReleaseNotes : undefined}
         />
 

@@ -111,6 +111,8 @@ export interface ShiguangStepControlsProps {
   readonly persistFailedJob?: ShiguangPersistedJob | null;
   readonly onRetryPostProcess?: (jobId: string, mode: "rematte" | "use-raw") => void;
   readonly onRetryPersist?: (jobId: string) => void;
+  readonly canRetryPersist?: boolean;
+  readonly onDismissJob?: (jobId: string) => void;
   readonly onCancelJob?: (jobId: string, stopRedoOnly?: boolean) => void;
   readonly onSameCustomerAnotherStyle?: () => void;
   readonly onFreshNewOrder?: () => void;

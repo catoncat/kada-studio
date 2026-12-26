@@ -357,6 +357,7 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
           {order.cutoutDataUrl && (
             <div className="space-y-3 border-t border-[var(--sg-border-subtle)] pt-3.5">
               <ShiguangFigureTextEditBox
+                projectId={props.order.projectId}
                 disabled={Boolean(props.aiBusyLabel) || props.unconfirmedFigure !== undefined}
                 busy={Boolean(props.aiBusyLabel?.includes("微调"))}
                 onSubmit={props.onRunAiTextEdit}

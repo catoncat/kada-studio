@@ -104,7 +104,7 @@ const SERVICE_COLUMNS = `service_key AS serviceKey, enabled, base_url AS baseUrl
 const VALID_REASONING_EFFORTS: readonly ReasoningEffortOption[] = ["", "none", "low", "medium", "high"];
 const MAX_FALLBACK_MODELS = 5;
 const MAX_PRICE_MICRO_CNY = 100_000 * 1_000_000;
-const TEST_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const TEST_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAXklEQVR4nO3PMQ0AMAzAsEIf9ILYYVWKESTzjhsd8KsBrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BbQEfPgFpLSbCLgAAAABJRU5ErkJggg==";
 
 function parseStoredFallbackModels(raw: string): string[] {
   try {

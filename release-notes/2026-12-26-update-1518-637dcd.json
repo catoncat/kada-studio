@@ -1,0 +1,60 @@
+{
+  "date": "2026-12-26",
+  "time": "15:18",
+  "title": "明确展示自动匹配实际使用的生图模型",
+  "items": [
+    "底部状态栏、偏好设置、生成卡片、任务队列与成片审片栏均直接显示「自动匹配」实际选中的具体模型，切换至备用通道时一目了然",
+    "时光对望独立版同步展示实际抠图模型，并与主站保持同步发版更新"
+  ],
+  "nav": "theme",
+  "costCny": 25.44,
+  "costDetail": {
+    "usd": 3.81,
+    "rate": 6.67,
+    "turns": 37,
+    "inputTokens": 666368,
+    "cacheReadTokens": 7594487,
+    "outputTokens": 37188,
+    "models": [
+      {
+        "name": "Gemini 4 Neon",
+        "cny": 16.02
+      },
+      {
+        "name": "Gemini Helium",
+        "cny": 9.43
+      }
+    ],
+    "agents": [
+      "agy"
+    ],
+    "sinceIso": "2026-12-26T07:04:25.000Z",
+    "untilIso": "2026-12-26T07:18:36.000Z",
+    "claimedSessions": [
+      {
+        "sessionId": "ab949216-c23d-4d54-b965-5f299995e888",
+        "sinceIso": "2026-12-26T07:04:25.000Z",
+        "untilIso": "2026-12-26T07:04:35.000Z",
+        "attribution": {
+          "kind": "takeover",
+          "cny": 0.25,
+          "turns": 2,
+          "workOrderId": "wo_fb_my42cz7t_e3e14cd60bcb"
+        }
+      },
+      {
+        "sessionId": "ab949216-c23d-4d54-b965-5f299995e888",
+        "sinceIso": "2026-12-26T07:04:50.000Z",
+        "untilIso": "2026-12-26T07:18:36.000Z",
+        "attribution": {
+          "kind": "unassigned",
+          "cny": 25.19,
+          "turns": 35
+        }
+      }
+    ],
+    "note": "人工接管处理、未归属 · 历时 14 分钟 · 打包 2 项更新"
+  },
+  "commit": "8aea19f517dcfebb8a3c2075444a6bf30f0a2b77",
+  "watermarkIso": "2026-12-26T07:18:43.849Z"
+}

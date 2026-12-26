@@ -34,6 +34,7 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
   const normalizedFigTab: "ai" | "ai-matting" | "second" | "none" =
     order.figureSource === "first" ? "second" : order.figureSource;
   const [modeMenuOpen, setModeMenuOpen] = useState(() => normalizedFigTab !== "ai");
+  const [textEditInstruction, setTextEditInstruction] = useState("");
   const isDefaultAiMode = normalizedFigTab === "ai";
   const figureKind = normalizedFigTab === "ai-matting" ? "matting" : "outside";
   const generationDisabled = Boolean(props.aiBusyLabel) || (!order.mainPhotoUrl && !order.secondRefUrl);
@@ -355,6 +356,32 @@ export function ShiguangStepFigureControls(props: ShiguangStepControlsProps) {
 
           {order.cutoutDataUrl && (
             <div className="space-y-3 border-t border-[var(--sg-border-subtle)] pt-3.5">
+              <div className="space-y-2 rounded-[8px] border border-[var(--sg-border)] bg-[var(--sg-bg-subtle)] p-2.5">
+                <span className={SECTION_LABEL}>文字调整框外人物</span>
+                <textarea
+                  aria-label="框外人物文字调整要求"
+                  rows={2}
+                  value={textEditInstruction}
+                  onChange={(e) => setTextEditInstruction(e.target.value)}
+                  placeholder="例如：把高跟鞋换成白色平底鞋，其他保持不变"
+                  className="w-full resize-none rounded-[6px] border border-[var(--sg-border)] bg-[var(--sg-bg-card)] px-2.5 py-1.5 text-[12.5px] leading-[1.45] text-[var(--sg-text)] placeholder:text-[var(--sg-text-muted)] focus:border-[var(--sg-accent)] focus:outline-none"
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11.5px] leading-[1.4] text-[var(--sg-text-muted)]">
+                    以当前框外人物为主图、整张成片为参考，只重新生成框外人物，点一次生成一次。
+                  </span>
+                  <button
+                    type="button"
+                    disabled={Boolean(props.aiBusyLabel) || !textEditInstruction.trim()}
+                    onClick={() => props.onRunAiTextEdit(textEditInstruction)}
+                    className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border border-[var(--sg-border-strong)] bg-[var(--sg-bg-card)] px-2.5 text-[12.5px] font-medium text-[var(--sg-text)] transition-colors hover:border-[var(--sg-accent)] hover:bg-[var(--sg-bg-hover)] disabled:opacity-45"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--sg-accent-text)]" />
+                    <span>按文字调整</span>
+                  </button>
+                </div>
+              </div>
+
               <CompactSlider
                 label="人物高度"
                 value={order.placement.heightPct}

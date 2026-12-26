@@ -60,6 +60,7 @@ export interface ShiguangStepControlsProps {
   readonly onRunAiFigure: (kind: "outside" | "matting", confirmed?: boolean) => void;
   readonly onOpenEyeModal: () => void;
   readonly onRunAiGazeFix: () => void;
+  readonly onRunAiTextEdit: (instruction: string) => void;
   readonly onUpdateFontSignature: (
     text: string,
     fontId: ShiguangSignatureFontId,

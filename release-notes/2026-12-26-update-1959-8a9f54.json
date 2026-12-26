@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-26",
+  "time": "19:59",
+  "title": "框外人物支持按文字调整",
+  "items": [
+    "生成或上传框外人物后，可以在「文字调整框外人物」里输入修改要求，只重新生成框外人物并保持透明背景；整张成片仅作位置、比例和光影参考，不会重画整张成片。"
+  ],
+  "nav": "shiguang",
+  "costCny": 7.1,
+  "costDetail": {
+    "usd": 1.06,
+    "rate": 6.67,
+    "turns": 40,
+    "inputTokens": 462541,
+    "cacheReadTokens": 8664704,
+    "outputTokens": 18538,
+    "models": [
+      {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "cny": 7.1
+      }
+    ],
+    "agents": [
+      "pi"
+    ],
+    "sinceIso": "2026-12-26T11:21:19.182Z",
+    "untilIso": "2026-12-26T11:59:22.816Z",
+    "claimedSessions": [
+      {
+        "sessionId": "01a2b1fa-cbeb-7250-ac2e-0e6c7769bd96",
+        "sinceIso": "2026-12-26T11:21:19.182Z",
+        "untilIso": "2026-12-26T11:59:22.816Z",
+        "attribution": {
+          "kind": "independent",
+          "cny": 7.1,
+          "turns": 40
+        }
+      }
+    ],
+    "note": "主动开发 · 历时 38 分钟"
+  },
+  "commit": "7baabaeb3bbe92d7b68786a8186d5d4495d6343d",
+  "watermarkIso": "2026-12-26T11:59:22.903Z"
+}

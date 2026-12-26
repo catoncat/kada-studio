@@ -172,6 +172,27 @@ export function buildInAppGazeFixPrompt(
 }
 
 /**
+ * 构建「按文字调整框外人物」提示词：第1张为当前框外透明人物（主图），第2张为当前整张成片（仅作场景参考）。
+ */
+export function buildInAppTextEditPrompt(
+  order: ShiguangOrderState,
+  instruction: string,
+): string {
+  const trimmed = instruction.trim();
+  const keepHandPose = isShiguangFrameTouchPose(order.poseInstruction)
+    ? "（含已抬起向左轻扶框缘的手臂与手指姿态）"
+    : "";
+  return [
+    "【时光对望 · 框外人物文字微调】",
+    "第1张图为当前框外人物的透明背景素材（主图），第2张图为当前整张成片（仅作场景、位置、比例与光影参考，严禁重画第2张图）。",
+    `用户本次修改要求：${trimmed}`,
+    `只对第1张图中的框外人物做上述修改。除用户明确要求改动的部分外，人物真实五官身份、面部神态、发型配饰、体型比例、站姿动作${keepHandPose}、未提及的服装款式颜色与鞋履轮廓必须保持不变；不要受第2张图中框内照片、画框、墙面、文案或签名影响。`,
+    "输出要求：只输出修改后的框外人物独立透明 PNG（RGBA 透明底），完整保留从头顶到双脚鞋底及四周透明安全边距；严禁输出画框、墙面、地面、投影、文字、签名、辅助线或任何背景色块。",
+    "保持商业摄影级超清画质，面部五官、眼神光、发丝、服装面料与鞋履细节清晰锐利，边缘自然无白边、灰边、黑线或棋盘格残留。",
+  ].join("\n");
+}
+
+/**
  * 构建「本单提示词」弹窗中的 7 类完整提示词文案（兼容复制给外部工具或质检复核）。
  */
 export function buildOrderPromptDocument(

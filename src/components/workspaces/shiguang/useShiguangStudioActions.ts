@@ -45,6 +45,8 @@ import {
   generateAiGazeFixedCutout,
   generateAiOutsideFigureCutout,
   generateAiStrictMattingCutout,
+  generateAiTextEditCutout,
+  renderShiguangCompositeReference,
   ShiguangFigureResultUnknown,
 } from "@/lib/shiguang-order-actions";
 
@@ -340,6 +342,31 @@ export function useShiguangStudioActions({
     }
   }, [gazeSummary, order, setFreshCutout, settings]);
 
+  const handleRunAiTextEdit = useCallback(async (instruction: string) => {
+    const text = instruction.trim();
+    if (!text) {
+      toast.error("请先填写要修改的内容");
+      return;
+    }
+    if (!order.cutoutDataUrl) {
+      toast.error("请先生成或导入框外人物");
+      return;
+    }
+    if (aiBusyLabel) return;
+    setAiBusyLabel("正在按文字调整框外人物...");
+    try {
+      const sceneDataUrl = await renderShiguangCompositeReference(order, assets);
+      const normalized = await generateAiTextEditCutout(order, text, sceneDataUrl, settings);
+      setCutoutDiagnostic("已按文字调整框外人物");
+      setFreshCutout(normalized.dataUrl, "AI 文字调整");
+      toast.success("框外人物已按文字调整");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "AI 文字调整失败");
+    } finally {
+      setAiBusyLabel(null);
+    }
+  }, [aiBusyLabel, assets, order, setFreshCutout, settings]);
+
   const handleUpdateFontSignature = useCallback(
     async (
       text: string,
@@ -477,6 +504,7 @@ export function useShiguangStudioActions({
     markFigureUnconfirmed,
     handleRunAiFigure,
     handleRunAiGazeFix,
+    handleRunAiTextEdit,
     handleUpdateFontSignature,
     handleUploadPaperOrPngSignature,
     handleExportZip,

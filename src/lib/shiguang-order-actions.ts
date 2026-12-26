@@ -27,6 +27,7 @@ import {
   buildInAppGazeFixPrompt,
   buildInAppOutsideFigurePrompt,
   buildInAppStrictMattingPrompt,
+  buildInAppTextEditPrompt,
   type GazeVectorSummary,
 } from "@/lib/shiguang-prompts";
 import type { AspectRatioOption, KadaSettings, TaskScope } from "@/types/kada";
@@ -260,6 +261,62 @@ export async function generateAiGazeFixedCutout(
   );
   if (!res.success || !res.resultUrl) {
     throw new Error(res.error || "AI 视线纠偏未返回有效图像");
+  }
+  return normalizeOutsideCutout(res.resultUrl);
+}
+
+export async function renderShiguangCompositeReference(
+  order: ShiguangOrderState,
+  assets: ResolvedShiguangAssets,
+): Promise<string> {
+  if (typeof document === "undefined") return "";
+  const canvas = document.createElement("canvas");
+  canvas.width = 1600;
+  canvas.height = 800;
+  try {
+    renderShiguangSceneToCanvas(canvas, "crosspage", order, assets, {
+      showGazeGuide: false,
+      showSeamGuide: false,
+      previewBg: "wall",
+    });
+    return canvas.toDataURL("image/jpeg", 0.9);
+  } catch {
+    return "";
+  } finally {
+    releaseCanvas(canvas);
+  }
+}
+
+export async function generateAiTextEditCutout(
+  order: ShiguangOrderState,
+  instruction: string,
+  sceneDataUrl: string,
+  settings: KadaSettings,
+  onStatusChange?: (status: string | undefined) => void,
+): Promise<CutoutResult> {
+  if (!order.cutoutDataUrl) {
+    throw new Error("请先生成或导入框外人物");
+  }
+  const trimmed = instruction.trim();
+  if (!trimmed) {
+    throw new Error("请先填写要修改的内容");
+  }
+  const prompt = buildInAppTextEditPrompt(order, trimmed);
+  const res = await executeKadaGenerate(
+    {
+      mode: "shiguang-cutout",
+      sourceDataUrl: order.cutoutDataUrl,
+      referenceDataUrls: sceneDataUrl ? [sceneDataUrl] : [],
+      prompt,
+      ratio: "auto",
+      resolution: "4K",
+      onStatusChange,
+      telemetry: { workspace: "shiguang", mode: "shiguang-cutout" },
+    },
+    settings,
+  );
+  if (!res.success || !res.resultUrl) {
+    throw new Error(res.error || "AI 文字调整未返回有效图像");
   }
   return normalizeOutsideCutout(res.resultUrl);
 }

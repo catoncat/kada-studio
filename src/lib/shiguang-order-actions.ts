@@ -309,10 +309,7 @@ export async function generateAiGazeFixedCutout(
     },
     settings,
   );
-  if (!res.success || !res.resultUrl) {
-    throw new Error(res.error || "AI 视线纠偏未返回有效图像");
-  }
-  return normalizeOutsideCutout(res.resultUrl);
+  return normalizeGeneratedFigure(res, "AI 视线纠偏未返回有效图像");
 }
 
 const TEXT_EDIT_NEEDS_SCENE_REF_RE =
